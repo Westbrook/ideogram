@@ -88,29 +88,45 @@ export class IdeogramPromptForm extends LitElement {
       min-inline-size: 0;
     }
 
+    .section-Plain {
+      display: grid;
+      gap: 0.875rem;
+      min-inline-size: 0;
+    }
+
     .accordion-body {
       display: grid;
       gap: 1rem;
       padding-block-start: 0.5rem;
     }
 
+    en-number-field {
+      min-inline-size: 0;
+      --en-input-inline-padding: 0.375rem;
+    }
+
+    en-number-field::part(control) {
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
     .field-row-2 {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
       gap: 0.875rem;
       align-items: start;
     }
 
     .field-row-3 {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
       gap: 0.875rem;
       align-items: start;
     }
 
     .bbox-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
       gap: 0.75rem;
       padding: 0.875rem;
       border-radius: calc(var(--en-radius-surface, 12px) - 4px);

@@ -27,13 +27,19 @@ export interface GenerationSectionCallbacks {
   ) => void;
 }
 
+export interface GenerationSectionOptions {
+  readonly bare?: boolean;
+}
+
 export function renderGenerationSection(
   draft: IdeogramFormDraft,
   modelsStatus: DiffusionBearModelsStatus,
   formRevision: number,
   seedRevision: number,
   callbacks: GenerationSectionCallbacks,
+  options?: GenerationSectionOptions,
 ): TemplateResult {
+  const bare = options?.bare ?? false;
   const currentOp =
     IDEOGRAM_OPERATIONS.find((item) => item.id === draft.operation) ?? DEFAULT_IDEOGRAM_OPERATION;
 
@@ -56,26 +62,30 @@ export function renderGenerationSection(
 
   const hasCurrentModel = modelChoices.some((m) => m.id === draft.generation.model);
 
-  return html`
-    <en-card class="form-section-card">
-      <div slot="header" class="section-card-header">
-        <div>
-          <h2 class="section-heading">Operation &amp; Generation Envelope</h2>
-          <p class="section-subtitle">
-            Request parameters stay strictly in the form envelope outside the serialized JSON caption.
-          </p>
-        </div>
-        <en-badge variant=${currentOp.localDiffusionBearSupport === 'full' ? 'success' : 'accent'}>
-          ${
-            currentOp.localDiffusionBearSupport === 'full'
-              ? 'Local DiffusionBear Ready'
-              : 'Caption & Form Envelope Ready'
-          }
-        </en-badge>
-      </div>
+  const statusBadge = html`
+    <en-badge variant=${currentOp.localDiffusionBearSupport === 'full' ? 'success' : 'accent'}>
+      ${
+        currentOp.localDiffusionBearSupport === 'full'
+          ? 'Local DiffusionBear Ready'
+          : 'Envelope Ready'
+      }
+    </en-badge>
+  `;
 
-      <div class="section-grid">
-        <div class="field-row-2">
+  const body = html`
+    <div class="section-grid">
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Target operation and model">
+        ${
+          bare
+            ? html`
+              <div class="prop-group-header">
+                <h3 class="prop-group-title">Target &amp; Model</h3>
+                ${statusBadge}
+              </div>
+            `
+            : nothing
+        }
+        <div class="field-row-2 prop-grid-selects">
           ${keyed(
             formRevision,
             html`
@@ -128,11 +138,14 @@ export function renderGenerationSection(
             `,
           )}
         </div>
+      </section>
 
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Frame dimensions">
+        ${bare ? html`<h3 class="prop-group-title">Frame Geometry</h3>` : nothing}
         ${keyed(
           formRevision,
           html`
-            <div class="field-row-3">
+            <div class="field-row-3 prop-grid-dimensions">
               <en-select
                 id="field-aspect-preset"
                 name="aspect_preset"
@@ -201,8 +214,11 @@ export function renderGenerationSection(
             </div>
           `,
         )}
+      </section>
 
-        <div class="field-row-2">
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Sampling and seed">
+        ${bare ? html`<h3 class="prop-group-title">Sampling &amp; Determinism</h3>` : nothing}
+        <div class="field-row-2 prop-grid-numbers">
           ${keyed(
             formRevision,
             html`
@@ -279,120 +295,139 @@ export function renderGenerationSection(
             </en-checkbox>
           `,
         )}
+      </section>
 
-        <en-accordion id="extended-api-accordion">
-          <en-accordion-item value="extended-ideogram-api">
-            <span slot="label">Extended Ideogram API Envelope Controls</span>
-            <div class="accordion-body">
-              <p class="helper-note">
-                Serialized in the form transport payload for full Ideogram API expansion; automatically omitted from local DiffusionBear requests to prevent HTTP 422 unknown-field rejection.
-              </p>
-              ${keyed(
-                formRevision,
-                html`
-                  <div class="field-row-3">
-                    <en-select
-                      id="field-rendering-speed"
-                      name="rendering_speed"
-                      label="Rendering Speed"
-                      value=${draft.generation.renderingSpeed}
-                      @en-change=${(event: Event) =>
-                        observeAcceptedChange(
-                          event,
-                          (host: HTMLElement & { value: string }) => host.value,
-                          (val) => callbacks.onExtendedFieldChange('renderingSpeed', val),
-                        )}
-                    >
-                      <en-select-option value="DEFAULT">Default</en-select-option>
-                      <en-select-option value="TURBO">Turbo</en-select-option>
-                      <en-select-option value="QUALITY">Quality</en-select-option>
-                    </en-select>
+      <en-accordion id="extended-api-accordion">
+        <en-accordion-item value="extended-ideogram-api">
+          <span slot="label">Extended Ideogram API Envelope Controls</span>
+          <div class="accordion-body">
+            <p class="helper-note">
+              Serialized in the form transport payload for full Ideogram API expansion; automatically omitted from local DiffusionBear requests to prevent HTTP 422 unknown-field rejection.
+            </p>
+            ${keyed(
+              formRevision,
+              html`
+                <div class="field-row-3 prop-grid-auto">
+                  <en-select
+                    id="field-rendering-speed"
+                    name="rendering_speed"
+                    label="Rendering Speed"
+                    value=${draft.generation.renderingSpeed}
+                    @en-change=${(event: Event) =>
+                      observeAcceptedChange(
+                        event,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => callbacks.onExtendedFieldChange('renderingSpeed', val),
+                      )}
+                  >
+                    <en-select-option value="DEFAULT">Default</en-select-option>
+                    <en-select-option value="TURBO">Turbo</en-select-option>
+                    <en-select-option value="QUALITY">Quality</en-select-option>
+                  </en-select>
 
-                    <en-select
-                      id="field-api-style-type"
-                      name="style_type"
-                      label="Ideogram API Style Type"
-                      value=${draft.generation.apiStyleType}
-                      @en-change=${(event: Event) =>
-                        observeAcceptedChange(
-                          event,
-                          (host: HTMLElement & { value: string }) => host.value,
-                          (val) => callbacks.onExtendedFieldChange('apiStyleType', val),
-                        )}
-                    >
-                      <en-select-option value="AUTO">Auto</en-select-option>
-                      <en-select-option value="GENERAL">General</en-select-option>
-                      <en-select-option value="REALISTIC">Realistic</en-select-option>
-                      <en-select-option value="DESIGN">Design</en-select-option>
-                      <en-select-option value="RENDER_3D">3D Render</en-select-option>
-                      <en-select-option value="ANIME">Anime</en-select-option>
-                    </en-select>
+                  <en-select
+                    id="field-api-style-type"
+                    name="style_type"
+                    label="Ideogram API Style Type"
+                    value=${draft.generation.apiStyleType}
+                    @en-change=${(event: Event) =>
+                      observeAcceptedChange(
+                        event,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => callbacks.onExtendedFieldChange('apiStyleType', val),
+                      )}
+                  >
+                    <en-select-option value="AUTO">Auto</en-select-option>
+                    <en-select-option value="GENERAL">General</en-select-option>
+                    <en-select-option value="REALISTIC">Realistic</en-select-option>
+                    <en-select-option value="DESIGN">Design</en-select-option>
+                    <en-select-option value="RENDER_3D">3D Render</en-select-option>
+                    <en-select-option value="ANIME">Anime</en-select-option>
+                  </en-select>
 
-                    <en-number-field
-                      id="field-generation-num-images"
-                      name="num_images"
-                      label="Candidate Count"
-                      min="1"
-                      max="8"
-                      step="1"
-                      value=${draft.generation.numImages}
-                      decrement-label="Decrease candidate count"
-                      increment-label="Increase candidate count"
-                      @en-change=${(event: Event) =>
-                        observeAcceptedChange(
-                          event,
-                          (host: HTMLElement & { value: string }) => host.value,
-                          (val) => callbacks.onExtendedFieldChange('numImages', val),
-                        )}
-                    ></en-number-field>
-                  </div>
+                  <en-number-field
+                    id="field-generation-num-images"
+                    name="num_images"
+                    label="Candidate Count"
+                    min="1"
+                    max="8"
+                    step="1"
+                    value=${draft.generation.numImages}
+                    decrement-label="Decrease candidate count"
+                    increment-label="Increase candidate count"
+                    @en-change=${(event: Event) =>
+                      observeAcceptedChange(
+                        event,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => callbacks.onExtendedFieldChange('numImages', val),
+                      )}
+                  ></en-number-field>
+                </div>
 
-                  <div class="field-row-2">
-                    <en-text-field
-                      id="field-negative-prompt"
-                      name="negative_prompt"
-                      label="Negative Prompt (Ideogram Cloud Envelope)"
-                      autocomplete="off"
-                      placeholder="Optional negative terms for cloud endpoints…"
-                      value=${draft.generation.negativePrompt}
-                      description="Ideogram 4.6 Dev local DiT has supports_negative=false; express exclusions directly inside lighting and background."
-                      @en-input=${(event: Event) =>
-                        observeLiveDraftInput(event, (val) =>
-                          callbacks.onExtendedFieldChange('negativePrompt', val),
-                        )}
-                      @en-change=${(event: Event) =>
-                        observeAcceptedChange(
-                          event,
-                          (host: HTMLElement & { value: string }) => host.value,
-                          (val) => callbacks.onExtendedFieldChange('negativePrompt', val),
-                        )}
-                    ></en-text-field>
+                <div class="field-row-2 prop-grid-auto">
+                  <en-text-field
+                    id="field-negative-prompt"
+                    name="negative_prompt"
+                    label="Negative Prompt (Ideogram Cloud Envelope)"
+                    autocomplete="off"
+                    placeholder="Optional negative terms for cloud endpoints…"
+                    value=${draft.generation.negativePrompt}
+                    description="Ideogram 4.6 Dev local DiT has supports_negative=false; express exclusions directly inside lighting and background."
+                    @en-input=${(event: Event) =>
+                      observeLiveDraftInput(event, (val) =>
+                        callbacks.onExtendedFieldChange('negativePrompt', val),
+                      )}
+                    @en-change=${(event: Event) =>
+                      observeAcceptedChange(
+                        event,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => callbacks.onExtendedFieldChange('negativePrompt', val),
+                      )}
+                  ></en-text-field>
 
-                    <en-number-field
-                      id="field-image-weight"
-                      name="image_weight"
-                      label="Remix Image Weight (1–100)"
-                      min="1"
-                      max="100"
-                      step="1"
-                      value=${draft.generation.imageWeight}
-                      description="Used when operation is Image Remix."
-                      decrement-label="Decrease image weight"
-                      increment-label="Increase image weight"
-                      @en-change=${(event: Event) =>
-                        observeAcceptedChange(
-                          event,
-                          (host: HTMLElement & { value: string }) => host.value,
-                          (val) => callbacks.onExtendedFieldChange('imageWeight', val),
-                        )}
-                    ></en-number-field>
-                  </div>
-                `,
-              )}
-            </div>
-          </en-accordion-item>
-        </en-accordion>
+                  <en-number-field
+                    id="field-image-weight"
+                    name="image_weight"
+                    label="Remix Image Weight (1–100)"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value=${draft.generation.imageWeight}
+                    description="Used when operation is Image Remix."
+                    decrement-label="Decrease image weight"
+                    increment-label="Increase image weight"
+                    @en-change=${(event: Event) =>
+                      observeAcceptedChange(
+                        event,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => callbacks.onExtendedFieldChange('imageWeight', val),
+                      )}
+                  ></en-number-field>
+                </div>
+              `,
+            )}
+          </div>
+        </en-accordion-item>
+      </en-accordion>
+    </div>
+  `;
+
+  if (bare) {
+    return body;
+  }
+
+  return html`
+    <en-card class="form-section-card">
+      <div slot="header" class="section-card-header">
+        <div>
+          <h2 class="section-heading">Operation &amp; Generation Envelope</h2>
+          <p class="section-subtitle">
+            Request parameters stay strictly in the form envelope outside the serialized JSON caption.
+          </p>
+        </div>
+        ${statusBadge}
       </div>
+      ${body}
     </en-card>
   `;
 }

@@ -5,6 +5,8 @@ import { render } from 'lit';
 import { canvasRootTemplate } from '../components/define-canvas.js';
 import type { IdeogramCanvasApp } from '../components/ideogram-canvas-app.js';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
+import { loadCanvasUiPreferences } from '../state/workspace-storage.js';
+import { installIdeogramStudioThemeInBrowser } from '../theme/studio-theme.js';
 
 function readCanvasBootstrap(): IdeogramCanvasInitialBootstrap | undefined {
   const script = document.getElementById('ideogram-canvas-bootstrap');
@@ -17,6 +19,7 @@ function readCanvasBootstrap(): IdeogramCanvasInitialBootstrap | undefined {
 }
 
 function mountCanvasStudio(): void {
+  installIdeogramStudioThemeInBrowser(loadCanvasUiPreferences().appearance);
   const container = document.getElementById('app');
   if (!container) return;
 

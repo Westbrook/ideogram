@@ -483,3 +483,303 @@ test('flags interrelated prompt drift on element removal and normalizes via Olla
   const postNormAxe = await new AxeBuilder({ page }).analyze();
   expect(postNormAxe.violations).toEqual([]);
 });
+
+test('fills 100% viewport across all workspace states, prevents number-field and topbar overflow/overlap, resizes panels horizontally and vertically, and toggles debug telemetry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Debug UI is hidden by default and toggles cleanly on/off
+  await expect(page.getByTestId('debug-telemetry-bar')).toHaveCount(0);
+  await page.locator('#toggle-debug-ui-button').locator('button').click();
+  await expect(page.getByTestId('debug-telemetry-bar')).toBeVisible();
+  const debugOnAxe = await new AxeBuilder({ page }).analyze();
+  expect(debugOnAxe.violations).toEqual([]);
+  await page.locator('#toggle-debug-ui-button').locator('button').click();
+  await expect(page.getByTestId('debug-telemetry-bar')).toHaveCount(0);
+
+  // 2. Envelope inspector has no nested en-card and keeps all en-number-field steppers inside their frame without overlap
+  await page.locator('#layer-btn-envelope').click();
+  await expect(page.getByTestId('jit-panel-envelope')).toBeVisible();
+
+  const envelopeGeometry = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const inspector = app?.shadowRoot?.querySelector('ideogram-jit-inspector');
+    const envelope = inspector?.shadowRoot?.querySelector('[data-testid="jit-panel-envelope"]');
+    const nestedCards = envelope?.querySelectorAll('en-card').length ?? -1;
+
+    const checkNumberField = (id: string) => {
+      const host = inspector?.shadowRoot?.querySelector(id) as HTMLElement | null;
+      const stepper = host?.shadowRoot?.querySelector('[part~="stepper"]') as HTMLElement | null;
+      const control = host?.shadowRoot?.querySelector('[part~="control"]') as HTMLElement | null;
+      const dec = host?.shadowRoot?.querySelector('[part~="decrement"]') as HTMLElement | null;
+      const inc = host?.shadowRoot?.querySelector('[part~="increment"]') as HTMLElement | null;
+      if (!host || !stepper || !control || !dec || !inc) {
+        return { found: false, overflowsStepper: true, controlWidth: 0, rect: null };
+      }
+      const sRect = stepper.getBoundingClientRect();
+      const cRect = control.getBoundingClientRect();
+      const dRect = dec.getBoundingClientRect();
+      const iRect = inc.getBoundingClientRect();
+      const hRect = host.getBoundingClientRect();
+      const overflowsStepper =
+        dRect.left < sRect.left - 1.5 ||
+        iRect.right > sRect.right + 1.5 ||
+        sRect.right > hRect.right + 1.5;
+      return {
+        found: true,
+        overflowsStepper,
+        controlWidth: cRect.width,
+        rect: { left: hRect.left, right: hRect.right, top: hRect.top, bottom: hRect.bottom },
+      };
+    };
+
+    const widthField = checkNumberField('#field-generation-width');
+    const heightField = checkNumberField('#field-generation-height');
+    const stepsField = checkNumberField('#field-generation-steps');
+    const seedField = checkNumberField('#field-generation-seed');
+
+    const rectsOverlap = (
+      a: { left: number; right: number; top: number; bottom: number } | null,
+      b: { left: number; right: number; top: number; bottom: number } | null,
+    ) => {
+      if (!a || !b) return true;
+      const horiz = a.left < b.right - 1 && a.right > b.left + 1;
+      const vert = a.top < b.bottom - 1 && a.bottom > b.top + 1;
+      return horiz && vert;
+    };
+
+    return {
+      nestedCards,
+      widthField,
+      heightField,
+      stepsField,
+      seedField,
+      widthOverlapsHeight: rectsOverlap(widthField.rect, heightField.rect),
+      stepsOverlapsSeed: rectsOverlap(stepsField.rect, seedField.rect),
+    };
+  });
+
+  expect(envelopeGeometry.nestedCards).toBe(0);
+  expect(envelopeGeometry.widthField.found).toBe(true);
+  expect(envelopeGeometry.widthField.overflowsStepper).toBe(false);
+  expect(envelopeGeometry.widthField.controlWidth).toBeGreaterThanOrEqual(36);
+  expect(envelopeGeometry.heightField.overflowsStepper).toBe(false);
+  expect(envelopeGeometry.heightField.controlWidth).toBeGreaterThanOrEqual(36);
+  expect(envelopeGeometry.stepsField.overflowsStepper).toBe(false);
+  expect(envelopeGeometry.seedField.overflowsStepper).toBe(false);
+  expect(envelopeGeometry.widthOverlapsHeight).toBe(false);
+  expect(envelopeGeometry.stepsOverlapsSeed).toBe(false);
+
+  // 3. Resize left layer panel horizontally via #left-panel-splitter
+  const readLeftWidth = () =>
+    page.evaluate(() => {
+      const app = document.querySelector('ideogram-canvas-app');
+      return (
+        app?.shadowRoot?.querySelector('#layers-outline-pane')?.getBoundingClientRect().width ?? 0
+      );
+    });
+  const initialLeftWidth = await readLeftWidth();
+  const leftSplitterBox = await page.locator('#left-panel-splitter').boundingBox();
+  if (!leftSplitterBox) throw new Error('Missing #left-panel-splitter');
+  await page.mouse.move(
+    leftSplitterBox.x + leftSplitterBox.width / 2,
+    leftSplitterBox.y + leftSplitterBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(leftSplitterBox.x + 110, leftSplitterBox.y + leftSplitterBox.height / 2, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  const widenedLeftWidth = await readLeftWidth();
+  expect(widenedLeftWidth).toBeGreaterThan(initialLeftWidth + 40);
+
+  // 4. Resize right-docked inspector horizontally via #inspector-panel-splitter
+  const readInspectorRect = () =>
+    page.evaluate(() => {
+      const app = document.querySelector('ideogram-canvas-app');
+      const rect = app?.shadowRoot?.querySelector('#inspector-pane')?.getBoundingClientRect();
+      return {
+        width: rect?.width ?? 0,
+        height: rect?.height ?? 0,
+        appHeight: app?.getBoundingClientRect().height ?? 0,
+        innerHeight: window.innerHeight,
+      };
+    });
+  const initialInspector = await readInspectorRect();
+  expect(Math.round(initialInspector.appHeight)).toBe(initialInspector.innerHeight);
+
+  const rightSplitterBox = await page.locator('#inspector-panel-splitter').boundingBox();
+  if (!rightSplitterBox) throw new Error('Missing #inspector-panel-splitter');
+  await page.mouse.move(
+    rightSplitterBox.x + rightSplitterBox.width / 2,
+    rightSplitterBox.y + rightSplitterBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    rightSplitterBox.x - 120,
+    rightSplitterBox.y + rightSplitterBox.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  const widenedRightInspector = await readInspectorRect();
+  expect(widenedRightInspector.width).toBeGreaterThan(initialInspector.width + 50);
+
+  // 5. Switch inspector to Bottom dock, verify full-page fill, and resize vertically via #inspector-panel-splitter
+  await page.locator('#toggle-inspector-dock-button').locator('button').click();
+  const bottomInitial = await readInspectorRect();
+  expect(Math.round(bottomInitial.appHeight)).toBe(bottomInitial.innerHeight);
+
+  const bottomSplitterBox = await page.locator('#inspector-panel-splitter').boundingBox();
+  if (!bottomSplitterBox) throw new Error('Missing bottom #inspector-panel-splitter');
+  await page.mouse.move(
+    bottomSplitterBox.x + bottomSplitterBox.width / 2,
+    bottomSplitterBox.y + bottomSplitterBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bottomSplitterBox.x + bottomSplitterBox.width / 2,
+    bottomSplitterBox.y - 95,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  const tallerBottomInspector = await readInspectorRect();
+  expect(tallerBottomInspector.height).toBeGreaterThan(bottomInitial.height + 45);
+  expect(Math.round(tallerBottomInspector.appHeight)).toBe(tallerBottomInspector.innerHeight);
+
+  await page.locator('#field-generation-magic-prompt').scrollIntoViewIfNeeded();
+  const bottomDockAxe = await new AxeBuilder({ page }).analyze();
+  expect(bottomDockAxe.violations).toEqual([]);
+
+  // 6. Collapse left panel into Compact Icon Rail and verify full-page fill + zero axe violations
+  await page.locator('#collapse-left-rail-button').click();
+  await expect(page.locator('#expand-left-rail-button')).toBeVisible();
+  const railCheck = await readInspectorRect();
+  expect(Math.round(railCheck.appHeight)).toBe(railCheck.innerHeight);
+  const compactRailAxe = await new AxeBuilder({ page }).analyze();
+  expect(compactRailAxe.violations).toEqual([]);
+
+  // 7. Intermediate (1024px, 820px) and mobile (390px) viewports keep topbar & mobile layer bar free of overflow or overlap
+  for (const vp of [
+    { width: 1024, height: 800 },
+    { width: 820, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(vp);
+    const chromeMetrics = await page.evaluate(() => {
+      const app = document.querySelector('ideogram-canvas-app');
+      const appRect = app?.getBoundingClientRect();
+      const leftRect = app?.shadowRoot?.querySelector('.topbar-left')?.getBoundingClientRect();
+      const rightRect = app?.shadowRoot?.querySelector('.topbar-right')?.getBoundingClientRect();
+      const mobileBar = app?.shadowRoot?.querySelector('.mobile-layer-bar') as HTMLElement | null;
+      return {
+        appFillsHeight: Math.round(appRect?.height ?? 0) === window.innerHeight,
+        appFillsWidth: Math.round(appRect?.width ?? 0) === window.innerWidth,
+        topbarGap: leftRect && rightRect ? rightRect.left - leftRect.right : 0,
+        rightWithinViewport: rightRect ? rightRect.right <= window.innerWidth + 1 : false,
+        mobileBarOverflowX:
+          mobileBar && getComputedStyle(mobileBar).display !== 'none'
+            ? mobileBar.scrollWidth - mobileBar.clientWidth
+            : 0,
+      };
+    });
+    expect(chromeMetrics.appFillsHeight).toBe(true);
+    expect(chromeMetrics.appFillsWidth).toBe(true);
+    expect(chromeMetrics.topbarGap).toBeGreaterThanOrEqual(0);
+    expect(chromeMetrics.rightWithinViewport).toBe(true);
+    expect(chromeMetrics.mobileBarOverflowX).toBeLessThanOrEqual(1);
+  }
+});
+
+test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and shares archived generations from Form Studio onto the WebGPU canvas', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // 1. Generate an image in Form Studio (/) so it archives into shared IndexedDB
+  await page.goto(studioServer.url);
+  await page.locator('#submit-generate-button').locator('button').click();
+  await expect(page.locator('#form-generations-archive-trigger')).toContainText('Generations (1)', {
+    timeout: 10000,
+  });
+
+  // 2. Navigate to Canvas Studio (/canvas) -> verify shared generation automatically hydrates & renders onto the WebGPU canvas!
+  await page.locator('#open-canvas-studio-link').click();
+  await expect(page.getByRole('heading', { name: 'Ideogram Canvas' })).toBeVisible();
+  await expect(page.locator('#generations-drawer-trigger')).toContainText('Generations (1)');
+
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+            store: { deconstruction: { get: () => { placeholderVisible: boolean } } };
+          };
+          const canvas = app?.shadowRoot?.querySelector('ideogram-webgpu-canvas') as
+            | (HTMLElement & { renderer: { hasLoadedBitmap: boolean } })
+            | null;
+          return {
+            placeholderVisible: app?.store.deconstruction.get().placeholderVisible ?? false,
+            hasLoadedBitmap: canvas?.renderer.hasLoadedBitmap ?? false,
+          };
+        }),
+      { timeout: 8000 },
+    )
+    .toEqual({ placeholderVisible: true, hasLoadedBitmap: true });
+
+  // 3. Test Undo & Redo across canvas bbox edits (toolbar buttons + keyboard shortcut)
+  const bbox1 = page.locator('#canvas-bbox-el-1');
+  await bbox1.click();
+  const xMinInput = page.locator('#field-element-0-bbox-xmin').locator('input');
+  await expect(xMinInput).toHaveValue('210');
+
+  await bbox1.focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(xMinInput).toHaveValue('235');
+
+  const undoBtn = page.locator('#undo-button').locator('button');
+  const redoBtn = page.locator('#redo-button').locator('button');
+  await expect(undoBtn).toBeEnabled();
+  await undoBtn.click();
+  await expect(xMinInput).toHaveValue('210');
+
+  await expect(redoBtn).toBeEnabled();
+  await redoBtn.click();
+  await expect(xMinInput).toHaveValue('235');
+
+  // Keyboard Ctrl/Cmd+Z also undoes cleanly
+  await bbox1.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(xMinInput).toHaveValue('210');
+
+  // 4. Save a named JSON prompt to IndexedDB, reload /canvas, and verify persistence + restoration
+  await page.locator('#layer-btn-style').click();
+  await page
+    .locator('#field-style-aesthetics')
+    .locator('input')
+    .fill('IndexedDB Saved Studio Aesthetics');
+
+  await page.locator('#prompts-drawer-trigger').locator('button').click();
+  const titleInput = page.locator('#save-prompt-title-input').locator('input');
+  await expect(titleInput).toBeVisible();
+  await titleInput.fill('Kiln Shelf Study v2');
+  await page.locator('#save-prompt-confirm-button').locator('button').click();
+  await expect(page.getByTestId('saved-prompts-list')).toContainText('Kiln Shelf Study v2');
+
+  // Reload page -> reset draft via preset, then load saved prompt from IndexedDB
+  await page.reload();
+  await expect(page.locator('#prompts-drawer-trigger')).toContainText('Prompts (1)');
+  await page.locator('#prompts-drawer-trigger').locator('button').click();
+  await expect(page.getByTestId('saved-prompts-list')).toContainText('Kiln Shelf Study v2');
+  await page
+    .getByTestId('saved-prompts-list')
+    .getByRole('button', { name: 'Load' })
+    .first()
+    .click();
+
+  await page.locator('#layer-btn-style').click();
+  await expect(page.locator('#field-style-aesthetics').locator('input')).toHaveValue(
+    'IndexedDB Saved Studio Aesthetics',
+  );
+});

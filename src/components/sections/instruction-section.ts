@@ -181,12 +181,112 @@ function renderInstructionList(
   `;
 }
 
+export interface InstructionSectionOptions {
+  readonly bare?: boolean;
+}
+
 export function renderMediaAttachmentsSection(
   draft: IdeogramFormDraft,
   callbacks: InstructionSectionCallbacks,
+  options?: InstructionSectionOptions,
 ): TemplateResult | typeof nothing {
+  const bare = options?.bare ?? false;
   const opSpec = IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation);
   if (!opSpec?.acceptsFiles) return nothing;
+
+  const body = html`
+    <div class="section-grid">
+      <div class="field-row-2 prop-grid-auto">
+        <en-file-upload
+          id="field-reference-images"
+          name="reference_images"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          max-file-size="10485760"
+          @en-change=${(event: Event) =>
+            observeAcceptedChange(
+              event,
+              (host: HTMLElement & { files: readonly File[] }) => host.files,
+              (files) => callbacks.onFilesChange('referenceImages', toUploadedMeta(files)),
+            )}
+        >
+          <span slot="label">Reference Images</span>
+          <span slot="description">PNG, JPEG, or WebP up to 10&nbsp;MB each.</span>
+        </en-file-upload>
+
+        <en-file-upload
+          id="field-mask-image"
+          name="mask"
+          accept="image/png,image/webp"
+          max-file-size="10485760"
+          @en-change=${(event: Event) =>
+            observeAcceptedChange(
+              event,
+              (host: HTMLElement & { files: readonly File[] }) => host.files,
+              (files) =>
+                callbacks.onMaskFileChange(files[0] ? (toUploadedMeta(files)[0] ?? null) : null),
+            )}
+        >
+          <span slot="label">Inpaint Mask (Optional)</span>
+          <span slot="description">Single mask image matching source dimensions.</span>
+        </en-file-upload>
+      </div>
+
+      <en-accordion id="extended-media-accordion">
+        <en-accordion-item value="style-and-character-refs">
+          <span slot="label">Style &amp; Character Reference Uploads</span>
+          <div class="accordion-body field-row-2 prop-grid-auto">
+            <en-file-upload
+              id="field-style-reference-images"
+              name="style_reference_images"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              max-file-size="10485760"
+              @en-change=${(event: Event) =>
+                observeAcceptedChange(
+                  event,
+                  (host: HTMLElement & { files: readonly File[] }) => host.files,
+                  (files) => callbacks.onFilesChange('styleReferenceImages', toUploadedMeta(files)),
+                )}
+            >
+              <span slot="label">Style References</span>
+              <span slot="description">Visual style exemplars for Ideogram API endpoints.</span>
+            </en-file-upload>
+
+            <en-file-upload
+              id="field-character-reference-images"
+              name="character_reference_images"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              max-file-size="10485760"
+              @en-change=${(event: Event) =>
+                observeAcceptedChange(
+                  event,
+                  (host: HTMLElement & { files: readonly File[] }) => host.files,
+                  (files) =>
+                    callbacks.onFilesChange('characterReferenceImages', toUploadedMeta(files)),
+                )}
+            >
+              <span slot="label">Character References</span>
+              <span slot="description">Subject consistency references across scenes.</span>
+            </en-file-upload>
+          </div>
+        </en-accordion-item>
+      </en-accordion>
+    </div>
+  `;
+
+  if (bare) {
+    return html`
+      <section class="prop-group" aria-label="Reference and mask media">
+        <div class="prop-group-header">
+          <h3 class="prop-group-title">Reference &amp; Mask Media</h3>
+          <en-badge variant="accent">multipart/form-data</en-badge>
+        </div>
+        ${body}
+      </section>
+    `;
+  }
 
   return html`
     <en-card class="form-section-card">
@@ -199,87 +299,7 @@ export function renderMediaAttachmentsSection(
         </div>
         <en-badge variant="accent">multipart/form-data</en-badge>
       </div>
-
-      <div class="section-grid">
-        <div class="field-row-2">
-          <en-file-upload
-            id="field-reference-images"
-            name="reference_images"
-            accept="image/png,image/jpeg,image/webp"
-            multiple
-            max-file-size="10485760"
-            @en-change=${(event: Event) =>
-              observeAcceptedChange(
-                event,
-                (host: HTMLElement & { files: readonly File[] }) => host.files,
-                (files) => callbacks.onFilesChange('referenceImages', toUploadedMeta(files)),
-              )}
-          >
-            <span slot="label">Reference Images</span>
-            <span slot="description">PNG, JPEG, or WebP up to 10&nbsp;MB each.</span>
-          </en-file-upload>
-
-          <en-file-upload
-            id="field-mask-image"
-            name="mask"
-            accept="image/png,image/webp"
-            max-file-size="10485760"
-            @en-change=${(event: Event) =>
-              observeAcceptedChange(
-                event,
-                (host: HTMLElement & { files: readonly File[] }) => host.files,
-                (files) =>
-                  callbacks.onMaskFileChange(files[0] ? (toUploadedMeta(files)[0] ?? null) : null),
-              )}
-          >
-            <span slot="label">Inpaint Mask (Optional)</span>
-            <span slot="description">Single mask image matching source dimensions.</span>
-          </en-file-upload>
-        </div>
-
-        <en-accordion id="extended-media-accordion">
-          <en-accordion-item value="style-and-character-refs">
-            <span slot="label">Style &amp; Character Reference Uploads</span>
-            <div class="accordion-body field-row-2">
-              <en-file-upload
-                id="field-style-reference-images"
-                name="style_reference_images"
-                accept="image/png,image/jpeg,image/webp"
-                multiple
-                max-file-size="10485760"
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { files: readonly File[] }) => host.files,
-                    (files) =>
-                      callbacks.onFilesChange('styleReferenceImages', toUploadedMeta(files)),
-                  )}
-              >
-                <span slot="label">Style References</span>
-                <span slot="description">Visual style exemplars for Ideogram API endpoints.</span>
-              </en-file-upload>
-
-              <en-file-upload
-                id="field-character-reference-images"
-                name="character_reference_images"
-                accept="image/png,image/jpeg,image/webp"
-                multiple
-                max-file-size="10485760"
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { files: readonly File[] }) => host.files,
-                    (files) =>
-                      callbacks.onFilesChange('characterReferenceImages', toUploadedMeta(files)),
-                  )}
-              >
-                <span slot="label">Character References</span>
-                <span slot="description">Subject consistency references across scenes.</span>
-              </en-file-upload>
-            </div>
-          </en-accordion-item>
-        </en-accordion>
-      </div>
+      ${body}
     </en-card>
   `;
 }
@@ -288,7 +308,91 @@ export function renderInstructionCaptionSection(
   draft: IdeogramFormDraft,
   formRevision: number,
   callbacks: InstructionSectionCallbacks,
+  options?: InstructionSectionOptions,
 ): TemplateResult {
+  const bare = options?.bare ?? false;
+  const body = html`
+    <div class="section-grid">
+      ${keyed(
+        formRevision,
+        html`
+          <en-textarea
+            id="field-high-level-instruction"
+            name="high_level_instruction"
+            label="High-Level Edit Instruction"
+            required
+            placeholder="Replace the upper-right neon sign while keeping subjects and lighting identical…"
+            value=${draft.instruction.highLevelInstruction}
+            @en-input=${(event: Event) =>
+              observeLiveDraftInput(event, (val) => callbacks.onHighLevelInstructionChange(val))}
+            @en-change=${(event: Event) =>
+              observeAcceptedChange(
+                event,
+                (host: HTMLElement & { value: string }) => host.value,
+                (val) => callbacks.onHighLevelInstructionChange(val),
+              )}
+          ></en-textarea>
+        `,
+      )}
+
+      ${renderInstructionList(
+        'Content Change Instructions',
+        'Targeted additions, replacements, or text edits.',
+        'contentChanges',
+        'content_changes',
+        draft.instruction.contentChanges,
+        'object_replace',
+        formRevision,
+        callbacks,
+      )}
+
+      ${renderInstructionList(
+        'Content That Stays The Same',
+        'Subjects, props, and architecture that must remain untouched.',
+        'contentPreserved',
+        'content_preserved',
+        draft.instruction.contentPreserved,
+        'preserve',
+        formRevision,
+        callbacks,
+      )}
+
+      ${renderInstructionList(
+        'Style Change Instructions',
+        'Optional lighting, color grade, or medium modifications.',
+        'styleChanges',
+        'style_changes',
+        draft.instruction.styleChanges,
+        'style_change',
+        formRevision,
+        callbacks,
+      )}
+
+      ${renderInstructionList(
+        'Style That Stays The Same',
+        'Film stock, camera angle, depth of field, and tone to preserve.',
+        'stylePreserved',
+        'style_preserved',
+        draft.instruction.stylePreserved,
+        'preserve',
+        formRevision,
+        callbacks,
+      )}
+    </div>
+  `;
+
+  if (bare) {
+    return html`
+      <section class="prop-group" aria-label="Reference editing instruction caption">
+        <div class="prop-group-header">
+          <h3 class="prop-group-title">Instruction Caption</h3>
+          <en-badge variant="neutral">instruction_caption</en-badge>
+        </div>
+        ${body}
+      </section>
+    `;
+  }
+
   return html`
     <en-card class="form-section-card">
       <div slot="header" class="section-card-header">
@@ -300,74 +404,7 @@ export function renderInstructionCaptionSection(
         </div>
         <en-badge variant="neutral">instruction_caption</en-badge>
       </div>
-
-      <div class="section-grid">
-        ${keyed(
-          formRevision,
-          html`
-            <en-textarea
-              id="field-high-level-instruction"
-              name="high_level_instruction"
-              label="High-Level Edit Instruction"
-              required
-              placeholder="Replace the upper-right neon sign while keeping subjects and lighting identical…"
-              value=${draft.instruction.highLevelInstruction}
-              @en-input=${(event: Event) =>
-                observeLiveDraftInput(event, (val) => callbacks.onHighLevelInstructionChange(val))}
-              @en-change=${(event: Event) =>
-                observeAcceptedChange(
-                  event,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => callbacks.onHighLevelInstructionChange(val),
-                )}
-            ></en-textarea>
-          `,
-        )}
-
-        ${renderInstructionList(
-          'Content Change Instructions',
-          'Targeted additions, replacements, or text edits.',
-          'contentChanges',
-          'content_changes',
-          draft.instruction.contentChanges,
-          'object_replace',
-          formRevision,
-          callbacks,
-        )}
-
-        ${renderInstructionList(
-          'Content That Stays The Same',
-          'Subjects, props, and architecture that must remain untouched.',
-          'contentPreserved',
-          'content_preserved',
-          draft.instruction.contentPreserved,
-          'preserve',
-          formRevision,
-          callbacks,
-        )}
-
-        ${renderInstructionList(
-          'Style Change Instructions',
-          'Optional lighting, color grade, or medium modifications.',
-          'styleChanges',
-          'style_changes',
-          draft.instruction.styleChanges,
-          'style_change',
-          formRevision,
-          callbacks,
-        )}
-
-        ${renderInstructionList(
-          'Style That Stays The Same',
-          'Film stock, camera angle, depth of field, and tone to preserve.',
-          'stylePreserved',
-          'style_preserved',
-          draft.instruction.stylePreserved,
-          'preserve',
-          formRevision,
-          callbacks,
-        )}
-      </div>
+      ${body}
     </en-card>
   `;
 }

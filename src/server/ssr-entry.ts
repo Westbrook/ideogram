@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
+import { getIdeogramStudioThemeCss, IDEOGRAM_STUDIO_THEME_NAME } from '../theme/studio-theme.js';
 
 const require = createRequire(import.meta.url);
 
@@ -136,31 +137,34 @@ export async function renderCanvasStudioHtmlDocument(
     loadEnReveDefaultTokensCss(),
     renderCanvasStudioComponentMarkup(options?.bootstrap),
   ]);
+  const studioThemeCss = getIdeogramStudioThemeCss();
 
   const scriptSrc = options?.clientScriptSrc ?? '/src/client/canvas-main.ts';
   const extraHead = options?.extraHeadTags ?? '';
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141413" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111317" />
     <meta
       name="description"
       content="WebGPU canvas-based Ideogram 4.6 Dev structured JSON design application with just-in-time paneling, GPU placeholder deconstruction, and Ollama prompt coherency."
     />
     <title>Ideogram 4.6 Dev Canvas Design Studio</title>
     <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
     <style>
       html, body, #app {
         margin: 0;
         padding: 0;
         inline-size: 100%;
-        block-size: 100dvh;
+        block-size: 100%;
+        min-block-size: 100dvh;
         max-block-size: 100dvh;
         overflow: hidden;
         background: var(--en-color-canvas, Canvas);

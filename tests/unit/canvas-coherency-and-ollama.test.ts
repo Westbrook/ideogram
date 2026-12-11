@@ -8,6 +8,10 @@ import {
   createDiveBarPlaybookDraft,
   createFocusedPhotoStudioDraft,
 } from '../../src/state/ideogram-presets.js';
+import {
+  getIdeogramStudioThemePair,
+  IDEOGRAM_STUDIO_THEME_NAME,
+} from '../../src/theme/studio-theme.js';
 
 interface Parse5Node {
   readonly nodeName: string;
@@ -374,5 +378,155 @@ describe('Ollama d1-omni:2b (/v1/systemone) & qwen4:latest (/api/chat) server en
       unknown
     >;
     expect(Object.keys(compiledCaption)).toEqual([...TOP_LEVEL_KEY_ORDER]);
+  });
+});
+
+function findAstNode(
+  node: Parse5Node,
+  predicate: (candidate: Parse5Node) => boolean,
+): Parse5Node | null {
+  if (predicate(node)) return node;
+  for (const child of node.childNodes ?? []) {
+    const found = findAstNode(child, predicate);
+    if (found) return found;
+  }
+  if (node.content) {
+    const found = findAstNode(node.content, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+
+describe('En Reve compact studio theme & Undo/Redo workspace history contracts', () => {
+  it('resolves the ideogram-studio light/dark paired theme in compact density with zero token diagnostics and emits SSR theme scope', async () => {
+    const pair = getIdeogramStudioThemePair();
+    expect(pair.name).toBe(IDEOGRAM_STUDIO_THEME_NAME);
+    expect(pair.light.density).toBe('compact');
+    expect(pair.dark.density).toBe('compact');
+    expect(pair.light.diagnostics).toEqual([]);
+    expect(pair.dark.diagnostics).toEqual([]);
+
+    const handler = createIdeogramRequestHandler({
+      diffusionBear: {
+        fetchImpl: async () => new Response('[]', { status: 200 }),
+      },
+      ollama: {
+        fetchImpl: async () => new Response('{"models":[]}', { status: 200 }),
+      },
+    });
+    const response = await handler(new Request('http://127.0.0.1:4321/canvas', { method: 'GET' }));
+    const docAst = parse(await response.text()) as unknown as Parse5Node;
+
+    const htmlNode = findAstNode(docAst, (n) => n.tagName === 'html');
+    const themeAttr = htmlNode?.attrs?.find((a) => a.name === 'data-en-theme');
+    expect(themeAttr?.value).toBe(IDEOGRAM_STUDIO_THEME_NAME);
+
+    const themeStyleNode = findAstNode(
+      docAst,
+      (n) =>
+        n.tagName === 'style' &&
+        Boolean(
+          n.attrs?.some((a) => a.name === 'id' && a.value === 'en-reve-ideogram-studio-theme'),
+        ),
+    );
+    expect(themeStyleNode).not.toBeNull();
+
+    const inspected = collectTagNamesAndShadowModes(docAst);
+    expect(inspected.tags.has('en-splitter')).toBe(true);
+    expect(inspected.tags.has('en-drawer')).toBe(true);
+    expect(inspected.tags.has('en-accordion')).toBe(true);
+  });
+
+  it('tracks multi-step undo/redo across draft and canvas mutations and coalesces pointer drag transactions into one undo step', () => {
+    const store = new IdeogramCanvasStore({ draft: createFocusedPhotoStudioDraft() });
+    expect(store.snapshot.get().canUndo).toBe(false);
+    expect(store.snapshot.get().canRedo).toBe(false);
+
+    // 1. Add a new object box
+    const createdId = store.addElementAtBBox('obj', [100, 100, 300, 300], {
+      desc: 'Brass gooseneck kettle beside the pour-over setup.',
+    });
+    expect(store.studioStore.draft.get().caption.elements.length).toBe(4);
+    expect(store.snapshot.get().canUndo).toBe(true);
+
+    // 2. Simulate a 5-frame pointer drag wrapped in beginHistoryTransaction / endHistoryTransaction
+    store.beginHistoryTransaction('Move bounding box');
+    store.updateElementBBoxById(createdId, [110, 120, 310, 320]);
+    store.updateElementBBoxById(createdId, [130, 150, 330, 350]);
+    store.updateElementBBoxById(createdId, [160, 200, 360, 400]);
+    store.updateElementBBoxById(createdId, [200, 260, 400, 460]);
+    store.endHistoryTransaction();
+
+    const movedEl = store.studioStore.draft
+      .get()
+      .caption.elements.find((el) => el.id === createdId);
+    expect(movedEl?.yMin).toBe('200');
+    expect(movedEl?.xMin).toBe('260');
+
+    // Single undo() reverts the entire 4-step drag back to [100, 100, 300, 300]
+    expect(store.undo()).toBe(true);
+    expect(store.snapshot.get().canRedo).toBe(true);
+    const revertedDragEl = store.studioStore.draft
+      .get()
+      .caption.elements.find((el) => el.id === createdId);
+    expect(revertedDragEl?.yMin).toBe('100');
+    expect(revertedDragEl?.xMin).toBe('100');
+
+    // Second undo() removes the added element back to the initial 3 elements
+    expect(store.undo()).toBe(true);
+    expect(store.studioStore.draft.get().caption.elements.length).toBe(3);
+    expect(store.snapshot.get().canUndo).toBe(false);
+
+    // Redo x2 restores both the created element and its final dragged coordinates
+    expect(store.redo()).toBe(true);
+    expect(store.studioStore.draft.get().caption.elements.length).toBe(4);
+    expect(store.redo()).toBe(true);
+    const redoneEl = store.studioStore.draft
+      .get()
+      .caption.elements.find((el) => el.id === createdId);
+    expect(redoneEl?.yMin).toBe('200');
+    expect(redoneEl?.xMin).toBe('260');
+  });
+
+  it('activates stored generations onto the GPU placeholder stage even if wireframe-only mode was previously active', () => {
+    const initialDraft = createFocusedPhotoStudioDraft();
+    const store = new IdeogramCanvasStore({ draft: initialDraft });
+    store.setDeconstructionMode('wireframe-only');
+    expect(store.snapshot.get().deconstructionMode).toBe('wireframe-only');
+
+    const validation = store.studioStore.validation.get();
+    store.activateStoredGeneration(
+      {
+        id: 'img_stored_42',
+        sourceSurface: 'form',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        draftAtSubmission: initialDraft,
+        introspection: {
+          jobId: 'job_42',
+          imageId: 'img_stored_42',
+          imageUrl: '/api/images/img_stored_42/file',
+          promptDownloadFilename: 'ideogram-img_stored_42.prompt.json',
+          model: 'ideogram-4.6-dev-fp8',
+          seed: 778899,
+          width: 1024,
+          height: 1024,
+          steps: 12,
+          operation: 'generate',
+          styleBranch: 'photo',
+          stats: validation.stats,
+          prettyPrompt: validation.prettyPrompt,
+          compactPrompt: validation.compactPrompt,
+          caption: validation.caption,
+          warnings: [],
+          completedAt: '2026-12-11T12:00:00.000Z',
+        },
+      },
+      { restorePrompt: false },
+    );
+
+    expect(store.snapshot.get().deconstructionMode).toBe('ghost-deconstruct');
+    expect(store.deconstruction.get().placeholderVisible).toBe(true);
+    expect(store.deconstruction.get().frame?.imageUrl).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 });

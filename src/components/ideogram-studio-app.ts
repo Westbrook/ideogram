@@ -10,6 +10,17 @@ import {
   type IdeogramStudioInitialBootstrap,
   IdeogramStudioStore,
 } from '../state/ideogram-store.js';
+import {
+  archiveGenerationToStorage,
+  deleteSavedPromptFromStorage,
+  deleteStoredGenerationFromStorage,
+  listSavedPrompts,
+  listStoredGenerations,
+  type SavedPromptRecord,
+  type StoredGenerationRecord,
+  savePromptToStorage,
+  subscribeWorkspaceStorageChanges,
+} from '../state/workspace-storage.js';
 import { observeAcceptedChange } from './change-events.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
 
@@ -27,6 +38,9 @@ interface GenerateAsyncAcceptedResponse {
 export class IdeogramStudioApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
+    savedPrompts: { state: true },
+    storedGenerations: { state: true },
+    savePromptTitleDraft: { state: true },
   };
 
   static override styles = css`
@@ -106,7 +120,14 @@ export class IdeogramStudioApp extends LitElement {
       display: flex;
       flex-wrap: wrap;
       align-items: flex-end;
-      gap: 0.75rem;
+      gap: 0.625rem;
+    }
+
+    .header-archive-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
     }
 
     .preset-picker {
@@ -165,6 +186,88 @@ export class IdeogramStudioApp extends LitElement {
       min-inline-size: 0;
     }
 
+    .drawer-stack {
+      display: grid;
+      gap: 1rem;
+      min-inline-size: 0;
+    }
+
+    .drawer-section-title {
+      margin: 0 0 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--en-color-text-muted, oklch(0.45 0 0));
+    }
+
+    .save-prompt-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 0.5rem;
+    }
+
+    .archive-list {
+      display: grid;
+      gap: 0.625rem;
+    }
+
+    .archive-card {
+      display: grid;
+      gap: 0.5rem;
+      padding: 0.75rem;
+      border-radius: var(--en-radius-control, 8px);
+      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .generation-row {
+      display: grid;
+      grid-template-columns: 4.25rem minmax(0, 1fr);
+      gap: 0.75rem;
+      align-items: start;
+    }
+
+    .generation-thumb {
+      inline-size: 4.25rem;
+      block-size: 4.25rem;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
+      background: var(--en-color-canvas, Canvas);
+    }
+
+    .archive-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .archive-card-title {
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 650;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .archive-card-meta {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--en-color-text-muted, oklch(0.45 0 0));
+      font-variant-numeric: tabular-nums;
+    }
+
+    .archive-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.375rem;
+    }
+
     .sr-status {
       position: absolute;
       inline-size: 1px;
@@ -208,8 +311,20 @@ export class IdeogramStudioApp extends LitElement {
   #store = new IdeogramStudioStore();
   #bootstrap?: IdeogramStudioInitialBootstrap;
   #observer?: SignalController<ReturnType<IdeogramStudioStore['snapshot']['get']>>;
+  #unsubscribeStorage?: () => void;
   #activeRunToken = 0;
   #activeAbort?: AbortController;
+
+  declare savedPrompts: readonly SavedPromptRecord[];
+  declare storedGenerations: readonly StoredGenerationRecord[];
+  declare savePromptTitleDraft: string;
+
+  constructor() {
+    super();
+    this.savedPrompts = [];
+    this.storedGenerations = [];
+    this.savePromptTitleDraft = '';
+  }
 
   get store(): IdeogramStudioStore {
     return this.#store;
@@ -230,9 +345,19 @@ export class IdeogramStudioApp extends LitElement {
   override connectedCallback(): void {
     this.#attachObserver();
     super.connectedCallback();
+    if (typeof window !== 'undefined') {
+      void this.#refreshWorkspaceArchive();
+      this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
+        if (topic === 'prompts' || topic === 'generations') {
+          void this.#refreshWorkspaceArchive();
+        }
+      });
+    }
   }
 
   override disconnectedCallback(): void {
+    this.#unsubscribeStorage?.();
+    this.#unsubscribeStorage = undefined;
     this.#cancelActiveRun();
     this.#observer?.dispose();
     this.#observer = undefined;
@@ -242,6 +367,36 @@ export class IdeogramStudioApp extends LitElement {
   #attachObserver(): void {
     this.#observer?.dispose();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+  }
+
+  async #refreshWorkspaceArchive(): Promise<void> {
+    const [prompts, generations] = await Promise.all([listSavedPrompts(), listStoredGenerations()]);
+    this.savedPrompts = prompts;
+    this.storedGenerations = generations;
+  }
+
+  #closeDrawer(drawerId: string): void {
+    const drawer = this.renderRoot.querySelector<HTMLElement & { hide?: () => void }>(
+      `#${drawerId}`,
+    );
+    drawer?.hide?.();
+  }
+
+  async #handleSavePromptFromForm(): Promise<void> {
+    const snap = this.#store.snapshot.get();
+    const fallbackTitle =
+      snap.draft.caption.highLevelDescription.trim().slice(0, 44) || 'Saved Ideogram Prompt';
+    const title = this.savePromptTitleDraft.trim() || fallbackTitle;
+    await savePromptToStorage({
+      title,
+      draft: snap.draft,
+      compactPrompt: snap.validation.compactPrompt,
+      prettyPrompt: snap.validation.prettyPrompt,
+      compactChars: snap.validation.stats.compactChars,
+      estimatedTokens: snap.validation.stats.estimatedTokens,
+    });
+    this.savePromptTitleDraft = '';
+    await this.#refreshWorkspaceArchive();
   }
 
   async refreshModelsStatus(): Promise<void> {
@@ -325,6 +480,9 @@ export class IdeogramStudioApp extends LitElement {
 
       if (payload.status === 'done' && payload.result) {
         this.#store.recordGenerationResult(payload.result);
+        void archiveGenerationToStorage(payload.result, draftSnapshot, 'form').then(() =>
+          this.#refreshWorkspaceArchive(),
+        );
         return;
       }
 
@@ -404,6 +562,9 @@ export class IdeogramStudioApp extends LitElement {
             completedAt: new Date().toISOString(),
           };
           this.#store.recordGenerationResult(pkg);
+          void archiveGenerationToStorage(pkg, draftSnapshot, 'form').then(() =>
+            this.#refreshWorkspaceArchive(),
+          );
           return;
         }
 
@@ -465,9 +626,22 @@ export class IdeogramStudioApp extends LitElement {
           </div>
 
           <div class="header-controls">
-            <a id="open-canvas-studio-link" class="compare-canvas-link" href="/canvas">
-              Compare: Canvas Studio →
-            </a>
+            <div class="header-archive-actions">
+              <en-button id="form-saved-prompts-trigger" variant="secondary" size="small">
+                <en-icon slot="prefix" name="file" size="inherit"></en-icon>
+                <span slot="label">
+                  Saved Prompts${this.savedPrompts.length > 0 ? ` (${this.savedPrompts.length})` : ''}
+                </span>
+              </en-button>
+
+              <en-button id="form-generations-archive-trigger" variant="secondary" size="small">
+                Generations${this.storedGenerations.length > 0 ? ` (${this.storedGenerations.length})` : ''}
+              </en-button>
+
+              <a id="open-canvas-studio-link" class="compare-canvas-link" href="/canvas">
+                Compare: Canvas Studio →
+              </a>
+            </div>
             <div class="preset-picker">
               <en-select
                 id="field-starter-preset"
@@ -505,6 +679,196 @@ export class IdeogramStudioApp extends LitElement {
           ></ideogram-inspector-panel>
         </div>
       </main>
+
+      <en-drawer
+        id="form-saved-prompts-drawer"
+        for="form-saved-prompts-trigger"
+        placement="end"
+        presentation="responsive"
+        label="Saved JSON Prompts (IndexedDB)"
+      >
+        <div class="drawer-stack">
+          <section aria-label="Save current JSON prompt">
+            <h3 class="drawer-section-title">Save Current JSON Prompt</h3>
+            <div class="save-prompt-row">
+              <en-text-field
+                id="form-save-prompt-title"
+                label="Prompt Title"
+                placeholder="Ceramics workbench hero…"
+                value=${this.savePromptTitleDraft}
+                @en-input=${(ev: Event) => {
+                  const target = ev.currentTarget as HTMLElement & { value?: string };
+                  const detail = (ev as CustomEvent<{ value?: string }>).detail;
+                  this.savePromptTitleDraft = detail?.value ?? target.value ?? '';
+                }}
+              ></en-text-field>
+              <en-button
+                id="form-save-prompt-button"
+                variant="primary"
+                size="small"
+                @click=${() => void this.#handleSavePromptFromForm()}
+              >
+                Save Prompt
+              </en-button>
+            </div>
+          </section>
+
+          <section aria-label="Saved prompts library">
+            <h3 class="drawer-section-title">
+              Shared Saved Library (${this.savedPrompts.length})
+            </h3>
+            ${
+              this.savedPrompts.length === 0
+                ? html`
+                  <p class="archive-card-meta">
+                    Prompts saved here or in Canvas Studio (/canvas) are persisted locally in IndexedDB and shared across both workbenches.
+                  </p>
+                `
+                : html`
+                  <div class="archive-list" data-testid="form-saved-prompts-list">
+                    ${this.savedPrompts.map(
+                      (rec) => html`
+                        <div class="archive-card">
+                          <div class="archive-card-head">
+                            <p class="archive-card-title">${rec.title}</p>
+                            <p class="archive-card-meta">
+                              ${rec.compactChars.toLocaleString('en-US')}c · ~${rec.estimatedTokens}t
+                            </p>
+                          </div>
+                          <div class="archive-card-actions">
+                            <en-button
+                              variant="secondary"
+                              size="small"
+                              @click=${() => {
+                                this.#store.replaceDraft(
+                                  rec.draft,
+                                  `Loaded saved prompt "${rec.title}".`,
+                                );
+                                this.#closeDrawer('form-saved-prompts-drawer');
+                              }}
+                            >
+                              Load into Form
+                            </en-button>
+                            <en-button
+                              variant="ghost"
+                              size="small"
+                              @click=${async () => {
+                                await deleteSavedPromptFromStorage(rec.id);
+                                await this.#refreshWorkspaceArchive();
+                              }}
+                            >
+                              Delete
+                            </en-button>
+                          </div>
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+            }
+          </section>
+        </div>
+      </en-drawer>
+
+      <en-drawer
+        id="form-generations-archive-drawer"
+        for="form-generations-archive-trigger"
+        placement="end"
+        presentation="responsive"
+        label="Shared Generations Archive"
+      >
+        <div class="drawer-stack">
+          <p class="archive-card-meta">
+            All generations created in Form Studio (/) or Canvas Studio (/canvas) are kept in browser IndexedDB so you can inspect, download, or restore them across sessions.
+          </p>
+
+          ${
+            this.storedGenerations.length === 0
+              ? html`
+                <p class="archive-card-meta">
+                  No archived generations yet. Submit the form or generate from Canvas Studio to populate this archive.
+                </p>
+              `
+              : html`
+                <div class="archive-list" data-testid="form-stored-generations-list">
+                  ${this.storedGenerations.map((rec) => {
+                    const thumbSrc = rec.imageDataUrl ?? rec.introspection.imageUrl;
+                    return html`
+                      <div class="archive-card">
+                        <div class="generation-row">
+                          <img
+                            class="generation-thumb"
+                            src=${thumbSrc}
+                            width="68"
+                            height="68"
+                            loading="lazy"
+                            alt=${`Generation ${rec.id}`}
+                          />
+                          <div style="display:grid;gap:0.35rem;min-inline-size:0;">
+                            <div class="archive-card-head">
+                              <p class="archive-card-title">${rec.introspection.imageId}</p>
+                              <en-badge
+                                variant=${rec.sourceSurface === 'canvas' ? 'accent' : 'neutral'}
+                              >
+                                ${rec.sourceSurface === 'canvas' ? 'Canvas' : 'Form'}
+                              </en-badge>
+                            </div>
+                            <p class="archive-card-meta">
+                              ${rec.introspection.width}×${rec.introspection.height}
+                              ${
+                                rec.introspection.seed !== null
+                                  ? ` · Seed ${rec.introspection.seed}`
+                                  : ''
+                              }
+                            </p>
+                            <div class="archive-card-actions">
+                              <en-button
+                                variant="secondary"
+                                size="small"
+                                @click=${() => {
+                                  this.#store.recordGenerationResult({
+                                    ...rec.introspection,
+                                    imageUrl: thumbSrc,
+                                  });
+                                  this.#closeDrawer('form-generations-archive-drawer');
+                                }}
+                              >
+                                Inspect Result
+                              </en-button>
+                              <en-button
+                                variant="ghost"
+                                size="small"
+                                @click=${() => {
+                                  this.#store.replaceDraft(
+                                    rec.draftAtSubmission,
+                                    `Restored prompt from generation ${rec.id}.`,
+                                  );
+                                  this.#closeDrawer('form-generations-archive-drawer');
+                                }}
+                              >
+                                Restore Prompt
+                              </en-button>
+                              <en-button
+                                variant="ghost"
+                                size="small"
+                                @click=${async () => {
+                                  await deleteStoredGenerationFromStorage(rec.id);
+                                  await this.#refreshWorkspaceArchive();
+                                }}
+                              >
+                                Delete
+                              </en-button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })}
+                </div>
+              `
+          }
+        </div>
+      </en-drawer>
 
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
         ${snap.announcement}

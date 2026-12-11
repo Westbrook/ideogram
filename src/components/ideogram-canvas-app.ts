@@ -13,13 +13,26 @@ import type {
 } from '../server/ollama-client.js';
 import {
   type CanvasDeconstructionMode,
+  type CanvasSelectionTarget,
   type CanvasToolId,
   type IdeogramCanvasInitialBootstrap,
+  type IdeogramCanvasSnapshot,
   IdeogramCanvasStore,
 } from '../state/ideogram-canvas-store.js';
 import { IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
-import { observeAcceptedChange } from './change-events.js';
+import {
+  archiveGenerationToStorage,
+  deleteSavedPromptFromStorage,
+  deleteStoredGenerationFromStorage,
+  listSavedPrompts,
+  listStoredGenerations,
+  loadCanvasUiPreferences,
+  saveCanvasUiPreferences,
+  savePromptToStorage,
+  subscribeWorkspaceStorageChanges,
+} from '../state/workspace-storage.js';
+import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
 import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
 import type { IdeogramJitInspector, SampleRegionRequestDetail } from './ideogram-jit-inspector.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
@@ -40,41 +53,52 @@ type EnContextMenuElement = HTMLElement & {
   showFor: (target: HTMLElement, point?: { readonly x: number; readonly y: number }) => void;
 };
 
+type EnDrawerElement = HTMLElement & {
+  open: boolean;
+};
+
 export class IdeogramCanvasApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
     contextPoint: { state: true },
     gpuBackendLabel: { state: true },
+    savePromptTitleDraft: { state: true },
   };
 
   static override styles = css`
     :host {
+      position: fixed;
+      inset: 0;
       display: flex;
       flex-direction: column;
       inline-size: 100%;
-      block-size: 100dvh;
-      max-block-size: 100dvh;
+      block-size: 100%;
+      min-block-size: 100dvh;
       overflow: hidden;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
       background: var(--en-color-canvas, Canvas);
       -webkit-font-smoothing: antialiased;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     .skip-link {
       position: absolute;
       inset-block-start: 0.35rem;
       inset-inline-start: 0.75rem;
-      z-index: 60;
-      padding: 0.45rem 0.75rem;
-      border-radius: var(--en-radius-control, 8px);
-      background: var(--en-color-surface, Canvas);
+      z-index: 80;
+      padding: 0.4rem 0.7rem;
+      border-radius: var(--en-radius-control, 6px);
+      background: var(--en-color-surface-raised, Canvas);
       border: 2px solid var(--en-color-focus, Highlight);
       color: var(--en-color-text, CanvasText);
       font-size: 0.8125rem;
       font-weight: 600;
       text-decoration: none;
-      transform: translateY(-220%);
+      transform: translateY(-240%);
       transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
     }
 
@@ -82,57 +106,88 @@ export class IdeogramCanvasApp extends LitElement {
       transform: translateY(0);
     }
 
-    /* Single-row minimalist top bar */
+    /* Top application bar: Document identity, history, coherency, view chrome, & primary Generate */
     .topbar {
       flex: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
-      min-block-size: 3.25rem;
-      padding: 0.375rem 0.875rem;
-      border-block-end: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
+      gap: 0.5rem;
+      min-block-size: 2.75rem;
+      padding: 0.25rem 0.625rem;
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface, Canvas);
+      min-inline-size: 0;
     }
 
     .topbar-left,
-    .topbar-center,
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.375rem;
       min-inline-size: 0;
+    }
+
+    .topbar-right {
+      flex-shrink: 0;
+    }
+
+    .topbar en-button,
+    .topbar en-toggle-button,
+    .action-cluster {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .action-cluster {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .bar-sep {
+      flex: none;
+      inline-size: 1px;
+      block-size: 1.15rem;
+      margin-inline: 0.125rem;
+      background: var(--en-color-line, oklch(0.5 0 0 / 0.22));
     }
 
     .app-heading {
       margin: 0;
-      font-size: 0.9375rem;
+      font-size: 0.875rem;
       font-weight: 700;
       letter-spacing: -0.02em;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .compare-link {
       box-sizing: border-box;
       display: inline-flex;
       align-items: center;
-      gap: 0.25rem;
-      min-block-size: 2rem;
-      padding: 0.2rem 0.6rem;
-      border-radius: 999px;
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
+      gap: 0.2rem;
+      min-block-size: 1.75rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.24));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      color: var(--en-color-text, CanvasText);
+      color: var(--en-color-text-muted, CanvasText);
       font-size: 0.75rem;
       font-weight: 600;
       text-decoration: none;
       white-space: nowrap;
-      transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+      flex: none;
+      transition:
+        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 140ms cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     @media (hover: hover) and (pointer: fine) {
       .compare-link:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.11));
+        background: var(--en-color-surface-raised, oklch(0.5 0 0 / 0.1));
+        color: var(--en-color-text, CanvasText);
       }
     }
 
@@ -141,119 +196,219 @@ export class IdeogramCanvasApp extends LitElement {
       outline-offset: 2px;
     }
 
-    .preset-compact {
-      inline-size: 13rem;
-      --en-field-gap: 0;
-      --en-control-min-size: 2rem;
-    }
-
-    .preset-compact en-select::part(label) {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      padding: 0;
-      margin: -1px;
+    /* Full-height resizable workspace */
+    .workspace {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      min-inline-size: 0;
+      inline-size: 100%;
+      block-size: 100%;
       overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-      border: 0;
+      display: grid;
+      grid-template-columns:
+        minmax(10.75rem, calc(var(--left-split-pct, 16%) - 3px))
+        6px
+        minmax(0, 1fr);
     }
 
-    .toolstrip {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.2rem;
-      border-radius: calc(var(--en-radius-control, 8px) + 2px);
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    .workspace[data-left-mode='rail'] {
+      grid-template-columns: 2.625rem minmax(0, 1fr);
     }
 
-    .tool-btn {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.3rem;
-      min-block-size: 2rem;
-      min-inline-size: 2.25rem;
-      padding: 0.2rem 0.55rem;
-      border: 0;
-      border-radius: var(--en-radius-control, 8px);
-      background: transparent;
-      color: var(--en-color-text, CanvasText);
-      font: inherit;
-      font-size: 0.75rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition:
-        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    .tool-btn:active {
-      transform: scale(0.96);
-    }
-
-    .tool-btn[aria-pressed='true'] {
+    /* Standalone EnSplitter sashes */
+    .pane-splitter {
+      position: relative;
+      z-index: 14;
       background: var(--en-color-surface, Canvas);
-      box-shadow: 0 1px 3px oklch(0 0 0 / 0.14);
-      color: #b45309;
     }
 
-    @media (prefers-color-scheme: dark) {
-      .tool-btn[aria-pressed='true'] {
-        color: #fbbf24;
+    .pane-splitter[orientation='vertical'] {
+      inline-size: 6px;
+      block-size: 100%;
+      border-inline: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+    }
+
+    .pane-splitter[orientation='horizontal'] {
+      inline-size: 100%;
+      block-size: 6px;
+      border-block: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+    }
+
+    /* Ensure >= 24px accessible pointer grab target without adding visual dead space */
+    .pane-splitter[orientation='vertical']::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline: -9px;
+    }
+
+    .pane-splitter[orientation='horizontal']::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block: -9px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .pane-splitter:hover {
+        background: color-mix(in oklch, var(--en-color-action, #3b82f6) 28%, var(--en-color-surface, Canvas));
       }
     }
 
-    .tool-btn:focus-visible {
+    .pane-splitter:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: -1px;
+      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 35%, var(--en-color-surface, Canvas));
+    }
+
+    /* Compact 42px Icon Rail (stateful minimal mode: zero scrolling, 75% narrower) */
+    .compact-icon-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      block-size: 100%;
+      min-block-size: 0;
+      padding: 0.375rem 0.25rem;
+      border-inline-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface, Canvas);
+    }
+
+    .rail-icon-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+      inline-size: 100%;
+    }
+
+    .rail-icon-btn {
+      box-sizing: border-box;
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      inline-size: 2rem;
+      block-size: 2rem;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: var(--en-radius-control, 6px);
+      background: transparent;
+      color: var(--en-color-text-muted, CanvasText);
+      font: inherit;
+      font-size: 0.71875rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition:
+        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .rail-icon-btn:hover {
+        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.1));
+        color: var(--en-color-text, CanvasText);
+      }
+    }
+
+    .rail-icon-btn[aria-current='true'] {
+      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 16%, transparent);
+      border-color: color-mix(in oklch, var(--en-color-action, #3b82f6) 45%, transparent);
+      color: var(--en-color-action-text, var(--en-color-action, #3b82f6));
+    }
+
+    .rail-icon-btn:focus-visible {
       outline: 2px solid var(--en-color-focus, Highlight);
       outline-offset: 2px;
     }
 
-    .budget-pill {
-      font-size: 0.75rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--en-color-text-muted, oklch(0.45 0 0));
-      white-space: nowrap;
-    }
-
-    /* Strictly bounded single-window workspace */
-    .workspace {
-      flex: 1;
+    /* Expanded progressive-disclosure Left Outline Panel */
+    .layer-panel {
+      display: flex;
+      flex-direction: column;
+      block-size: 100%;
       min-block-size: 0;
       min-inline-size: 0;
       overflow: hidden;
-      display: grid;
-      grid-template-columns: 12rem minmax(0, 1fr) 23.5rem;
+      background: var(--en-color-surface, Canvas);
     }
 
-    .workspace[data-collapsed='true'] {
-      grid-template-columns: 12rem minmax(0, 1fr);
-    }
-
-    /* Left compact layer & focus rail (internal scroll) */
-    .layer-rail {
+    .layer-panel-header {
+      flex: none;
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem;
+      min-block-size: 2.375rem;
+      padding: 0.25rem 0.5rem;
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+    }
+
+    .layer-panel-title {
+      margin: 0;
+      font-size: 0.75rem;
+      font-weight: 650;
+      color: var(--en-color-text-muted, CanvasText);
+      white-space: nowrap;
+    }
+
+    .layer-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+    }
+
+    .micro-btn {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2rem;
+      min-block-size: 1.65rem;
+      min-inline-size: 1.65rem;
+      padding: 0.125rem 0.425rem;
+      border-radius: var(--en-radius-choice, 5px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.22));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
+      color: var(--en-color-text, CanvasText);
+      font: inherit;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition:
+        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .micro-btn:active {
+      transform: scale(0.96);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .micro-btn:hover {
+        background: var(--en-color-surface-raised, oklch(0.5 0 0 / 0.1));
+      }
+    }
+
+    .micro-btn:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: 2px;
+    }
+
+    .layer-accordion-scroll {
+      flex: 1 1 auto;
       min-block-size: 0;
       min-inline-size: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 0.625rem 0.5rem;
-      gap: 0.35rem;
-      border-inline-end: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
-      background: var(--en-color-surface, Canvas);
+      padding: 0.25rem 0.375rem;
     }
 
-    .rail-group-title {
-      margin: 0.35rem 0.4rem 0.15rem;
-      font-size: 0.6875rem;
-      font-weight: 650;
-      color: var(--en-color-text-muted, oklch(0.45 0 0));
+    .disclosure-stack {
+      display: grid;
+      gap: 0.15rem;
+      padding-block: 0.125rem;
     }
 
     .rail-item {
@@ -263,14 +418,14 @@ export class IdeogramCanvasApp extends LitElement {
       justify-content: space-between;
       gap: 0.35rem;
       inline-size: 100%;
-      min-block-size: 2.1rem;
-      padding: 0.25rem 0.55rem;
+      min-block-size: 1.75rem;
+      padding: 0.15rem 0.45rem;
       border: 1px solid transparent;
-      border-radius: var(--en-radius-control, 8px);
+      border-radius: var(--en-radius-choice, 5px);
       background: transparent;
       color: var(--en-color-text, CanvasText);
       font: inherit;
-      font-size: 0.78125rem;
+      font-size: 0.75rem;
       font-weight: 550;
       text-align: left;
       cursor: pointer;
@@ -279,13 +434,14 @@ export class IdeogramCanvasApp extends LitElement {
 
     @media (hover: hover) and (pointer: fine) {
       .rail-item:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.07));
+        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.08));
       }
     }
 
     .rail-item[aria-current='true'] {
-      background: oklch(0.74 0.14 68 / 0.14);
-      border-color: oklch(0.68 0.14 68 / 0.45);
+      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 15%, transparent);
+      border-color: color-mix(in oklch, var(--en-color-action, #3b82f6) 42%, transparent);
+      color: var(--en-color-text, CanvasText);
       font-weight: 650;
     }
 
@@ -304,120 +460,220 @@ export class IdeogramCanvasApp extends LitElement {
       white-space: nowrap;
     }
 
+    .rail-item-tag {
+      flex: none;
+      font-size: 0.625rem;
+      font-weight: 600;
+      color: var(--en-color-text-muted, CanvasText);
+      font-variant-numeric: tabular-nums;
+    }
+
     .rail-dot {
-      inline-size: 0.48rem;
-      block-size: 0.48rem;
+      inline-size: 0.45rem;
+      block-size: 0.45rem;
       border-radius: 999px;
       flex: none;
     }
 
-    .rail-add-row {
+    /* Pinned 2-column compact footer for Envelope & JSON so they never scroll off or bloat the list */
+    .layer-panel-footer {
+      flex: none;
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.3rem;
-      margin-block-start: 0.25rem;
+      gap: 0.25rem;
+      padding: 0.35rem;
+      border-block-start: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+      background: var(--en-color-surface, Canvas);
     }
 
-    .rail-add-row en-button {
+    .layer-panel-footer .rail-item {
+      justify-content: center;
+      text-align: center;
+      padding-inline: 0.25rem;
+    }
+
+    /* Compact mobile disclosure bar (hidden on desktop) */
+    .mobile-layer-bar {
+      display: none;
+    }
+
+    /* Inner Stage + Resizable Inspector container (supports BOTH right horizontal and bottom vertical dock) */
+    .stage-and-inspector {
+      display: grid;
       inline-size: 100%;
-      --en-button-inline-padding: 0.45rem;
-      --en-control-min-size: 2rem;
+      block-size: 100%;
+      min-inline-size: 0;
+      min-block-size: 0;
+      overflow: hidden;
+      grid-template-columns:
+        minmax(15rem, calc(var(--inspector-right-pct, 72%) - 3px))
+        6px
+        minmax(15.5rem, 1fr);
     }
 
-    .rail-add-row en-button::part(control) {
-      inline-size: 100%;
-      white-space: nowrap;
+    .stage-and-inspector[data-dock='bottom'] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows:
+        minmax(10rem, calc(var(--inspector-bottom-pct, 60%) - 3px))
+        6px
+        minmax(9.5rem, 1fr);
     }
 
-    /* Center stage wrapper */
+    .stage-and-inspector[data-collapsed='true'] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    /* Center Stage Column: Anchored Canvas Toolbar + WebGPU Stage + Toggled Debug Telemetry Bar */
     .stage-column {
       position: relative;
       display: flex;
       flex-direction: column;
+      inline-size: 100%;
+      block-size: 100%;
       min-block-size: 0;
       min-inline-size: 0;
       overflow: hidden;
+      background: var(--en-color-canvas, Canvas);
     }
 
-    .stage-hud-bottom {
-      position: absolute;
-      inset-block-end: 0.75rem;
-      inset-inline-start: 0.75rem;
-      inset-inline-end: 0.75rem;
+    .canvas-subbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      min-block-size: 2.375rem;
+      padding: 0.2rem 0.5rem;
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+      background: var(--en-color-surface, Canvas);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
+    }
+
+    .canvas-subbar-start,
+    .canvas-subbar-end {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex: none;
+    }
+
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15rem;
+      padding: 0.125rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .tool-btn {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      min-block-size: 1.65rem;
+      min-inline-size: 1.85rem;
+      padding: 0.125rem 0.475rem;
+      border: 1px solid transparent;
+      border-radius: var(--en-radius-choice, 5px);
+      background: transparent;
+      color: var(--en-color-text-muted, CanvasText);
+      font: inherit;
+      font-size: 0.735rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      white-space: nowrap;
+      transition:
+        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 130ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .tool-btn:active {
+      transform: scale(0.96);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tool-btn:hover {
+        color: var(--en-color-text, CanvasText);
+        background: color-mix(in oklch, var(--en-color-surface-raised, Canvas) 60%, transparent);
+      }
+    }
+
+    .tool-btn[aria-pressed='true'] {
+      background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
+      border-color: var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
+      color: var(--en-color-action-text, var(--en-color-action, #2563eb));
+      box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
+    }
+
+    .tool-btn:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: 2px;
+    }
+
+    /* Toggled Debug Telemetry Footer Bar (hidden by default when debugUiEnabled=false) */
+    .debug-telemetry-bar {
+      flex: none;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      pointer-events: none;
-      z-index: 18;
+      min-block-size: 1.75rem;
+      padding: 0.2rem 0.625rem;
+      border-block-start: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface, Canvas);
+      color: var(--en-color-text-muted, CanvasText);
+      font-family: var(--en-font-data-family, ui-monospace, SFMono-Regular, monospace);
+      font-size: 0.6875rem;
+      font-variant-numeric: tabular-nums;
     }
 
-    .hud-cluster {
+    .debug-metrics {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.375rem;
-      padding: 0.275rem 0.55rem;
-      border-radius: 999px;
-      background: color-mix(in oklch, var(--en-color-surface, Canvas) 92%, transparent);
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
-      box-shadow: 0 4px 14px oklch(0 0 0 / 0.12);
-      font-size: 0.71875rem;
-      font-variant-numeric: tabular-nums;
-      pointer-events: auto;
+      gap: 0.45rem;
     }
 
-    .hud-mode-btn {
-      box-sizing: border-box;
-      min-block-size: 1.6rem;
-      padding: 0.15rem 0.5rem;
-      border-radius: 999px;
-      border: 0;
-      background: transparent;
-      color: var(--en-color-text, CanvasText);
-      font: inherit;
-      font-size: 0.71875rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .hud-mode-btn[aria-pressed='true'] {
-      background: #b45309;
-      color: #ffffff;
-    }
-
-    .hud-mode-btn:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
+    .debug-dot-sep {
+      opacity: 0.5;
     }
 
     .run-toast {
       position: absolute;
-      inset-block-start: 0.75rem;
+      inset-block-start: 3rem;
       inset-inline-start: 50%;
       transform: translateX(-50%);
       display: flex;
       align-items: center;
       gap: 0.625rem;
-      padding: 0.45rem 0.85rem;
-      border-radius: 999px;
-      background: var(--en-color-surface, Canvas);
+      padding: 0.375rem 0.75rem;
+      border-radius: var(--en-radius-control, 6px);
+      background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
-      box-shadow: 0 8px 24px oklch(0 0 0 / 0.16);
+      box-shadow: 0 8px 24px oklch(0 0 0 / 0.2);
       font-size: 0.78125rem;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       z-index: 25;
     }
 
-    /* Right JIT Inspector column */
+    /* Inspector Column */
     .inspector-column {
+      inline-size: 100%;
+      block-size: 100%;
       min-block-size: 0;
       min-inline-size: 0;
-      block-size: 100%;
       overflow: hidden;
-      border-inline-start: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
+      background: var(--en-color-surface, Canvas);
     }
 
     .hidden-file-input {
@@ -434,7 +690,104 @@ export class IdeogramCanvasApp extends LitElement {
     .menu-divider {
       block-size: 1px;
       margin: 0.25rem 0;
-      background: var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
+      background: var(--en-color-line, oklch(0.5 0 0 / 0.2));
+    }
+
+    /* Drawer contents: Saved JSON Prompts & Shared Generations Archive */
+    .drawer-stack {
+      display: grid;
+      gap: 0.875rem;
+      padding-block: 0.25rem;
+    }
+
+    .drawer-section-title {
+      margin: 0 0 0.35rem;
+      font-size: 0.75rem;
+      font-weight: 650;
+      color: var(--en-color-text-muted, CanvasText);
+    }
+
+    .save-prompt-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.5rem;
+      align-items: end;
+    }
+
+    .library-list {
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    .library-item {
+      display: grid;
+      gap: 0.4rem;
+      padding: 0.625rem;
+      border-radius: var(--en-radius-container, 8px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.22));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .library-item[data-active='true'] {
+      border-color: var(--en-color-action, #3b82f6);
+    }
+
+    .library-item-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .library-item-title {
+      margin: 0;
+      font-size: 0.8125rem;
+      font-weight: 650;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .library-item-meta {
+      margin: 0;
+      font-size: 0.6875rem;
+      color: var(--en-color-text-muted, CanvasText);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .library-item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .generation-card {
+      display: grid;
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      gap: 0.625rem;
+      padding: 0.55rem;
+      border-radius: var(--en-radius-container, 8px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.22));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+      align-items: start;
+    }
+
+    .generation-thumb {
+      inline-size: 4.5rem;
+      block-size: 4.5rem;
+      object-fit: cover;
+      border-radius: var(--en-radius-control, 6px);
+      background: var(--en-color-canvas, Canvas);
+      outline: 1px solid oklch(0 0 0 / 0.12);
+    }
+
+    .empty-note {
+      margin: 0;
+      padding: 0.75rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px dashed var(--en-color-line, oklch(0.5 0 0 / 0.25));
+      color: var(--en-color-text-muted, CanvasText);
+      font-size: 0.78125rem;
     }
 
     .sr-status {
@@ -449,115 +802,137 @@ export class IdeogramCanvasApp extends LitElement {
       border: 0;
     }
 
-    /* Compact / Tablet / Mobile: keep strictly 100dvh single-window with internal panel scroll */
-    @media (max-width: 960px) {
-      .preset-compact,
-      .budget-pill {
+    /* Medium-wide desktop: collapse secondary view shortcuts before topbar crowds */
+    @media (max-width: 1360px) {
+      .wide-only-chrome {
         display: none;
-      }
-
-      .workspace {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto minmax(12.5rem, 48%) minmax(0, 1fr);
-      }
-
-      .workspace[data-collapsed='true'] {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto minmax(0, 1fr);
-      }
-
-      .layer-rail {
-        flex-direction: row;
-        align-items: center;
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding: 0.35rem 0.625rem;
-        border-inline-end: 0;
-        border-block-end: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
-      }
-
-      .rail-group-title {
-        display: none;
-      }
-
-      .rail-item {
-        inline-size: auto;
-        flex: none;
-      }
-
-      .rail-add-row {
-        display: flex;
-        flex: none;
-        margin: 0;
-      }
-
-      .rail-add-row en-button {
-        inline-size: auto;
-      }
-
-      .stage-hud-bottom {
-        position: static;
-        flex: none;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        overscroll-behavior-x: contain;
-        padding: 0.325rem 0.5rem;
-        gap: 0.375rem;
-        border-block-start: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.16));
-        background: var(--en-color-surface, Canvas);
-        pointer-events: auto;
-      }
-
-      .hud-cluster {
-        flex: none;
-        flex-wrap: nowrap;
-        white-space: nowrap;
-        box-shadow: none;
-        padding: 0.15rem 0.45rem;
-        --en-button-inline-padding: 0.45rem;
-        --en-control-min-size: 1.7rem;
-      }
-
-      .inspector-column {
-        border-inline-start: 0;
-        border-block-start: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
       }
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 1100px) {
+      .medium-only-chrome {
+        display: none;
+      }
+    }
+
+    /* Tablet & Mobile (<= 900px): compact disclosure bar (zero horizontal scroll strip!) + vertical resizable stage/inspector */
+    @media (max-width: 900px) {
+      .desktop-only-chrome {
+        display: none;
+      }
+
+      .workspace,
+      .workspace[data-left-mode='rail'] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+
+      .layer-panel,
+      .compact-icon-rail,
+      #left-panel-splitter {
+        display: none !important;
+      }
+
+      .mobile-layer-bar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.35rem;
+        padding: 0.25rem 0.5rem;
+        border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+        background: var(--en-color-surface, Canvas);
+        min-inline-size: 0;
+        overflow: hidden;
+      }
+
+      .mobile-layer-bar-start {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-inline-size: 0;
+        flex: 1 1 auto;
+      }
+
+      .mobile-layer-bar-end {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        flex: none;
+      }
+
+      .mobile-layer-pill {
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-inline-size: 0;
+        max-inline-size: 11rem;
+        min-block-size: 1.75rem;
+        padding: 0.125rem 0.5rem;
+        border-radius: var(--en-radius-control, 6px);
+        border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
+        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.06));
+        color: var(--en-color-text, CanvasText);
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .mobile-layer-pill-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-inline-size: 0;
+      }
+
+      .stage-and-inspector,
+      .stage-and-inspector[data-dock='right'] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows:
+          minmax(10rem, calc(var(--inspector-bottom-pct, 52%) - 3px))
+          6px
+          minmax(9rem, 1fr);
+      }
+
+      .stage-and-inspector[data-collapsed='true'] {
+        grid-template-rows: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .canvas-subbar {
+        flex-wrap: wrap;
+        overflow-x: hidden;
+        row-gap: 0.25rem;
+      }
+
+      .canvas-subbar-start,
+      .canvas-subbar-end {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        flex-wrap: wrap;
+      }
+    }
+
+    @media (max-width: 560px) {
       .topbar {
-        gap: 0.375rem;
-        padding: 0.325rem 0.5rem;
+        gap: 0.25rem;
+        padding: 0.25rem 0.45rem;
       }
 
       .topbar-left,
       .topbar-right {
-        gap: 0.325rem;
-      }
-
-      .topbar-right {
-        flex: none;
-        --en-button-inline-padding: 0.475rem;
-        --en-control-min-size: 1.95rem;
+        gap: 0.25rem;
       }
 
       .app-heading {
-        font-size: 0.84375rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        font-size: 0.8125rem;
       }
 
-      .compare-link {
-        padding: 0.15rem 0.45rem;
-        min-block-size: 1.85rem;
-        font-size: 0.71875rem;
-      }
-
-      .compare-studio-word {
-        display: none;
-      }
-
-      .topbar-center {
+      .compare-studio-word,
+      .mobile-hide-chrome {
         display: none;
       }
     }
@@ -566,7 +941,9 @@ export class IdeogramCanvasApp extends LitElement {
       .skip-link,
       .compare-link,
       .tool-btn,
-      .rail-item {
+      .micro-btn,
+      .rail-item,
+      .rail-icon-btn {
         transition: none;
       }
     }
@@ -575,6 +952,7 @@ export class IdeogramCanvasApp extends LitElement {
   #store = new IdeogramCanvasStore();
   #bootstrap?: IdeogramCanvasInitialBootstrap;
   #observer?: SignalController<ReturnType<IdeogramCanvasStore['snapshot']['get']>>;
+  #unsubscribeStorage?: () => void;
   #activeRunToken = 0;
   #activeAbort?: AbortController;
   #similarityTimer?: ReturnType<typeof setTimeout>;
@@ -582,11 +960,13 @@ export class IdeogramCanvasApp extends LitElement {
 
   declare contextPoint: CanvasContextPointDetail | null;
   declare gpuBackendLabel: string;
+  declare savePromptTitleDraft: string;
 
   constructor() {
     super();
     this.contextPoint = null;
-    this.gpuBackendLabel = 'WebGPU Stage';
+    this.gpuBackendLabel = 'WebGPU';
+    this.savePromptTitleDraft = '';
   }
 
   get store(): IdeogramCanvasStore {
@@ -610,6 +990,15 @@ export class IdeogramCanvasApp extends LitElement {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#handleShortcuts);
+      const prefs = loadCanvasUiPreferences();
+      this.#store.hydrateUiPreferences(prefs);
+      applyStudioAppearanceInBrowser(prefs.appearance);
+      void this.#refreshWorkspaceStorage(true);
+      this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
+        if (topic === 'prompts' || topic === 'generations') {
+          void this.#refreshWorkspaceStorage(false);
+        }
+      });
     }
   }
 
@@ -617,6 +1006,8 @@ export class IdeogramCanvasApp extends LitElement {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.#handleShortcuts);
     }
+    this.#unsubscribeStorage?.();
+    this.#unsubscribeStorage = undefined;
     if (this.#similarityTimer) clearTimeout(this.#similarityTimer);
     this.#cancelActiveRun(false);
     this.#observer?.dispose();
@@ -627,6 +1018,18 @@ export class IdeogramCanvasApp extends LitElement {
   #attachObserver(): void {
     this.#observer?.dispose();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+  }
+
+  #persistPrefs(): void {
+    const prefs = this.#store.getUiPreferences();
+    saveCanvasUiPreferences(prefs);
+    applyStudioAppearanceInBrowser(prefs.appearance);
+  }
+
+  async #refreshWorkspaceStorage(autoActivateMatchingGeneration: boolean): Promise<void> {
+    const [prompts, generations] = await Promise.all([listSavedPrompts(), listStoredGenerations()]);
+    this.#store.setSavedPrompts(prompts);
+    this.#store.hydrateStoredGenerations(generations, autoActivateMatchingGeneration);
   }
 
   protected override updated(): void {
@@ -703,15 +1106,144 @@ export class IdeogramCanvasApp extends LitElement {
       const tag = node.tagName;
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || node.isContentEditable;
     });
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
 
     const key = event.key.toLowerCase();
+    const mod = event.metaKey || event.ctrlKey;
+
+    if (mod && key === 's') {
+      event.preventDefault();
+      void this.#handleQuickSavePrompt();
+      return;
+    }
+
+    if (!typing && mod && key === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) {
+        this.#store.redo();
+      } else {
+        this.#store.undo();
+      }
+      return;
+    }
+
+    if (!typing && mod && key === 'y') {
+      event.preventDefault();
+      this.#store.redo();
+      return;
+    }
+
+    if (!typing && event.altKey && !mod && key === 'd') {
+      event.preventDefault();
+      this.#store.toggleDebugUi();
+      this.#persistPrefs();
+      return;
+    }
+
+    if (typing || mod || event.altKey) return;
+
     if (key === 'v') this.#store.setActiveTool('select');
     else if (key === 'o') this.#store.setActiveTool('draw-obj');
     else if (key === 't') this.#store.setActiveTool('draw-text');
     else if (key === 'i') this.#store.setActiveTool('eyedropper');
     else if (key === 'h') this.#store.setActiveTool('pan');
+    else if (event.key === '[') {
+      this.#store.toggleLeftPanelMode();
+      this.#persistPrefs();
+    } else if (event.key === '\\') {
+      this.#store.toggleInspectorCollapsed();
+      this.#persistPrefs();
+    }
   };
+
+  async #commitCompletedGeneration(
+    pkg: IdeogramIntrospectionPackage,
+    draftSnapshot: IdeogramCanvasSnapshot['studio']['draft'],
+  ): Promise<void> {
+    this.#store.recordGenerationPackage(pkg, draftSnapshot);
+    const archived = await archiveGenerationToStorage(pkg, draftSnapshot, 'canvas');
+    if (archived.imageDataUrl) {
+      this.#store.recordGenerationPackage(pkg, draftSnapshot, archived.imageDataUrl);
+    }
+    const allGenerations = await listStoredGenerations();
+    this.#store.hydrateStoredGenerations(allGenerations, false);
+  }
+
+  readonly #handleQuickSavePrompt = async (): Promise<void> => {
+    const snap = this.#store.snapshot.get();
+    const existing = snap.activeSavedPromptId
+      ? snap.savedPrompts.find((p) => p.id === snap.activeSavedPromptId)
+      : undefined;
+    const defaultTitle =
+      this.savePromptTitleDraft.trim() ||
+      existing?.title ||
+      this.#derivePromptTitle(snap.studio.draft.caption.highLevelDescription);
+
+    const saved = await savePromptToStorage({
+      id: existing?.id,
+      title: defaultTitle,
+      draft: snap.studio.draft,
+      compactPrompt: snap.studio.validation.compactPrompt,
+      prettyPrompt: snap.studio.validation.prettyPrompt,
+      compactChars: snap.studio.validation.stats.compactChars,
+      estimatedTokens: snap.studio.validation.stats.estimatedTokens,
+    });
+    this.savePromptTitleDraft = saved.title;
+    const all = await listSavedPrompts();
+    this.#store.setSavedPrompts(all);
+    this.#store.setActiveSavedPromptId(saved.id);
+    this.#store.studioStore.setRunState(
+      this.#store.studioStore.snapshot.get().runState,
+      `Saved JSON prompt "${saved.title}" to browser storage.`,
+    );
+  };
+
+  readonly #handleSaveAsNewPrompt = async (): Promise<void> => {
+    const snap = this.#store.snapshot.get();
+    const title =
+      this.savePromptTitleDraft.trim() ||
+      this.#derivePromptTitle(snap.studio.draft.caption.highLevelDescription);
+
+    const saved = await savePromptToStorage({
+      title,
+      draft: snap.studio.draft,
+      compactPrompt: snap.studio.validation.compactPrompt,
+      prettyPrompt: snap.studio.validation.prettyPrompt,
+      compactChars: snap.studio.validation.stats.compactChars,
+      estimatedTokens: snap.studio.validation.stats.estimatedTokens,
+    });
+    this.savePromptTitleDraft = '';
+    const all = await listSavedPrompts();
+    this.#store.setSavedPrompts(all);
+    this.#store.setActiveSavedPromptId(saved.id);
+    this.#store.studioStore.setRunState(
+      this.#store.studioStore.snapshot.get().runState,
+      `Saved JSON prompt "${saved.title}" to IndexedDB library.`,
+    );
+  };
+
+  #derivePromptTitle(narrative: string): string {
+    const trimmed = narrative.trim();
+    if (!trimmed) return 'Untitled Ideogram Prompt';
+    return trimmed.length > 42 ? `${trimmed.slice(0, 42).trim()}…` : trimmed;
+  }
+
+  #downloadTextFile(filename: string, content: string): void {
+    if (typeof document === 'undefined') return;
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  #closeDrawer(id: string): void {
+    const drawer = this.renderRoot.querySelector<EnDrawerElement>(`#${id}`);
+    if (drawer) {
+      drawer.open = false;
+    }
+  }
 
   #cancelActiveRun(announce = false): void {
     this.#activeRunToken += 1;
@@ -736,7 +1268,7 @@ export class IdeogramCanvasApp extends LitElement {
     const formData = event.detail.formData;
     formData.set('wait', 'false');
 
-    const draftSnapshot = this.#store.studioStore.draft.get();
+    const draftSnapshot = structuredClone(this.#store.studioStore.draft.get());
     const validationSnapshot = this.#store.studioStore.validation.get();
 
     this.#store.studioStore.setRunState(
@@ -780,7 +1312,7 @@ export class IdeogramCanvasApp extends LitElement {
       }
 
       if (payload.status === 'done' && payload.result) {
-        this.#store.recordGenerationPackage(payload.result, draftSnapshot);
+        await this.#commitCompletedGeneration(payload.result, draftSnapshot);
         return;
       }
 
@@ -856,7 +1388,7 @@ export class IdeogramCanvasApp extends LitElement {
             warnings: validationSnapshot.warnings,
             completedAt: new Date().toISOString(),
           };
-          this.#store.recordGenerationPackage(pkg, draftSnapshot);
+          await this.#commitCompletedGeneration(pkg, draftSnapshot);
           return;
         }
 
@@ -962,7 +1494,11 @@ export class IdeogramCanvasApp extends LitElement {
       return [y0, x0, Math.min(1000, y0 + halfH * 2), Math.min(1000, x0 + halfW * 2)];
     };
 
-    if (action === 'add-obj-at-point') {
+    if (action === 'undo-edit') {
+      this.#store.undo();
+    } else if (action === 'redo-edit') {
+      this.#store.redo();
+    } else if (action === 'add-obj-at-point') {
       this.#store.addElementAtBBox('obj', makeBoxCenteredAtPoint(140, 140), {
         desc: 'Foreground scene prop positioned at clicked canvas coordinates.',
       });
@@ -981,6 +1517,9 @@ export class IdeogramCanvasApp extends LitElement {
       this.#store.select({ kind: 'style' });
     } else if (action === 'inspect-json') {
       this.#store.select({ kind: 'json' });
+    } else if (action === 'toggle-debug-ui') {
+      this.#store.toggleDebugUi();
+      this.#persistPrefs();
     } else if (action === 'reset-viewport') {
       this.#store.resetViewport();
     } else if (action === 'normalize-qwen4') {
@@ -1085,6 +1624,633 @@ export class IdeogramCanvasApp extends LitElement {
     input.value = '';
   };
 
+  #describeActiveSelection(snap: IdeogramCanvasSnapshot): string {
+    const { selection, selectedElement, selectedElementIndex } = snap;
+    switch (selection.kind) {
+      case 'scene':
+        return '1 · Scene & Camera';
+      case 'style':
+        return '2 · Style & Palette';
+      case 'background':
+        return '3a · Background';
+      case 'element':
+        return selectedElement
+          ? `#${selectedElementIndex + 1} ${summarizeElementLabel(selectedElement, selectedElementIndex)}`
+          : '3b · Element';
+      case 'envelope':
+        return 'Envelope & Files';
+      case 'json':
+        return 'JSON & Telemetry';
+    }
+  }
+
+  #renderCompactIconRail(snap: IdeogramCanvasSnapshot) {
+    const { selection, studio } = snap;
+    const elements = studio.draft.caption.elements;
+    const firstEl = elements[0];
+
+    return html`
+      <nav class="compact-icon-rail" aria-label="Prompt layers compact rail">
+        <div class="rail-icon-stack">
+          <button
+            type="button"
+            id="expand-left-rail-button"
+            class="rail-icon-btn"
+            aria-label="» Expand layers outline panel ([)"
+            @click=${() => {
+              this.#store.setLeftPanelMode('expanded');
+              this.#persistPrefs();
+            }}
+          >
+            »
+          </button>
+          <en-tooltip for="expand-left-rail-button">Expand Outline ([)</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-scene"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
+            aria-label="1 · Scene and Camera"
+            @click=${() => this.#store.select({ kind: 'scene' })}
+          >
+            1
+          </button>
+          <en-tooltip for="rail-icon-scene">1 · Scene &amp; Camera</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-style"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'style' ? 'true' : 'false'}
+            aria-label="2 · Style and Palette"
+            @click=${() => this.#store.select({ kind: 'style' })}
+          >
+            2
+          </button>
+          <en-tooltip for="rail-icon-style">2 · Style &amp; Palette</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-background"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'background' ? 'true' : 'false'}
+            aria-label="3a · Background"
+            @click=${() => this.#store.select({ kind: 'background' })}
+          >
+            3a
+          </button>
+          <en-tooltip for="rail-icon-background">3a · Background</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-elements"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'element' ? 'true' : 'false'}
+            aria-label=${`${elements.length} · Scene Elements (click to expand)`}
+            @click=${() => {
+              if (firstEl && selection.kind !== 'element') {
+                this.#store.select({ kind: 'element', elementId: firstEl.id });
+              } else {
+                this.#store.setLeftPanelMode('expanded');
+                this.#persistPrefs();
+              }
+            }}
+          >
+            ${elements.length}
+          </button>
+          <en-tooltip for="rail-icon-elements">Elements (${elements.length})</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-add-obj"
+            class="rail-icon-btn"
+            aria-label="+ Add object box"
+            @click=${() =>
+              this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
+                desc: 'Foreground hero object with specific material and lighting cues.',
+              })}
+          >
+            +
+          </button>
+          <en-tooltip for="rail-icon-add-obj">Add Object Box</en-tooltip>
+        </div>
+
+        <div class="rail-icon-stack">
+          <button
+            type="button"
+            id="rail-icon-envelope"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
+            aria-label="API · Operation and Envelope"
+            @click=${() => this.#store.select({ kind: 'envelope' })}
+          >
+            API
+          </button>
+          <en-tooltip for="rail-icon-envelope">Operation &amp; Envelope</en-tooltip>
+
+          <button
+            type="button"
+            id="rail-icon-json"
+            class="rail-icon-btn"
+            aria-current=${selection.kind === 'json' ? 'true' : 'false'}
+            aria-label="{} · JSON and Telemetry"
+            @click=${() => this.#store.select({ kind: 'json' })}
+          >
+            {}
+          </button>
+          <en-tooltip for="rail-icon-json">JSON &amp; Telemetry</en-tooltip>
+        </div>
+      </nav>
+    `;
+  }
+
+  #renderExpandedLayerPanel(snap: IdeogramCanvasSnapshot) {
+    const { selection, studio, leftOpenSections } = snap;
+    const elements = studio.draft.caption.elements;
+
+    return html`
+      <nav
+        id="layers-outline-pane"
+        class="layer-panel"
+        aria-label="Prompt layers and scene elements"
+      >
+        <div class="layer-panel-header">
+          <h2 class="layer-panel-title">Outline</h2>
+          <div class="layer-header-actions">
+            <button
+              type="button"
+              id="rail-add-obj-button"
+              class="micro-btn"
+              @click=${() =>
+                this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
+                  desc: 'Foreground hero object with specific material and lighting cues.',
+                })}
+            >
+              + Obj
+            </button>
+            <button
+              type="button"
+              id="rail-add-text-button"
+              class="micro-btn"
+              @click=${() =>
+                this.#store.addElementAtBBox('text', [120, 200, 260, 800], {
+                  text: 'TITLE',
+                  desc: 'Centered bold uppercase display typography.',
+                })}
+            >
+              + Text
+            </button>
+            <button
+              type="button"
+              id="collapse-left-rail-button"
+              class="micro-btn"
+              aria-label="« Collapse outline to compact icon rail ([)"
+              title="Collapse to compact icon rail ([)"
+              @click=${() => {
+                this.#store.setLeftPanelMode('rail');
+                this.#persistPrefs();
+              }}
+            >
+              «
+            </button>
+          </div>
+        </div>
+
+        <div class="layer-accordion-scroll">
+          <en-accordion
+            id="layers-disclosure-accordion"
+            multiple
+            size="small"
+            .value=${leftOpenSections}
+            @en-change=${(ev: CustomEvent<{ readonly proposed: readonly string[] }>) => {
+              this.#store.setLeftOpenSections(ev.detail.proposed);
+              this.#persistPrefs();
+            }}
+          >
+            <en-accordion-item
+              value="grammar"
+              label="Prompt Grammar"
+              size="small"
+              ?open=${leftOpenSections.includes('grammar')}
+            >
+              <div class="disclosure-stack">
+                <button
+                  type="button"
+                  id="layer-btn-scene"
+                  class="rail-item"
+                  aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
+                  @click=${() => this.#store.select({ kind: 'scene' })}
+                >
+                  <span class="rail-item-label">1 · Scene &amp; Camera</span>
+                </button>
+                <button
+                  type="button"
+                  id="layer-btn-style"
+                  class="rail-item"
+                  aria-current=${selection.kind === 'style' ? 'true' : 'false'}
+                  @click=${() => this.#store.select({ kind: 'style' })}
+                >
+                  <span class="rail-item-label">2 · Style &amp; Palette</span>
+                  <span class="rail-item-tag">
+                    ${studio.draft.caption.styleBranch === 'photo' ? 'Photo' : 'Art'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  id="layer-btn-background"
+                  class="rail-item"
+                  aria-current=${selection.kind === 'background' ? 'true' : 'false'}
+                  @click=${() => this.#store.select({ kind: 'background' })}
+                >
+                  <span class="rail-item-label">3a · Background</span>
+                </button>
+              </div>
+            </en-accordion-item>
+
+            <en-accordion-item
+              value="elements"
+              label=${`3b · Elements (${elements.length})`}
+              size="small"
+              ?open=${leftOpenSections.includes('elements')}
+            >
+              <div class="disclosure-stack">
+                ${elements.map((el, idx) => {
+                  const isSel = selection.kind === 'element' && selection.elementId === el.id;
+                  const dotColor =
+                    el.colorPalette[0] ?? (el.type === 'text' ? '#0ea5e9' : '#3b82f6');
+                  return html`
+                    <button
+                      type="button"
+                      id=${`layer-btn-element-${idx}`}
+                      class="rail-item"
+                      aria-current=${isSel ? 'true' : 'false'}
+                      @click=${() => this.#store.select({ kind: 'element', elementId: el.id })}
+                    >
+                      <span class="rail-item-label">
+                        <span class="rail-dot" style=${`background:${dotColor}`}></span>
+                        <span>#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
+                      </span>
+                      <span class="rail-item-tag">${el.type === 'text' ? 'txt' : 'obj'}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            </en-accordion-item>
+          </en-accordion>
+        </div>
+
+        <div class="layer-panel-footer">
+          <button
+            type="button"
+            id="layer-btn-envelope"
+            class="rail-item"
+            aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
+            @click=${() => this.#store.select({ kind: 'envelope' })}
+          >
+            <span class="rail-item-label">Envelope</span>
+          </button>
+          <button
+            type="button"
+            id="layer-btn-json"
+            class="rail-item"
+            aria-current=${selection.kind === 'json' ? 'true' : 'false'}
+            @click=${() => this.#store.select({ kind: 'json' })}
+          >
+            <span class="rail-item-label">JSON</span>
+          </button>
+        </div>
+      </nav>
+    `;
+  }
+
+  #renderPromptsDrawer(snap: IdeogramCanvasSnapshot) {
+    const { studio, savedPrompts, activeSavedPromptId } = snap;
+
+    return html`
+      <en-drawer
+        id="prompts-drawer"
+        for="prompts-drawer-trigger"
+        placement="start"
+        presentation="responsive"
+        label="Prompt Presets &amp; Saved Library"
+      >
+        <div class="drawer-stack">
+          <section aria-label="Save current JSON prompt">
+            <h3 class="drawer-section-title">Save Current JSON Prompt (IndexedDB)</h3>
+            <div class="save-prompt-row">
+              <en-text-field
+                id="save-prompt-title-input"
+                label="Prompt Title"
+                size="small"
+                placeholder="Ceramics workbench hero…"
+                value=${this.savePromptTitleDraft}
+                @en-input=${(ev: Event) => {
+                  const target = ev.currentTarget as HTMLElement & { value?: string };
+                  const detail = (ev as CustomEvent<{ value?: string }>).detail;
+                  this.savePromptTitleDraft = detail?.value ?? target.value ?? '';
+                }}
+              ></en-text-field>
+              <en-button
+                id="save-prompt-confirm-button"
+                variant="primary"
+                size="small"
+                @click=${() => void this.#handleSaveAsNewPrompt()}
+              >
+                Save Copy
+              </en-button>
+            </div>
+          </section>
+
+          <section aria-label="Saved browser prompts">
+            <h3 class="drawer-section-title">
+              Saved Prompts (${savedPrompts.length})
+            </h3>
+            ${
+              savedPrompts.length === 0
+                ? html`
+                  <p class="empty-note">
+                    No saved JSON prompts yet. Save a prompt above or press Ctrl/Cmd+S to store it locally in IndexedDB.
+                  </p>
+                `
+                : html`
+                  <div class="library-list" data-testid="saved-prompts-list">
+                    ${savedPrompts.map(
+                      (rec) => html`
+                        <div
+                          class="library-item"
+                          data-active=${activeSavedPromptId === rec.id ? 'true' : 'false'}
+                        >
+                          <div class="library-item-head">
+                            <p class="library-item-title">${rec.title}</p>
+                            <p class="library-item-meta">
+                              ${rec.compactChars.toLocaleString('en-US')}c · ~${rec.estimatedTokens}t
+                            </p>
+                          </div>
+                          <div class="library-item-actions">
+                            <en-button
+                              variant="secondary"
+                              size="small"
+                              @click=${() => {
+                                this.#store.loadSavedPromptRecord(rec);
+                                this.#closeDrawer('prompts-drawer');
+                              }}
+                            >
+                              Load
+                            </en-button>
+                            <en-button
+                              variant="ghost"
+                              size="small"
+                              @click=${() =>
+                                this.#downloadTextFile(`${rec.id}.prompt.json`, rec.prettyPrompt)}
+                            >
+                              Export .json
+                            </en-button>
+                            <en-button
+                              variant="ghost"
+                              size="small"
+                              @click=${async () => {
+                                await deleteSavedPromptFromStorage(rec.id);
+                                this.#store.setSavedPrompts(await listSavedPrompts());
+                              }}
+                            >
+                              Delete
+                            </en-button>
+                          </div>
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+            }
+          </section>
+
+          <section aria-label="Starter presets">
+            <h3 class="drawer-section-title">Starter Presets</h3>
+            <div class="library-list">
+              ${IDEOGRAM_STARTER_PRESETS.map(
+                (preset) => html`
+                  <div
+                    class="library-item"
+                    data-active=${studio.presetId === preset.id && !activeSavedPromptId ? 'true' : 'false'}
+                  >
+                    <div class="library-item-head">
+                      <p class="library-item-title">${preset.label}</p>
+                    </div>
+                    <div class="library-item-actions">
+                      <en-button
+                        variant=${studio.presetId === preset.id ? 'primary' : 'secondary'}
+                        size="small"
+                        @click=${() => {
+                          this.#store.loadPreset(preset.id);
+                          this.#closeDrawer('prompts-drawer');
+                        }}
+                      >
+                        Load Preset
+                      </en-button>
+                    </div>
+                  </div>
+                `,
+              )}
+            </div>
+          </section>
+        </div>
+      </en-drawer>
+    `;
+  }
+
+  #renderGenerationsDrawer(snap: IdeogramCanvasSnapshot) {
+    const { storedGenerations, activeFrameId } = snap;
+
+    return html`
+      <en-drawer
+        id="generations-drawer"
+        for="generations-drawer-trigger"
+        placement="end"
+        presentation="responsive"
+        label="Shared Generations Archive"
+      >
+        <div class="drawer-stack">
+          <p class="library-item-meta">
+            Generations created in either Form Studio (/) or Canvas Studio (/canvas) are archived automatically in browser IndexedDB.
+          </p>
+
+          ${
+            storedGenerations.length === 0
+              ? html`
+                <p class="empty-note">
+                  No archived generations yet. Click Generate to render via DiffusionBear, or load the sample plate on the canvas toolbar.
+                </p>
+              `
+              : html`
+                <div class="library-list" data-testid="stored-generations-list">
+                  ${storedGenerations.map((rec) => {
+                    const thumbSrc = rec.imageDataUrl ?? rec.introspection.imageUrl;
+                    const isActive = activeFrameId === rec.id;
+                    return html`
+                      <div class="generation-card" data-active=${isActive ? 'true' : 'false'}>
+                        <img
+                          class="generation-thumb"
+                          src=${thumbSrc}
+                          width="72"
+                          height="72"
+                          loading="lazy"
+                          alt=${`Generation ${rec.id}`}
+                        />
+                        <div style="display:grid;gap:0.35rem;min-inline-size:0;">
+                          <div class="library-item-head">
+                            <p class="library-item-title">${rec.introspection.imageId}</p>
+                            <en-badge variant=${rec.sourceSurface === 'canvas' ? 'accent' : 'neutral'}>
+                              ${rec.sourceSurface === 'canvas' ? 'Canvas' : 'Form'}
+                            </en-badge>
+                          </div>
+                          <p class="library-item-meta">
+                            ${rec.introspection.width}×${rec.introspection.height}
+                            ${rec.introspection.seed !== undefined ? ` · Seed ${rec.introspection.seed}` : ''}
+                          </p>
+                          <div class="library-item-actions">
+                            <en-button
+                              variant=${isActive ? 'primary' : 'secondary'}
+                              size="small"
+                              @click=${() => {
+                                this.#store.activateStoredGeneration(rec, { restorePrompt: false });
+                                this.#closeDrawer('generations-drawer');
+                              }}
+                            >
+                              Place on Canvas
+                            </en-button>
+                            <en-button
+                              variant="secondary"
+                              size="small"
+                              @click=${() => {
+                                this.#store.activateStoredGeneration(rec, { restorePrompt: true });
+                                this.#closeDrawer('generations-drawer');
+                              }}
+                            >
+                              Restore All
+                            </en-button>
+                            <en-button
+                              variant="ghost"
+                              size="small"
+                              @click=${async () => {
+                                await deleteStoredGenerationFromStorage(rec.id);
+                                this.#store.hydrateStoredGenerations(
+                                  await listStoredGenerations(),
+                                  false,
+                                );
+                              }}
+                            >
+                              Delete
+                            </en-button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })}
+                </div>
+              `
+          }
+        </div>
+      </en-drawer>
+    `;
+  }
+
+  #renderMobileLayersDrawer(snap: IdeogramCanvasSnapshot) {
+    const { selection, studio } = snap;
+    const elements = studio.draft.caption.elements;
+    const choose = (target: CanvasSelectionTarget): void => {
+      this.#store.select(target);
+      this.#closeDrawer('mobile-layers-drawer');
+    };
+
+    return html`
+      <en-drawer
+        id="mobile-layers-drawer"
+        for="mobile-layers-drawer-trigger"
+        placement="start"
+        presentation="responsive"
+        label="Prompt Layers &amp; Scene Elements"
+      >
+        <div class="drawer-stack">
+          <div>
+            <h3 class="drawer-section-title">Prompt Grammar</h3>
+            <div class="disclosure-stack">
+              <button
+                type="button"
+                class="rail-item"
+                aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
+                @click=${() => choose({ kind: 'scene' })}
+              >
+                <span class="rail-item-label">1 · Scene &amp; Camera</span>
+              </button>
+              <button
+                type="button"
+                class="rail-item"
+                aria-current=${selection.kind === 'style' ? 'true' : 'false'}
+                @click=${() => choose({ kind: 'style' })}
+              >
+                <span class="rail-item-label">2 · Style &amp; Palette</span>
+              </button>
+              <button
+                type="button"
+                class="rail-item"
+                aria-current=${selection.kind === 'background' ? 'true' : 'false'}
+                @click=${() => choose({ kind: 'background' })}
+              >
+                <span class="rail-item-label">3a · Background</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="drawer-section-title">3b · Elements (${elements.length})</h3>
+            <div class="disclosure-stack">
+              ${elements.map((el, idx) => {
+                const isSel = selection.kind === 'element' && selection.elementId === el.id;
+                const dotColor = el.colorPalette[0] ?? '#3b82f6';
+                return html`
+                  <button
+                    type="button"
+                    class="rail-item"
+                    aria-current=${isSel ? 'true' : 'false'}
+                    @click=${() => choose({ kind: 'element', elementId: el.id })}
+                  >
+                    <span class="rail-item-label">
+                      <span class="rail-dot" style=${`background:${dotColor}`}></span>
+                      <span>#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
+                    </span>
+                  </button>
+                `;
+              })}
+            </div>
+          </div>
+
+          <div>
+            <h3 class="drawer-section-title">Delivery &amp; Diagnostics</h3>
+            <div class="disclosure-stack">
+              <button
+                type="button"
+                class="rail-item"
+                aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
+                @click=${() => choose({ kind: 'envelope' })}
+              >
+                <span class="rail-item-label">Operation &amp; API Envelope</span>
+              </button>
+              <button
+                type="button"
+                class="rail-item"
+                aria-current=${selection.kind === 'json' ? 'true' : 'false'}
+                @click=${() => choose({ kind: 'json' })}
+              >
+                <span class="rail-item-label">JSON &amp; Telemetry</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </en-drawer>
+    `;
+  }
+
   #renderContextMenuItems() {
     const snap = this.#store.snapshot.get();
     const pt = this.contextPoint;
@@ -1147,9 +2313,21 @@ export class IdeogramCanvasApp extends LitElement {
     if (zone === 'pasteboard') {
       return html`
         <en-menu-item action="reset-viewport">Fit Artboard to Window (100%)</en-menu-item>
+        <en-menu-item action="undo-edit" ?disabled=${!snap.canUndo}>
+          Undo ${snap.undoLabel ?? ''}
+          <span slot="shortcut">⌘Z</span>
+        </en-menu-item>
+        <en-menu-item action="redo-edit" ?disabled=${!snap.canRedo}>
+          Redo ${snap.redoLabel ?? ''}
+          <span slot="shortcut">⇧⌘Z</span>
+        </en-menu-item>
+        <div class="menu-divider" role="separator"></div>
         <en-menu-item action="edit-scene">Edit Camera &amp; Scene Narrative</en-menu-item>
         <en-menu-item action="edit-style">Edit Style &amp; Global Palette</en-menu-item>
-        <en-menu-item action="inspect-json">Inspect Full JSON Prompt</en-menu-item>
+        <en-menu-item action="toggle-debug-ui">
+          ${snap.debugUiEnabled ? 'Hide Debug Telemetry' : 'Show Debug Telemetry'}
+          <span slot="shortcut">⌥D</span>
+        </en-menu-item>
       `;
     }
 
@@ -1200,28 +2378,45 @@ export class IdeogramCanvasApp extends LitElement {
       deconstruction,
       coherencyAdvisories,
       inspectorCollapsed,
+      inspectorDock,
+      leftPanelMode,
+      leftSplitPct,
+      inspectorRightSplitPct,
+      inspectorBottomSplitPct,
+      debugUiEnabled,
+      appearance,
+      canUndo,
+      canRedo,
+      undoLabel,
+      redoLabel,
+      savedPrompts,
+      storedGenerations,
       cursorNormCoords,
       zoom,
     } = snap;
     const isBusy = studio.runState.phase === 'submitting' || studio.runState.phase === 'polling';
     const elements = studio.draft.caption.elements;
 
-    const tools: readonly { id: CanvasToolId; label: string; key: string }[] = [
+    const navigationTools: readonly { id: CanvasToolId; label: string; key: string }[] = [
       { id: 'select', label: 'Select', key: 'V' },
-      { id: 'draw-obj', label: '+ Box', key: 'O' },
-      { id: 'draw-text', label: '+ Text', key: 'T' },
-      { id: 'eyedropper', label: 'Sample', key: 'I' },
       { id: 'pan', label: 'Pan', key: 'H' },
     ];
 
+    const creationTools: readonly { id: CanvasToolId; label: string; key: string }[] = [
+      { id: 'draw-obj', label: '+ Box', key: 'O' },
+      { id: 'draw-text', label: '+ Text', key: 'T' },
+    ];
+
     const modes: readonly { id: CanvasDeconstructionMode; label: string }[] = [
-      { id: 'ghost-deconstruct', label: 'Ghost Deconstruct' },
-      { id: 'split-compare', label: 'Split Compare' },
-      { id: 'raw-placeholder', label: 'Original' },
+      { id: 'ghost-deconstruct', label: 'Deconstruct' },
+      { id: 'split-compare', label: 'Split' },
+      { id: 'raw-placeholder', label: 'Actual' },
       { id: 'wireframe-only', label: 'Wireframe' },
     ];
 
     const gpuLabel = this.gpuBackendLabel;
+    const inspectorSplitValue =
+      inspectorDock === 'bottom' ? inspectorBottomSplitPct : inspectorRightSplitPct;
 
     return html`
       <header class="topbar">
@@ -1238,76 +2433,68 @@ export class IdeogramCanvasApp extends LitElement {
           <a id="compare-form-studio-link" class="compare-link" href="/">
             <span>Form<span class="compare-studio-word"> Studio</span> ↗</span>
           </a>
-          <div class="preset-compact">
-            <en-select
-              id="canvas-preset-select"
-              label="Scene Preset"
-              value=${studio.presetId}
-              @en-change=${(event: Event) =>
-                observeAcceptedChange(
-                  event,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => this.#store.loadPreset(val),
-                )}
-            >
-              ${IDEOGRAM_STARTER_PRESETS.map(
-                (p) => html`<en-select-option value=${p.id}>${p.label}</en-select-option>`,
-              )}
-            </en-select>
-          </div>
-        </div>
 
-        <div class="topbar-center" role="toolbar" aria-label="Canvas interaction tools">
-          <div class="toolstrip">
-            ${tools.map(
-              (t) => html`
-                <button
-                  type="button"
-                  id=${`tool-${t.id}`}
-                  class="tool-btn"
-                  aria-pressed=${activeTool === t.id ? 'true' : 'false'}
-                  title=${`${t.label} (${t.key})`}
-                  @click=${() => this.#store.setActiveTool(t.id)}
-                >
-                  <span>${t.label}</span>
-                </button>
-              `,
-            )}
+          <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
+
+          <div
+            class="action-cluster desktop-only-chrome"
+            role="group"
+            aria-label="Prompt presets and saved library"
+          >
+            <en-button id="prompts-drawer-trigger" variant="secondary" size="small">
+              <en-icon slot="prefix" name="file" size="inherit"></en-icon>
+              <span slot="label">
+                Prompts${savedPrompts.length > 0 ? ` (${savedPrompts.length})` : ''}
+              </span>
+            </en-button>
+
+            <en-button
+              id="quick-save-prompt-button"
+              class="wide-only-chrome"
+              variant="ghost"
+              size="small"
+              @click=${() => void this.#handleQuickSavePrompt()}
+            >
+              Save
+            </en-button>
           </div>
 
-          <div class="toolstrip" aria-label="Zoom controls">
-            <button
-              type="button"
-              class="tool-btn"
-              aria-label="− Zoom out"
-              @click=${() => this.#store.setZoom(zoom - 0.15)}
+          <span class="bar-sep mobile-hide-chrome" aria-hidden="true"></span>
+
+          <div class="action-cluster mobile-hide-chrome" role="group" aria-label="Edit history">
+            <en-button
+              id="undo-button"
+              variant="ghost"
+              size="small"
+              icon-only
+              ?disabled=${!canUndo}
+              @click=${() => this.#store.undo()}
             >
-              −
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-label=${`${Math.round(zoom * 100)}% — Reset zoom to fit`}
-              @click=${() => this.#store.resetViewport()}
+              <en-icon slot="prefix" name="undo" size="inherit"></en-icon>
+              <span slot="label">${undoLabel ? `Undo: ${undoLabel}` : 'Undo'}</span>
+            </en-button>
+            <en-tooltip for="undo-button">
+              ${undoLabel ? `Undo: ${undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
+            </en-tooltip>
+
+            <en-button
+              id="redo-button"
+              variant="ghost"
+              size="small"
+              icon-only
+              ?disabled=${!canRedo}
+              @click=${() => this.#store.redo()}
             >
-              ${Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-label="+ Zoom in"
-              @click=${() => this.#store.setZoom(zoom + 0.15)}
-            >
-              +
-            </button>
+              <en-icon slot="prefix" name="redo" size="inherit"></en-icon>
+              <span slot="label">${redoLabel ? `Redo: ${redoLabel}` : 'Redo'}</span>
+            </en-button>
+            <en-tooltip for="redo-button">
+              ${redoLabel ? `Redo: ${redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
+            </en-tooltip>
           </div>
         </div>
 
         <div class="topbar-right">
-          <span class="budget-pill">
-            ${studio.validation.stats.compactChars.toLocaleString('en-US')} / 6,200c
-          </span>
-
           <en-button
             id="coherency-popover-trigger"
             variant=${coherencyAdvisories.length > 0 ? 'secondary' : 'ghost'}
@@ -1326,7 +2513,7 @@ export class IdeogramCanvasApp extends LitElement {
           <en-popover
             id="coherency-popover"
             for="coherency-popover-trigger"
-            label="Prompt Coherency & Qwen4 Normalization"
+            label="Prompt Coherency &amp; Qwen4 Normalization"
             arrow
           >
             <div class="popover-inner">
@@ -1338,20 +2525,75 @@ export class IdeogramCanvasApp extends LitElement {
             </div>
           </en-popover>
 
-          ${
-            inspectorCollapsed
-              ? html`
-                <en-button
-                  id="expand-inspector-button"
-                  variant="secondary"
-                  size="small"
-                  @click=${() => this.#store.setInspectorCollapsed(false)}
-                >
-                  Inspector
-                </en-button>
-              `
-              : nothing
-          }
+          <en-button
+            id="generations-drawer-trigger"
+            class="medium-only-chrome"
+            variant="ghost"
+            size="small"
+          >
+            Generations${storedGenerations.length > 0 ? ` (${storedGenerations.length})` : ''}
+          </en-button>
+
+          <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
+
+          <div
+            class="action-cluster desktop-only-chrome"
+            role="group"
+            aria-label="Workspace panels and diagnostics"
+          >
+            <en-toggle-button
+              id="toggle-debug-ui-button"
+              variant="ghost"
+              size="small"
+              .pressed=${debugUiEnabled}
+              @en-change=${() => {
+                this.#store.toggleDebugUi();
+                this.#persistPrefs();
+              }}
+            >
+              Debug
+            </en-toggle-button>
+
+            <en-button
+              id="toggle-inspector-dock-button"
+              class="wide-only-chrome"
+              variant="ghost"
+              size="small"
+              @click=${() => {
+                this.#store.toggleInspectorDock();
+                this.#persistPrefs();
+              }}
+            >
+              Dock: ${inspectorDock === 'bottom' ? 'Bottom' : 'Right'}
+            </en-button>
+
+            <en-toggle-button
+              id="toggle-inspector-button"
+              class="medium-only-chrome"
+              variant="ghost"
+              size="small"
+              .pressed=${!inspectorCollapsed}
+              @en-change=${() => {
+                this.#store.toggleInspectorCollapsed();
+                this.#persistPrefs();
+              }}
+            >
+              Inspector
+            </en-toggle-button>
+
+            <en-button
+              id="toggle-appearance-button"
+              class="wide-only-chrome"
+              variant="ghost"
+              size="small"
+              @click=${() => {
+                this.#store.cycleAppearance();
+                this.#persistPrefs();
+              }}
+            >
+              Theme: ${appearance === 'auto' ? 'Auto' : appearance === 'dark' ? 'Dark' : 'Light'}
+            </en-button>
+          </div>
 
           <en-button
             id="canvas-generate-button"
@@ -1373,268 +2615,426 @@ export class IdeogramCanvasApp extends LitElement {
       <main
         id="canvas-stage-main"
         class="workspace"
-        data-collapsed=${inspectorCollapsed ? 'true' : 'false'}
+        data-left-mode=${leftPanelMode}
+        style=${`--left-split-pct:${leftSplitPct}%;--inspector-right-pct:${inspectorRightSplitPct}%;--inspector-bottom-pct:${inspectorBottomSplitPct}%;`}
         tabindex="-1"
         @ideogram-normalize-request=${this.#handleNormalizeRequest}
         @ideogram-sample-region=${this.#handleSampleRegionEvent}
       >
-        <nav class="layer-rail" aria-label="Prompt layers and scene elements">
-          <p class="rail-group-title">Prompt Grammar</p>
-          <button
-            type="button"
-            id="layer-btn-scene"
-            class="rail-item"
-            aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'scene' })}
-          >
-            <span class="rail-item-label">1 · Scene &amp; Camera</span>
-          </button>
-          <button
-            type="button"
-            id="layer-btn-style"
-            class="rail-item"
-            aria-current=${selection.kind === 'style' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'style' })}
-          >
-            <span class="rail-item-label">2 · Style &amp; Palette</span>
-          </button>
-          <button
-            type="button"
-            id="layer-btn-background"
-            class="rail-item"
-            aria-current=${selection.kind === 'background' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'background' })}
-          >
-            <span class="rail-item-label">3a · Background</span>
-          </button>
-
-          <p class="rail-group-title">3b · Elements (${elements.length})</p>
-          ${elements.map((el, idx) => {
-            const isSel = selection.kind === 'element' && selection.elementId === el.id;
-            const dotColor = el.colorPalette[0] ?? (el.type === 'text' ? '#0ea5e9' : '#c87b2e');
-            return html`
-              <button
-                type="button"
-                id=${`layer-btn-element-${idx}`}
-                class="rail-item"
-                aria-current=${isSel ? 'true' : 'false'}
-                @click=${() => this.#store.select({ kind: 'element', elementId: el.id })}
-              >
-                <span class="rail-item-label">
-                  <span class="rail-dot" style=${`background:${dotColor}`}></span>
-                  <span>#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
-                </span>
-              </button>
-            `;
-          })}
-
-          <div class="rail-add-row">
-            <en-button
-              id="rail-add-obj-button"
-              variant="secondary"
-              size="small"
+        <div class="mobile-layer-bar" role="region" aria-label="Compact layer and workspace bar">
+          <div class="mobile-layer-bar-start">
+            <button
+              type="button"
+              id="mobile-layers-drawer-trigger"
+              class="mobile-layer-pill"
+              aria-haspopup="dialog"
+            >
+              <span class="mobile-layer-pill-text">${this.#describeActiveSelection(snap)}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <button
+              type="button"
+              class="micro-btn"
               @click=${() =>
                 this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
                   desc: 'Foreground hero object with specific material and lighting cues.',
                 })}
             >
               + Obj
-            </en-button>
-            <en-button
-              id="rail-add-text-button"
-              variant="secondary"
-              size="small"
-              @click=${() =>
-                this.#store.addElementAtBBox('text', [120, 200, 260, 800], {
-                  text: 'TITLE',
-                  desc: 'Centered bold uppercase display typography.',
-                })}
-            >
-              + Text
-            </en-button>
+            </button>
           </div>
 
-          <p class="rail-group-title">System</p>
-          <button
-            type="button"
-            id="layer-btn-envelope"
-            class="rail-item"
-            aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'envelope' })}
-          >
-            <span class="rail-item-label">Operation &amp; Files</span>
-          </button>
-          <button
-            type="button"
-            id="layer-btn-json"
-            class="rail-item"
-            aria-current=${selection.kind === 'json' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'json' })}
-          >
-            <span class="rail-item-label">JSON &amp; Telemetry</span>
-          </button>
-        </nav>
+          <div class="mobile-layer-bar-end">
+            <button
+              type="button"
+              class="micro-btn"
+              ?disabled=${!canUndo}
+              aria-label="↺ Undo"
+              @click=${() => this.#store.undo()}
+            >
+              ↺
+            </button>
+            <button
+              type="button"
+              class="micro-btn"
+              ?disabled=${!canRedo}
+              aria-label="↻ Redo"
+              @click=${() => this.#store.redo()}
+            >
+              ↻
+            </button>
+            <button
+              type="button"
+              class="micro-btn"
+              aria-pressed=${debugUiEnabled ? 'true' : 'false'}
+              @click=${() => {
+                this.#store.toggleDebugUi();
+                this.#persistPrefs();
+              }}
+            >
+              Debug
+            </button>
+          </div>
+        </div>
 
-        <section class="stage-column" aria-label="Interactive WebGPU composition canvas">
-          ${
-            isBusy
-              ? html`
-                <div class="run-toast" role="status" aria-live="polite">
-                  <span>
-                    ${
-                      studio.runState.progress
-                        ? `Sampling ${studio.runState.progress.step}/${studio.runState.progress.steps}…`
-                        : 'Submitting form data to DiffusionBear…'
-                    }
-                  </span>
-                  <en-button
-                    variant="ghost"
-                    size="small"
-                    @click=${() => this.#cancelActiveRun(true)}
-                  >
-                    Stop
-                  </en-button>
-                </div>
-              `
-              : nothing
-          }
+        ${
+          leftPanelMode === 'rail'
+            ? this.#renderCompactIconRail(snap)
+            : this.#renderExpandedLayerPanel(snap)
+        }
 
-          <ideogram-webgpu-canvas
-            .store=${this.#store}
-            @ideogram-canvas-context=${this.#handleCanvasContext}
-            @ideogram-gpu-status=${(ev: CustomEvent<{ readonly backend: string }>) => {
-              this.gpuBackendLabel = ev.detail.backend === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
-            }}
-          ></ideogram-webgpu-canvas>
-
-          <div class="stage-hud-bottom">
-            <div class="hud-cluster">
-              <span>${gpuLabel}</span>
-              <span>·</span>
-              <span>${studio.draft.generation.width}×${studio.draft.generation.height}</span>
-              ${
-                cursorNormCoords
-                  ? html`<span>· [y:${cursorNormCoords.y}, x:${cursorNormCoords.x}]</span>`
-                  : nothing
-              }
-              <en-button
-                id="canvas-actions-menu-button"
-                variant="ghost"
-                size="small"
-                @click=${(ev: MouseEvent) => {
-                  const btn = ev.currentTarget as HTMLElement;
-                  const rect = btn.getBoundingClientRect();
-                  const selEl =
-                    selection.kind === 'element'
-                      ? (elements.find((e) => e.id === selection.elementId) ?? null)
-                      : null;
-                  const bbox = selEl ? parseElementBBox(selEl) : null;
-                  void this.#handleCanvasContext(
-                    new CustomEvent<CanvasContextPointDetail>('ideogram-canvas-context', {
-                      detail: {
-                        clientX: Math.round(rect.left),
-                        clientY: Math.round(rect.top - 8),
-                        anchorElement: btn,
-                        zone: selEl ? 'element' : 'artboard',
-                        elementId: selEl?.id ?? null,
-                        overlappingElementIds: selEl ? [selEl.id] : [],
-                        normY: bbox ? Math.round((bbox[0] + bbox[2]) / 2) : 500,
-                        normX: bbox ? Math.round((bbox[1] + bbox[3]) / 2) : 500,
-                        sampledHex: null,
-                      },
-                    }),
-                  );
+        ${
+          leftPanelMode === 'expanded'
+            ? html`
+              <en-splitter
+                id="left-panel-splitter"
+                class="pane-splitter"
+                orientation="vertical"
+                aria-controls="layers-outline-pane"
+                label="Resize layers panel width"
+                .min=${12}
+                .max=${34}
+                .step=${1}
+                .value=${leftSplitPct}
+                @en-change=${(ev: CustomEvent<{ readonly proposed: number }>) => {
+                  this.#store.setLeftSplitPct(ev.detail.proposed);
+                  this.#persistPrefs();
                 }}
-              >
-                Actions ▾
-              </en-button>
+              ></en-splitter>
+            `
+            : nothing
+        }
+
+        <div
+          class="stage-and-inspector"
+          data-dock=${inspectorDock}
+          data-collapsed=${inspectorCollapsed ? 'true' : 'false'}
+        >
+          <section
+            id="canvas-stage-pane"
+            class="stage-column"
+            aria-label="Interactive WebGPU composition canvas"
+          >
+            <div class="canvas-subbar" role="toolbar" aria-label="Canvas tools and viewport modes">
+              <div class="canvas-subbar-start">
+                <div class="tool-group" role="group" aria-label="Pointer and pan navigation">
+                  ${navigationTools.map(
+                    (t) => html`
+                      <button
+                        type="button"
+                        id=${`tool-${t.id}`}
+                        class="tool-btn"
+                        aria-pressed=${activeTool === t.id ? 'true' : 'false'}
+                        title=${`${t.label} (${t.key})`}
+                        @click=${() => this.#store.setActiveTool(t.id)}
+                      >
+                        <span>${t.label}</span>
+                      </button>
+                    `,
+                  )}
+                </div>
+
+                <div class="tool-group" role="group" aria-label="Draw bounding box regions">
+                  ${creationTools.map(
+                    (t) => html`
+                      <button
+                        type="button"
+                        id=${`tool-${t.id}`}
+                        class="tool-btn"
+                        aria-pressed=${activeTool === t.id ? 'true' : 'false'}
+                        title=${`${t.label} (${t.key})`}
+                        @click=${() => this.#store.setActiveTool(t.id)}
+                      >
+                        <span>${t.label}</span>
+                      </button>
+                    `,
+                  )}
+                </div>
+
+                <div class="tool-group" role="group" aria-label="Color sampling and context menu">
+                  <button
+                    type="button"
+                    id="tool-eyedropper"
+                    class="tool-btn"
+                    aria-pressed=${activeTool === 'eyedropper' ? 'true' : 'false'}
+                    title="Sample color from canvas (I)"
+                    @click=${() => this.#store.setActiveTool('eyedropper')}
+                  >
+                    <span>Sample</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="canvas-actions-menu-button"
+                    class="tool-btn"
+                    aria-haspopup="menu"
+                    @click=${(ev: MouseEvent) => {
+                      const btn = ev.currentTarget as HTMLElement;
+                      const rect = btn.getBoundingClientRect();
+                      const selEl =
+                        selection.kind === 'element'
+                          ? (elements.find((e) => e.id === selection.elementId) ?? null)
+                          : null;
+                      const bbox = selEl ? parseElementBBox(selEl) : null;
+                      void this.#handleCanvasContext(
+                        new CustomEvent<CanvasContextPointDetail>('ideogram-canvas-context', {
+                          detail: {
+                            clientX: Math.round(rect.left),
+                            clientY: Math.round(rect.bottom + 6),
+                            anchorElement: btn,
+                            zone: selEl ? 'element' : 'artboard',
+                            elementId: selEl?.id ?? null,
+                            overlappingElementIds: selEl ? [selEl.id] : [],
+                            normY: bbox ? Math.round((bbox[0] + bbox[2]) / 2) : 500,
+                            normX: bbox ? Math.round((bbox[1] + bbox[3]) / 2) : 500,
+                            sampledHex: null,
+                          },
+                        }),
+                      );
+                    }}
+                  >
+                    <span>Actions ▾</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="canvas-subbar-end">
+                ${
+                  deconstruction.hasPlaceholderImage
+                    ? html`
+                      <div
+                        class="tool-group"
+                        role="group"
+                        aria-label="Placeholder deconstruction view"
+                        data-testid="placeholder-hud"
+                      >
+                        ${
+                          deconstruction.placeholderDetachedReason
+                            ? html`
+                              <button
+                                type="button"
+                                class="tool-btn"
+                                aria-pressed="false"
+                                @click=${() => this.#store.setPlaceholderOverride('force-show')}
+                              >
+                                Re-attach Image
+                              </button>
+                            `
+                            : modes.map(
+                                (m) => html`
+                                  <button
+                                    type="button"
+                                    class="tool-btn"
+                                    aria-pressed=${deconstructionMode === m.id ? 'true' : 'false'}
+                                    @click=${() => this.#store.setDeconstructionMode(m.id)}
+                                  >
+                                    ${m.label}
+                                  </button>
+                                `,
+                              )
+                        }
+                      </div>
+                    `
+                    : html`
+                      <div class="tool-group" role="group" aria-label="Reference plate actions">
+                        <button
+                          type="button"
+                          id="load-sample-generation-button"
+                          class="tool-btn"
+                          @click=${this.#handleLoadSamplePlaceholder}
+                        >
+                          Sample Plate
+                        </button>
+                        <button
+                          type="button"
+                          id="upload-reference-plate-button"
+                          class="tool-btn"
+                          @click=${() =>
+                            this.renderRoot
+                              .querySelector<HTMLInputElement>('#placeholder-upload-input')
+                              ?.click()}
+                        >
+                          Import…
+                        </button>
+                        <input
+                          id="placeholder-upload-input"
+                          class="hidden-file-input"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          aria-label="Import reference image as canvas placeholder"
+                          @change=${this.#handleUploadPlaceholderFile}
+                        />
+                      </div>
+                    `
+                }
+
+                <div class="tool-group" role="group" aria-label="Zoom controls">
+                  <button
+                    type="button"
+                    class="tool-btn"
+                    aria-label="− Zoom out"
+                    @click=${() => this.#store.setZoom(zoom - 0.15)}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    class="tool-btn"
+                    aria-label=${`${Math.round(zoom * 100)}% — Reset zoom to fit`}
+                    @click=${() => this.#store.resetViewport()}
+                  >
+                    ${Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    class="tool-btn"
+                    aria-label="+ Zoom in"
+                    @click=${() => this.#store.setZoom(zoom + 0.15)}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
             </div>
 
             ${
-              deconstruction.hasPlaceholderImage
+              isBusy
                 ? html`
-                  <div class="hud-cluster" data-testid="placeholder-hud">
-                    ${
-                      deconstruction.placeholderDetachedReason
-                        ? html`
-                          <span>Wholesale change · Placeholder detached</span>
-                          <button
-                            type="button"
-                            class="hud-mode-btn"
-                            aria-pressed="false"
-                            @click=${() => this.#store.setPlaceholderOverride('force-show')}
-                          >
-                            Re-attach
-                          </button>
-                        `
-                        : html`
-                          <span>
-                            Match ${Math.round((deconstruction.similarity?.sameSceneProbability ?? 1) * 100)}%
-                          </span>
-                          <span>·</span>
-                          ${modes.map(
-                            (m) => html`
-                              <button
-                                type="button"
-                                class="hud-mode-btn"
-                                aria-pressed=${deconstructionMode === m.id ? 'true' : 'false'}
-                                @click=${() => this.#store.setDeconstructionMode(m.id)}
-                              >
-                                ${m.label}
-                              </button>
-                            `,
-                          )}
-                        `
-                    }
+                  <div class="run-toast" role="status" aria-live="polite">
+                    <span>
+                      ${
+                        studio.runState.progress
+                          ? `Sampling ${studio.runState.progress.step}/${studio.runState.progress.steps}…`
+                          : 'Submitting form data to DiffusionBear…'
+                      }
+                    </span>
+                    <en-button
+                      variant="ghost"
+                      size="small"
+                      @click=${() => this.#cancelActiveRun(true)}
+                    >
+                      Stop
+                    </en-button>
                   </div>
                 `
-                : html`
-                  <div class="hud-cluster">
-                    <button
-                      type="button"
-                      id="load-sample-generation-button"
-                      class="hud-mode-btn"
-                      aria-pressed="false"
-                      @click=${this.#handleLoadSamplePlaceholder}
-                    >
-                      Load Sample Generation
-                    </button>
-                    <button
-                      type="button"
-                      id="upload-reference-plate-button"
-                      class="hud-mode-btn"
-                      aria-pressed="false"
-                      @click=${() =>
-                        this.renderRoot
-                          .querySelector<HTMLInputElement>('#placeholder-upload-input')
-                          ?.click()}
-                    >
-                      Import Image…
-                    </button>
-                    <input
-                      id="placeholder-upload-input"
-                      class="hidden-file-input"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      aria-label="Import reference image as canvas placeholder"
-                      @change=${this.#handleUploadPlaceholderFile}
-                    />
-                  </div>
-                `
+                : nothing
             }
-          </div>
-        </section>
 
-        <aside
-          class="inspector-column"
-          ?hidden=${inspectorCollapsed}
-          aria-label="Contextual prompt inspector"
-        >
-          <ideogram-jit-inspector
-            .store=${this.#store}
-            @ideogram-form-submit=${this.#handleFormSubmit}
-          ></ideogram-jit-inspector>
-        </aside>
+            <ideogram-webgpu-canvas
+              .store=${this.#store}
+              @ideogram-canvas-context=${this.#handleCanvasContext}
+              @ideogram-gpu-status=${(ev: CustomEvent<{ readonly backend: string }>) => {
+                this.gpuBackendLabel = ev.detail.backend === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
+              }}
+            ></ideogram-webgpu-canvas>
+
+            ${
+              debugUiEnabled
+                ? html`
+                  <div
+                    class="debug-telemetry-bar"
+                    data-testid="debug-telemetry-bar"
+                    role="region"
+                    aria-label="Canvas debug telemetry"
+                  >
+                    <div class="debug-metrics">
+                      <span>GPU: ${gpuLabel}</span>
+                      <span class="debug-dot-sep">·</span>
+                      <span>
+                        Frame: ${studio.draft.generation.width}×${studio.draft.generation.height}
+                      </span>
+                      <span class="debug-dot-sep">·</span>
+                      <span>
+                        Cursor:
+                        ${
+                          cursorNormCoords
+                            ? `[y:${cursorNormCoords.y}, x:${cursorNormCoords.x}]`
+                            : '[y:—, x:—]'
+                        }
+                      </span>
+                      <span class="debug-dot-sep">·</span>
+                      <span>
+                        Budget: ${studio.validation.stats.compactChars.toLocaleString('en-US')}/6,200c
+                        (~${studio.validation.stats.estimatedTokens}/2,048t)
+                      </span>
+                      ${
+                        deconstruction.similarity
+                          ? html`
+                            <span class="debug-dot-sep">·</span>
+                            <span>
+                              System 1 (${deconstruction.similarity.model}):
+                              ${Math.round(deconstruction.similarity.sameSceneProbability * 100)}%
+                            </span>
+                          `
+                          : nothing
+                      }
+                    </div>
+                    <div class="action-cluster">
+                      <button
+                        type="button"
+                        class="micro-btn"
+                        @click=${() => this.#store.select({ kind: 'json' })}
+                      >
+                        JSON
+                      </button>
+                      <button
+                        type="button"
+                        class="micro-btn"
+                        aria-label="× Close debug telemetry"
+                        @click=${() => {
+                          this.#store.setDebugUiEnabled(false);
+                          this.#persistPrefs();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                `
+                : nothing
+            }
+          </section>
+
+          <en-splitter
+            id="inspector-panel-splitter"
+            class="pane-splitter"
+            ?hidden=${inspectorCollapsed}
+            .orientation=${inspectorDock === 'bottom' ? 'horizontal' : 'vertical'}
+            aria-controls="canvas-stage-pane"
+            .label=${
+              inspectorDock === 'bottom'
+                ? 'Resize inspector panel height'
+                : 'Resize inspector panel width'
+            }
+            .min=${inspectorDock === 'bottom' ? 28 : 42}
+            .max=${inspectorDock === 'bottom' ? 82 : 84}
+            .step=${1}
+            .value=${inspectorSplitValue}
+            @en-change=${(ev: CustomEvent<{ readonly proposed: number }>) => {
+              this.#store.setInspectorSplitPct(ev.detail.proposed);
+              this.#persistPrefs();
+            }}
+          ></en-splitter>
+
+          <aside
+            id="inspector-pane"
+            class="inspector-column"
+            ?hidden=${inspectorCollapsed}
+            aria-label="Contextual prompt inspector"
+          >
+            <ideogram-jit-inspector
+              .store=${this.#store}
+              @ideogram-form-submit=${this.#handleFormSubmit}
+              @ideogram-inspector-dock-toggle=${() => {
+                this.#store.toggleInspectorDock();
+                this.#persistPrefs();
+              }}
+              @ideogram-inspector-collapse=${() => {
+                this.#store.setInspectorCollapsed(true);
+                this.#persistPrefs();
+              }}
+            ></ideogram-jit-inspector>
+          </aside>
+        </div>
 
         <en-context-menu
           id="canvas-context-menu"
@@ -1644,6 +3044,10 @@ export class IdeogramCanvasApp extends LitElement {
         >
           ${this.#renderContextMenuItems()}
         </en-context-menu>
+
+        ${this.#renderPromptsDrawer(snap)}
+        ${this.#renderGenerationsDrawer(snap)}
+        ${this.#renderMobileLayersDrawer(snap)}
       </main>
 
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
