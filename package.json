@@ -13,8 +13,46 @@
   "license": "MIT",
   "author": "Westbrook Johnson",
   "type": "module",
-  "main": "index.js",
+  "main": "src/index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "vite build && vite build --ssr src/server/standalone.ts --outDir dist/ssr",
+    "preview": "vite preview",
+    "start": "node dist/ssr/standalone.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test": "npm run build && vitest run && playwright test"
+  },
+  "dependencies": {
+    "@en-reve/elements": "file:vendor/en-reve-elements-0.1.0.tgz",
+    "@en-reve/primitives": "file:vendor/en-reve-primitives-0.1.0.tgz",
+    "@en-reve/ssr": "file:vendor/en-reve-ssr-0.1.0.tgz",
+    "@en-reve/styles": "file:vendor/en-reve-styles-0.1.0.tgz",
+    "@en-reve/tokens": "file:vendor/en-reve-tokens-0.1.0.tgz",
+    "@lit-labs/ssr": "^4.1.0",
+    "@lit-labs/ssr-client": "^1.1.8",
+    "lit": "^3.3.3",
+    "signal-polyfill": "^0.2.3",
+    "signal-utils": "^0.21.1"
+  },
+  "overrides": {
+    "@lit-labs/ssr": {
+      "parse5": "8.0.1",
+      "@parse5/tools": "0.7.0"
+    }
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@biomejs/biome": "^2.6.10",
+    "@netlify/functions": "^7.0.0",
+    "@netlify/vite-plugin": "^3.2.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
