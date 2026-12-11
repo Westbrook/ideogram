@@ -337,9 +337,14 @@ export class WebGpuStageRenderer {
   #mirrorCanvas: HTMLCanvasElement | null = null;
   #mirrorCtx: CanvasRenderingContext2D | null = null;
   #loadedImageUrl: string | null = null;
+  #gpuUploadedUrl: string | null = null;
+  #inflightUrl: string | null = null;
+  #inflightLoad: Promise<boolean> | null = null;
   #loadedBitmap: ImageBitmap | HTMLImageElement | null = null;
   #imageWidth = 1024;
   #imageHeight = 1024;
+  #configuredWidth = 0;
+  #configuredHeight = 0;
 
   get status(): WebGpuBackendStatus {
     return this.#backend;
@@ -347,6 +352,17 @@ export class WebGpuStageRenderer {
 
   get hasLoadedBitmap(): boolean {
     return this.#loadedBitmap !== null;
+  }
+
+  get loadedImageUrl(): string | null {
+    return this.#loadedImageUrl;
+  }
+
+  isImageReadyForCurrentBackend(imageUrl: string | null): boolean {
+    if (!imageUrl) return this.#loadedBitmap === null;
+    if (this.#loadedImageUrl !== imageUrl || !this.#loadedBitmap) return false;
+    if (this.#device && this.#gpuUploadedUrl !== imageUrl) return false;
+    return true;
   }
 
   async attach(canvas: HTMLCanvasElement): Promise<WebGpuBackendStatus> {
@@ -364,11 +380,7 @@ export class WebGpuStageRenderer {
             this.#device = device;
             this.#gpuContext = gpuContext;
             this.#format = navigator.gpu.getPreferredCanvasFormat();
-            gpuContext.configure({
-              device,
-              format: this.#format,
-              alphaMode: 'premultiplied',
-            });
+            this.#configureSwapchain();
             this.#initWebGpuPipeline(device);
             const info = adapter.info;
             const adapterLabel =
@@ -387,6 +399,72 @@ export class WebGpuStageRenderer {
     this.#ctx2d = canvas.getContext('2d', { willReadFrequently: false });
     this.#backend = { backend: 'canvas2d', adapterName: 'Canvas 2D Compositor' };
     return this.#backend;
+  }
+
+  #configureSwapchain(): void {
+    if (!this.#device || !this.#gpuContext || !this.#canvas) return;
+    this.#gpuContext.configure({
+      device: this.#device,
+      format: this.#format,
+      alphaMode: 'premultiplied',
+    });
+    this.#configuredWidth = this.#canvas.width;
+    this.#configuredHeight = this.#canvas.height;
+  }
+
+  #uploadBitmapToGpuTexture(source: ImageBitmap | HTMLImageElement, url: string | null): void {
+    if (!this.#device) return;
+    this.#placeholderTexture?.destroy();
+    this.#placeholderTexture = this.#device.createTexture({
+      size: [this.#imageWidth, this.#imageHeight, 1],
+      format: 'rgba8unorm',
+      usage:
+        GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+
+    let uploaded = false;
+    try {
+      this.#device.queue.copyExternalImageToTexture(
+        { source },
+        { texture: this.#placeholderTexture },
+        [this.#imageWidth, this.#imageHeight],
+      );
+      uploaded = true;
+    } catch {
+      if (typeof document !== 'undefined') {
+        const staging = document.createElement('canvas');
+        staging.width = this.#imageWidth;
+        staging.height = this.#imageHeight;
+        const sctx = staging.getContext('2d');
+        if (sctx) {
+          sctx.drawImage(source, 0, 0, this.#imageWidth, this.#imageHeight);
+          try {
+            this.#device.queue.copyExternalImageToTexture(
+              { source: staging },
+              { texture: this.#placeholderTexture },
+              [this.#imageWidth, this.#imageHeight],
+            );
+            uploaded = true;
+          } catch {
+            const pixels = sctx.getImageData(0, 0, this.#imageWidth, this.#imageHeight);
+            this.#device.queue.writeTexture(
+              { texture: this.#placeholderTexture },
+              pixels.data,
+              { bytesPerRow: this.#imageWidth * 4, rowsPerImage: this.#imageHeight },
+              [this.#imageWidth, this.#imageHeight, 1],
+            );
+            uploaded = true;
+          }
+        }
+      }
+    }
+
+    if (uploaded) {
+      this.#gpuUploadedUrl = url;
+      this.#rebuildBindGroup();
+    }
   }
 
   #initWebGpuPipeline(device: GPUDevice): void {
@@ -408,22 +486,6 @@ export class WebGpuStageRenderer {
       addressModeV: 'clamp-to-edge',
     });
 
-    // Initial 1x1 neutral fallback texture so bindGroup is always valid
-    this.#placeholderTexture = device.createTexture({
-      size: [1, 1, 1],
-      format: 'rgba8unorm',
-      usage:
-        GPUTextureUsage.TEXTURE_BINDING |
-        GPUTextureUsage.COPY_DST |
-        GPUTextureUsage.RENDER_ATTACHMENT,
-    });
-    device.queue.writeTexture(
-      { texture: this.#placeholderTexture },
-      new Uint8Array([240, 238, 234, 255]),
-      { bytesPerRow: 4 },
-      [1, 1, 1],
-    );
-
     this.#pipeline = device.createRenderPipeline({
       label: 'ideogram-deconstruction-pipeline',
       layout: 'auto',
@@ -441,6 +503,27 @@ export class WebGpuStageRenderer {
       },
     });
 
+    // If an image already decoded while awaiting GPU adapter/device, upload it immediately
+    if (this.#loadedBitmap && this.#loadedImageUrl) {
+      this.#uploadBitmapToGpuTexture(this.#loadedBitmap, this.#loadedImageUrl);
+      return;
+    }
+
+    // Otherwise initialize a 1x1 neutral fallback texture so bindGroup is always valid
+    this.#placeholderTexture = device.createTexture({
+      size: [1, 1, 1],
+      format: 'rgba8unorm',
+      usage:
+        GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.writeTexture(
+      { texture: this.#placeholderTexture },
+      new Uint8Array([240, 238, 234, 255]),
+      { bytesPerRow: 4 },
+      [1, 1, 1],
+    );
     this.#rebuildBindGroup();
   }
 
@@ -467,48 +550,78 @@ export class WebGpuStageRenderer {
   async loadPlaceholderImage(imageUrl: string | null): Promise<boolean> {
     if (!imageUrl) {
       this.#loadedImageUrl = null;
+      this.#gpuUploadedUrl = null;
       this.#loadedBitmap = null;
       return false;
     }
-    if (this.#loadedImageUrl === imageUrl && this.#loadedBitmap) {
+
+    if (this.isImageReadyForCurrentBackend(imageUrl)) {
       return true;
     }
 
-    try {
-      const response = await fetch(imageUrl);
-      if (!response.ok) return false;
-      const blob = await response.blob();
-      const bitmap = await createImageBitmap(blob);
+    // Bitmap already decoded earlier before WebGPU device finished attaching: upload to GPU now
+    if (this.#loadedImageUrl === imageUrl && this.#loadedBitmap && this.#device) {
+      this.#uploadBitmapToGpuTexture(this.#loadedBitmap, imageUrl);
+      return true;
+    }
 
-      this.#loadedImageUrl = imageUrl;
-      this.#loadedBitmap = bitmap;
-      this.#imageWidth = Math.max(1, bitmap.width);
-      this.#imageHeight = Math.max(1, bitmap.height);
+    if (this.#inflightUrl === imageUrl && this.#inflightLoad) {
+      return this.#inflightLoad;
+    }
 
-      this.#syncCpuMirror(bitmap);
+    const loadTask = (async (): Promise<boolean> => {
+      try {
+        let decoded: ImageBitmap | HTMLImageElement | null = null;
+        if (typeof fetch !== 'undefined' && typeof createImageBitmap === 'function') {
+          const response = await fetch(imageUrl);
+          if (response.ok) {
+            const blob = await response.blob();
+            decoded = await createImageBitmap(blob);
+          }
+        }
+        if (!decoded && typeof Image !== 'undefined') {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.src = imageUrl;
+          await img.decode();
+          decoded = img;
+        }
+        if (!decoded) return false;
 
-      if (this.#device) {
-        this.#placeholderTexture?.destroy();
-        this.#placeholderTexture = this.#device.createTexture({
-          size: [this.#imageWidth, this.#imageHeight, 1],
-          format: 'rgba8unorm',
-          usage:
-            GPUTextureUsage.TEXTURE_BINDING |
-            GPUTextureUsage.COPY_DST |
-            GPUTextureUsage.RENDER_ATTACHMENT,
-        });
-        this.#device.queue.copyExternalImageToTexture(
-          { source: bitmap },
-          { texture: this.#placeholderTexture },
-          [this.#imageWidth, this.#imageHeight],
-        );
-        this.#rebuildBindGroup();
+        const width =
+          'naturalWidth' in decoded
+            ? Math.max(1, decoded.naturalWidth || decoded.width)
+            : Math.max(1, decoded.width);
+        const height =
+          'naturalHeight' in decoded
+            ? Math.max(1, decoded.naturalHeight || decoded.height)
+            : Math.max(1, decoded.height);
+
+        this.#loadedImageUrl = imageUrl;
+        this.#loadedBitmap = decoded;
+        this.#imageWidth = width;
+        this.#imageHeight = height;
+
+        this.#syncCpuMirror(decoded);
+
+        if (this.#device) {
+          this.#uploadBitmapToGpuTexture(decoded, imageUrl);
+        }
+
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (this.#inflightUrl === imageUrl) {
+          this.#inflightUrl = null;
+          this.#inflightLoad = null;
+        }
       }
+    })();
 
-      return true;
-    } catch {
-      return false;
-    }
+    this.#inflightUrl = imageUrl;
+    this.#inflightLoad = loadTask;
+    return loadTask;
   }
 
   #syncCpuMirror(source: ImageBitmap | HTMLImageElement): void {
@@ -581,10 +694,16 @@ export class WebGpuStageRenderer {
   render(params: WebGpuRenderFrameParams): void {
     if (!this.#canvas) return;
 
+    const explicitAppearance =
+      typeof document !== 'undefined' ? document.documentElement.dataset.enAppearance : undefined;
     const isDark =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches;
+      explicitAppearance === 'dark'
+        ? true
+        : explicitAppearance === 'light'
+          ? false
+          : typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
 
     if (
       this.#backend.backend === 'webgpu' &&
@@ -594,6 +713,12 @@ export class WebGpuStageRenderer {
       this.#bindGroup &&
       this.#uniformBuffer
     ) {
+      if (
+        this.#configuredWidth !== this.#canvas.width ||
+        this.#configuredHeight !== this.#canvas.height
+      ) {
+        this.#configureSwapchain();
+      }
       this.#renderWebGpu(params, isDark);
       return;
     }

@@ -13,6 +13,7 @@ import {
   type PromptNormalizationResult,
   type PromptSimilarityDecision,
 } from '../server/ollama-client.js';
+import type { StudioAppearancePreference } from '../theme/studio-theme.js';
 import {
   type IdeogramStudioInitialBootstrap,
   type IdeogramStudioSnapshot,
@@ -27,6 +28,14 @@ import {
   type PromptMutationLedger,
   parseElementBBox,
 } from './prompt-coherency.js';
+import {
+  type CanvasUiPreferences,
+  DEFAULT_CANVAS_UI_PREFERENCES,
+  type InspectorDockOrientation,
+  type LeftPanelDisclosureMode,
+  type SavedPromptRecord,
+  type StoredGenerationRecord,
+} from './workspace-storage.js';
 
 export type CanvasSelectionTarget =
   | { readonly kind: 'scene' }
@@ -92,6 +101,16 @@ export interface NormalizationUiState {
   readonly errorMessage: string | null;
 }
 
+export interface CanvasHistoryCheckpoint {
+  readonly actionKey: string;
+  readonly label: string;
+  readonly timestampMs: number;
+  readonly presetId: string;
+  readonly draft: IdeogramFormDraft;
+  readonly ledger: PromptMutationLedger;
+  readonly selection: CanvasSelectionTarget;
+}
+
 export interface IdeogramCanvasInitialBootstrap extends IdeogramStudioInitialBootstrap {
   readonly ollamaStatus?: OllamaServiceStatus;
 }
@@ -108,11 +127,26 @@ export interface IdeogramCanvasSnapshot {
   readonly featherRadius: number;
   readonly showBokehPreview: boolean;
   readonly showColorGradePreview: boolean;
+  readonly appearance: StudioAppearancePreference;
+  readonly leftPanelMode: LeftPanelDisclosureMode;
+  readonly leftSplitPct: number;
+  readonly leftOpenSections: readonly string[];
+  readonly inspectorDock: InspectorDockOrientation;
+  readonly inspectorRightSplitPct: number;
+  readonly inspectorBottomSplitPct: number;
   readonly inspectorCollapsed: boolean;
+  readonly debugUiEnabled: boolean;
   readonly coherencyPopoverOpen: boolean;
   readonly zoom: number;
   readonly panOffset: { readonly x: number; readonly y: number };
   readonly cursorNormCoords: { readonly y: number; readonly x: number } | null;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly undoLabel: string | null;
+  readonly redoLabel: string | null;
+  readonly savedPrompts: readonly SavedPromptRecord[];
+  readonly activeSavedPromptId: string | null;
+  readonly storedGenerations: readonly StoredGenerationRecord[];
   readonly ledger: PromptMutationLedger;
   readonly coherencyAdvisories: readonly PromptCoherencyAdvisory[];
   readonly ollamaStatus: OllamaServiceStatus;
@@ -132,6 +166,9 @@ const DEFAULT_OLLAMA_STATUS: OllamaServiceStatus = Object.freeze({
   hasSystemOneModel: false,
   installedModels: [],
 });
+
+const MAX_UNDO_HISTORY = 60;
+const COALESCE_WINDOW_MS = 750;
 
 function parseHexToUnitRgb(hex: string): readonly [number, number, number] | null {
   const cleaned = normalizeHexColor(hex);
@@ -170,8 +207,9 @@ function bboxesDiffer(a: IdeogramBBox, b: IdeogramBBox): boolean {
 
 /**
  * SSR-safe Signal store powering the Canvas Design Studio (`/canvas`), layering
- * selection-driven JIT paneling, cross-field prompt coherency, Ollama `d1-omni:2b`
- * placeholder equivalence, and WebGPU image-deconstruction plans over `IdeogramStudioStore`.
+ * selection-driven JIT paneling, undo/redo history, stateful progressive disclosure,
+ * cross-field prompt coherency, Ollama `d1-omni:2b` placeholder equivalence, and
+ * WebGPU image-deconstruction plans over `IdeogramStudioStore`.
  */
 export class IdeogramCanvasStore {
   readonly studioStore: IdeogramStudioStore;
@@ -184,7 +222,32 @@ export class IdeogramCanvasStore {
   readonly #featherRadius = new Signal.State<number>(0.14);
   readonly #showBokehPreview = new Signal.State<boolean>(true);
   readonly #showColorGradePreview = new Signal.State<boolean>(true);
-  readonly #inspectorCollapsed = new Signal.State<boolean>(false);
+
+  readonly #appearance = new Signal.State<StudioAppearancePreference>(
+    DEFAULT_CANVAS_UI_PREFERENCES.appearance,
+  );
+  readonly #leftPanelMode = new Signal.State<LeftPanelDisclosureMode>(
+    DEFAULT_CANVAS_UI_PREFERENCES.leftPanelMode,
+  );
+  readonly #leftSplitPct = new Signal.State<number>(DEFAULT_CANVAS_UI_PREFERENCES.leftSplitPct);
+  readonly #leftOpenSections = new Signal.State<readonly string[]>(
+    DEFAULT_CANVAS_UI_PREFERENCES.leftOpenSections,
+  );
+  readonly #inspectorDock = new Signal.State<InspectorDockOrientation>(
+    DEFAULT_CANVAS_UI_PREFERENCES.inspectorDock,
+  );
+  readonly #inspectorRightSplitPct = new Signal.State<number>(
+    DEFAULT_CANVAS_UI_PREFERENCES.inspectorRightSplitPct,
+  );
+  readonly #inspectorBottomSplitPct = new Signal.State<number>(
+    DEFAULT_CANVAS_UI_PREFERENCES.inspectorBottomSplitPct,
+  );
+  readonly #inspectorCollapsed = new Signal.State<boolean>(
+    DEFAULT_CANVAS_UI_PREFERENCES.inspectorCollapsed,
+  );
+  readonly #debugUiEnabled = new Signal.State<boolean>(
+    DEFAULT_CANVAS_UI_PREFERENCES.debugUiEnabled,
+  );
   readonly #coherencyPopoverOpen = new Signal.State<boolean>(false);
 
   readonly #zoom = new Signal.State<number>(1);
@@ -195,6 +258,16 @@ export class IdeogramCanvasStore {
   readonly #cursorNormCoords = new Signal.State<{ readonly y: number; readonly x: number } | null>(
     null,
   );
+
+  readonly #undoStack = new SignalArray<CanvasHistoryCheckpoint>([]);
+  readonly #redoStack = new SignalArray<CanvasHistoryCheckpoint>([]);
+  #historyTransactionDepth = 0;
+  #transactionDidMutate = false;
+  #suppressHistoryCapture = false;
+
+  readonly #savedPrompts = new Signal.State<readonly SavedPromptRecord[]>([]);
+  readonly #activeSavedPromptId = new Signal.State<string | null>(null);
+  readonly #storedGenerations = new Signal.State<readonly StoredGenerationRecord[]>([]);
 
   readonly #ledger: Signal.State<PromptMutationLedger>;
   readonly #ollamaStatus = new Signal.State<OllamaServiceStatus>(DEFAULT_OLLAMA_STATUS);
@@ -223,6 +296,10 @@ export class IdeogramCanvasStore {
     this.studioStore = new IdeogramStudioStore(bootstrap);
     const initialDraft = this.studioStore.draft.get();
     this.#ledger = new Signal.State<PromptMutationLedger>(createLedgerFromDraft(initialDraft));
+
+    this.studioStore.setBeforeMutateHook(({ actionKey, label, coalesce }) => {
+      this.#recordUndoCheckpointBeforeMutate(actionKey, label, coalesce);
+    });
 
     if (bootstrap?.ollamaStatus) {
       this.#ollamaStatus.set(bootstrap.ollamaStatus);
@@ -445,6 +522,11 @@ export class IdeogramCanvasStore {
       const effectiveSelection: CanvasSelectionTarget =
         rawSelection.kind === 'element' && !selectedElement ? { kind: 'scene' } : rawSelection;
 
+      const undoTop =
+        this.#undoStack.length > 0 ? (this.#undoStack[this.#undoStack.length - 1] ?? null) : null;
+      const redoTop =
+        this.#redoStack.length > 0 ? (this.#redoStack[this.#redoStack.length - 1] ?? null) : null;
+
       return Object.freeze({
         studio,
         selection: effectiveSelection,
@@ -457,11 +539,26 @@ export class IdeogramCanvasStore {
         featherRadius: this.#featherRadius.get(),
         showBokehPreview: this.#showBokehPreview.get(),
         showColorGradePreview: this.#showColorGradePreview.get(),
+        appearance: this.#appearance.get(),
+        leftPanelMode: this.#leftPanelMode.get(),
+        leftSplitPct: this.#leftSplitPct.get(),
+        leftOpenSections: this.#leftOpenSections.get(),
+        inspectorDock: this.#inspectorDock.get(),
+        inspectorRightSplitPct: this.#inspectorRightSplitPct.get(),
+        inspectorBottomSplitPct: this.#inspectorBottomSplitPct.get(),
         inspectorCollapsed: this.#inspectorCollapsed.get(),
+        debugUiEnabled: this.#debugUiEnabled.get(),
         coherencyPopoverOpen: this.#coherencyPopoverOpen.get(),
         zoom: this.#zoom.get(),
         panOffset: this.#panOffset.get(),
         cursorNormCoords: this.#cursorNormCoords.get(),
+        canUndo: undoTop !== null,
+        canRedo: redoTop !== null,
+        undoLabel: undoTop?.label ?? null,
+        redoLabel: redoTop?.label ?? null,
+        savedPrompts: this.#savedPrompts.get(),
+        activeSavedPromptId: this.#activeSavedPromptId.get(),
+        storedGenerations: this.#storedGenerations.get(),
         ledger: this.#ledger.get(),
         coherencyAdvisories: this.coherencyAdvisories.get(),
         ollamaStatus: this.#ollamaStatus.get(),
@@ -474,10 +571,328 @@ export class IdeogramCanvasStore {
     });
   }
 
+  #createCurrentCheckpoint(actionKey: string, label: string): CanvasHistoryCheckpoint {
+    return {
+      actionKey,
+      label,
+      timestampMs: Date.now(),
+      presetId: this.studioStore.snapshot.get().presetId,
+      draft: structuredClone(this.studioStore.draft.get()),
+      ledger: structuredClone(this.#ledger.get()),
+      selection: this.#selection.get(),
+    };
+  }
+
+  #recordUndoCheckpointBeforeMutate(actionKey: string, label: string, coalesce: boolean): void {
+    if (this.#suppressHistoryCapture) return;
+
+    if (this.#historyTransactionDepth > 0) {
+      this.#transactionDidMutate = true;
+      return;
+    }
+
+    const now = Date.now();
+    const top =
+      this.#undoStack.length > 0 ? (this.#undoStack[this.#undoStack.length - 1] ?? null) : null;
+
+    if (
+      coalesce &&
+      top &&
+      top.actionKey === actionKey &&
+      now - top.timestampMs <= COALESCE_WINDOW_MS
+    ) {
+      // Update timestamp so rapid typing / scrubbing stays inside one coalesced undo step
+      this.#undoStack.splice(this.#undoStack.length - 1, 1, {
+        ...top,
+        timestampMs: now,
+      });
+      this.#redoStack.splice(0, this.#redoStack.length);
+      return;
+    }
+
+    this.#pushUndoCheckpoint(this.#createCurrentCheckpoint(actionKey, label));
+  }
+
+  #pushUndoCheckpoint(checkpoint: CanvasHistoryCheckpoint): void {
+    this.#undoStack.push(checkpoint);
+    if (this.#undoStack.length > MAX_UNDO_HISTORY) {
+      this.#undoStack.splice(0, this.#undoStack.length - MAX_UNDO_HISTORY);
+    }
+    this.#redoStack.splice(0, this.#redoStack.length);
+  }
+
+  beginHistoryTransaction(label: string): void {
+    if (this.#historyTransactionDepth === 0 && !this.#suppressHistoryCapture) {
+      this.#transactionDidMutate = false;
+      this.#pushUndoCheckpoint(this.#createCurrentCheckpoint(`tx:${Date.now()}`, label));
+    }
+    this.#historyTransactionDepth += 1;
+  }
+
+  endHistoryTransaction(): void {
+    if (this.#historyTransactionDepth <= 0) return;
+    this.#historyTransactionDepth -= 1;
+    if (this.#historyTransactionDepth === 0 && !this.#transactionDidMutate) {
+      // Discard no-op transaction checkpoint (e.g. pointerdown + pointerup without dragging)
+      if (this.#undoStack.length > 0) {
+        this.#undoStack.splice(this.#undoStack.length - 1, 1);
+      }
+    }
+  }
+
+  #runAtomicTransaction<T>(label: string, fn: () => T): T {
+    this.beginHistoryTransaction(label);
+    try {
+      const result = fn();
+      this.#transactionDidMutate = true;
+      return result;
+    } finally {
+      this.endHistoryTransaction();
+    }
+  }
+
+  undo(): boolean {
+    if (this.#undoStack.length === 0) return false;
+    const target = this.#undoStack[this.#undoStack.length - 1];
+    if (!target) return false;
+
+    const currentForRedo = this.#createCurrentCheckpoint(target.actionKey, target.label);
+    this.#undoStack.splice(this.#undoStack.length - 1, 1);
+    this.#redoStack.push(currentForRedo);
+
+    this.#suppressHistoryCapture = true;
+    try {
+      this.studioStore.restoreDraftSnapshot(
+        target.draft,
+        target.presetId,
+        `Undid: ${target.label}.`,
+      );
+      this.#ledger.set(target.ledger);
+      this.#selection.set(target.selection);
+    } finally {
+      this.#suppressHistoryCapture = false;
+    }
+    return true;
+  }
+
+  redo(): boolean {
+    if (this.#redoStack.length === 0) return false;
+    const target = this.#redoStack[this.#redoStack.length - 1];
+    if (!target) return false;
+
+    const currentForUndo = this.#createCurrentCheckpoint(target.actionKey, target.label);
+    this.#redoStack.splice(this.#redoStack.length - 1, 1);
+    this.#undoStack.push(currentForUndo);
+
+    this.#suppressHistoryCapture = true;
+    try {
+      this.studioStore.restoreDraftSnapshot(
+        target.draft,
+        target.presetId,
+        `Redid: ${target.label}.`,
+      );
+      this.#ledger.set(target.ledger);
+      this.#selection.set(target.selection);
+    } finally {
+      this.#suppressHistoryCapture = false;
+    }
+    return true;
+  }
+
+  getUiPreferences(): CanvasUiPreferences {
+    return Object.freeze({
+      appearance: this.#appearance.get(),
+      leftPanelMode: this.#leftPanelMode.get(),
+      leftSplitPct: this.#leftSplitPct.get(),
+      leftOpenSections: this.#leftOpenSections.get(),
+      inspectorDock: this.#inspectorDock.get(),
+      inspectorRightSplitPct: this.#inspectorRightSplitPct.get(),
+      inspectorBottomSplitPct: this.#inspectorBottomSplitPct.get(),
+      inspectorCollapsed: this.#inspectorCollapsed.get(),
+      debugUiEnabled: this.#debugUiEnabled.get(),
+    });
+  }
+
+  hydrateUiPreferences(prefs: CanvasUiPreferences): void {
+    this.#appearance.set(prefs.appearance);
+    this.#leftPanelMode.set(prefs.leftPanelMode);
+    this.#leftSplitPct.set(prefs.leftSplitPct);
+    this.#leftOpenSections.set(prefs.leftOpenSections);
+    this.#inspectorDock.set(prefs.inspectorDock);
+    this.#inspectorRightSplitPct.set(prefs.inspectorRightSplitPct);
+    this.#inspectorBottomSplitPct.set(prefs.inspectorBottomSplitPct);
+    this.#inspectorCollapsed.set(prefs.inspectorCollapsed);
+    this.#debugUiEnabled.set(prefs.debugUiEnabled);
+  }
+
+  setAppearance(appearance: StudioAppearancePreference): void {
+    this.#appearance.set(appearance);
+  }
+
+  cycleAppearance(): StudioAppearancePreference {
+    const cur = this.#appearance.get();
+    const next: StudioAppearancePreference =
+      cur === 'auto' ? 'dark' : cur === 'dark' ? 'light' : 'auto';
+    this.#appearance.set(next);
+    return next;
+  }
+
+  setLeftPanelMode(mode: LeftPanelDisclosureMode): void {
+    this.#leftPanelMode.set(mode);
+  }
+
+  toggleLeftPanelMode(): void {
+    this.#leftPanelMode.set(this.#leftPanelMode.get() === 'expanded' ? 'rail' : 'expanded');
+  }
+
+  setLeftSplitPct(pct: number): void {
+    if (!Number.isFinite(pct)) return;
+    this.#leftSplitPct.set(Math.max(11, Math.min(34, Number(pct.toFixed(1)))));
+  }
+
+  setLeftOpenSections(sections: readonly string[]): void {
+    this.#leftOpenSections.set(Object.freeze([...sections]));
+  }
+
+  setInspectorDock(dock: InspectorDockOrientation): void {
+    this.#inspectorDock.set(dock);
+    if (this.#inspectorCollapsed.get()) {
+      this.#inspectorCollapsed.set(false);
+    }
+  }
+
+  toggleInspectorDock(): void {
+    this.setInspectorDock(this.#inspectorDock.get() === 'right' ? 'bottom' : 'right');
+  }
+
+  setInspectorSplitPct(pct: number): void {
+    if (!Number.isFinite(pct)) return;
+    if (this.#inspectorDock.get() === 'bottom') {
+      this.#inspectorBottomSplitPct.set(Math.max(32, Math.min(82, Number(pct.toFixed(1)))));
+    } else {
+      this.#inspectorRightSplitPct.set(Math.max(42, Math.min(84, Number(pct.toFixed(1)))));
+    }
+  }
+
+  setDebugUiEnabled(enabled: boolean): void {
+    this.#debugUiEnabled.set(enabled);
+  }
+
+  toggleDebugUi(): void {
+    this.#debugUiEnabled.set(!this.#debugUiEnabled.get());
+  }
+
+  setSavedPrompts(records: readonly SavedPromptRecord[]): void {
+    this.#savedPrompts.set(Object.freeze([...records]));
+  }
+
+  setActiveSavedPromptId(id: string | null): void {
+    this.#activeSavedPromptId.set(id);
+  }
+
+  loadSavedPromptRecord(record: SavedPromptRecord): void {
+    this.#runAtomicTransaction(`Load saved prompt "${record.title}"`, () => {
+      this.studioStore.replaceDraft(
+        structuredClone(record.draft),
+        `Loaded saved prompt "${record.title}".`,
+      );
+      this.#ledger.set(createLedgerFromDraft(record.draft));
+      this.#activeSavedPromptId.set(record.id);
+      this.#selection.set({ kind: 'scene' });
+    });
+  }
+
+  hydrateStoredGenerations(
+    records: readonly StoredGenerationRecord[],
+    autoActivateMatching = true,
+  ): void {
+    this.#storedGenerations.set(Object.freeze([...records]));
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const rec = records[i];
+      if (!rec) continue;
+      const imageUrl = rec.imageDataUrl ?? rec.introspection.imageUrl;
+      const frame: CanvasPlaceholderFrame = {
+        id: rec.id,
+        label: `${rec.introspection.imageId} (${rec.introspection.width}×${rec.introspection.height})`,
+        imageUrl,
+        width: rec.introspection.width,
+        height: rec.introspection.height,
+        draftAtCapture: rec.draftAtSubmission,
+        introspection: rec.introspection,
+        isSyntheticDemo: false,
+      };
+      const existingIdx = this.#placeholderFrames.findIndex((f) => f.id === frame.id);
+      if (existingIdx >= 0) {
+        this.#placeholderFrames.splice(existingIdx, 1, frame);
+      } else {
+        this.#placeholderFrames.unshift(frame);
+      }
+    }
+
+    if (autoActivateMatching && !this.#activeFrameId.get() && records.length > 0) {
+      const currentDraft = this.studioStore.draft.get();
+      const matching = records.find(
+        (rec) =>
+          evaluateDeterministicPromptSimilarity(rec.draftAtSubmission, currentDraft, 0.55)
+            .keepPlaceholder,
+      );
+      if (matching) {
+        this.#activeFrameId.set(matching.id);
+        this.#placeholderOverride.set('auto');
+        if (this.#deconstructionMode.get() === 'wireframe-only') {
+          this.#deconstructionMode.set('ghost-deconstruct');
+        }
+      }
+    }
+  }
+
+  activateStoredGeneration(
+    record: StoredGenerationRecord,
+    options: { readonly restorePrompt?: boolean } = {},
+  ): void {
+    const imageUrl = record.imageDataUrl ?? record.introspection.imageUrl;
+    const frame: CanvasPlaceholderFrame = {
+      id: record.id,
+      label: `${record.introspection.imageId} (${record.introspection.width}×${record.introspection.height})`,
+      imageUrl,
+      width: record.introspection.width,
+      height: record.introspection.height,
+      draftAtCapture: record.draftAtSubmission,
+      introspection: record.introspection,
+      isSyntheticDemo: false,
+    };
+
+    if (options.restorePrompt) {
+      this.#runAtomicTransaction(`Restore generation ${record.id}`, () => {
+        this.studioStore.replaceDraft(
+          structuredClone(record.draftAtSubmission),
+          `Restored prompt and canvas generation ${record.id}.`,
+        );
+        this.#ledger.set(createLedgerFromDraft(record.draftAtSubmission));
+      });
+    }
+
+    this.registerPlaceholderFrame(frame, true);
+    if (!options.restorePrompt) {
+      const sim = evaluateDeterministicPromptSimilarity(
+        record.draftAtSubmission,
+        this.studioStore.draft.get(),
+        0.55,
+      );
+      this.#placeholderOverride.set(sim.keepPlaceholder ? 'auto' : 'force-show');
+    }
+  }
+
   select(target: CanvasSelectionTarget): void {
     this.#selection.set(target);
     if (this.#inspectorCollapsed.get()) {
       this.#inspectorCollapsed.set(false);
+    }
+    if (target.kind === 'envelope' || target.kind === 'json') {
+      const open = this.#leftOpenSections.get();
+      if (!open.includes('system')) {
+        this.#leftOpenSections.set(Object.freeze([...open, 'system']));
+      }
     }
   }
 
@@ -527,6 +942,10 @@ export class IdeogramCanvasStore {
     this.#inspectorCollapsed.set(collapsed);
   }
 
+  toggleInspectorCollapsed(): void {
+    this.#inspectorCollapsed.set(!this.#inspectorCollapsed.get());
+  }
+
   setCoherencyPopoverOpen(open: boolean): void {
     this.#coherencyPopoverOpen.set(open);
   }
@@ -549,17 +968,20 @@ export class IdeogramCanvasStore {
   }
 
   loadPreset(presetId: string): void {
-    this.studioStore.loadPreset(presetId);
-    const freshDraft = this.studioStore.draft.get();
-    this.#ledger.set(createLedgerFromDraft(freshDraft));
-    this.#selection.set({ kind: 'scene' });
-    this.#placeholderOverride.set('auto');
-    this.#normalization.set({
-      phase: 'idle',
-      lastResult: null,
-      previousDraftForUndo: null,
-      previousLedgerForUndo: null,
-      errorMessage: null,
+    this.#runAtomicTransaction(`Load preset ${presetId}`, () => {
+      this.studioStore.loadPreset(presetId);
+      const freshDraft = this.studioStore.draft.get();
+      this.#ledger.set(createLedgerFromDraft(freshDraft));
+      this.#activeSavedPromptId.set(null);
+      this.#selection.set({ kind: 'scene' });
+      this.#placeholderOverride.set('auto');
+      this.#normalization.set({
+        phase: 'idle',
+        lastResult: null,
+        previousDraftForUndo: null,
+        previousLedgerForUndo: null,
+        errorMessage: null,
+      });
     });
   }
 
@@ -568,22 +990,27 @@ export class IdeogramCanvasStore {
     bbox: IdeogramBBox,
     initialPatch?: Partial<ElementFormDraft>,
   ): string {
-    const id = this.studioStore.addElement(type);
-    const elements = this.studioStore.draft.get().caption.elements;
-    const idx = elements.findIndex((e) => e.id === id);
-    if (idx >= 0) {
-      this.studioStore.updateElement(idx, {
-        bboxEnabled: true,
-        yMin: String(bbox[0]),
-        xMin: String(bbox[1]),
-        yMax: String(bbox[2]),
-        xMax: String(bbox[3]),
-        ...initialPatch,
-      });
-    }
-    this.#activeTool.set('select');
-    this.select({ kind: 'element', elementId: id });
-    return id;
+    return this.#runAtomicTransaction(
+      `Add ${type === 'text' ? 'typography' : 'object'} box`,
+      () => {
+        const id = this.studioStore.addElement(type);
+        const elements = this.studioStore.draft.get().caption.elements;
+        const idx = elements.findIndex((e) => e.id === id);
+        if (idx >= 0) {
+          this.studioStore.updateElement(idx, {
+            bboxEnabled: true,
+            yMin: String(bbox[0]),
+            xMin: String(bbox[1]),
+            yMax: String(bbox[2]),
+            xMax: String(bbox[3]),
+            ...initialPatch,
+          });
+        }
+        this.#activeTool.set('select');
+        this.select({ kind: 'element', elementId: id });
+        return id;
+      },
+    );
   }
 
   duplicateElement(elementId: string): string | null {
@@ -617,22 +1044,24 @@ export class IdeogramCanvasStore {
     const target = elements[idx];
     if (!target) return;
 
-    const removedRec = buildRemovedElementRecord(target, idx);
-    const currentLedger = this.#ledger.get();
-    this.#ledger.set({
-      ...currentLedger,
-      removedElements: [
-        ...currentLedger.removedElements.filter((r) => r.id !== removedRec.id),
-        removedRec,
-      ],
-    });
+    this.#runAtomicTransaction(`Delete element #${idx + 1}`, () => {
+      const removedRec = buildRemovedElementRecord(target, idx);
+      const currentLedger = this.#ledger.get();
+      this.#ledger.set({
+        ...currentLedger,
+        removedElements: [
+          ...currentLedger.removedElements.filter((r) => r.id !== removedRec.id),
+          removedRec,
+        ],
+      });
 
-    this.studioStore.removeElement(idx);
-    const remaining = this.studioStore.draft.get().caption.elements;
-    const nextSelected = remaining[Math.min(idx, remaining.length - 1)];
-    this.#selection.set(
-      nextSelected ? { kind: 'element', elementId: nextSelected.id } : { kind: 'scene' },
-    );
+      this.studioStore.removeElement(idx);
+      const remaining = this.studioStore.draft.get().caption.elements;
+      const nextSelected = remaining[Math.min(idx, remaining.length - 1)];
+      this.#selection.set(
+        nextSelected ? { kind: 'element', elementId: nextSelected.id } : { kind: 'scene' },
+      );
+    });
   }
 
   updateElementBBoxById(elementId: string, bbox: IdeogramBBox): void {
@@ -649,13 +1078,15 @@ export class IdeogramCanvasStore {
   }
 
   promoteElementToHero(elementId: string): void {
-    let elements = this.studioStore.draft.get().caption.elements;
-    let idx = elements.findIndex((e) => e.id === elementId);
-    while (idx > 0) {
-      this.studioStore.moveElement(idx, -1);
-      elements = this.studioStore.draft.get().caption.elements;
-      idx = elements.findIndex((e) => e.id === elementId);
-    }
+    this.#runAtomicTransaction('Promote element to Hero #1', () => {
+      let elements = this.studioStore.draft.get().caption.elements;
+      let idx = elements.findIndex((e) => e.id === elementId);
+      while (idx > 0) {
+        this.studioStore.moveElement(idx, -1);
+        elements = this.studioStore.draft.get().caption.elements;
+        idx = elements.findIndex((e) => e.id === elementId);
+      }
+    });
   }
 
   sampleColorIntoSelection(hex: string): void {
@@ -700,53 +1131,55 @@ export class IdeogramCanvasStore {
     const qf = advisory.quickFix;
     if (!qf) return;
 
-    switch (qf.kind) {
-      case 'append-bokeh-cue': {
-        const idx = this.studioStore.draft
-          .get()
-          .caption.elements.findIndex((e) => e.id === qf.elementId);
-        const el = idx >= 0 ? this.studioStore.draft.get().caption.elements[idx] : undefined;
-        if (idx >= 0 && el) {
-          this.studioStore.updateElement(idx, {
-            desc: `${el.desc.trim().replace(/\.$/, '')}, softly blurred in shallow depth-of-field bokeh.`,
-          });
-        }
-        break;
-      }
-      case 'unbox-spanning-surface': {
-        const idx = this.studioStore.draft
-          .get()
-          .caption.elements.findIndex((e) => e.id === qf.elementId);
-        if (idx >= 0) {
-          this.studioStore.updateElement(idx, { bboxEnabled: false });
-        }
-        break;
-      }
-      case 'sync-element-colors-to-global':
-      case 'add-shadow-floor-hex': {
-        if (qf.hexToAdd) {
-          this.studioStore.addStyleColor(qf.hexToAdd);
-        }
-        break;
-      }
-      case 'compile-edits-to-instruction': {
-        const removed = this.#ledger.get().removedElements;
-        if (removed.length > 0) {
-          this.studioStore.setHighLevelInstruction(
-            `Remove ${removed.map((r) => r.label).join(', ')} while keeping the remaining subjects, surfaces, and lighting identical.`,
-          );
-          for (const rem of removed) {
-            this.studioStore.addInstructionEntry('contentChanges', 'object_remove');
-            const list = this.studioStore.draft.get().instruction.contentChanges;
-            this.studioStore.updateInstructionEntry('contentChanges', list.length - 1, {
-              type: 'object_remove',
-              desc: `Remove ${rem.desc || rem.label} and cleanly reconstruct the background behind it.`,
+    this.#runAtomicTransaction(`Quick fix: ${qf.label}`, () => {
+      switch (qf.kind) {
+        case 'append-bokeh-cue': {
+          const idx = this.studioStore.draft
+            .get()
+            .caption.elements.findIndex((e) => e.id === qf.elementId);
+          const el = idx >= 0 ? this.studioStore.draft.get().caption.elements[idx] : undefined;
+          if (idx >= 0 && el) {
+            this.studioStore.updateElement(idx, {
+              desc: `${el.desc.trim().replace(/\.$/, '')}, softly blurred in shallow depth-of-field bokeh.`,
             });
           }
+          break;
         }
-        break;
+        case 'unbox-spanning-surface': {
+          const idx = this.studioStore.draft
+            .get()
+            .caption.elements.findIndex((e) => e.id === qf.elementId);
+          if (idx >= 0) {
+            this.studioStore.updateElement(idx, { bboxEnabled: false });
+          }
+          break;
+        }
+        case 'sync-element-colors-to-global':
+        case 'add-shadow-floor-hex': {
+          if (qf.hexToAdd) {
+            this.studioStore.addStyleColor(qf.hexToAdd);
+          }
+          break;
+        }
+        case 'compile-edits-to-instruction': {
+          const removed = this.#ledger.get().removedElements;
+          if (removed.length > 0) {
+            this.studioStore.setHighLevelInstruction(
+              `Remove ${removed.map((r) => r.label).join(', ')} while keeping the remaining subjects, surfaces, and lighting identical.`,
+            );
+            for (const rem of removed) {
+              this.studioStore.addInstructionEntry('contentChanges', 'object_remove');
+              const list = this.studioStore.draft.get().instruction.contentChanges;
+              this.studioStore.updateInstructionEntry('contentChanges', list.length - 1, {
+                type: 'object_remove',
+                desc: `Remove ${rem.desc || rem.label} and cleanly reconstruct the background behind it.`,
+              });
+            }
+          }
+          break;
+        }
       }
-    }
+    });
   }
 
   setOllamaStatus(status: OllamaServiceStatus): void {
@@ -765,28 +1198,40 @@ export class IdeogramCanvasStore {
   }
 
   applyNormalizationResult(result: PromptNormalizationResult): void {
-    const previousDraft = this.studioStore.draft.get();
-    const previousLedger = this.#ledger.get();
-    this.studioStore.replaceDraft(
-      result.normalizedDraft,
-      `Normalized ${result.changedFields.length} prompt field${result.changedFields.length === 1 ? '' : 's'} via ${result.model}.`,
-    );
-    this.#ledger.set(createLedgerFromDraft(result.normalizedDraft));
-    this.#normalization.set({
-      phase: 'succeeded',
-      lastResult: result,
-      previousDraftForUndo: previousDraft,
-      previousLedgerForUndo: previousLedger,
-      errorMessage: null,
+    const previousDraft = structuredClone(this.studioStore.draft.get());
+    const previousLedger = structuredClone(this.#ledger.get());
+    this.#runAtomicTransaction(`Normalize prompt via ${result.model}`, () => {
+      this.studioStore.replaceDraft(
+        result.normalizedDraft,
+        `Normalized ${result.changedFields.length} prompt field${result.changedFields.length === 1 ? '' : 's'} via ${result.model}.`,
+      );
+      this.#ledger.set(createLedgerFromDraft(result.normalizedDraft));
+      this.#normalization.set({
+        phase: 'succeeded',
+        lastResult: result,
+        previousDraftForUndo: previousDraft,
+        previousLedgerForUndo: previousLedger,
+        errorMessage: null,
+      });
     });
   }
 
   undoLastNormalization(): void {
     const norm = this.#normalization.get();
     if (!norm.previousDraftForUndo) return;
-    this.studioStore.replaceDraft(norm.previousDraftForUndo, 'Reverted prompt normalization.');
-    if (norm.previousLedgerForUndo) {
-      this.#ledger.set(norm.previousLedgerForUndo);
+    if (
+      this.#undoStack.length > 0 &&
+      this.#undoStack[this.#undoStack.length - 1]?.label.startsWith('Normalize prompt')
+    ) {
+      this.undo();
+    } else {
+      this.#runAtomicTransaction('Revert normalization', () => {
+        if (!norm.previousDraftForUndo) return;
+        this.studioStore.replaceDraft(norm.previousDraftForUndo, 'Reverted prompt normalization.');
+        if (norm.previousLedgerForUndo) {
+          this.#ledger.set(norm.previousLedgerForUndo);
+        }
+      });
     }
     this.#normalization.set({
       phase: 'idle',
@@ -800,15 +1245,16 @@ export class IdeogramCanvasStore {
   recordGenerationPackage(
     result: IdeogramIntrospectionPackage,
     draftAtSubmission: IdeogramFormDraft,
+    durableImageUrl?: string | null,
   ): void {
     this.studioStore.recordGenerationResult(result);
     const frame: CanvasPlaceholderFrame = {
       id: result.imageId,
       label: `${result.imageId} (${result.width}×${result.height})`,
-      imageUrl: result.imageUrl,
+      imageUrl: durableImageUrl ?? result.imageUrl,
       width: result.width,
       height: result.height,
-      draftAtCapture: draftAtSubmission,
+      draftAtCapture: structuredClone(draftAtSubmission),
       introspection: result,
       isSyntheticDemo: false,
     };
@@ -818,8 +1264,12 @@ export class IdeogramCanvasStore {
     } else {
       this.#placeholderFrames.unshift(frame);
     }
+    this.#remoteSimilarity.set(null);
     this.#activeFrameId.set(frame.id);
     this.#placeholderOverride.set('auto');
+    if (this.#deconstructionMode.get() === 'wireframe-only') {
+      this.#deconstructionMode.set('ghost-deconstruct');
+    }
     this.#ledger.set(createLedgerFromDraft(draftAtSubmission));
   }
 
@@ -831,18 +1281,29 @@ export class IdeogramCanvasStore {
       this.#placeholderFrames.unshift(frame);
     }
     if (makeActive) {
+      this.#remoteSimilarity.set(null);
       this.#activeFrameId.set(frame.id);
       this.#placeholderOverride.set('auto');
+      if (this.#deconstructionMode.get() === 'wireframe-only') {
+        this.#deconstructionMode.set('ghost-deconstruct');
+      }
     }
   }
 
   setActivePlaceholderFrame(frameId: string | null): void {
+    this.#remoteSimilarity.set(null);
     this.#activeFrameId.set(frameId);
     this.#placeholderOverride.set('auto');
+    if (frameId && this.#deconstructionMode.get() === 'wireframe-only') {
+      this.#deconstructionMode.set('ghost-deconstruct');
+    }
   }
 
   setPlaceholderOverride(override: 'auto' | 'force-show' | 'force-hide'): void {
     this.#placeholderOverride.set(override);
+    if (override === 'force-show' && this.#deconstructionMode.get() === 'wireframe-only') {
+      this.#deconstructionMode.set('ghost-deconstruct');
+    }
   }
 
   recordRemoteSimilarityDecision(

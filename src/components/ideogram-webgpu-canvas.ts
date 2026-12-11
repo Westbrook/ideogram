@@ -47,6 +47,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
   static override styles = css`
     :host {
+      flex: 1 1 auto;
       display: block;
       position: relative;
       inline-size: 100%;
@@ -55,7 +56,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
       min-block-size: 0;
       overflow: hidden;
       user-select: none;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 
@@ -66,7 +67,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
       inline-size: 100%;
       block-size: 100%;
       overflow: hidden;
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.06));
+      background: var(--en-color-canvas, Canvas);
       touch-action: none;
     }
 
@@ -95,7 +96,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
       box-shadow:
         0 14px 36px oklch(0 0 0 / 0.14),
         0 2px 8px oklch(0 0 0 / 0.08);
-      outline: 1px solid oklch(0 0 0 / 0.14);
+      outline: 1px solid oklch(0 0 0 / 0.12);
       transform-origin: center center;
       will-change: transform;
     }
@@ -103,9 +104,9 @@ export class IdeogramWebGpuCanvas extends LitElement {
     @media (prefers-color-scheme: dark) {
       .artboard {
         box-shadow:
-          0 18px 44px oklch(0 0 0 / 0.45),
-          0 2px 10px oklch(0 0 0 / 0.32);
-        outline-color: oklch(1 0 0 / 0.14);
+          0 18px 44px oklch(0 0 0 / 0.48),
+          0 2px 10px oklch(0 0 0 / 0.34);
+        outline-color: oklch(1 0 0 / 0.12);
       }
     }
 
@@ -141,9 +142,13 @@ export class IdeogramWebGpuCanvas extends LitElement {
       position: absolute;
       box-sizing: border-box;
       pointer-events: auto;
-      border: 1.5px solid var(--bbox-accent, #c87b2e);
+      border: 1.5px solid var(--bbox-accent, var(--en-color-action, #3b82f6));
       border-radius: 4px;
-      background: color-mix(in oklch, var(--bbox-accent, #c87b2e) 6%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--bbox-accent, var(--en-color-action, #3b82f6)) 6%,
+        transparent
+      );
       cursor: move;
       transition:
         background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
@@ -159,7 +164,11 @@ export class IdeogramWebGpuCanvas extends LitElement {
     @media (hover: hover) and (pointer: fine) {
       .bbox-item:hover {
         opacity: 1;
-        background: color-mix(in oklch, var(--bbox-accent, #c87b2e) 11%, transparent);
+        background: color-mix(
+          in oklch,
+          var(--bbox-accent, var(--en-color-action, #3b82f6)) 11%,
+          transparent
+        );
       }
     }
 
@@ -167,9 +176,9 @@ export class IdeogramWebGpuCanvas extends LitElement {
       z-index: 12;
       opacity: 1;
       border-width: 2px;
-      border-color: var(--bbox-selected, #d97706);
-      background: color-mix(in oklch, var(--bbox-selected, #d97706) 9%, transparent);
-      box-shadow: 0 0 0 1px oklch(1 0 0 / 0.55) inset;
+      border-color: var(--en-color-action, #3b82f6);
+      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 9%, transparent);
+      box-shadow: 0 0 0 1px oklch(1 0 0 / 0.45) inset;
     }
 
     .bbox-item:focus-visible {
@@ -179,15 +188,15 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
     .bbox-tag {
       position: absolute;
-      inset-block-start: -1.45rem;
+      inset-block-start: -1.4rem;
       inset-inline-start: -1px;
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
       max-inline-size: max(10rem, 100%);
-      padding: 0.125rem 0.425rem;
+      padding: 0.1rem 0.4rem;
       border-radius: 4px;
-      background: var(--en-color-surface, Canvas);
+      background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
       color: var(--en-color-text, CanvasText);
       font-size: 0.6875rem;
@@ -207,17 +216,17 @@ export class IdeogramWebGpuCanvas extends LitElement {
     }
 
     .bbox-item[data-selected='true'] .bbox-tag {
-      background: #b45309;
-      border-color: #92400e;
-      color: #ffffff;
+      background: var(--en-color-action, #2563eb);
+      border-color: var(--en-color-action, #2563eb);
+      color: var(--en-color-on-action, #ffffff);
     }
 
     .bbox-swatch-dot {
-      inline-size: 0.5rem;
-      block-size: 0.5rem;
+      inline-size: 0.48rem;
+      block-size: 0.48rem;
       border-radius: 999px;
       flex: none;
-      border: 1px solid oklch(0 0 0 / 0.22);
+      border: 1px solid oklch(0 0 0 / 0.24);
     }
 
     .bbox-coords-pill {
@@ -226,9 +235,9 @@ export class IdeogramWebGpuCanvas extends LitElement {
       inset-inline-end: 0.25rem;
       padding: 0.1rem 0.35rem;
       border-radius: 3px;
-      background: oklch(0.14 0 0 / 0.78);
+      background: oklch(0.14 0 0 / 0.82);
       color: #f8fafc;
-      font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, monospace);
+      font-family: var(--en-font-data-family, ui-monospace, SFMono-Regular, monospace);
       font-size: 0.65rem;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
@@ -250,11 +259,11 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
     .resize-handle {
       position: absolute;
-      inline-size: 9px;
-      block-size: 9px;
+      inline-size: 8px;
+      block-size: 8px;
       border-radius: 2px;
       background: #ffffff;
-      border: 1.5px solid #b45309;
+      border: 1.5px solid var(--en-color-action, #2563eb);
       box-shadow: 0 1px 3px oklch(0 0 0 / 0.28);
       pointer-events: auto;
     }
@@ -267,51 +276,51 @@ export class IdeogramWebGpuCanvas extends LitElement {
     }
 
     .resize-handle[data-dir='nw'] {
-      inset-block-start: -5px;
-      inset-inline-start: -5px;
+      inset-block-start: -4.5px;
+      inset-inline-start: -4.5px;
       cursor: nwse-resize;
     }
     .resize-handle[data-dir='n'] {
-      inset-block-start: -5px;
-      inset-inline-start: calc(50% - 4.5px);
+      inset-block-start: -4.5px;
+      inset-inline-start: calc(50% - 4px);
       cursor: ns-resize;
     }
     .resize-handle[data-dir='ne'] {
-      inset-block-start: -5px;
-      inset-inline-end: -5px;
+      inset-block-start: -4.5px;
+      inset-inline-end: -4.5px;
       cursor: nesw-resize;
     }
     .resize-handle[data-dir='e'] {
-      inset-block-start: calc(50% - 4.5px);
-      inset-inline-end: -5px;
+      inset-block-start: calc(50% - 4px);
+      inset-inline-end: -4.5px;
       cursor: ew-resize;
     }
     .resize-handle[data-dir='se'] {
-      inset-block-end: -5px;
-      inset-inline-end: -5px;
+      inset-block-end: -4.5px;
+      inset-inline-end: -4.5px;
       cursor: nwse-resize;
     }
     .resize-handle[data-dir='s'] {
-      inset-block-end: -5px;
-      inset-inline-start: calc(50% - 4.5px);
+      inset-block-end: -4.5px;
+      inset-inline-start: calc(50% - 4px);
       cursor: ns-resize;
     }
     .resize-handle[data-dir='sw'] {
-      inset-block-end: -5px;
-      inset-inline-start: -5px;
+      inset-block-end: -4.5px;
+      inset-inline-start: -4.5px;
       cursor: nesw-resize;
     }
     .resize-handle[data-dir='w'] {
-      inset-block-start: calc(50% - 4.5px);
-      inset-inline-start: -5px;
+      inset-block-start: calc(50% - 4px);
+      inset-inline-start: -4.5px;
       cursor: ew-resize;
     }
 
     .rubber-band {
       position: absolute;
-      border: 1.5px dashed #d97706;
+      border: 1.5px dashed var(--en-color-action, #3b82f6);
       border-radius: 4px;
-      background: oklch(0.7 0.14 65 / 0.14);
+      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 14%, transparent);
       pointer-events: none;
       z-index: 20;
     }
@@ -321,7 +330,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
       inset-block: 0;
       inline-size: 2px;
       transform: translateX(-1px);
-      background: #f59e0b;
+      background: var(--en-color-action, #3b82f6);
       cursor: ew-resize;
       z-index: 16;
       pointer-events: auto;
@@ -335,11 +344,11 @@ export class IdeogramWebGpuCanvas extends LitElement {
       transform: translate(-50%, -50%);
       display: grid;
       place-items: center;
-      inline-size: 1.75rem;
-      block-size: 1.75rem;
+      inline-size: 1.65rem;
+      block-size: 1.65rem;
       border-radius: 999px;
-      background: #b45309;
-      color: #ffffff;
+      background: var(--en-color-action, #2563eb);
+      color: var(--en-color-on-action, #ffffff);
       font-size: 0.75rem;
       font-weight: 700;
       box-shadow: 0 2px 8px oklch(0 0 0 / 0.28);
@@ -352,14 +361,14 @@ export class IdeogramWebGpuCanvas extends LitElement {
       display: inline-flex;
       align-items: center;
       gap: 0.45rem;
-      padding: 0.3rem 0.6rem;
-      border-radius: 999px;
-      background: var(--en-color-surface, Canvas);
+      padding: 0.275rem 0.55rem;
+      border-radius: var(--en-radius-control, 6px);
+      background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-data-family, ui-monospace, monospace);
       font-size: 0.75rem;
       font-weight: 600;
-      box-shadow: 0 4px 12px oklch(0 0 0 / 0.14);
+      box-shadow: 0 4px 12px oklch(0 0 0 / 0.16);
       pointer-events: none;
       z-index: 22;
     }
@@ -377,7 +386,6 @@ export class IdeogramWebGpuCanvas extends LitElement {
   #resizeObserver?: ResizeObserver;
   #activeDrag: ActivePointerDrag | null = null;
   #spaceKeyHeld = false;
-  #lastLoadedImageUrl: string | null = null;
 
   declare gpuStatus: WebGpuBackendStatus;
   declare stageWidth: number;
@@ -479,14 +487,14 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
   async #syncTextureAndPaint(): Promise<void> {
     if (!this.#store) return;
-    const snap = this.#store.snapshot.get();
-    const targetUrl = snap.deconstruction.frame?.imageUrl ?? null;
+    const initialSnap = this.#store.snapshot.get();
+    const targetUrl = initialSnap.deconstruction.frame?.imageUrl ?? null;
 
-    if (targetUrl !== this.#lastLoadedImageUrl) {
-      this.#lastLoadedImageUrl = targetUrl;
+    if (!this.#renderer.isImageReadyForCurrentBackend(targetUrl)) {
       await this.#renderer.loadPlaceholderImage(targetUrl);
     }
 
+    const snap = this.#store.snapshot.get();
     const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('canvas.gpu-surface');
     if (!canvas) return;
     const { displayWidth, displayHeight } = this.#computeArtboardDisplaySize();
@@ -695,6 +703,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
     const pasteboard = this.renderRoot.querySelector<HTMLElement>('.pasteboard');
     pasteboard?.setPointerCapture(event.pointerId);
+    this.#store.beginHistoryTransaction('Move bounding box');
 
     this.#activeDrag = {
       pointerId: event.pointerId,
@@ -723,6 +732,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
     this.#store.select({ kind: 'element', elementId: el.id });
     const pasteboard = this.renderRoot.querySelector<HTMLElement>('.pasteboard');
     pasteboard?.setPointerCapture(event.pointerId);
+    this.#store.beginHistoryTransaction('Resize bounding box');
 
     this.#activeDrag = {
       pointerId: event.pointerId,
@@ -816,6 +826,10 @@ export class IdeogramWebGpuCanvas extends LitElement {
   readonly #handlePointerUp = (event: PointerEvent): void => {
     const drag = this.#activeDrag;
     if (!drag || drag.pointerId !== event.pointerId) return;
+
+    if (drag.mode === 'move-box' || drag.mode === 'resize-box') {
+      this.#store.endHistoryTransaction();
+    }
 
     if (drag.mode === 'draw-box' && this.rubberBandBBox) {
       const [y0, x0, y1, x1] = this.rubberBandBBox;
@@ -1204,11 +1218,19 @@ export class IdeogramWebGpuCanvas extends LitElement {
                         }
 
                         ${
-                          isSelected
+                          isSelected &&
+                          (snap.debugUiEnabled || this.#activeDrag?.elementId === el.id)
                             ? html`
                               <span class="bbox-coords-pill" aria-hidden="true">
                                 [${y0}, ${x0}, ${y1}, ${x1}]
                               </span>
+                            `
+                            : nothing
+                        }
+
+                        ${
+                          isSelected
+                            ? html`
                               ${RESIZE_HANDLES.map(
                                 (dir) => html`
                                   <span

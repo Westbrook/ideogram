@@ -139,6 +139,13 @@ export class IdeogramStudioStore {
 
   #nextElementCounter = 20;
   #nextInstructionCounter = 20;
+  #beforeMutateHook:
+    | ((meta: {
+        readonly actionKey: string;
+        readonly label: string;
+        readonly coalesce: boolean;
+      }) => void)
+    | null = null;
 
   readonly draft: Signal.Computed<IdeogramFormDraft>;
   readonly validation: Signal.Computed<PromptValidationResult>;
@@ -260,14 +267,50 @@ export class IdeogramStudioStore {
     );
   }
 
+  setBeforeMutateHook(
+    hook:
+      | ((meta: {
+          readonly actionKey: string;
+          readonly label: string;
+          readonly coalesce: boolean;
+        }) => void)
+      | null,
+  ): void {
+    this.#beforeMutateHook = hook;
+  }
+
+  #notifyBeforeMutate(actionKey: string, label: string, coalesce = false): void {
+    this.#beforeMutateHook?.({ actionKey, label, coalesce });
+  }
+
   loadPreset(presetId: string): void {
     const preset = IDEOGRAM_STARTER_PRESETS.find((item) => item.id === presetId);
     if (!preset) return;
+    this.#notifyBeforeMutate(`preset:${preset.id}`, `Load ${preset.label} preset`, false);
     this.#presetId.set(preset.id);
-    this.replaceDraft(preset.createDraft(), `Loaded ${preset.label} preset.`);
+    this.#applyDraftSilently(preset.createDraft(), `Loaded ${preset.label} preset.`);
   }
 
   replaceDraft(next: IdeogramFormDraft, announcement = 'Reset form fields.'): void {
+    this.#notifyBeforeMutate('replace-draft', announcement.replace(/\.$/, ''), false);
+    this.#applyDraftSilently(next, announcement);
+  }
+
+  /**
+   * Restores a draft snapshot (e.g. during Undo / Redo) without emitting a new undo entry.
+   */
+  restoreDraftSnapshot(
+    next: IdeogramFormDraft,
+    presetId?: string,
+    announcement = 'Restored prompt state.',
+  ): void {
+    if (presetId !== undefined) {
+      this.#presetId.set(presetId);
+    }
+    this.#applyDraftSilently(next, announcement);
+  }
+
+  #applyDraftSilently(next: IdeogramFormDraft, announcement: string): void {
     this.#operation.set(next.operation);
     Object.assign(this.#generation, next.generation);
     Object.assign(this.#captionMeta, {
@@ -305,15 +348,20 @@ export class IdeogramStudioStore {
 
   setOperation(operation: IdeogramOperation): void {
     if (this.#operation.get() === operation) return;
+    this.#notifyBeforeMutate('operation', `Switch operation to ${operation}`, false);
     this.#operation.set(operation);
     this.#showValidationSummary.set(false);
   }
 
   setModel(model: string): void {
+    if (this.#generation.model === model) return;
+    this.#notifyBeforeMutate('model', 'Change DiffusionBear model', false);
     this.#generation.model = model;
   }
 
   setAspectPreset(preset: AspectRatioPreset): void {
+    if (this.#generation.aspectPreset === preset) return;
+    this.#notifyBeforeMutate('aspect', `Change aspect ratio to ${preset}`, false);
     this.#generation.aspectPreset = preset;
     const match = ASPECT_RATIO_PRESETS.find((item) => item.preset === preset);
     if (match) {
@@ -324,6 +372,8 @@ export class IdeogramStudioStore {
   }
 
   setDimensions(width: string, height: string): void {
+    if (this.#generation.width === width && this.#generation.height === height) return;
+    this.#notifyBeforeMutate('dimensions', 'Edit frame dimensions', true);
     this.#generation.width = width;
     this.#generation.height = height;
     const matched = ASPECT_RATIO_PRESETS.find(
@@ -333,10 +383,19 @@ export class IdeogramStudioStore {
   }
 
   setSteps(steps: string): void {
+    if (this.#generation.steps === steps) return;
+    this.#notifyBeforeMutate('steps', 'Edit sampling steps', true);
     this.#generation.steps = steps;
   }
 
   setSeed(seed: string, remountField = false): void {
+    if (this.#generation.seed !== seed) {
+      this.#notifyBeforeMutate(
+        'seed',
+        remountField ? 'Lock generation seed' : 'Edit seed',
+        !remountField,
+      );
+    }
     this.#generation.seed = seed;
     if (remountField) {
       this.#seedRevision.set(this.#seedRevision.get() + 1);
@@ -347,6 +406,8 @@ export class IdeogramStudioStore {
   }
 
   setMagicPrompt(enabled: boolean): void {
+    if (this.#generation.magicPrompt === enabled) return;
+    this.#notifyBeforeMutate('magic-prompt', 'Toggle Magic Prompt', false);
     this.#generation.magicPrompt = enabled;
   }
 
@@ -354,6 +415,7 @@ export class IdeogramStudioStore {
     field: 'renderingSpeed' | 'numImages' | 'negativePrompt' | 'apiStyleType' | 'imageWeight',
     value: string,
   ): void {
+    this.#notifyBeforeMutate(`ext:${field}`, `Edit ${field}`, true);
     switch (field) {
       case 'renderingSpeed':
         this.#generation.renderingSpeed = value as IdeogramRenderingSpeed;
@@ -384,15 +446,24 @@ export class IdeogramStudioStore {
       | 'background',
     value: string,
   ): void {
+    if (this.#captionMeta[field] === value) return;
+    this.#notifyBeforeMutate(`caption:${field}`, `Edit ${field}`, true);
     this.#captionMeta[field] = value;
   }
 
   setStyleEnabled(enabled: boolean): void {
+    if (this.#captionMeta.styleEnabled === enabled) return;
+    this.#notifyBeforeMutate(
+      'style-enabled',
+      enabled ? 'Enable style block' : 'Disable style block',
+      false,
+    );
     this.#captionMeta.styleEnabled = enabled;
   }
 
   setStyleBranch(branch: StyleBranch): void {
     if (this.#captionMeta.styleBranch === branch) return;
+    this.#notifyBeforeMutate('style-branch', `Switch style branch to ${branch}`, false);
     this.#captionMeta.styleBranch = branch;
     if (branch === 'art_style' && this.#captionMeta.medium === 'photograph') {
       this.#captionMeta.medium = 'risograph print poster';
@@ -405,20 +476,38 @@ export class IdeogramStudioStore {
 
   setStyleColor(index: number, hex: string): void {
     if (index < 0 || index >= this.#stylePalette.length) return;
-    this.#stylePalette[index] = normalizeHexColor(hex);
+    const normalized = normalizeHexColor(hex);
+    if (this.#stylePalette[index] === normalized) return;
+    this.#notifyBeforeMutate(
+      `style-color:${index}`,
+      `Edit global palette swatch #${index + 1}`,
+      true,
+    );
+    this.#stylePalette[index] = normalized;
   }
 
   addStyleColor(defaultHex = '#C87B2E'): void {
     if (this.#stylePalette.length >= 16) return;
+    this.#notifyBeforeMutate('add-style-color', 'Add global palette swatch', false);
     this.#stylePalette.push(normalizeHexColor(defaultHex));
   }
 
   removeStyleColor(index: number): void {
     if (index < 0 || index >= this.#stylePalette.length) return;
+    this.#notifyBeforeMutate(
+      'remove-style-color',
+      `Remove global palette swatch #${index + 1}`,
+      false,
+    );
     this.#stylePalette.splice(index, 1);
   }
 
   addElement(type: IdeogramElementType): string {
+    this.#notifyBeforeMutate(
+      'add-element',
+      `Add ${type === 'text' ? 'typography' : 'object'} element`,
+      false,
+    );
     this.#nextElementCounter += 1;
     const id = `el-${this.#nextElementCounter}`;
     this.#elements.push({
@@ -441,6 +530,7 @@ export class IdeogramStudioStore {
 
   removeElement(index: number): void {
     if (index < 0 || index >= this.#elements.length) return;
+    this.#notifyBeforeMutate('remove-element', `Remove element #${index + 1}`, false);
     this.#elements.splice(index, 1);
     this.#announcement.set(`Removed element ${index + 1}.`);
   }
@@ -452,6 +542,7 @@ export class IdeogramStudioStore {
     const current = this.#elements[index];
     const target = this.#elements[targetIndex];
     if (!current || !target) return;
+    this.#notifyBeforeMutate('reorder-element', `Reorder element #${index + 1}`, false);
     this.#elements.splice(index, 1, target);
     this.#elements.splice(targetIndex, 1, current);
     this.#formRevision.set(this.#formRevision.get() + 1);
@@ -461,6 +552,8 @@ export class IdeogramStudioStore {
   updateElement(index: number, patch: Partial<ElementFormDraft>): void {
     const existing = this.#elements[index];
     if (!existing) return;
+    const keys = Object.keys(patch).sort().join(',');
+    this.#notifyBeforeMutate(`element:${existing.id}:${keys}`, `Edit element #${index + 1}`, true);
     this.#elements.splice(index, 1, {
       ...existing,
       ...patch,
@@ -471,7 +564,13 @@ export class IdeogramStudioStore {
   addElementColor(elementIndex: number, defaultHex = '#D9C7B2'): void {
     const existing = this.#elements[elementIndex];
     if (!existing || existing.colorPalette.length >= 5) return;
-    this.updateElement(elementIndex, {
+    this.#notifyBeforeMutate(
+      `el-add-color:${existing.id}`,
+      `Add swatch to element #${elementIndex + 1}`,
+      false,
+    );
+    this.#elements.splice(elementIndex, 1, {
+      ...existing,
       colorPalette: [...existing.colorPalette, normalizeHexColor(defaultHex)],
     });
   }
@@ -479,19 +578,33 @@ export class IdeogramStudioStore {
   setElementColor(elementIndex: number, colorIndex: number, hex: string): void {
     const existing = this.#elements[elementIndex];
     if (!existing || colorIndex < 0 || colorIndex >= existing.colorPalette.length) return;
+    const normalized = normalizeHexColor(hex);
+    if (existing.colorPalette[colorIndex] === normalized) return;
+    this.#notifyBeforeMutate(
+      `el-color:${existing.id}:${colorIndex}`,
+      `Edit element #${elementIndex + 1} swatch`,
+      true,
+    );
     const nextPalette = [...existing.colorPalette];
-    nextPalette[colorIndex] = normalizeHexColor(hex);
-    this.updateElement(elementIndex, { colorPalette: nextPalette });
+    nextPalette[colorIndex] = normalized;
+    this.#elements.splice(elementIndex, 1, { ...existing, colorPalette: nextPalette });
   }
 
   removeElementColor(elementIndex: number, colorIndex: number): void {
     const existing = this.#elements[elementIndex];
     if (!existing || colorIndex < 0 || colorIndex >= existing.colorPalette.length) return;
+    this.#notifyBeforeMutate(
+      `el-rm-color:${existing.id}`,
+      `Remove swatch from element #${elementIndex + 1}`,
+      false,
+    );
     const nextPalette = existing.colorPalette.filter((_, idx) => idx !== colorIndex);
-    this.updateElement(elementIndex, { colorPalette: nextPalette });
+    this.#elements.splice(elementIndex, 1, { ...existing, colorPalette: nextPalette });
   }
 
   setHighLevelInstruction(value: string): void {
+    if (this.#highLevelInstruction.get() === value) return;
+    this.#notifyBeforeMutate('instruction:high', 'Edit instruction summary', true);
     this.#highLevelInstruction.set(value);
   }
 
@@ -509,6 +622,7 @@ export class IdeogramStudioStore {
   }
 
   addInstructionEntry(listKey: InstructionListKey, defaultType: InstructionChangeType): void {
+    this.#notifyBeforeMutate(`inst-add:${listKey}`, `Add ${listKey} instruction`, false);
     this.#nextInstructionCounter += 1;
     const list = this.#getInstructionList(listKey);
     list.push({
@@ -526,12 +640,14 @@ export class IdeogramStudioStore {
     const list = this.#getInstructionList(listKey);
     const current = list[index];
     if (!current) return;
+    this.#notifyBeforeMutate(`inst-upd:${current.id}`, `Edit ${listKey} entry`, true);
     list.splice(index, 1, { ...current, ...patch });
   }
 
   removeInstructionEntry(listKey: InstructionListKey, index: number): void {
     const list = this.#getInstructionList(listKey);
     if (index < 0 || index >= list.length) return;
+    this.#notifyBeforeMutate(`inst-rm:${listKey}`, `Remove ${listKey} entry`, false);
     list.splice(index, 1);
   }
 
@@ -539,6 +655,7 @@ export class IdeogramStudioStore {
     slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
     files: readonly IdeogramUploadedFileMeta[],
   ): void {
+    this.#notifyBeforeMutate(`attach:${slot}`, 'Update reference attachments', false);
     this.#attachments.set({
       ...this.#attachments.get(),
       [slot]: [...files],
@@ -546,6 +663,7 @@ export class IdeogramStudioStore {
   }
 
   setMaskFile(file: IdeogramUploadedFileMeta | null): void {
+    this.#notifyBeforeMutate('attach:mask', 'Update inpaint mask', false);
     this.#attachments.set({
       ...this.#attachments.get(),
       maskImage: file,

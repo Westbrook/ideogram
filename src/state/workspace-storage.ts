@@ -1,0 +1,447 @@
+/**
+ * SSR-safe browser persistence service for:
+ * 1. Saved Ideogram 4.6 Dev JSON prompts (`saved_prompts` IndexedDB store, `localStorage` fallback)
+ * 2. Shared image generations archive (`generations` IndexedDB store, shared across `/` and `/canvas`)
+ * 3. Stateful Canvas Studio UI layout & progressive-disclosure preferences
+ *
+ * Never reads `window`, `document`, `indexedDB`, or `localStorage` at module evaluation time.
+ */
+import type { IdeogramFormDraft, IdeogramIntrospectionPackage } from '../schema/ideogram-types.js';
+import type { StudioAppearancePreference } from '../theme/studio-theme.js';
+
+export interface SavedPromptRecord {
+  readonly id: string;
+  readonly title: string;
+  readonly operation: IdeogramFormDraft['operation'];
+  readonly draft: IdeogramFormDraft;
+  readonly compactPrompt: string;
+  readonly prettyPrompt: string;
+  readonly compactChars: number;
+  readonly estimatedTokens: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface SavePromptInput {
+  readonly id?: string;
+  readonly title: string;
+  readonly draft: IdeogramFormDraft;
+  readonly compactPrompt: string;
+  readonly prettyPrompt: string;
+  readonly compactChars: number;
+  readonly estimatedTokens: number;
+}
+
+export interface StoredGenerationRecord {
+  readonly id: string;
+  readonly sourceSurface: 'form' | 'canvas';
+  readonly introspection: IdeogramIntrospectionPackage;
+  readonly draftAtSubmission: IdeogramFormDraft;
+  readonly imageDataUrl: string | null;
+  readonly createdAt: string;
+}
+
+export type LeftPanelDisclosureMode = 'expanded' | 'rail';
+export type InspectorDockOrientation = 'right' | 'bottom';
+
+export interface CanvasUiPreferences {
+  readonly appearance: StudioAppearancePreference;
+  readonly leftPanelMode: LeftPanelDisclosureMode;
+  readonly leftSplitPct: number;
+  readonly leftOpenSections: readonly string[];
+  readonly inspectorDock: InspectorDockOrientation;
+  readonly inspectorRightSplitPct: number;
+  readonly inspectorBottomSplitPct: number;
+  readonly inspectorCollapsed: boolean;
+  readonly debugUiEnabled: boolean;
+}
+
+export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze({
+  appearance: 'auto',
+  leftPanelMode: 'expanded',
+  leftSplitPct: 16,
+  leftOpenSections: Object.freeze(['grammar', 'elements']),
+  inspectorDock: 'right',
+  inspectorRightSplitPct: 72,
+  inspectorBottomSplitPct: 60,
+  inspectorCollapsed: false,
+  debugUiEnabled: false,
+});
+
+const DB_NAME = 'ideogram-studio-workspace';
+const DB_VERSION = 1;
+const STORE_PROMPTS = 'saved_prompts';
+const STORE_GENERATIONS = 'generations';
+
+const LS_PROMPTS_KEY = 'ideogram:saved-prompts:v1';
+const LS_GENERATIONS_KEY = 'ideogram:generations:v1';
+const LS_UI_PREFS_KEY = 'ideogram:canvas-ui-prefs:v1';
+const SYNC_CHANNEL_NAME = 'ideogram-workspace-sync';
+
+const MAX_STORED_GENERATIONS = 36;
+const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
+
+export type WorkspaceSyncTopic = 'prompts' | 'generations' | 'preferences';
+
+let openDbPromise: Promise<IDBDatabase | null> | undefined;
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined' && indexedDB !== null;
+}
+
+function hasLocalStorage(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage !== null;
+  } catch {
+    return false;
+  }
+}
+
+function openWorkspaceDb(): Promise<IDBDatabase | null> {
+  if (!hasIndexedDb()) return Promise.resolve(null);
+  if (!openDbPromise) {
+    openDbPromise = new Promise<IDBDatabase | null>((resolve) => {
+      try {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(STORE_PROMPTS)) {
+            db.createObjectStore(STORE_PROMPTS, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_GENERATIONS)) {
+            db.createObjectStore(STORE_GENERATIONS, { keyPath: 'id' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+        request.onblocked = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+  return openDbPromise;
+}
+
+function broadcastWorkspaceChange(topic: WorkspaceSyncTopic): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channel.postMessage({ topic, at: Date.now() });
+    channel.close();
+  } catch {
+    // Ignore restricted context errors
+  }
+}
+
+export function subscribeWorkspaceStorageChanges(
+  listener: (topic: WorkspaceSyncTopic) => void,
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  let channel: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      channel.onmessage = (ev: MessageEvent<{ readonly topic?: WorkspaceSyncTopic }>) => {
+        if (ev.data?.topic) {
+          listener(ev.data.topic);
+        }
+      };
+    }
+  } catch {
+    channel = null;
+  }
+
+  const onStorage = (ev: StorageEvent): void => {
+    if (ev.key === LS_PROMPTS_KEY) listener('prompts');
+    else if (ev.key === LS_GENERATIONS_KEY) listener('generations');
+    else if (ev.key === LS_UI_PREFS_KEY) listener('preferences');
+  };
+  window.addEventListener('storage', onStorage);
+
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    channel?.close();
+  };
+}
+
+function idbGetAll<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
+  return new Promise<T[]>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const store = tx.objectStore(storeName);
+    const req = store.getAll();
+    req.onsuccess = () => resolve((req.result as T[]) ?? []);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB read failed'));
+  });
+}
+
+function idbPut<T>(db: IDBDatabase, storeName: string, record: T): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    store.put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed'));
+  });
+}
+
+function idbDelete(db: IDBDatabase, storeName: string, id: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    store.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB delete failed'));
+  });
+}
+
+function readLsArray<T>(key: string): T[] {
+  if (!hasLocalStorage()) return [];
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLsArray<T>(key: string, items: readonly T[]): void {
+  if (!hasLocalStorage()) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function createPromptId(): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `prompt_${Date.now().toString(36)}_${rand}`;
+}
+
+export async function listSavedPrompts(): Promise<readonly SavedPromptRecord[]> {
+  const db = await openWorkspaceDb();
+  let records: SavedPromptRecord[];
+  if (db) {
+    try {
+      records = await idbGetAll<SavedPromptRecord>(db, STORE_PROMPTS);
+    } catch {
+      records = readLsArray<SavedPromptRecord>(LS_PROMPTS_KEY);
+    }
+  } else {
+    records = readLsArray<SavedPromptRecord>(LS_PROMPTS_KEY);
+  }
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function savePromptToStorage(input: SavePromptInput): Promise<SavedPromptRecord> {
+  const now = new Date().toISOString();
+  const existing = await listSavedPrompts();
+  const prior = input.id ? existing.find((item) => item.id === input.id) : undefined;
+  const cleanTitle = input.title.trim() || 'Untitled Ideogram Prompt';
+
+  const record: SavedPromptRecord = {
+    id: prior?.id ?? input.id ?? createPromptId(),
+    title: cleanTitle,
+    operation: input.draft.operation,
+    draft: structuredClone(input.draft),
+    compactPrompt: input.compactPrompt,
+    prettyPrompt: input.prettyPrompt,
+    compactChars: input.compactChars,
+    estimatedTokens: input.estimatedTokens,
+    createdAt: prior?.createdAt ?? now,
+    updatedAt: now,
+  };
+
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbPut(db, STORE_PROMPTS, record);
+    } catch {
+      const next = [record, ...existing.filter((item) => item.id !== record.id)];
+      writeLsArray(LS_PROMPTS_KEY, next);
+    }
+  } else {
+    const next = [record, ...existing.filter((item) => item.id !== record.id)];
+    writeLsArray(LS_PROMPTS_KEY, next);
+  }
+
+  broadcastWorkspaceChange('prompts');
+  return record;
+}
+
+export async function deleteSavedPromptFromStorage(id: string): Promise<void> {
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbDelete(db, STORE_PROMPTS, id);
+    } catch {
+      // Fall through to localStorage cleanup
+    }
+  }
+  if (hasLocalStorage()) {
+    const remaining = readLsArray<SavedPromptRecord>(LS_PROMPTS_KEY).filter(
+      (item) => item.id !== id,
+    );
+    writeLsArray(LS_PROMPTS_KEY, remaining);
+  }
+  broadcastWorkspaceChange('prompts');
+}
+
+async function fetchImageAsDataUrl(imageUrl: string): Promise<string | null> {
+  if (typeof fetch === 'undefined' || typeof FileReader === 'undefined') return null;
+  if (imageUrl.startsWith('data:')) return imageUrl;
+  try {
+    const resp = await fetch(imageUrl);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    if (blob.size <= 0 || blob.size > MAX_INLINE_IMAGE_BYTES) return null;
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function listStoredGenerations(): Promise<readonly StoredGenerationRecord[]> {
+  const db = await openWorkspaceDb();
+  let records: StoredGenerationRecord[];
+  if (db) {
+    try {
+      records = await idbGetAll<StoredGenerationRecord>(db, STORE_GENERATIONS);
+    } catch {
+      records = readLsArray<StoredGenerationRecord>(LS_GENERATIONS_KEY);
+    }
+  } else {
+    records = readLsArray<StoredGenerationRecord>(LS_GENERATIONS_KEY);
+  }
+  return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function archiveGenerationToStorage(
+  introspection: IdeogramIntrospectionPackage,
+  draftAtSubmission: IdeogramFormDraft,
+  sourceSurface: 'form' | 'canvas',
+): Promise<StoredGenerationRecord> {
+  const imageDataUrl = await fetchImageAsDataUrl(introspection.imageUrl);
+  const record: StoredGenerationRecord = {
+    id: introspection.imageId,
+    sourceSurface,
+    introspection: structuredClone(introspection),
+    draftAtSubmission: structuredClone(draftAtSubmission),
+    imageDataUrl,
+    createdAt: introspection.completedAt || new Date().toISOString(),
+  };
+
+  const db = await openWorkspaceDb();
+  const existing = await listStoredGenerations();
+  if (db) {
+    try {
+      await idbPut(db, STORE_GENERATIONS, record);
+      const overflow = existing
+        .filter((item) => item.id !== record.id)
+        .slice(MAX_STORED_GENERATIONS - 1);
+      for (const stale of overflow) {
+        await idbDelete(db, STORE_GENERATIONS, stale.id);
+      }
+    } catch {
+      const compactRecord = { ...record, imageDataUrl: null };
+      const next = [compactRecord, ...existing.filter((item) => item.id !== record.id)].slice(
+        0,
+        16,
+      );
+      writeLsArray(LS_GENERATIONS_KEY, next);
+    }
+  } else {
+    const next = [record, ...existing.filter((item) => item.id !== record.id)].slice(0, 12);
+    writeLsArray(LS_GENERATIONS_KEY, next);
+  }
+
+  broadcastWorkspaceChange('generations');
+  return record;
+}
+
+export async function deleteStoredGenerationFromStorage(id: string): Promise<void> {
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbDelete(db, STORE_GENERATIONS, id);
+    } catch {
+      // Fall through to localStorage cleanup
+    }
+  }
+  if (hasLocalStorage()) {
+    const remaining = readLsArray<StoredGenerationRecord>(LS_GENERATIONS_KEY).filter(
+      (item) => item.id !== id,
+    );
+    writeLsArray(LS_GENERATIONS_KEY, remaining);
+  }
+  broadcastWorkspaceChange('generations');
+}
+
+export function loadCanvasUiPreferences(): CanvasUiPreferences {
+  if (!hasLocalStorage()) return DEFAULT_CANVAS_UI_PREFERENCES;
+  try {
+    const raw = localStorage.getItem(LS_UI_PREFS_KEY);
+    if (!raw) return DEFAULT_CANVAS_UI_PREFERENCES;
+    const parsed = JSON.parse(raw) as Partial<CanvasUiPreferences>;
+    return Object.freeze({
+      appearance:
+        parsed.appearance === 'dark' ||
+        parsed.appearance === 'light' ||
+        parsed.appearance === 'auto'
+          ? parsed.appearance
+          : DEFAULT_CANVAS_UI_PREFERENCES.appearance,
+      leftPanelMode:
+        parsed.leftPanelMode === 'rail' || parsed.leftPanelMode === 'expanded'
+          ? parsed.leftPanelMode
+          : DEFAULT_CANVAS_UI_PREFERENCES.leftPanelMode,
+      leftSplitPct:
+        typeof parsed.leftSplitPct === 'number' && Number.isFinite(parsed.leftSplitPct)
+          ? Math.max(11, Math.min(34, parsed.leftSplitPct))
+          : DEFAULT_CANVAS_UI_PREFERENCES.leftSplitPct,
+      leftOpenSections: Array.isArray(parsed.leftOpenSections)
+        ? Object.freeze(parsed.leftOpenSections.filter((s): s is string => typeof s === 'string'))
+        : DEFAULT_CANVAS_UI_PREFERENCES.leftOpenSections,
+      inspectorDock:
+        parsed.inspectorDock === 'bottom' || parsed.inspectorDock === 'right'
+          ? parsed.inspectorDock
+          : DEFAULT_CANVAS_UI_PREFERENCES.inspectorDock,
+      inspectorRightSplitPct:
+        typeof parsed.inspectorRightSplitPct === 'number' &&
+        Number.isFinite(parsed.inspectorRightSplitPct)
+          ? Math.max(42, Math.min(84, parsed.inspectorRightSplitPct))
+          : DEFAULT_CANVAS_UI_PREFERENCES.inspectorRightSplitPct,
+      inspectorBottomSplitPct:
+        typeof parsed.inspectorBottomSplitPct === 'number' &&
+        Number.isFinite(parsed.inspectorBottomSplitPct)
+          ? Math.max(32, Math.min(82, parsed.inspectorBottomSplitPct))
+          : DEFAULT_CANVAS_UI_PREFERENCES.inspectorBottomSplitPct,
+      inspectorCollapsed:
+        typeof parsed.inspectorCollapsed === 'boolean'
+          ? parsed.inspectorCollapsed
+          : DEFAULT_CANVAS_UI_PREFERENCES.inspectorCollapsed,
+      debugUiEnabled:
+        typeof parsed.debugUiEnabled === 'boolean'
+          ? parsed.debugUiEnabled
+          : DEFAULT_CANVAS_UI_PREFERENCES.debugUiEnabled,
+    });
+  } catch {
+    return DEFAULT_CANVAS_UI_PREFERENCES;
+  }
+}
+
+export function saveCanvasUiPreferences(prefs: CanvasUiPreferences): void {
+  if (!hasLocalStorage()) return;
+  try {
+    localStorage.setItem(LS_UI_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
