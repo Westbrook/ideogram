@@ -14,7 +14,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node", "@webgpu/types"]
   },
   "include": ["src/**/*.ts", "netlify/**/*.mts", "netlify/**/*.ts", "tests/**/*.ts", "vite.config.ts", "playwright.config.ts"]
 }

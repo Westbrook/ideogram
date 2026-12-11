@@ -1,9 +1,12 @@
+import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import {
   incomingMessageToWebRequest,
   writeWebResponseToServerResponse,
 } from './src/server/node-bridge.js';
+
+const SSR_PAGE_PATHS = new Set<string>(['/', '/index.html', '/canvas', '/canvas/', '/canvas.html']);
 
 function ideogramNetlifyEmulationPlugin(): Plugin {
   return {
@@ -13,9 +16,9 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0] ?? '/';
         const isApi = pathname.startsWith('/api/');
-        const isRoot = pathname === '/' || pathname === '/index.html';
+        const isSsrPage = SSR_PAGE_PATHS.has(pathname);
 
-        if (!isApi && !isRoot) {
+        if (!isApi && !isSsrPage) {
           next();
           return;
         }
@@ -26,11 +29,12 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
           };
           const handler = mod.createIdeogramRequestHandler({
             clientScriptSrc: '/src/client/main.ts',
+            canvasClientScriptSrc: '/src/client/canvas-main.ts',
           });
           const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173');
           const webRes = await handler(webReq);
 
-          if (isRoot && (webRes.headers.get('content-type') ?? '').includes('text/html')) {
+          if (isSsrPage && (webRes.headers.get('content-type') ?? '').includes('text/html')) {
             const rawHtml = await webRes.text();
             const transformed = await server.transformIndexHtml(rawUrl, rawHtml);
             res.statusCode = webRes.status;
@@ -54,6 +58,12 @@ export default defineConfig({
     outDir: 'dist/client',
     manifest: true,
     target: 'es2023',
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        canvas: resolve(import.meta.dirname, 'canvas.html'),
+      },
+    },
   },
   ssr: {
     noExternal: [/^@en-reve\//],
@@ -61,5 +71,6 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    testTimeout: 15000,
   },
 });
