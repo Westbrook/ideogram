@@ -77,6 +77,34 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "en-reve-accessibility": {
+      "commit": "b9dad2260accf347d94ca17f816a2e6926b94289",
+      "computedHash": "06d3a4dc0c40165400b125ae570c28e9ee4aa50a2433c25611c9cb59f7e4a24b",
+      "skillPath": "skills/en-reve-accessibility/SKILL.md",
+      "source": "Westbrook/en-reve",
+      "sourceType": "github"
+    },
+    "en-reve-app": {
+      "commit": "b9dad2260accf347d94ca17f816a2e6926b94289",
+      "computedHash": "b1fff27acfab4f320f39027ad0b7bd97ed37f48b18a0475dab04cd989b03487e",
+      "skillPath": "skills/en-reve-app/SKILL.md",
+      "source": "Westbrook/en-reve",
+      "sourceType": "github"
+    },
+    "en-reve-consume": {
+      "commit": "b9dad2260accf347d94ca17f816a2e6926b94289",
+      "computedHash": "f20a2612a723b90d66999a9209290771979ac973b9c490c8463662c6cfcb2806",
+      "skillPath": "skills/en-reve-consume/SKILL.md",
+      "source": "Westbrook/en-reve",
+      "sourceType": "github"
+    },
+    "en-reve-theme": {
+      "commit": "b9dad2260accf347d94ca17f816a2e6926b94289",
+      "computedHash": "79b15695a1430e7e2f1896d140bf854f4cf2732e4ac56c086bcddd0d12b3605f",
+      "skillPath": "skills/en-reve-theme/SKILL.md",
+      "source": "Westbrook/en-reve",
+      "sourceType": "github"
+    },
     "find-animation-opportunities": {
       "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
       "computedHash": "50901d9885675052f436aa187d32d7ec6492531c3d68d6a6a94fb4787ec0abe8",
