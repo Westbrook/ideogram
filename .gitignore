@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Build & TypeScript outputs
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Testing & Playwright
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Hosting / Netlify
+.netlify/
+
+# Python (local skill helper scripts)
+__pycache__/
+*.py[cod]
+.venv/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
