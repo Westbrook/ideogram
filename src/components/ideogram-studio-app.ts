@@ -120,6 +120,35 @@ export class IdeogramStudioApp extends LitElement {
       padding-block-end: 0.25rem;
     }
 
+    .compare-canvas-link {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      min-block-size: 2.375rem;
+      padding: 0.375rem 0.875rem;
+      border-radius: var(--en-radius-control, 8px);
+      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
+      color: var(--en-color-text, CanvasText);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .compare-canvas-link:hover {
+        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.1));
+      }
+    }
+
+    .compare-canvas-link:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: 2px;
+    }
+
     .workbench {
       display: grid;
       grid-template-columns: minmax(0, 1.3fr) minmax(22rem, 0.95fr);
@@ -411,7 +440,13 @@ export class IdeogramStudioApp extends LitElement {
 
     return html`
       <header class="studio-header">
-        <a class="skip-link" href="#main-workbench">Skip to prompt builder</a>
+        <button
+          type="button"
+          class="skip-link"
+          @click=${() => this.renderRoot.querySelector<HTMLElement>('#main-workbench')?.focus()}
+        >
+          Skip to prompt builder
+        </button>
         <div class="studio-header-inner">
           <div class="title-block">
             <div class="title-row">
@@ -430,6 +465,9 @@ export class IdeogramStudioApp extends LitElement {
           </div>
 
           <div class="header-controls">
+            <a id="open-canvas-studio-link" class="compare-canvas-link" href="/canvas">
+              Compare: Canvas Studio →
+            </a>
             <div class="preset-picker">
               <en-select
                 id="field-starter-preset"

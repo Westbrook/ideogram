@@ -12,6 +12,8 @@ async function getHandler() {
       return createIdeogramRequestHandler({
         clientScriptSrc: assets.clientScriptSrc,
         extraHeadTags: assets.extraHeadTags,
+        canvasClientScriptSrc: assets.canvasClientScriptSrc,
+        canvasExtraHeadTags: assets.canvasExtraHeadTags,
       });
     })();
   }
@@ -24,5 +26,5 @@ export default async function netlifySsrHandler(request: Request): Promise<Respo
 }
 
 export const config: Config = {
-  path: ['/'],
+  path: ['/', '/canvas', '/canvas.html'],
 };

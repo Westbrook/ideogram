@@ -1,19 +1,35 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import type { IdeogramFormDraft } from '../schema/ideogram-types.js';
 import {
   compileAndValidateFormDraft,
   validateCaptionPayload,
 } from '../schema/ideogram-validator.js';
 import {
+  analyzePromptCoherency,
+  createLedgerFromDraft,
+  type PromptCoherencyAdvisory,
+  type RemovedElementRecord,
+} from '../state/prompt-coherency.js';
+import {
   DiffusionBearApiError,
   DiffusionBearClient,
   type DiffusionBearClientConfig,
 } from './diffusionbear-client.js';
-import { type RenderDocumentOptions, renderStudioHtmlDocument } from './ssr-entry.js';
+import { OllamaApiError, OllamaClient, type OllamaClientConfig } from './ollama-client.js';
+import {
+  type RenderCanvasDocumentOptions,
+  type RenderDocumentOptions,
+  renderCanvasStudioHtmlDocument,
+  renderStudioHtmlDocument,
+} from './ssr-entry.js';
 
 export interface IdeogramServerOptions {
   readonly diffusionBear?: DiffusionBearClientConfig;
+  readonly ollama?: OllamaClientConfig;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
+  readonly canvasClientScriptSrc?: string;
+  readonly canvasExtraHeadTags?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -43,6 +59,20 @@ function prefersHtmlResponse(request: Request): boolean {
   return accept.indexOf('text/html') < accept.indexOf('application/json');
 }
 
+function requestCameFromCanvasPage(request: Request): boolean {
+  const referer = request.headers.get('referer') ?? '';
+  try {
+    const refUrl = new URL(referer);
+    return (
+      refUrl.pathname === '/canvas' ||
+      refUrl.pathname === '/canvas/' ||
+      refUrl.pathname === '/canvas.html'
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function parseIncomingFormData(request: Request): Promise<FormData | null> {
   const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
   if (
@@ -67,6 +97,7 @@ function matchPathParam(pathname: string, prefix: string, suffix = ''): string |
  */
 export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
   const client = new DiffusionBearClient(options?.diffusionBear);
+  const ollamaClient = new OllamaClient(options?.ollama);
 
   const renderDoc = (docOpts?: RenderDocumentOptions): Promise<string> =>
     renderStudioHtmlDocument({
@@ -75,12 +106,19 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       ...docOpts,
     });
 
+  const renderCanvasDoc = (docOpts?: RenderCanvasDocumentOptions): Promise<string> =>
+    renderCanvasStudioHtmlDocument({
+      clientScriptSrc: options?.canvasClientScriptSrc,
+      extraHeadTags: options?.canvasExtraHeadTags,
+      ...docOpts,
+    });
+
   return async function handleIdeogramRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
     const method = request.method.toUpperCase();
 
-    // 1. SSR Application Root (`GET /`)
+    // 1. SSR Form Studio Root (`GET /`)
     if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
       const modelsStatus = await client.listModels(800);
       const html = await renderDoc({
@@ -91,10 +129,102 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return htmlResponse(html, 200);
     }
 
+    // 1b. SSR Canvas Design Studio (`GET /canvas`)
+    if (
+      method === 'GET' &&
+      (pathname === '/canvas' || pathname === '/canvas/' || pathname === '/canvas.html')
+    ) {
+      const [modelsStatus, ollamaStatus] = await Promise.all([
+        client.listModels(800),
+        ollamaClient.getStatus(800),
+      ]);
+      const html = await renderCanvasDoc({
+        bootstrap: {
+          modelsStatus,
+          ollamaStatus,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
     // 2. Local DiffusionBear Model Discovery (`GET /api/models`)
     if (method === 'GET' && pathname === '/api/models') {
       const status = await client.listModels(3500);
       return jsonResponse(status, 200);
+    }
+
+    // 2b. Ollama Status (`GET /api/ollama/status`)
+    if (method === 'GET' && pathname === '/api/ollama/status') {
+      const status = await ollamaClient.getStatus(2500);
+      return jsonResponse(status, 200);
+    }
+
+    // 2c. Ollama System 1 Prompt-Image Equivalence (`POST /api/ollama/similarity`)
+    if (method === 'POST' && pathname === '/api/ollama/similarity') {
+      try {
+        const body = (await request.json()) as {
+          readonly previousDraft?: IdeogramFormDraft;
+          readonly candidateDraft?: IdeogramFormDraft;
+          readonly previousImageBase64?: string;
+          readonly threshold?: number;
+        };
+        if (!body.previousDraft || !body.candidateDraft) {
+          return jsonResponse(
+            { error: 'Expected previousDraft and candidateDraft in JSON request body.' },
+            400,
+          );
+        }
+        const decision = await ollamaClient.measurePromptEquivalence({
+          previous: body.previousDraft,
+          candidate: body.candidateDraft,
+          previousImageBase64: body.previousImageBase64,
+          threshold: body.threshold,
+        });
+        return jsonResponse(decision, 200);
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for /api/ollama/similarity.' }, 400);
+      }
+    }
+
+    // 2d. Ollama qwen4:latest Interrelated Prompt Normalization (`POST /api/ollama/normalize`)
+    if (method === 'POST' && pathname === '/api/ollama/normalize') {
+      try {
+        const body = (await request.json()) as {
+          readonly draft?: IdeogramFormDraft;
+          readonly advisories?: readonly PromptCoherencyAdvisory[];
+          readonly removedElements?: readonly RemovedElementRecord[];
+          readonly focusAdvisoryId?: string;
+          readonly allowFallback?: boolean;
+        };
+        if (!body.draft) {
+          return jsonResponse({ error: 'Expected draft in JSON request body.' }, 400);
+        }
+        const baseLedger = createLedgerFromDraft(body.draft);
+        const ledger = body.removedElements
+          ? { ...baseLedger, removedElements: body.removedElements }
+          : baseLedger;
+        const advisories = body.advisories ?? analyzePromptCoherency(body.draft, ledger);
+
+        const normalized = await ollamaClient.normalizePrompt({
+          draft: body.draft,
+          advisories,
+          removedElements: body.removedElements,
+          focusAdvisoryId: body.focusAdvisoryId,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(normalized, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to normalize prompt via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
     }
 
     // 3. Form & JSON Caption Validation (`POST /api/validate`)
@@ -153,6 +283,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     // 4. Form-Based Image Generation (`POST /api/generate`)
     if (method === 'POST' && pathname === '/api/generate') {
       const wantsHtml = prefersHtmlResponse(request);
+      const returnCanvas = requestCameFromCanvasPage(request);
+      const renderTargetHtml = returnCanvas ? renderCanvasDoc : renderDoc;
       let formData = await parseIncomingFormData(request);
 
       if (!formData) {
@@ -192,7 +324,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       if (!validation.valid || !validation.generation) {
         if (wantsHtml) {
           const modelsStatus = await client.listModels(800);
-          const html = await renderDoc({
+          const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
               modelsStatus,
@@ -218,7 +350,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       if (submission.draft.operation !== 'generate') {
         if (wantsHtml) {
           const modelsStatus = await client.listModels(800);
-          const html = await renderDoc({
+          const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
               modelsStatus,
@@ -292,7 +424,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
 
         if (wantsHtml) {
           const modelsStatus = await client.listModels(800);
-          const html = await renderDoc({
+          const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
               modelsStatus,
@@ -318,7 +450,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
 
         if (wantsHtml) {
           const modelsStatus = await client.listModels(800);
-          const html = await renderDoc({
+          const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
               modelsStatus,

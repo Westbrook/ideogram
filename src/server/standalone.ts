@@ -12,6 +12,9 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
@@ -19,12 +22,38 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 interface ViteManifestEntry {
   readonly file: string;
   readonly css?: readonly string[];
+  readonly imports?: readonly string[];
   readonly isEntry?: boolean;
+}
+
+function collectEntryCssLinks(
+  manifest: Readonly<Record<string, ViteManifestEntry>>,
+  entry: ViteManifestEntry,
+): string {
+  const seenCss = new Set<string>();
+  const visitedChunks = new Set<string>();
+
+  const walk = (item: ViteManifestEntry) => {
+    for (const href of item.css ?? []) {
+      seenCss.add(href);
+    }
+    for (const importedKey of item.imports ?? []) {
+      if (visitedChunks.has(importedKey)) continue;
+      visitedChunks.add(importedKey);
+      const child = manifest[importedKey];
+      if (child) walk(child);
+    }
+  };
+
+  walk(entry);
+  return [...seenCss].map((href) => `<link rel="stylesheet" href="/${href}" />`).join('\n    ');
 }
 
 export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
   readonly clientScriptSrc: string;
   readonly extraHeadTags: string;
+  readonly canvasClientScriptSrc: string;
+  readonly canvasExtraHeadTags: string;
 }> {
   const candidates = [
     resolve(clientDistDir, '.vite/manifest.json'),
@@ -35,28 +64,33 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
     try {
       const raw = await readFile(manifestPath, 'utf8');
       const manifest = JSON.parse(raw) as Record<string, ViteManifestEntry>;
-      const entry =
+      const mainEntry =
         manifest['index.html'] ??
         manifest['src/client/main.ts'] ??
         Object.values(manifest).find((item) => item.isEntry);
 
-      if (entry) {
-        const cssLinks = (entry.css ?? [])
-          .map((href) => `<link rel="stylesheet" href="/${href}" />`)
-          .join('\n    ');
+      const canvasEntry = manifest['canvas.html'] ?? manifest['src/client/canvas-main.ts'];
+
+      if (mainEntry) {
         return {
-          clientScriptSrc: `/${entry.file}`,
-          extraHeadTags: cssLinks,
+          clientScriptSrc: `/${mainEntry.file}`,
+          extraHeadTags: collectEntryCssLinks(manifest, mainEntry),
+          canvasClientScriptSrc: canvasEntry
+            ? `/${canvasEntry.file}`
+            : '/src/client/canvas-main.ts',
+          canvasExtraHeadTags: canvasEntry ? collectEntryCssLinks(manifest, canvasEntry) : '',
         };
       }
     } catch {
-      // Try next candidate or fall back to dev script URL.
+      // Try next candidate or fall back to dev script URLs.
     }
   }
 
   return {
     clientScriptSrc: '/src/client/main.ts',
     extraHeadTags: '',
+    canvasClientScriptSrc: '/src/client/canvas-main.ts',
+    canvasExtraHeadTags: '',
   };
 }
 
@@ -65,6 +99,8 @@ export interface StandaloneServerConfig extends IdeogramServerOptions {
   readonly host?: string;
   readonly clientDistDir?: string;
 }
+
+const SSR_HTML_PATHS = new Set<string>(['/', '/index.html', '/canvas', '/canvas/', '/canvas.html']);
 
 export async function startIdeogramNodeServer(config?: StandaloneServerConfig): Promise<{
   readonly server: Server;
@@ -80,6 +116,8 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
     ...config,
     clientScriptSrc: config?.clientScriptSrc ?? assets.clientScriptSrc,
     extraHeadTags: config?.extraHeadTags ?? assets.extraHeadTags,
+    canvasClientScriptSrc: config?.canvasClientScriptSrc ?? assets.canvasClientScriptSrc,
+    canvasExtraHeadTags: config?.canvasExtraHeadTags ?? assets.canvasExtraHeadTags,
   });
 
   const host = config?.host ?? '127.0.0.1';
@@ -93,11 +131,10 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
       );
       const method = (req.method ?? 'GET').toUpperCase();
 
-      // Serve static built assets from dist/client when not root or /api/*
+      // Serve static built assets from dist/client when not SSR pages or /api/*
       if (
         (method === 'GET' || method === 'HEAD') &&
-        rawUrl.pathname !== '/' &&
-        rawUrl.pathname !== '/index.html' &&
+        !SSR_HTML_PATHS.has(rawUrl.pathname) &&
         !rawUrl.pathname.startsWith('/api/')
       ) {
         const safeRel = normalize(rawUrl.pathname).replace(/^(\.\.(\/|\\|$))+/, '');
@@ -161,6 +198,8 @@ const isDirectEntry =
 
 if (isDirectEntry) {
   startIdeogramNodeServer().then(({ url }) => {
-    console.log(`Ideogram 4.6 Dev Studio server listening at ${url}`);
+    console.log(
+      `Ideogram 4.6 Dev Studio server listening at ${url} (Canvas Studio: ${url}/canvas)`,
+    );
   });
 }

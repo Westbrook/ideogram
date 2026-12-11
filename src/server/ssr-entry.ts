@@ -1,10 +1,12 @@
 /**
- * Server-side rendering entry for Ideogram Studio using `@en-reve/ssr` and Lit Declarative Shadow DOM.
+ * Server-side rendering entry for Ideogram Studio (`/`) and Ideogram Canvas Studio (`/canvas`)
+ * using `@en-reve/ssr` and Lit Declarative Shadow DOM.
  * Always installs `@en-reve/ssr/install.js` before evaluating any element definitions.
  */
 import '@en-reve/ssr/install.js';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
 
 const require = createRequire(import.meta.url);
@@ -21,7 +23,7 @@ async function loadEnReveDefaultTokensCss(): Promise<string> {
   return cachedTokenCssPromise;
 }
 
-function serializeBootstrapJson(data: IdeogramStudioInitialBootstrap | undefined): string {
+function serializeBootstrapJson(data: unknown): string {
   if (!data) return '{}';
   return JSON.stringify(data)
     .replaceAll('<', '\\u003c')
@@ -31,6 +33,12 @@ function serializeBootstrapJson(data: IdeogramStudioInitialBootstrap | undefined
 
 export interface RenderDocumentOptions {
   readonly bootstrap?: IdeogramStudioInitialBootstrap;
+  readonly clientScriptSrc?: string;
+  readonly extraHeadTags?: string;
+}
+
+export interface RenderCanvasDocumentOptions {
+  readonly bootstrap?: IdeogramCanvasInitialBootstrap;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
 }
@@ -45,6 +53,25 @@ export async function renderStudioComponentMarkup(
 
   const tags = new Set<string>();
   const markup = await renderToString(studioRootTemplate(bootstrap), {
+    onCustomElementRendered: (tagName: string) => tags.add(tagName),
+  });
+
+  return {
+    markup,
+    renderedTags: [...tags].sort(),
+  };
+}
+
+export async function renderCanvasStudioComponentMarkup(
+  bootstrap?: IdeogramCanvasInitialBootstrap,
+): Promise<{ readonly markup: string; readonly renderedTags: readonly string[] }> {
+  const [{ renderToString }, { canvasRootTemplate }] = await Promise.all([
+    import('@en-reve/ssr'),
+    import('../components/define.js'),
+  ]);
+
+  const tags = new Set<string>();
+  const markup = await renderToString(canvasRootTemplate(bootstrap), {
     onCustomElementRendered: (tagName: string) => tags.add(tagName),
   });
 
@@ -97,6 +124,54 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
   <body>
     <div id="app">${rendered.markup}</div>
     <script id="ideogram-bootstrap" type="application/json">${bootstrapJson}</script>
+    <script type="module" src="${scriptSrc}"></script>
+  </body>
+</html>`;
+}
+
+export async function renderCanvasStudioHtmlDocument(
+  options?: RenderCanvasDocumentOptions,
+): Promise<string> {
+  const [tokensCss, rendered] = await Promise.all([
+    loadEnReveDefaultTokensCss(),
+    renderCanvasStudioComponentMarkup(options?.bootstrap),
+  ]);
+
+  const scriptSrc = options?.clientScriptSrc ?? '/src/client/canvas-main.ts';
+  const extraHead = options?.extraHeadTags ?? '';
+  const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141413" />
+    <meta
+      name="description"
+      content="WebGPU canvas-based Ideogram 4.6 Dev structured JSON design application with just-in-time paneling, GPU placeholder deconstruction, and Ollama prompt coherency."
+    />
+    <title>Ideogram 4.6 Dev Canvas Design Studio</title>
+    <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style>
+      html, body, #app {
+        margin: 0;
+        padding: 0;
+        inline-size: 100%;
+        block-size: 100dvh;
+        max-block-size: 100dvh;
+        overflow: hidden;
+        background: var(--en-color-canvas, Canvas);
+        color: var(--en-color-text, CanvasText);
+      }
+    </style>
+    ${extraHead}
+  </head>
+  <body>
+    <div id="app">${rendered.markup}</div>
+    <script id="ideogram-canvas-bootstrap" type="application/json">${bootstrapJson}</script>
     <script type="module" src="${scriptSrc}"></script>
   </body>
 </html>`;

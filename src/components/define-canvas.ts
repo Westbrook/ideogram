@@ -1,0 +1,32 @@
+import './register-en-reve.js';
+import { html, type TemplateResult } from 'lit';
+import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
+import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
+import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
+import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
+import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
+import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+
+export function registerCanvasPageComponents(): void {
+  if (!customElements.get('ideogram-budget-meter')) {
+    customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
+  }
+  if (!customElements.get('ideogram-coherency-panel')) {
+    customElements.define('ideogram-coherency-panel', IdeogramCoherencyPanel);
+  }
+  if (!customElements.get('ideogram-webgpu-canvas')) {
+    customElements.define('ideogram-webgpu-canvas', IdeogramWebGpuCanvas);
+  }
+  if (!customElements.get('ideogram-jit-inspector')) {
+    customElements.define('ideogram-jit-inspector', IdeogramJitInspector);
+  }
+  if (!customElements.get('ideogram-canvas-app')) {
+    customElements.define('ideogram-canvas-app', IdeogramCanvasApp);
+  }
+}
+
+registerCanvasPageComponents();
+
+export function canvasRootTemplate(bootstrap?: IdeogramCanvasInitialBootstrap): TemplateResult {
+  return html`<ideogram-canvas-app .bootstrap=${bootstrap}></ideogram-canvas-app>`;
+}
