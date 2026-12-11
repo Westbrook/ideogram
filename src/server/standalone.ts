@@ -1,0 +1,166 @@
+import { readFile, stat } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createIdeogramRequestHandler, type IdeogramServerOptions } from './api-handler.js';
+import { incomingMessageToWebRequest, writeWebResponseToServerResponse } from './node-bridge.js';
+
+const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+
+interface ViteManifestEntry {
+  readonly file: string;
+  readonly css?: readonly string[];
+  readonly isEntry?: boolean;
+}
+
+export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
+  readonly clientScriptSrc: string;
+  readonly extraHeadTags: string;
+}> {
+  const candidates = [
+    resolve(clientDistDir, '.vite/manifest.json'),
+    resolve(clientDistDir, 'manifest.json'),
+  ];
+
+  for (const manifestPath of candidates) {
+    try {
+      const raw = await readFile(manifestPath, 'utf8');
+      const manifest = JSON.parse(raw) as Record<string, ViteManifestEntry>;
+      const entry =
+        manifest['index.html'] ??
+        manifest['src/client/main.ts'] ??
+        Object.values(manifest).find((item) => item.isEntry);
+
+      if (entry) {
+        const cssLinks = (entry.css ?? [])
+          .map((href) => `<link rel="stylesheet" href="/${href}" />`)
+          .join('\n    ');
+        return {
+          clientScriptSrc: `/${entry.file}`,
+          extraHeadTags: cssLinks,
+        };
+      }
+    } catch {
+      // Try next candidate or fall back to dev script URL.
+    }
+  }
+
+  return {
+    clientScriptSrc: '/src/client/main.ts',
+    extraHeadTags: '',
+  };
+}
+
+export interface StandaloneServerConfig extends IdeogramServerOptions {
+  readonly port?: number;
+  readonly host?: string;
+  readonly clientDistDir?: string;
+}
+
+export async function startIdeogramNodeServer(config?: StandaloneServerConfig): Promise<{
+  readonly server: Server;
+  readonly port: number;
+  readonly url: string;
+  readonly close: () => Promise<void>;
+}> {
+  const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const clientDistDir = config?.clientDistDir ?? resolve(projectRoot, 'dist/client');
+  const assets = await resolveBuiltClientAssets(clientDistDir);
+
+  const handler = createIdeogramRequestHandler({
+    ...config,
+    clientScriptSrc: config?.clientScriptSrc ?? assets.clientScriptSrc,
+    extraHeadTags: config?.extraHeadTags ?? assets.extraHeadTags,
+  });
+
+  const host = config?.host ?? '127.0.0.1';
+  const requestedPort = config?.port ?? Number.parseInt(process.env.PORT ?? '4321', 10);
+
+  const server = createServer(async (req, res) => {
+    try {
+      const rawUrl = new URL(
+        req.url ?? '/',
+        `http://${req.headers.host ?? `${host}:${requestedPort}`}`,
+      );
+      const method = (req.method ?? 'GET').toUpperCase();
+
+      // Serve static built assets from dist/client when not root or /api/*
+      if (
+        (method === 'GET' || method === 'HEAD') &&
+        rawUrl.pathname !== '/' &&
+        rawUrl.pathname !== '/index.html' &&
+        !rawUrl.pathname.startsWith('/api/')
+      ) {
+        const safeRel = normalize(rawUrl.pathname).replace(/^(\.\.(\/|\\|$))+/, '');
+        const candidatePath = join(clientDistDir, safeRel);
+        if (candidatePath.startsWith(clientDistDir)) {
+          try {
+            const fileStat = await stat(candidatePath);
+            if (fileStat.isFile()) {
+              const ext = extname(candidatePath).toLowerCase();
+              const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
+              const bytes = await readFile(candidatePath);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', contentType);
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+              res.end(method === 'HEAD' ? undefined : bytes);
+              return;
+            }
+          } catch {
+            // Fall through to application handler.
+          }
+        }
+      }
+
+      const webReq = await incomingMessageToWebRequest(req, `http://${host}:${requestedPort}`);
+      const webRes = await handler(webReq);
+      await writeWebResponseToServerResponse(webRes, res);
+    } catch (error) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          error: error instanceof Error ? error.message : 'Internal server error.',
+        }),
+      );
+    }
+  });
+
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(requestedPort, host, () => resolveListen());
+  });
+
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address ? address.port : requestedPort;
+  const url = `http://${host}:${actualPort}`;
+
+  return {
+    server,
+    port: actualPort,
+    url,
+    close: () =>
+      new Promise<void>((resolveClose, rejectClose) => {
+        server.close((err) => (err ? rejectClose(err) : resolveClose()));
+      }),
+  };
+}
+
+// Run directly when executed via `node src/server/standalone.ts`
+const isDirectEntry =
+  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectEntry) {
+  startIdeogramNodeServer().then(({ url }) => {
+    console.log(`Ideogram 4.6 Dev Studio server listening at ${url}`);
+  });
+}

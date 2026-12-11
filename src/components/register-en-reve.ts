@@ -1,0 +1,25 @@
+/**
+ * Explicit registration of the En Reve custom elements consumed by Ideogram Studio.
+ * Must be imported after `@en-reve/ssr/install.js` on the server or
+ * `@lit-labs/ssr-client/lit-element-hydrate-support.js` in the browser.
+ */
+import '@en-reve/elements/define/accordion-item.js';
+import '@en-reve/elements/define/accordion.js';
+import '@en-reve/elements/define/alert.js';
+import '@en-reve/elements/define/badge.js';
+import '@en-reve/elements/define/button.js';
+import '@en-reve/elements/define/card.js';
+import '@en-reve/elements/define/checkbox.js';
+import '@en-reve/elements/define/color-field.js';
+import '@en-reve/elements/define/file-upload.js';
+import '@en-reve/elements/define/icon.js';
+import '@en-reve/elements/define/number-field.js';
+import '@en-reve/elements/define/progress-bar.js';
+import '@en-reve/elements/define/segmented-control.js';
+import '@en-reve/elements/define/segmented-item.js';
+import '@en-reve/elements/define/select-option.js';
+import '@en-reve/elements/define/select.js';
+import '@en-reve/elements/define/swatch.js';
+import '@en-reve/elements/define/text-field.js';
+import '@en-reve/elements/define/textarea.js';
+import '@en-reve/elements/define/validation-summary.js';
