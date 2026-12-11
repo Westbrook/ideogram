@@ -1,0 +1,378 @@
+import { parse } from 'parse5';
+import { describe, expect, it } from 'vitest';
+import { TOP_LEVEL_KEY_ORDER } from '../../src/schema/ideogram-validator.js';
+import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
+import { renderCanvasStudioComponentMarkup } from '../../src/server/ssr-entry.js';
+import { IdeogramCanvasStore } from '../../src/state/ideogram-canvas-store.js';
+import {
+  createDiveBarPlaybookDraft,
+  createFocusedPhotoStudioDraft,
+} from '../../src/state/ideogram-presets.js';
+
+interface Parse5Node {
+  readonly nodeName: string;
+  readonly tagName?: string;
+  readonly attrs?: readonly { readonly name: string; readonly value: string }[];
+  readonly childNodes?: readonly Parse5Node[];
+  readonly content?: Parse5Node;
+}
+
+function collectTagNamesAndShadowModes(
+  node: Parse5Node,
+  tags = new Set<string>(),
+  shadowModes: string[] = [],
+): { readonly tags: ReadonlySet<string>; readonly shadowModes: readonly string[] } {
+  if (node.tagName) {
+    tags.add(node.tagName);
+  }
+  if (node.tagName === 'template' && node.attrs) {
+    const modeAttr = node.attrs.find((a) => a.name === 'shadowrootmode');
+    if (modeAttr) {
+      shadowModes.push(modeAttr.value);
+    }
+  }
+  for (const child of node.childNodes ?? []) {
+    collectTagNamesAndShadowModes(child, tags, shadowModes);
+  }
+  if (node.content) {
+    collectTagNamesAndShadowModes(node.content, tags, shadowModes);
+  }
+  return { tags, shadowModes };
+}
+
+describe('Canvas Design Studio SSR + Declarative Shadow DOM contracts', () => {
+  it('renders Declarative Shadow DOM for <ideogram-canvas-app>, WebGPU canvas, JIT inspector, and en-reve overlays', async () => {
+    const rendered = await renderCanvasStudioComponentMarkup();
+
+    expect(rendered.renderedTags.includes('ideogram-canvas-app')).toBe(true);
+    expect(rendered.renderedTags.includes('ideogram-webgpu-canvas')).toBe(true);
+    expect(rendered.renderedTags.includes('ideogram-jit-inspector')).toBe(true);
+    expect(rendered.renderedTags.includes('ideogram-coherency-panel')).toBe(true);
+    expect(rendered.renderedTags.includes('en-context-menu')).toBe(true);
+    expect(rendered.renderedTags.includes('en-popover')).toBe(true);
+    expect(rendered.renderedTags.includes('en-button')).toBe(true);
+
+    const ast = parse(rendered.markup) as unknown as Parse5Node;
+    const inspected = collectTagNamesAndShadowModes(ast);
+    expect(inspected.tags.has('ideogram-canvas-app')).toBe(true);
+    expect(inspected.shadowModes.length).toBeGreaterThan(10);
+    expect(inspected.shadowModes.every((m) => m === 'open')).toBe(true);
+  });
+
+  it('serves GET /canvas with SSR HTML document and bootstrap script node', async () => {
+    const handler = createIdeogramRequestHandler({
+      diffusionBear: {
+        fetchImpl: async () => new Response('[]', { status: 200 }),
+      },
+      ollama: {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              models: [{ name: 'qwen4:latest' }, { name: 'd1-omni:2b' }],
+            }),
+            { status: 200 },
+          ),
+      },
+    });
+
+    const response = await handler(new Request('http://127.0.0.1:4321/canvas', { method: 'GET' }));
+    expect(response.status).toBe(200);
+    const docAst = parse(await response.text()) as unknown as Parse5Node;
+    const inspected = collectTagNamesAndShadowModes(docAst);
+    expect(inspected.tags.has('ideogram-canvas-app')).toBe(true);
+    expect(inspected.shadowModes.length).toBeGreaterThan(10);
+  });
+});
+
+describe('Interrelated JSON prompt coherency & GPU deconstruction plans', () => {
+  it('detects lingering narrative/sibling references when a person or prop element is removed', () => {
+    const store = new IdeogramCanvasStore({
+      presetId: 'dive-bar-playbook',
+      draft: createDiveBarPlaybookDraft(),
+    });
+    expect(store.coherencyAdvisories.get().length).toBe(0);
+
+    // Remove Right Friend (el-2) while high_level_description, background, and Left Friend still mention two friends
+    store.removeElementWithTracking('el-2');
+    const advisories = store.coherencyAdvisories.get();
+    const removedAdv = advisories.find((a) => a.kind === 'removed-element-lingering-reference');
+
+    expect(removedAdv).toBeDefined();
+    expect(removedAdv?.targetLocations.includes('high_level_description')).toBe(true);
+    expect(removedAdv?.targetLocations.includes('background')).toBe(true);
+    expect(removedAdv?.targetLocations.includes('element:el-1')).toBe(true);
+  });
+
+  it('detects spatial bbox drift, verbatim text mismatches, style-branch conflicts, single-ownership duplicates, bokeh boxes, and spanning surfaces', () => {
+    const store = new IdeogramCanvasStore({
+      presetId: 'dive-bar-playbook',
+      draft: createDiveBarPlaybookDraft(),
+    });
+
+    // 1. Move "Left friend" (el-1) from left (x: 25..415) to far right (x: 640..980)
+    store.updateElementBBoxById('el-1', [185, 640, 945, 980]);
+    expect(
+      store.coherencyAdvisories.get().some((a) => a.kind === 'spatial-bbox-narrative-drift'),
+    ).toBe(true);
+
+    // 2. Switch style branch to art_style while high_level_description still says "35mm documentary photograph"
+    store.studioStore.setStyleBranch('art_style');
+    expect(
+      store.coherencyAdvisories.get().some((a) => a.kind === 'style-branch-narrative-conflict'),
+    ).toBe(true);
+    store.studioStore.setStyleBranch('photo');
+
+    // 3. Re-claim a boxed countable prop ("holding his pint") inside Left Friend's description
+    store.studioStore.updateElement(0, {
+      desc: 'Man seated at the bar counter holding his pint glass and smiling.',
+    });
+    expect(
+      store.coherencyAdvisories.get().some((a) => a.kind === 'single-ownership-prop-duplicate'),
+    ).toBe(true);
+
+    // 4. Box a distant back-wall element without a shallow bokeh cue
+    const newId = store.addElementAtBBox('obj', [60, 120, 220, 340], {
+      desc: 'Framed landscape print mounted on the distant back wall.',
+    });
+    const bokehAdv = store.coherencyAdvisories
+      .get()
+      .find((a) => a.kind === 'bokeh-boxed-background-conflict' && a.id === `bokeh-box:${newId}`);
+    expect(bokehAdv).toBeDefined();
+    if (bokehAdv) {
+      store.applyQuickFix(bokehAdv);
+    }
+    expect(
+      store.coherencyAdvisories
+        .get()
+        .some((a) => a.kind === 'bokeh-boxed-background-conflict' && a.id === `bokeh-box:${newId}`),
+    ).toBe(false);
+
+    // 5. Box a spanning plaster wall surface
+    store.addElementAtBBox('obj', [0, 0, 600, 1000], {
+      desc: 'Plaster wall spanning behind the counter.',
+    });
+    expect(store.coherencyAdvisories.get().some((a) => a.kind === 'spanning-surface-boxed')).toBe(
+      true,
+    );
+  });
+
+  it('computes WebGPU ghost cutout patches and erased origin cavities when manipulating a previous generation', () => {
+    const initialDraft = createFocusedPhotoStudioDraft();
+    const store = new IdeogramCanvasStore({ draft: initialDraft });
+
+    store.registerPlaceholderFrame({
+      id: 'gen-ceramics-1',
+      label: 'Ceramics Generation 1',
+      imageUrl: '/api/images/gen-ceramics-1/file',
+      width: 1024,
+      height: 1024,
+      draftAtCapture: initialDraft,
+      introspection: null,
+      isSyntheticDemo: false,
+    });
+
+    expect(store.deconstruction.get().placeholderVisible).toBe(true);
+    expect(store.deconstruction.get().ghostPatches.length).toBe(0);
+    expect(store.deconstruction.get().erasedCavities.length).toBe(0);
+
+    // Move Carafe (el-1) from [290, 210, 840, 535] to [250, 580, 800, 905]
+    store.updateElementBBoxById('el-1', [250, 580, 800, 905]);
+    const afterMove = store.deconstruction.get();
+    expect(afterMove.placeholderVisible).toBe(true);
+    expect(afterMove.ghostPatches.length).toBe(1);
+    expect(afterMove.ghostPatches[0]?.elementId).toBe('el-1');
+    expect(afterMove.ghostPatches[0]?.originBBox).toEqual([290, 210, 840, 535]);
+    expect(afterMove.ghostPatches[0]?.currentBBox).toEqual([250, 580, 800, 905]);
+    expect(afterMove.erasedCavities.length).toBe(1);
+    expect(afterMove.erasedCavities[0]?.originBBox).toEqual([290, 210, 840, 535]);
+
+    // Delete Dripper Cone (el-2) -> adds second erased cavity while keeping placeholder mounted
+    store.removeElementWithTracking('el-2');
+    expect(store.deconstruction.get().placeholderVisible).toBe(true);
+    expect(store.deconstruction.get().erasedCavities.length).toBe(2);
+
+    // Wholesale prompt replacement -> automatically detaches stale placeholder
+    store.loadPreset('bauhaus-poster');
+    expect(store.deconstruction.get().placeholderVisible).toBe(false);
+    expect(store.deconstruction.get().similarity?.classification).toBe('wholesale_change');
+  });
+});
+
+describe('Ollama d1-omni:2b (/v1/systemone) & qwen4:latest (/api/chat) server endpoints', () => {
+  it('calls Ollama /v1/systemone with d1-omni:2b and /api/chat with qwen4:latest, enforcing sequential JSON validity', async () => {
+    const capturedRequests: {
+      readonly pathname: string;
+      readonly body: Record<string, unknown>;
+    }[] = [];
+
+    const mockOllamaFetch: typeof fetch = async (input, init) => {
+      const reqUrl = new URL(typeof input === 'string' ? input : input.toString());
+
+      if (reqUrl.pathname === '/api/tags') {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: 'qwen4:latest' }, { name: 'd1-omni:2b' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (reqUrl.pathname === '/v1/systemone') {
+        const parsedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        capturedRequests.push({ pathname: reqUrl.pathname, body: parsedBody });
+        return new Response(
+          JSON.stringify({
+            model: 'd1-omni:2b',
+            answers: {
+              same_scene: { type: 'noul', noul: 0.9412 },
+              edit_classification: {
+                type: 'choice',
+                choice: 'spatial_or_element_edit',
+                confidence: 0.91,
+                probabilities: {
+                  identical: 0.03,
+                  spatial_or_element_edit: 0.92,
+                  style_or_lighting_edit: 0.04,
+                  wholesale_change: 0.01,
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (reqUrl.pathname === '/api/chat') {
+        const parsedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        capturedRequests.push({ pathname: reqUrl.pathname, body: parsedBody });
+
+        const base = createFocusedPhotoStudioDraft();
+        const normalizedContent = {
+          high_level_description:
+            'Three-quarter angle 35mm documentary photograph of a sunlit ceramicist workbench: one stoneware pour-over carafe rests on a raw oak table beside a folded oatmeal-linen cloth.',
+          style_branch: 'photo',
+          aesthetics: base.caption.aesthetics,
+          lighting: base.caption.lighting,
+          photo: base.caption.photo,
+          medium: 'photograph',
+          art_style: '',
+          color_palette: base.caption.colorPalette,
+          background: base.caption.background,
+          elements: [base.caption.elements[0], base.caption.elements[2]]
+            .filter((e): e is NonNullable<typeof e> => Boolean(e))
+            .map((e) => ({
+              id: e.id,
+              type: e.type,
+              text: e.text,
+              desc: e.desc,
+              color_palette: e.colorPalette,
+            })),
+          summary_of_changes: [
+            'Removed deleted ceramic dripper cone from high_level_description so element count matches elements[].',
+          ],
+        };
+
+        return new Response(
+          JSON.stringify({
+            model: 'qwen4:latest',
+            message: {
+              role: 'assistant',
+              content: JSON.stringify(normalizedContent),
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const handler = createIdeogramRequestHandler({
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        fetchImpl: mockOllamaFetch,
+      },
+    });
+
+    // 1. Check status
+    const statusRes = await handler(
+      new Request('http://127.0.0.1:4321/api/ollama/status', { method: 'GET' }),
+    );
+    const statusJson = (await statusRes.json()) as {
+      reachable: boolean;
+      hasNormalizeModel: boolean;
+      hasSystemOneModel: boolean;
+    };
+    expect(statusJson.reachable).toBe(true);
+    expect(statusJson.hasNormalizeModel).toBe(true);
+    expect(statusJson.hasSystemOneModel).toBe(true);
+
+    // 2. Measure prompt equivalence via d1-omni:2b (/v1/systemone)
+    const prevDraft = createFocusedPhotoStudioDraft();
+    const store = new IdeogramCanvasStore({ draft: prevDraft });
+    store.removeElementWithTracking('el-2');
+    const candDraft = store.studioStore.draft.get();
+
+    const simRes = await handler(
+      new Request('http://127.0.0.1:4321/api/ollama/similarity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          previousDraft: prevDraft,
+          candidateDraft: candDraft,
+          previousImageBase64: 'data:image/png;base64,iVBORw0KGgo=',
+        }),
+      }),
+    );
+    expect(simRes.status).toBe(200);
+    const simDecision = (await simRes.json()) as {
+      keepPlaceholder: boolean;
+      sameSceneProbability: number;
+      classification: string;
+      provider: string;
+      model: string;
+    };
+    expect(simDecision.provider).toBe('ollama-systemone');
+    expect(simDecision.model).toBe('d1-omni:2b');
+    expect(simDecision.keepPlaceholder).toBe(true);
+    expect(simDecision.sameSceneProbability).toBe(0.9412);
+    expect(simDecision.classification).toBe('spatial_or_element_edit');
+
+    const sys1Req = capturedRequests.find((r) => r.pathname === '/v1/systemone');
+    expect(sys1Req?.body.model).toBe('d1-omni:2b');
+    expect(sys1Req?.body.images).toEqual(['iVBORw0KGgo=']);
+
+    // 3. Normalize interrelated prompt via qwen4:latest (/api/chat)
+    const normRes = await handler(
+      new Request('http://127.0.0.1:4321/api/ollama/normalize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          draft: candDraft,
+          advisories: store.coherencyAdvisories.get(),
+          removedElements: store.snapshot.get().ledger.removedElements,
+          allowFallback: false,
+        }),
+      }),
+    );
+    expect(normRes.status).toBe(200);
+    const normPayload = (await normRes.json()) as {
+      provider: string;
+      model: string;
+      validation: { valid: boolean; compactPrompt: string };
+      changedFields: readonly { field: string }[];
+    };
+    expect(normPayload.provider).toBe('ollama-qwen4');
+    expect(normPayload.model).toBe('qwen4:latest');
+    expect(normPayload.validation.valid).toBe(true);
+    expect(normPayload.changedFields.some((diff) => diff.field === 'high_level_description')).toBe(
+      true,
+    );
+
+    const compiledCaption = JSON.parse(normPayload.validation.compactPrompt) as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(compiledCaption)).toEqual([...TOP_LEVEL_KEY_ORDER]);
+  });
+});

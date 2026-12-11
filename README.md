@@ -1,24 +1,45 @@
 # Ideogram 4.6 Dev Prompt & Generation Studio
 
-A form-driven web server and studio interface for authoring, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **DiffusionBear** HTTP APIs (`http://127.0.0.1:8001`), architected for seamless expansion across the full Ideogram API.
+A dual-surface web server and authoring suite for building, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **DiffusionBear** HTTP APIs (`http://127.0.0.1:8001`), with **Ollama** integration (`http://127.0.0.1:11434`) for interrelated prompt normalization (`qwen4:latest`) and System 1 placeholder equivalence (`d1-omni:2b`).
+
+## Two Side-by-Side Authoring Surfaces
+
+Both pages submit canonical `multipart/form-data` payloads to `POST /api/generate` so you can compare form-first and canvas-first authoring workflows directly:
+
+- **`GET /` — Form Studio (`<ideogram-studio-app>`):** Full-document structured form builder and live JSON introspection rail.
+- **`GET /canvas` — WebGPU Canvas Design Studio (`<ideogram-canvas-app>`):** Single-window (`100dvh`, zero outer document scroll, internal panel scrolling across desktop, tablet, and mobile) minimalist canvas design application featuring:
+  - **WebGPU Image-Deconstruction Stage (`<ideogram-webgpu-canvas>`):** Hardware-accelerated WGSL shader pipeline (with automatic Canvas 2D fallback) rendering interactive `[y_min, x_min, y_max, x_max]` bounding boxes (`0..1000`), boundary-inpainted origin cavities when objects are moved or deleted from a previous generation, feathered ghost cutout sprites with motion-vector tethers, live local/global `#RRGGBB` color-grade tinting, shallow-DOF bokeh focus previews, aspect-ratio outpaint previews, before/after split-wipe comparison, and pixel/region color sampling.
+  - **Selection-Powered Just-In-Time (JIT) Paneling (`<ideogram-jit-inspector>`):** Displays only the controls relevant to the active selection (`Scene & Camera`, `Style & Global Palette`, `Background`, `Selected Element #k`, `Operation & API Envelope`, or `JSON & Telemetry`) while keeping the entire expanded JSON prompt and generation envelope 100% customizable and form-synchronized.
+  - **Point-of-Interaction Context Menus (`<en-context-menu>`):** Right-click or keyboard context activation (`ContextMenu` / `Shift+F10`) surfaces commands tailored to the exact canvas target and `[y, x]` coordinates (creating object/typography boxes at cursor coordinates, sampling pixel/region palettes, cycling overlapping boxes, promoting hero priority, adding bokeh cues, or deleting with coherency checks).
+  - **Interrelated Prompt Coherency & `qwen4:latest` Normalization (`<ideogram-coherency-panel>`):** Tracks cross-field dependencies across the Ideogram 4.6 Dev JSON grammar (removed elements still referenced in `high_level_description` or `background`, moved `bbox` coordinates contradicting spatial direction words, verbatim `text` mismatches, single-ownership prop duplicates, style-branch vs. camera-narrative conflicts, boxed background bokeh overrides, boxed spanning surfaces, and palette/lighting drift) and offers one-click normalization via Ollama `qwen4:latest` with undo support.
+  - **System 1 Placeholder Equivalence (`d1-omni:2b` via `/v1/systemone`):** Automatically retains previous generations as active visual placeholders while making incremental layout, element, or style refinements, and detaches stale placeholders when `d1-omni:2b` detects a wholesale scene change.
 
 ## Capabilities
 
 - **Sequential Ideogram 4.6 Dev JSON Grammar Enforcement:** Compiles and validates strict sequential key ordering at every level (`high_level_description` → `style_description` → `compositional_deconstruction`), enforces mutual exclusion between the **Photograph** (`photo` → `medium`) and **Art & Design** (`medium` → `art_style`) branches, validates `[y_min, x_min, y_max, x_max]` (`0..1000`, vertical `y` first) bounding boxes and 6-digit `#RRGGBB` hex palettes, keeps `magic_prompt: false`, and keeps generation parameters strictly outside the JSON caption.
-- **Form-First Transport (`multipart/form-data` & `application/x-www-form-urlencoded`):** Every UI input participates natively in an HTML `<form>` via `ElementInternals` and serializes through `src/form/ideogram-form-codec.ts`. The form transport already accommodates binary file controls (`reference_images`, `mask`, `style_reference_images`, `character_reference_images`), `instruction_caption` reference-editing workflows, and extended Ideogram API parameters (`operation`, `rendering_speed`, `style_type`, `num_images`, `negative_prompt`, `image_weight`).
-- **Live Encoder Budget & Mandatory Introspection Package:** Reactive `Signal.Computed` derivations continuously report compact serialized character counts (`≤ 6,200` recommended ceiling) and estimated token counts (`2,048` hard encoder cap), while every completed generation returns the rendered image, downloadable `.png` and `.prompt.json` sidecars, generation metadata (`model`, `image_id`, `seed` with one-click **Lock Seed in Form**, dimensions, `steps`), and the complete pretty-printed JSON prompt.
-- **Lit SSR + Declarative Shadow DOM + `en-reve`:** Built with reusable Lit web components (`<ideogram-studio-app>`, `<ideogram-prompt-form>`, `<ideogram-inspector-panel>`, `<ideogram-budget-meter>`), explicit `@en-reve/elements/define/*.js` registrations, `@en-reve/tokens/default.css`, `@en-reve/ssr` server rendering, and `@lit-labs/ssr-client` hydration.
+- **Form-First Transport (`multipart/form-data` & `application/x-www-form-urlencoded`):** Every UI input across both `/` and `/canvas` participates in an HTML `<form>` and serializes through `src/form/ideogram-form-codec.ts`, accommodating binary file controls (`reference_images`, `mask`, `style_reference_images`, `character_reference_images`), `instruction_caption` reference-editing workflows, and extended Ideogram API parameters (`operation`, `rendering_speed`, `style_type`, `num_images`, `negative_prompt`, `image_weight`).
+- **Live Encoder Budget & Mandatory Introspection Package:** Reactive `Signal.Computed` derivations continuously report compact serialized character counts (`≤ 6,200` recommended ceiling) and estimated token counts (`2,048` hard encoder cap), while every completed generation returns the rendered image, downloadable `.png` and `.prompt.json` sidecars, generation metadata (`model`, `image_id`, `seed` with one-click **Lock Seed**, dimensions, `steps`), and the complete pretty-printed JSON prompt.
+- **Lit SSR + Declarative Shadow DOM + `en-reve`:** Built with reusable Lit web components, explicit `@en-reve/elements/define/*.js` registrations, `@en-reve/tokens/default.css`, `@en-reve/ssr` server rendering, and `@lit-labs/ssr-client` hydration on both `/` and `/canvas`.
 - **Netlify-First Hosting & Local Standalone Execution:** Standard Web `Request` → `Response` handlers power Netlify Functions v2 (`netlify/functions/ssr.mts` and `netlify/functions/api.mts`), Vite local development (`npm run dev`), and the standalone Node HTTP server (`npm start`).
 
 ## Quick Start
 
-1. Copy `.env.example` to `.env` if you need a non-default DiffusionBear URL, API key, or local sidecar output folder:
+1. Copy `.env.example` to `.env` if you need non-default DiffusionBear or Ollama URLs, API keys, or a local sidecar output folder:
 
    ```bash
    cp .env.example .env
    ```
 
-2. Install dependencies, build client and SSR bundles, and start the server:
+2. *(Optional)* Pull the Ollama models used by `/canvas` for prompt normalization and System 1 placeholder equivalence:
+
+   ```bash
+   ollama pull qwen4:latest
+   ollama pull d1-omni:2b
+   ```
+
+   *(When Ollama is offline locally, `/canvas` falls back gracefully to deterministic local coherency sync and structural similarity scoring.)*
+
+3. Install dependencies, build client and SSR bundles, and start the server:
 
    ```bash
    npm install
@@ -26,7 +47,9 @@ A form-driven web server and studio interface for authoring, validating, and exe
    npm start
    ```
 
-   For interactive Vite development with live SSR and `/api/*` form handling:
+   Open `http://127.0.0.1:4321/` for the **Form Studio** and `http://127.0.0.1:4321/canvas` for the **Canvas Design Studio**.
+
+   For interactive Vite development with live SSR and `/api/*` handling:
 
    ```bash
    npm run dev
@@ -40,12 +63,20 @@ A form-driven web server and studio interface for authoring, validating, and exe
 | `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token (`dbk_...`) when DiffusionBear remote/API-key mode is enabled. |
 | `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID sent as `model` (leave blank to auto-detect an installed `ideogram-4.6` model). |
 | `IDEOGRAM_OUTPUT_DIR` | *(empty)* | Optional writable local directory where `.png`, `.prompt.json`, and `.meta.json` sidecars are saved. |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Base URL for local or tunneled Ollama HTTP APIs. |
+| `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used to normalize interrelated JSON prompt edits. |
+| `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used to score prompt-placeholder scene equivalence. |
+| `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
 | `PORT` | `4321` | Listening port for `npm start`. |
 
 ## HTTP & Form Endpoints
 
-- `GET /` — Server-rendered HTML document with Declarative Shadow DOM and `@en-reve/tokens/default.css`.
+- `GET /` — Server-rendered Form Studio HTML document with Declarative Shadow DOM and `@en-reve/tokens/default.css`.
+- `GET /canvas` — Server-rendered single-window WebGPU Canvas Design Studio HTML document with Declarative Shadow DOM.
 - `GET /api/models` — Discovers installed models on the configured DiffusionBear endpoint.
+- `GET /api/ollama/status` — Checks Ollama reachability and installed `qwen4:latest` / `d1-omni:2b` models.
+- `POST /api/ollama/similarity` — Evaluates prompt equivalence between a previous generation and the current draft via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic structural fallback.
+- `POST /api/ollama/normalize` — Normalizes interrelated Ideogram 4.6 Dev JSON fields via Ollama `qwen4:latest` (`POST /api/chat`) and validates sequential grammar compliance.
 - `POST /api/validate` — Validates a `multipart/form-data`, `application/x-www-form-urlencoded`, or JSON prompt submission against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
 - `POST /api/generate` — Accepts a form-based generation request (`multipart/form-data` or `application/x-www-form-urlencoded`), validates the structured caption, submits the compact JSON caption to DiffusionBear (`POST /api/generate`), handles `HTTP 429` queue retries, and returns either an immediate `202 Accepted` job handle (`wait=false`) or the completed Mandatory Introspection Package (`wait=true`, default).
 - `GET /api/jobs/:jobId` — Polls DiffusionBear job progress (`step`, `steps`, `etaSeconds`) and completion metadata (`imageId`, `seed`).
@@ -100,7 +131,7 @@ npm pack \
 
 ## Verification & Testing
 
-Run the full test suite (production bundle build, Vitest schema/FormData/SSR contract tests, and Playwright Chromium end-to-end & `axe-core` accessibility tests) with one command:
+Run the full test suite (production multi-page client + SSR bundle build, Vitest schema/FormData/coherency/Ollama/SSR contract tests, and Playwright Chromium end-to-end & `axe-core` accessibility tests across both `/` and `/canvas`) with one command:
 
 ```bash
 npm test
