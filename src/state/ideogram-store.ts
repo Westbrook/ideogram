@@ -686,6 +686,10 @@ export class IdeogramStudioStore {
     this.#modelsStatus.set(status);
   }
 
+  announce(message: string): void {
+    this.#announcement.set(message);
+  }
+
   setRunState(state: GenerationRunState, announcement?: string): void {
     this.#runState.set(state);
     if (announcement !== undefined) {

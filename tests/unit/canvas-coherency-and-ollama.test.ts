@@ -528,5 +528,70 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     expect(store.snapshot.get().deconstructionMode).toBe('ghost-deconstruct');
     expect(store.deconstruction.get().placeholderVisible).toBe(true);
     expect(store.deconstruction.get().frame?.imageUrl).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(store.snapshot.get().canUndo).toBe(true);
+
+    // Repeating Place on Canvas when already visible does not push a duplicate no-op undo entry
+    store.activateStoredGeneration(
+      {
+        id: 'img_stored_42',
+        sourceSurface: 'form',
+        createdAt: '2026-12-11T12:00:00.000Z',
+        imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        draftAtSubmission: initialDraft,
+        introspection: {
+          jobId: 'job_42',
+          imageId: 'img_stored_42',
+          imageUrl: '/api/images/img_stored_42/file',
+          promptDownloadFilename: 'ideogram-img_stored_42.prompt.json',
+          model: 'ideogram-4.6-dev-fp8',
+          seed: 778899,
+          width: 1024,
+          height: 1024,
+          steps: 12,
+          operation: 'generate',
+          styleBranch: 'photo',
+          stats: validation.stats,
+          prettyPrompt: validation.prettyPrompt,
+          compactPrompt: validation.compactPrompt,
+          caption: validation.caption,
+          warnings: [],
+          completedAt: '2026-12-11T12:00:00.000Z',
+        },
+      },
+      { restorePrompt: false },
+    );
+
+    // Single undo() reverts Place on Canvas back to no active frame & wireframe-only mode
+    expect(store.undo()).toBe(true);
+    expect(store.snapshot.get().activeFrameId).toBeNull();
+    expect(store.snapshot.get().deconstructionMode).toBe('wireframe-only');
+    expect(store.deconstruction.get().placeholderVisible).toBe(false);
+    expect(store.snapshot.get().canUndo).toBe(false);
+
+    // redo() places the stored generation right back onto the canvas
+    expect(store.redo()).toBe(true);
+    expect(store.snapshot.get().activeFrameId).toBe('img_stored_42');
+    expect(store.deconstruction.get().placeholderVisible).toBe(true);
+  });
+
+  it('decouples right-inspector Design/Render/JSON tabs from active canvas layer selection', () => {
+    const store = new IdeogramCanvasStore({ draft: createFocusedPhotoStudioDraft() });
+    store.select({ kind: 'element', elementId: 'el-2' });
+    expect(store.snapshot.get().selection).toEqual({ kind: 'element', elementId: 'el-2' });
+    expect(store.snapshot.get().inspectorTab).toBe('design');
+
+    // Switching to Render ('envelope') or JSON ('json') preserves the selected canvas element
+    store.select({ kind: 'envelope' });
+    expect(store.snapshot.get().inspectorTab).toBe('envelope');
+    expect(store.snapshot.get().selection).toEqual({ kind: 'element', elementId: 'el-2' });
+
+    store.setInspectorTab('json');
+    expect(store.snapshot.get().inspectorTab).toBe('json');
+    expect(store.snapshot.get().selection).toEqual({ kind: 'element', elementId: 'el-2' });
+
+    // Returning to Design tab immediately inspects el-2 again
+    store.setInspectorTab('design');
+    expect(store.snapshot.get().inspectorTab).toBe('design');
+    expect(store.snapshot.get().selectedElement?.id).toBe('el-2');
   });
 });

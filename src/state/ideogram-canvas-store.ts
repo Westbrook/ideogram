@@ -45,6 +45,8 @@ export type CanvasSelectionTarget =
   | { readonly kind: 'envelope' }
   | { readonly kind: 'json' };
 
+export type InspectorTabId = 'design' | 'envelope' | 'json';
+
 export type CanvasToolId = 'select' | 'draw-obj' | 'draw-text' | 'eyedropper' | 'pan';
 
 export type CanvasDeconstructionMode =
@@ -109,6 +111,10 @@ export interface CanvasHistoryCheckpoint {
   readonly draft: IdeogramFormDraft;
   readonly ledger: PromptMutationLedger;
   readonly selection: CanvasSelectionTarget;
+  readonly inspectorTab: InspectorTabId;
+  readonly activeFrameId: string | null;
+  readonly placeholderOverride: 'auto' | 'force-show' | 'force-hide';
+  readonly deconstructionMode: CanvasDeconstructionMode;
 }
 
 export interface IdeogramCanvasInitialBootstrap extends IdeogramStudioInitialBootstrap {
@@ -118,6 +124,7 @@ export interface IdeogramCanvasInitialBootstrap extends IdeogramStudioInitialBoo
 export interface IdeogramCanvasSnapshot {
   readonly studio: IdeogramStudioSnapshot;
   readonly selection: CanvasSelectionTarget;
+  readonly inspectorTab: InspectorTabId;
   readonly selectedElement: ElementFormDraft | null;
   readonly selectedElementIndex: number;
   readonly activeTool: CanvasToolId;
@@ -215,6 +222,7 @@ export class IdeogramCanvasStore {
   readonly studioStore: IdeogramStudioStore;
 
   readonly #selection = new Signal.State<CanvasSelectionTarget>({ kind: 'scene' });
+  readonly #inspectorTab = new Signal.State<InspectorTabId>('design');
   readonly #activeTool = new Signal.State<CanvasToolId>('select');
   readonly #deconstructionMode = new Signal.State<CanvasDeconstructionMode>('ghost-deconstruct');
   readonly #splitPosition = new Signal.State<number>(0.52);
@@ -329,8 +337,7 @@ export class IdeogramCanvasStore {
       const validation = this.studioStore.validation.get();
       const frames = [...this.#placeholderFrames];
       const requestedId = this.#activeFrameId.get();
-      const frame =
-        (requestedId ? frames.find((f) => f.id === requestedId) : frames[0]) ?? frames[0] ?? null;
+      const frame = requestedId ? (frames.find((f) => f.id === requestedId) ?? null) : null;
 
       if (!frame) {
         return Object.freeze({
@@ -530,6 +537,7 @@ export class IdeogramCanvasStore {
       return Object.freeze({
         studio,
         selection: effectiveSelection,
+        inspectorTab: this.#inspectorTab.get(),
         selectedElement,
         selectedElementIndex,
         activeTool: this.#activeTool.get(),
@@ -580,6 +588,10 @@ export class IdeogramCanvasStore {
       draft: structuredClone(this.studioStore.draft.get()),
       ledger: structuredClone(this.#ledger.get()),
       selection: this.#selection.get(),
+      inspectorTab: this.#inspectorTab.get(),
+      activeFrameId: this.#activeFrameId.get(),
+      placeholderOverride: this.#placeholderOverride.get(),
+      deconstructionMode: this.#deconstructionMode.get(),
     };
   }
 
@@ -669,6 +681,13 @@ export class IdeogramCanvasStore {
       );
       this.#ledger.set(target.ledger);
       this.#selection.set(target.selection);
+      this.#inspectorTab.set(target.inspectorTab);
+      if (this.#activeFrameId.get() !== target.activeFrameId) {
+        this.#remoteSimilarity.set(null);
+      }
+      this.#activeFrameId.set(target.activeFrameId);
+      this.#placeholderOverride.set(target.placeholderOverride);
+      this.#deconstructionMode.set(target.deconstructionMode);
     } finally {
       this.#suppressHistoryCapture = false;
     }
@@ -693,6 +712,13 @@ export class IdeogramCanvasStore {
       );
       this.#ledger.set(target.ledger);
       this.#selection.set(target.selection);
+      this.#inspectorTab.set(target.inspectorTab);
+      if (this.#activeFrameId.get() !== target.activeFrameId) {
+        this.#remoteSimilarity.set(null);
+      }
+      this.#activeFrameId.set(target.activeFrameId);
+      this.#placeholderOverride.set(target.placeholderOverride);
+      this.#deconstructionMode.set(target.deconstructionMode);
     } finally {
       this.#suppressHistoryCapture = false;
     }
@@ -862,37 +888,60 @@ export class IdeogramCanvasStore {
       isSyntheticDemo: false,
     };
 
+    const isFrameAlreadyVisible =
+      this.#activeFrameId.get() === record.id && this.deconstruction.get().placeholderVisible;
+
     if (options.restorePrompt) {
-      this.#runAtomicTransaction(`Restore generation ${record.id}`, () => {
+      const draftUnchanged =
+        JSON.stringify(this.studioStore.draft.get()) === JSON.stringify(record.draftAtSubmission);
+      if (isFrameAlreadyVisible && draftUnchanged) {
+        this.studioStore.announce(
+          `Generation ${record.introspection.imageId} and its prompt are already active.`,
+        );
+        return;
+      }
+
+      this.#runAtomicTransaction(`Restore generation ${record.introspection.imageId}`, () => {
         this.studioStore.replaceDraft(
           structuredClone(record.draftAtSubmission),
-          `Restored prompt and canvas generation ${record.id}.`,
+          `Restored prompt and canvas generation ${record.introspection.imageId}.`,
         );
         this.#ledger.set(createLedgerFromDraft(record.draftAtSubmission));
+        this.registerPlaceholderFrame(frame, true);
       });
+      return;
     }
 
-    this.registerPlaceholderFrame(frame, true);
-    if (!options.restorePrompt) {
-      const sim = evaluateDeterministicPromptSimilarity(
-        record.draftAtSubmission,
-        this.studioStore.draft.get(),
-        0.55,
+    if (isFrameAlreadyVisible) {
+      this.studioStore.announce(
+        `Generation ${record.introspection.imageId} is already placed on canvas.`,
       );
-      this.#placeholderOverride.set(sim.keepPlaceholder ? 'auto' : 'force-show');
+      return;
+    }
+
+    this.#runAtomicTransaction(`Place generation ${record.introspection.imageId} on canvas`, () => {
+      this.registerPlaceholderFrame(frame, true);
+      this.#placeholderOverride.set('force-show');
+      this.studioStore.announce(`Placed generation ${record.introspection.imageId} on canvas.`);
+    });
+  }
+
+  setInspectorTab(tab: InspectorTabId): void {
+    this.#inspectorTab.set(tab);
+    if (this.#inspectorCollapsed.get()) {
+      this.#inspectorCollapsed.set(false);
     }
   }
 
   select(target: CanvasSelectionTarget): void {
-    this.#selection.set(target);
+    if (target.kind === 'envelope' || target.kind === 'json') {
+      this.#inspectorTab.set(target.kind);
+    } else {
+      this.#selection.set(target);
+      this.#inspectorTab.set('design');
+    }
     if (this.#inspectorCollapsed.get()) {
       this.#inspectorCollapsed.set(false);
-    }
-    if (target.kind === 'envelope' || target.kind === 'json') {
-      const open = this.#leftOpenSections.get();
-      if (!open.includes('system')) {
-        this.#leftOpenSections.set(Object.freeze([...open, 'system']));
-      }
     }
   }
 
@@ -1290,20 +1339,48 @@ export class IdeogramCanvasStore {
     }
   }
 
+  placeReferenceFrame(frame: CanvasPlaceholderFrame, label = `Place ${frame.label}`): void {
+    this.#runAtomicTransaction(label, () => {
+      this.registerPlaceholderFrame(frame, true);
+      const sim = evaluateDeterministicPromptSimilarity(
+        frame.draftAtCapture,
+        this.studioStore.draft.get(),
+        0.55,
+      );
+      this.#placeholderOverride.set(sim.keepPlaceholder ? 'auto' : 'force-show');
+      this.studioStore.announce(`Placed ${frame.label} on canvas.`);
+    });
+  }
+
   setActivePlaceholderFrame(frameId: string | null): void {
-    this.#remoteSimilarity.set(null);
-    this.#activeFrameId.set(frameId);
-    this.#placeholderOverride.set('auto');
-    if (frameId && this.#deconstructionMode.get() === 'wireframe-only') {
-      this.#deconstructionMode.set('ghost-deconstruct');
-    }
+    if (this.#activeFrameId.get() === frameId) return;
+    this.#runAtomicTransaction(
+      frameId ? `Switch canvas plate (${frameId})` : 'Clear canvas plate',
+      () => {
+        this.#remoteSimilarity.set(null);
+        this.#activeFrameId.set(frameId);
+        this.#placeholderOverride.set('auto');
+        if (frameId && this.#deconstructionMode.get() === 'wireframe-only') {
+          this.#deconstructionMode.set('ghost-deconstruct');
+        }
+      },
+    );
   }
 
   setPlaceholderOverride(override: 'auto' | 'force-show' | 'force-hide'): void {
-    this.#placeholderOverride.set(override);
-    if (override === 'force-show' && this.#deconstructionMode.get() === 'wireframe-only') {
-      this.#deconstructionMode.set('ghost-deconstruct');
-    }
+    if (this.#placeholderOverride.get() === override) return;
+    const label =
+      override === 'force-hide'
+        ? 'Detach canvas plate'
+        : override === 'force-show'
+          ? 'Re-attach canvas plate'
+          : 'Auto-match canvas plate';
+    this.#runAtomicTransaction(label, () => {
+      this.#placeholderOverride.set(override);
+      if (override === 'force-show' && this.#deconstructionMode.get() === 'wireframe-only') {
+        this.#deconstructionMode.set('ghost-deconstruct');
+      }
+    });
   }
 
   recordRemoteSimilarityDecision(
