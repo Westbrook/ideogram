@@ -487,13 +487,23 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
   async #syncTextureAndPaint(): Promise<void> {
     if (!this.#store) return;
-    const initialSnap = this.#store.snapshot.get();
-    const targetUrl = initialSnap.deconstruction.frame?.imageUrl ?? null;
+    let targetUrl = this.#store.snapshot.get().deconstruction.frame?.imageUrl ?? null;
 
     if (!this.#renderer.isImageReadyForCurrentBackend(targetUrl)) {
       await this.#renderer.loadPlaceholderImage(targetUrl);
     }
 
+    const latestUrl = this.#store.snapshot.get().deconstruction.frame?.imageUrl ?? null;
+    if (latestUrl !== targetUrl && !this.#renderer.isImageReadyForCurrentBackend(latestUrl)) {
+      targetUrl = latestUrl;
+      await this.#renderer.loadPlaceholderImage(targetUrl);
+    }
+
+    this.repaintNow();
+  }
+
+  repaintNow(): void {
+    if (!this.#store) return;
     const snap = this.#store.snapshot.get();
     const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('canvas.gpu-surface');
     if (!canvas) return;

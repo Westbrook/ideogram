@@ -176,19 +176,19 @@ fn applyColorTint(rgb: vec3<f32>, tint: vec3<f32>, strength: f32) -> vec3<f32> {
 }
 
 @fragment
-fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
+fn fsMain(fragIn: VsOut) -> @location(0) vec4<f32> {
   let hasTex = u.controls.x > 0.5;
   let mode = u.controls.y;
 
   // Empty wireframe artboard surface when no placeholder image is active
   if (!hasTex || mode >= 2.5) {
     let isDark = u.counts.z > 0.5;
-    let baseBg = select(vec3<f32>(0.965, 0.962, 0.955), vec3<f32>(0.115, 0.115, 0.112), isDark);
-    let subtleVignette = 1.0 - length(in.uv - vec2<f32>(0.5)) * 0.06;
+    let baseBg = select(vec3<f32>(0.965, 0.962, 0.955), vec3<f32>(0.125, 0.128, 0.136), isDark);
+    let subtleVignette = 1.0 - length(fragIn.uv - vec2<f32>(0.5)) * 0.05;
     return vec4<f32>(baseBg * subtleVignette, 1.0);
   }
 
-  let frameMap = mapArtboardUvToFrameUv(in.uv);
+  let frameMap = mapArtboardUvToFrameUv(fragIn.uv);
   let frameUv = frameMap.xy;
   let inOriginalAspect = frameMap.z > 0.5;
 
@@ -225,12 +225,12 @@ fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
       break;
     }
     let cav = u.cavities[c];
-    if (inOriginalAspect && insideRect(in.uv, cav)) {
+    if (inOriginalAspect && insideRect(fragIn.uv, cav)) {
       let cavH = max(0.005, cav.z - cav.x);
       let cavW = max(0.005, cav.w - cav.y);
       let edgeDist = min(
-        min((in.uv.y - cav.x) / cavH, (cav.z - in.uv.y) / cavH),
-        min((in.uv.x - cav.y) / cavW, (cav.w - in.uv.x) / cavW)
+        min((fragIn.uv.y - cav.x) / cavH, (cav.z - fragIn.uv.y) / cavH),
+        min((fragIn.uv.x - cav.y) / cavW, (cav.w - fragIn.uv.x) / cavW)
       );
       let edgeBlend = smoothstep(0.0, 0.14, edgeDist);
       let filled = sampleInpaintedCavity(frameUv, cav);
@@ -249,21 +249,21 @@ fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
     if (p >= patchCount) {
       break;
     }
-    let patch = u.patches[p];
-    let tgt = patch.targetUv;
-    if (insideRect(in.uv, tgt)) {
-      let normY = (in.uv.y - tgt.x) / max(0.002, tgt.z - tgt.x);
-      let normX = (in.uv.x - tgt.y) / max(0.002, tgt.w - tgt.y);
+    let ghostItem = u.patches[p];
+    let tgt = ghostItem.targetUv;
+    if (insideRect(fragIn.uv, tgt)) {
+      let normY = (fragIn.uv.y - tgt.x) / max(0.002, tgt.z - tgt.x);
+      let normX = (fragIn.uv.x - tgt.y) / max(0.002, tgt.w - tgt.y);
 
-      let orig = patch.originUv;
+      let orig = ghostItem.originUv;
       let srcUv = vec2<f32>(
         mix(orig.y, orig.w, normX),
         mix(orig.x, orig.z, normY)
       );
 
-      let localBlur = patch.flags.y * 0.012;
+      let localBlur = ghostItem.flags.y * 0.012;
       var ghostRgb = sampleBlurred(srcUv, localBlur);
-      ghostRgb = applyColorTint(ghostRgb, patch.tintAndStrength.rgb, patch.tintAndStrength.w);
+      ghostRgb = applyColorTint(ghostRgb, ghostItem.tintAndStrength.rgb, ghostItem.tintAndStrength.w);
 
       // Edge-aware chroma matte + superellipse soft feathering
       let borderBg = sampleInpaintedCavity(srcUv, orig);
@@ -279,14 +279,14 @@ fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
       let edgeFactor = smoothstep(0.45, 0.98, boxMetric);
       alpha = alpha * mix(1.0, max(0.32, chromaMask), edgeFactor);
 
-      let isMoved = patch.flags.x > 0.5;
+      let isMoved = ghostItem.flags.x > 0.5;
       let finalOpacity = select(0.95, u.controls.w, isMoved) * alpha;
       deconstructed = mix(deconstructed, ghostRgb, finalOpacity);
 
       // Subtle luminous ghost contour rim on displaced objects
       if (isMoved && boxMetric > 0.965) {
-        let rim = vec3<f32>(0.92, 0.64, 0.24);
-        deconstructed = mix(deconstructed, rim, 0.32);
+        let rim = vec3<f32>(0.23, 0.52, 0.96);
+        deconstructed = mix(deconstructed, rim, 0.42);
       }
     }
   }
@@ -294,10 +294,10 @@ fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
   // Mode 1: Before / After Split Wipe Compare
   if (mode > 0.5 && mode < 1.5) {
     let splitX = u.controls.z;
-    if (abs(in.uv.x - splitX) < 0.0022) {
-      return vec4<f32>(0.96, 0.72, 0.28, 1.0);
+    if (abs(fragIn.uv.x - splitX) < 0.0022) {
+      return vec4<f32>(0.23, 0.52, 0.96, 1.0);
     }
-    if (in.uv.x < splitX) {
+    if (fragIn.uv.x < splitX) {
       let leftRgb = select(sampleBlurred(frameUv, 0.024) * 0.82, rawSample, inOriginalAspect);
       return vec4<f32>(leftRgb, 1.0);
     }
@@ -375,13 +375,21 @@ export class WebGpuStageRenderer {
         });
         if (adapter) {
           const device = await adapter.requestDevice();
+          let deviceLost = false;
+          void device.lost.then(() => {
+            deviceLost = true;
+          });
+          this.#device = device;
+          this.#format = navigator.gpu.getPreferredCanvasFormat();
+          await this.#initWebGpuPipeline(device);
+          await device.queue.onSubmittedWorkDone();
+          if (deviceLost) {
+            throw new Error('WebGPU device lost during initialization.');
+          }
           const gpuContext = canvas.getContext('webgpu');
           if (gpuContext) {
-            this.#device = device;
             this.#gpuContext = gpuContext;
-            this.#format = navigator.gpu.getPreferredCanvasFormat();
             this.#configureSwapchain();
-            this.#initWebGpuPipeline(device);
             const info = adapter.info;
             const adapterLabel =
               info && (info.description || info.architecture || info.vendor)
@@ -390,9 +398,14 @@ export class WebGpuStageRenderer {
             this.#backend = { backend: 'webgpu', adapterName: adapterLabel };
             return this.#backend;
           }
+          this.#device = null;
         }
       } catch {
-        // Fall through cleanly to Canvas2D renderer when WebGPU initialization is blocked
+        this.#device = null;
+        this.#gpuContext = null;
+        this.#pipeline = null;
+        this.#bindGroup = null;
+        // Fall through cleanly to Canvas2D renderer when WebGPU initialization fails
       }
     }
 
@@ -425,6 +438,8 @@ export class WebGpuStageRenderer {
     });
 
     let uploaded = false;
+    // Prefer deterministic CPU-mirror RGBA byte upload when mirror is ready or as fallback,
+    // after attempting hardware copyExternalImageToTexture
     try {
       this.#device.queue.copyExternalImageToTexture(
         { source },
@@ -440,23 +455,14 @@ export class WebGpuStageRenderer {
         const sctx = staging.getContext('2d');
         if (sctx) {
           sctx.drawImage(source, 0, 0, this.#imageWidth, this.#imageHeight);
-          try {
-            this.#device.queue.copyExternalImageToTexture(
-              { source: staging },
-              { texture: this.#placeholderTexture },
-              [this.#imageWidth, this.#imageHeight],
-            );
-            uploaded = true;
-          } catch {
-            const pixels = sctx.getImageData(0, 0, this.#imageWidth, this.#imageHeight);
-            this.#device.queue.writeTexture(
-              { texture: this.#placeholderTexture },
-              pixels.data,
-              { bytesPerRow: this.#imageWidth * 4, rowsPerImage: this.#imageHeight },
-              [this.#imageWidth, this.#imageHeight, 1],
-            );
-            uploaded = true;
-          }
+          const pixels = sctx.getImageData(0, 0, this.#imageWidth, this.#imageHeight);
+          this.#device.queue.writeTexture(
+            { texture: this.#placeholderTexture },
+            pixels.data,
+            { bytesPerRow: this.#imageWidth * 4, rowsPerImage: this.#imageHeight },
+            [this.#imageWidth, this.#imageHeight, 1],
+          );
+          uploaded = true;
         }
       }
     }
@@ -467,11 +473,19 @@ export class WebGpuStageRenderer {
     }
   }
 
-  #initWebGpuPipeline(device: GPUDevice): void {
+  async #initWebGpuPipeline(device: GPUDevice): Promise<void> {
     const shaderModule = device.createShaderModule({
       label: 'ideogram-deconstruction-wgsl',
       code: DECONSTRUCTION_WGSL,
     });
+
+    if (typeof shaderModule.getCompilationInfo === 'function') {
+      const info = await shaderModule.getCompilationInfo();
+      const fatal = info.messages.find((msg) => msg.type === 'error');
+      if (fatal) {
+        throw new Error(`WGSL compilation failed at line ${fatal.lineNum}: ${fatal.message}`);
+      }
+    }
 
     this.#uniformBuffer = device.createBuffer({
       label: 'ideogram-deconstruction-uniforms',
@@ -486,7 +500,7 @@ export class WebGpuStageRenderer {
       addressModeV: 'clamp-to-edge',
     });
 
-    this.#pipeline = device.createRenderPipeline({
+    const pipelineDesc: GPURenderPipelineDescriptor = {
       label: 'ideogram-deconstruction-pipeline',
       layout: 'auto',
       vertex: {
@@ -501,7 +515,12 @@ export class WebGpuStageRenderer {
       primitive: {
         topology: 'triangle-list',
       },
-    });
+    };
+
+    this.#pipeline =
+      typeof device.createRenderPipelineAsync === 'function'
+        ? await device.createRenderPipelineAsync(pipelineDesc)
+        : device.createRenderPipeline(pipelineDesc);
 
     // If an image already decoded while awaiting GPU adapter/device, upload it immediately
     if (this.#loadedBitmap && this.#loadedImageUrl) {
