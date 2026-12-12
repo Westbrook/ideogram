@@ -149,8 +149,8 @@ export async function renderCanvasStudioHtmlDocument(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8fa" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111317" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
     <meta
       name="description"
       content="WebGPU canvas-based Ideogram 4.6 Dev structured JSON design application with just-in-time paneling, GPU placeholder deconstruction, and Ollama prompt coherency."

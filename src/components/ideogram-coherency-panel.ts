@@ -27,6 +27,13 @@ export class IdeogramCoherencyPanel extends LitElement {
       color: var(--en-color-text, CanvasText);
     }
 
+    en-button[variant='ghost'] {
+      --en-button-color: var(--en-color-text);
+      --en-button-border-color: transparent;
+      --en-button-hover-background: color-mix(in oklch, var(--en-color-text) 7%, transparent);
+      --en-button-hover-color: var(--en-color-text);
+    }
+
     .coherency-stack {
       display: grid;
       gap: 0.625rem;
@@ -105,34 +112,6 @@ export class IdeogramCoherencyPanel extends LitElement {
       gap: 0.35rem;
     }
 
-    .target-chip {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      min-block-size: 1.65rem;
-      padding: 0.125rem 0.5rem;
-      border-radius: 999px;
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
-      background: var(--en-color-surface, Canvas);
-      color: var(--en-color-text, CanvasText);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
-      font-size: 0.6875rem;
-      cursor: pointer;
-      transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .target-chip:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.1));
-      }
-    }
-
-    .target-chip:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
-    }
-
     .advisory-actions {
       display: flex;
       flex-wrap: wrap;
@@ -143,8 +122,8 @@ export class IdeogramCoherencyPanel extends LitElement {
     .diff-summary {
       display: grid;
       gap: 0.45rem;
-      padding: 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      padding: 0.6875rem;
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid oklch(0.58 0.13 152 / 0.4);
       background: oklch(0.65 0.13 152 / 0.08);
       font-size: 0.75rem;
@@ -167,17 +146,11 @@ export class IdeogramCoherencyPanel extends LitElement {
 
     .all-clear {
       margin: 0;
-      padding: 0.625rem 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      padding: 0.5625rem 0.6875rem;
+      border-radius: var(--en-radius-control, 6px);
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      font-size: 0.78125rem;
+      font-size: 0.75rem;
       color: var(--en-color-text-muted, oklch(0.45 0 0));
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .target-chip {
-        transition: none;
-      }
     }
   `;
 
@@ -373,16 +346,17 @@ export class IdeogramCoherencyPanel extends LitElement {
                     </div>
                     <p class="advisory-detail">${adv.detail}</p>
 
-                    <div class="target-chips" aria-label="Affected prompt locations">
+                    <div class="target-chips" role="group" aria-label="Affected prompt locations">
                       ${adv.targetLocations.map(
                         (loc) => html`
-                          <button
-                            type="button"
-                            class="target-chip"
+                          <en-button
+                            variant="secondary"
+                            size="small"
                             @click=${() => this.#store.selectLocation(loc)}
                           >
-                            <span>Edit ${formatLocationName(loc)} →</span>
-                          </button>
+                            Edit ${formatLocationName(loc)}
+                            <en-icon slot="suffix" name="arrow-right" size="inherit"></en-icon>
+                          </en-button>
                         `,
                       )}
                     </div>

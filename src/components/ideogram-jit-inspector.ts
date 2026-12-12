@@ -10,7 +10,11 @@ import type {
 } from '../schema/ideogram-types.js';
 import { ASPECT_RATIO_PRESETS, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
-import type { CanvasSelectionTarget, IdeogramCanvasStore } from '../state/ideogram-canvas-store.js';
+import type {
+  CanvasSelectionTarget,
+  IdeogramCanvasStore,
+  InspectorTabId,
+} from '../state/ideogram-canvas-store.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
@@ -20,6 +24,7 @@ import {
   renderMediaAttachmentsSection,
 } from './sections/instruction-section.js';
 import { renderPaletteControls } from './sections/palette-controls.js';
+import { renderStudioIcon } from './studio-icons.js';
 
 export interface SampleRegionRequestDetail {
   readonly target: 'element' | 'global';
@@ -29,6 +34,14 @@ export interface SampleRegionRequestDetail {
 type UpdatableControl = HTMLElement & {
   readonly updateComplete?: Promise<unknown>;
 };
+
+function handleExclusiveToggle(event: Event, isAlreadyActive: boolean, activate: () => void): void {
+  if (isAlreadyActive) {
+    event.preventDefault();
+    return;
+  }
+  activate();
+}
 
 export class IdeogramJitInspector extends LitElement {
   static override properties = {
@@ -63,26 +76,65 @@ export class IdeogramJitInspector extends LitElement {
       overflow: hidden;
     }
 
+    en-button[variant='ghost'],
+    en-toggle-button[variant='ghost']:not([pressed='true']) {
+      --en-button-color: var(--en-color-text);
+      --en-button-border-color: transparent;
+      --en-button-hover-background: color-mix(in oklch, var(--en-color-text) 7%, transparent);
+      --en-button-hover-color: var(--en-color-text);
+    }
+
+    .jit-tab-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem;
+      padding: 0.3125rem 0.5rem;
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .jit-tabs-toolbar {
+      min-inline-size: 0;
+      --en-space-actions: 0.125rem;
+      --en-button-inline-padding: 0.375rem;
+      --en-space-icon-label: 0.25rem;
+      --en-icon-size: 0.875rem;
+    }
+
+    .jit-tabs-toolbar::part(base) {
+      flex-wrap: nowrap;
+    }
+
+    .jit-tabs-toolbar en-toggle-button {
+      flex: none;
+    }
+
+    .jit-tabs-toolbar en-toggle-button::part(label) {
+      white-space: nowrap;
+    }
+
     .jit-header {
       flex: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      padding: 0.625rem 0.875rem;
+      padding: 0.5rem 0.75rem;
       border-block-end: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface, Canvas);
     }
 
     .jit-title-group {
       display: grid;
-      gap: 0.1rem;
+      gap: 0.0625rem;
       min-inline-size: 0;
     }
 
     .jit-title {
       margin: 0;
-      font-size: 0.9375rem;
+      font-size: 0.8125rem;
       font-weight: 650;
       letter-spacing: -0.01em;
       white-space: nowrap;
@@ -92,7 +144,7 @@ export class IdeogramJitInspector extends LitElement {
 
     .jit-subtitle {
       margin: 0;
-      font-size: 0.75rem;
+      font-size: 0.6875rem;
       color: var(--en-color-text-muted, oklch(0.45 0 0));
       font-family: var(--en-font-family-mono, ui-monospace, monospace);
       white-space: nowrap;
@@ -104,7 +156,7 @@ export class IdeogramJitInspector extends LitElement {
       flex: none;
       display: inline-flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: 0.1875rem;
     }
 
     .jit-scroll-body {
@@ -210,9 +262,9 @@ export class IdeogramJitInspector extends LitElement {
     }
 
     .quick-nav-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-      gap: 0.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
     }
 
     @container jit (min-width: 520px) {
@@ -239,48 +291,6 @@ export class IdeogramJitInspector extends LitElement {
       .bbox-compact-grid {
         grid-template-columns: repeat(4, minmax(8.25rem, 1fr));
       }
-    }
-
-    .nav-tile {
-      box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.2rem;
-      min-block-size: 3rem;
-      padding: 0.5rem 0.625rem;
-      border-radius: var(--en-radius-control, 6px);
-      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
-      color: var(--en-color-text, CanvasText);
-      text-align: left;
-      cursor: pointer;
-      transition:
-        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
-        border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .nav-tile:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.09));
-        border-color: var(--en-color-boundary, oklch(0.5 0 0 / 0.35));
-      }
-    }
-
-    .nav-tile:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
-    }
-
-    .nav-tile-label {
-      font-size: 0.78125rem;
-      font-weight: 650;
-    }
-
-    .nav-tile-meta {
-      font-size: 0.6875rem;
-      color: var(--en-color-text-muted, oklch(0.45 0 0));
-      font-variant-numeric: tabular-nums;
     }
 
     .element-toolbar {
@@ -323,24 +333,6 @@ export class IdeogramJitInspector extends LitElement {
       font-weight: 650;
     }
 
-    .range-row {
-      display: grid;
-      gap: 0.25rem;
-      font-size: 0.75rem;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .range-row-header {
-      display: flex;
-      justify-content: space-between;
-      color: var(--en-color-text-muted, oklch(0.45 0 0));
-    }
-
-    .range-row input[type='range'] {
-      inline-size: 100%;
-      accent-color: var(--en-color-action, #2563eb);
-    }
-
     /* Shared styles for reused section helpers */
     .form-section-card {
       display: block;
@@ -354,7 +346,7 @@ export class IdeogramJitInspector extends LitElement {
     }
     .section-heading {
       margin: 0;
-      font-size: 0.9375rem;
+      font-size: 0.875rem;
       font-weight: 650;
     }
     .section-subtitle,
@@ -366,19 +358,19 @@ export class IdeogramJitInspector extends LitElement {
     }
     .subsection-heading {
       margin: 0;
-      font-size: 0.85rem;
+      font-size: 0.8125rem;
       font-weight: 600;
     }
     .section-grid,
     .accordion-body {
       display: grid;
-      gap: 0.75rem;
+      gap: 0.6875rem;
       min-inline-size: 0;
     }
     .palette-fieldset {
       margin: 0;
-      padding: 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      padding: 0.6875rem;
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
       min-inline-size: 0;
@@ -389,7 +381,7 @@ export class IdeogramJitInspector extends LitElement {
       align-items: flex-start;
       justify-content: space-between;
       gap: 0.5rem;
-      margin-block-end: 0.625rem;
+      margin-block-end: 0.5rem;
     }
     .palette-legend {
       padding: 0;
@@ -423,8 +415,8 @@ export class IdeogramJitInspector extends LitElement {
       grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: end;
       gap: 0.45rem;
-      padding: 0.4rem 0.5rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 6px);
+      padding: 0.375rem 0.5rem;
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.16));
       background: var(--en-color-surface, Canvas);
     }
@@ -448,8 +440,8 @@ export class IdeogramJitInspector extends LitElement {
     .instruction-row {
       display: grid;
       gap: 0.625rem;
-      padding: 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      padding: 0.6875rem;
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
     }
     .instruction-row-fields {
@@ -463,14 +455,14 @@ export class IdeogramJitInspector extends LitElement {
 
     .json-pre {
       margin: 0;
-      padding: 0.75rem;
+      padding: 0.6875rem;
       max-block-size: 20rem;
       overflow: auto;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
       font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, monospace);
-      font-size: 0.73rem;
+      font-size: 0.75rem;
       line-height: 1.5;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
@@ -480,32 +472,17 @@ export class IdeogramJitInspector extends LitElement {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.45rem;
-    }
-
-    .artifact-link {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      min-block-size: 1.9rem;
-      padding: 0.2rem 0.625rem;
-      border-radius: var(--en-control-radius, 8px);
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
-      background: var(--en-color-surface, Canvas);
-      color: var(--en-color-text, CanvasText);
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-decoration: none;
+      gap: 0.5rem;
     }
 
     .similarity-card {
       display: grid;
       gap: 0.5rem;
-      padding: 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      padding: 0.6875rem;
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
-      font-size: 0.78125rem;
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
     }
 
@@ -515,12 +492,6 @@ export class IdeogramJitInspector extends LitElement {
       justify-content: space-between;
       gap: 0.5rem;
       font-weight: 650;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .nav-tile {
-        transition: none;
-      }
     }
   `;
 
@@ -571,7 +542,7 @@ export class IdeogramJitInspector extends LitElement {
   async #settleActiveControls(form: HTMLFormElement): Promise<void> {
     const controls = [
       ...form.querySelectorAll<UpdatableControl>(
-        'en-text-field,en-textarea,en-number-field,en-select,en-segmented-control,en-checkbox,en-switch,en-color-field,en-file-upload',
+        'en-text-field,en-textarea,en-number-field,en-select,en-segmented-control,en-slider,en-checkbox,en-switch,en-color-field,en-file-upload',
       ),
     ];
     await Promise.all(controls.map((c) => c.updateComplete ?? Promise.resolve()));
@@ -612,7 +583,7 @@ export class IdeogramJitInspector extends LitElement {
     } else if (fieldId === 'field-background') {
       this.#store.select({ kind: 'background' });
     } else if (fieldId.startsWith('field-generation-') || fieldId.includes('instruction')) {
-      this.#store.select({ kind: 'envelope' });
+      this.#store.setInspectorTab('envelope');
     } else {
       this.#store.select({ kind: 'scene' });
     }
@@ -644,12 +615,15 @@ export class IdeogramJitInspector extends LitElement {
   #renderHiddenOffpanelInputs(
     draft: IdeogramFormDraft,
     selection: CanvasSelectionTarget,
+    inspectorTab: InspectorTabId,
     selectedElementIndex: number,
   ): TemplateResult {
-    const isScene = selection.kind === 'scene';
-    const isStyle = selection.kind === 'style';
-    const isBg = selection.kind === 'background';
-    const isEnvelope = selection.kind === 'envelope';
+    const isDesign = inspectorTab === 'design';
+    const isScene = isDesign && selection.kind === 'scene';
+    const isStyle = isDesign && selection.kind === 'style';
+    const isBg = isDesign && selection.kind === 'background';
+    const isActiveElement = isDesign && selection.kind === 'element';
+    const isEnvelope = inspectorTab === 'envelope';
 
     return html`
       ${
@@ -735,7 +709,7 @@ export class IdeogramJitInspector extends LitElement {
 
       <input type="hidden" name="elements_count" value=${String(draft.caption.elements.length)} />
       ${draft.caption.elements.map((el, idx) => {
-        if (selection.kind === 'element' && idx === selectedElementIndex) {
+        if (isActiveElement && idx === selectedElementIndex) {
           // Only emit hidden bbox coordinates when bbox is disabled on the active visible element
           return html`
             <input type="hidden" name=${`elements[${idx}].id`} value=${el.id} />
@@ -827,42 +801,46 @@ export class IdeogramJitInspector extends LitElement {
   }
 
   #describeHeader(
+    inspectorTab: InspectorTabId,
     selection: CanvasSelectionTarget,
     selectedElement: ElementFormDraft | null,
     selectedElementIndex: number,
   ): { readonly title: string; readonly subtitle: string } {
+    if (inspectorTab === 'envelope') {
+      return {
+        title: 'Render & Operation Settings',
+        subtitle: 'Model, dimensions, steps, seed & attachments',
+      };
+    }
+    if (inspectorTab === 'json') {
+      return {
+        title: 'JSON Prompt & Introspection',
+        subtitle: 'Sequential schema · d1-omni:2b · qwen4:latest',
+      };
+    }
+
     switch (selection.kind) {
-      case 'scene':
-        return {
-          title: 'Scene & Camera',
-          subtitle: '1 · high_level_description',
-        };
       case 'style':
         return {
           title: 'Style & Global Palette',
-          subtitle: '2 · style_description',
+          subtitle: 'style_description',
         };
       case 'background':
         return {
           title: 'Background Surface',
-          subtitle: '3a · compositional_deconstruction.background',
+          subtitle: 'compositional_deconstruction.background',
         };
       case 'element':
         return {
           title: selectedElement
             ? `Element #${selectedElementIndex + 1} · ${summarizeElementLabel(selectedElement, selectedElementIndex)}`
             : 'Element Properties',
-          subtitle: `3b · elements[${Math.max(0, selectedElementIndex)}]`,
+          subtitle: `compositional_deconstruction.elements[${Math.max(0, selectedElementIndex)}]`,
         };
-      case 'envelope':
+      default:
         return {
-          title: 'Operation & API Envelope',
-          subtitle: 'Form transport & instruction_caption',
-        };
-      case 'json':
-        return {
-          title: 'JSON Prompt & Telemetry',
-          subtitle: 'Introspection · d1-omni:2b · qwen4:latest',
+          title: 'Scene & Camera',
+          subtitle: 'high_level_description',
         };
     }
   }
@@ -954,48 +932,45 @@ export class IdeogramJitInspector extends LitElement {
           )}
         </div>
 
-        <div class="quick-nav-grid" role="group" aria-label="Focused prompt sections">
-          <button
-            type="button"
-            class="nav-tile"
+        <div class="quick-nav-grid" role="group" aria-label="Jump to prompt section">
+          <en-button
+            variant="secondary"
+            size="small"
             @click=${() => this.#store.select({ kind: 'style' })}
           >
-            <span class="nav-tile-label">Style &amp; Palette</span>
-            <span class="nav-tile-meta">
-              ${draft.caption.styleBranch === 'art_style' ? 'Art & Design' : 'Photograph'} ·
-              ${draft.caption.colorPalette.length} hex
-            </span>
-          </button>
+            ${renderStudioIcon('style', { slot: 'prefix' })}
+            Style (${draft.caption.colorPalette.length} hex)
+          </en-button>
 
-          <button
-            type="button"
-            class="nav-tile"
+          <en-button
+            variant="secondary"
+            size="small"
             @click=${() => this.#store.select({ kind: 'background' })}
           >
-            <span class="nav-tile-label">Background</span>
-            <span class="nav-tile-meta">Spanning surfaces &amp; planes</span>
-          </button>
+            ${renderStudioIcon('background', { slot: 'prefix' })}
+            Background
+          </en-button>
 
-          <button
-            type="button"
-            class="nav-tile"
+          <en-button
+            variant="secondary"
+            size="small"
             @click=${() => {
               const first = draft.caption.elements[0];
               if (first) this.#store.select({ kind: 'element', elementId: first.id });
             }}
           >
-            <span class="nav-tile-label">Elements (${draft.caption.elements.length})</span>
-            <span class="nav-tile-meta">Select box on canvas</span>
-          </button>
+            ${renderStudioIcon('obj', { slot: 'prefix' })}
+            Elements (${draft.caption.elements.length})
+          </en-button>
 
-          <button
-            type="button"
-            class="nav-tile"
-            @click=${() => this.#store.select({ kind: 'envelope' })}
+          <en-button
+            variant="secondary"
+            size="small"
+            @click=${() => this.#store.setInspectorTab('envelope')}
           >
-            <span class="nav-tile-label">Operation &amp; Files</span>
-            <span class="nav-tile-meta">${draft.operation} · ${draft.generation.steps} steps</span>
-          </button>
+            ${renderStudioIcon('sliders', { slot: 'prefix' })}
+            Render (${draft.generation.steps} steps)
+          </en-button>
         </div>
       </div>
     `;
@@ -1581,40 +1556,38 @@ export class IdeogramJitInspector extends LitElement {
             ? html`
               <div class="gpu-tools-box" data-testid="element-gpu-deconstruct-controls">
                 <p class="gpu-tools-heading">GPU Cutout &amp; Region Manipulation</p>
-                <div class="range-row">
-                  <div class="range-row-header">
-                    <label for="ghost-opacity-range">Ghost Cutout Opacity</label>
-                    <span>${Math.round(snap.ghostOpacity * 100)}%</span>
-                  </div>
-                  <input
-                    id="ghost-opacity-range"
-                    type="range"
-                    min="25"
-                    max="100"
-                    .value=${String(Math.round(snap.ghostOpacity * 100))}
-                    @input=${(e: Event) =>
-                      this.#store.setGhostOpacity(
-                        Number((e.currentTarget as HTMLInputElement).value) / 100,
-                      )}
-                  />
-                </div>
-                <div class="range-row">
-                  <div class="range-row-header">
-                    <label for="ghost-feather-range">Edge Matte Feathering</label>
-                    <span>${Math.round(snap.featherRadius * 100)}%</span>
-                  </div>
-                  <input
-                    id="ghost-feather-range"
-                    type="range"
-                    min="2"
-                    max="38"
-                    .value=${String(Math.round(snap.featherRadius * 100))}
-                    @input=${(e: Event) =>
-                      this.#store.setFeatherRadius(
-                        Number((e.currentTarget as HTMLInputElement).value) / 100,
-                      )}
-                  />
-                </div>
+                <en-slider
+                  id="ghost-opacity-range"
+                  label="Ghost Cutout Opacity"
+                  min="25"
+                  max="100"
+                  step="1"
+                  show-value
+                  .value=${Math.round(snap.ghostOpacity * 100)}
+                  value-text=${`${Math.round(snap.ghostOpacity * 100)}%`}
+                  @en-change=${(event: Event) =>
+                    observeAcceptedChange(
+                      event,
+                      (host: HTMLElement & { value: number }) => host.value,
+                      (val) => this.#store.setGhostOpacity(Number(val) / 100),
+                    )}
+                ></en-slider>
+                <en-slider
+                  id="ghost-feather-range"
+                  label="Edge Matte Feathering"
+                  min="2"
+                  max="38"
+                  step="1"
+                  show-value
+                  .value=${Math.round(snap.featherRadius * 100)}
+                  value-text=${`${Math.round(snap.featherRadius * 100)}%`}
+                  @en-change=${(event: Event) =>
+                    observeAcceptedChange(
+                      event,
+                      (host: HTMLElement & { value: number }) => host.value,
+                      (val) => this.#store.setFeatherRadius(Number(val) / 100),
+                    )}
+                ></en-slider>
                 ${
                   bbox
                     ? html`
@@ -1803,20 +1776,18 @@ export class IdeogramJitInspector extends LitElement {
                   <en-badge variant="success">Seed ${latestResult.seed ?? 'Random'}</en-badge>
                 </div>
                 <div class="artifact-row">
-                  <a
-                    class="artifact-link"
+                  <en-link
                     href=${latestResult.imageUrl}
                     download=${`ideogram-${latestResult.imageId}.png`}
                   >
                     Download PNG
-                  </a>
-                  <a
-                    class="artifact-link"
+                  </en-link>
+                  <en-link
                     href=${promptUri}
                     download=${latestResult.promptDownloadFilename}
                   >
                     Download .prompt.json
-                  </a>
+                  </en-link>
                   ${
                     latestResult.seed !== null
                       ? html`
@@ -1857,9 +1828,9 @@ export class IdeogramJitInspector extends LitElement {
           >
             ${this.copiedJson ? 'Copied JSON' : 'Copy JSON'}
           </en-button>
-          <a class="artifact-link" href=${promptUri} download="ideogram-caption.prompt.json">
+          <en-link href=${promptUri} download="ideogram-caption.prompt.json">
             Save .prompt.json
-          </a>
+          </en-link>
           <en-button
             id="toggle-edit-raw-json-button"
             variant="ghost"
@@ -1942,9 +1913,21 @@ export class IdeogramJitInspector extends LitElement {
   protected override render() {
     if (!this.#store) return nothing;
     const snap = this.#store.snapshot.get();
-    const { studio, selection, selectedElement, selectedElementIndex, inspectorDock } = snap;
+    const {
+      studio,
+      selection,
+      inspectorTab,
+      selectedElement,
+      selectedElementIndex,
+      inspectorDock,
+    } = snap;
     const { draft, validation, formRevision, seedRevision } = studio;
-    const header = this.#describeHeader(selection, selectedElement, selectedElementIndex);
+    const header = this.#describeHeader(
+      inspectorTab,
+      selection,
+      selectedElement,
+      selectedElementIndex,
+    );
     const opSpec = IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation);
 
     const summaryItems =
@@ -1966,18 +1949,56 @@ export class IdeogramJitInspector extends LitElement {
         aria-label="Ideogram canvas structured generation form"
         @submit=${this.#handleFormSubmit}
       >
-        ${this.#renderHiddenOffpanelInputs(draft, selection, selectedElementIndex)}
+        ${this.#renderHiddenOffpanelInputs(draft, selection, inspectorTab, selectedElementIndex)}
 
-        <div class="jit-header">
-          <div class="jit-title-group">
-            <h2 class="jit-title">${header.title}</h2>
-            <p class="jit-subtitle">${header.subtitle}</p>
-          </div>
+        <div class="jit-tab-bar">
+          <en-toolbar class="jit-tabs-toolbar" label="Inspector views">
+            <en-toggle-button
+              id="inspector-tab-design"
+              variant="ghost"
+              size="small"
+              .pressed=${inspectorTab === 'design'}
+              @en-change=${(e: Event) =>
+                handleExclusiveToggle(e, inspectorTab === 'design', () =>
+                  this.#store.setInspectorTab('design'),
+                )}
+            >
+              Design
+            </en-toggle-button>
+
+            <en-toggle-button
+              id="layer-btn-envelope"
+              variant="ghost"
+              size="small"
+              .pressed=${inspectorTab === 'envelope'}
+              @en-change=${(e: Event) =>
+                handleExclusiveToggle(e, inspectorTab === 'envelope', () =>
+                  this.#store.setInspectorTab('envelope'),
+                )}
+            >
+              Render
+            </en-toggle-button>
+
+            <en-toggle-button
+              id="layer-btn-json"
+              variant="ghost"
+              size="small"
+              .pressed=${inspectorTab === 'json'}
+              @en-change=${(e: Event) =>
+                handleExclusiveToggle(e, inspectorTab === 'json', () =>
+                  this.#store.setInspectorTab('json'),
+                )}
+            >
+              JSON
+            </en-toggle-button>
+          </en-toolbar>
+
           <div class="jit-header-actions">
             <en-button
               id="inspector-dock-toggle-button"
               variant="ghost"
               size="small"
+              icon-only
               @click=${() => {
                 this.dispatchEvent(
                   new CustomEvent('ideogram-inspector-dock-toggle', {
@@ -1987,8 +2008,19 @@ export class IdeogramJitInspector extends LitElement {
                 );
               }}
             >
-              ${inspectorDock === 'bottom' ? 'Right' : 'Bottom'}
+              ${renderStudioIcon(inspectorDock === 'bottom' ? 'dock-right' : 'dock-bottom', {
+                slot: 'prefix',
+              })}
+              <span slot="label">
+                ${inspectorDock === 'bottom' ? 'Dock inspector right' : 'Dock inspector bottom'}
+              </span>
             </en-button>
+            <en-tooltip for="inspector-dock-toggle-button" inline="end" block="end">
+              <span slot="content">
+                ${inspectorDock === 'bottom' ? 'Dock Inspector Right' : 'Dock Inspector Bottom'}
+              </span>
+            </en-tooltip>
+
             <en-button
               id="collapse-inspector-button"
               variant="ghost"
@@ -2010,6 +2042,16 @@ export class IdeogramJitInspector extends LitElement {
               ></en-icon>
               <span slot="label">Collapse inspector panel</span>
             </en-button>
+            <en-tooltip for="collapse-inspector-button" inline="end" block="end">
+              <span slot="content">Collapse Inspector (\\)</span>
+            </en-tooltip>
+          </div>
+        </div>
+
+        <div class="jit-header">
+          <div class="jit-title-group">
+            <h2 class="jit-title">${header.title}</h2>
+            <p class="jit-subtitle">${header.subtitle}</p>
           </div>
         </div>
 
@@ -2022,28 +2064,28 @@ export class IdeogramJitInspector extends LitElement {
           ></en-validation-summary>
 
           ${
-            selection.kind === 'scene'
-              ? this.#renderScenePanel(draft, formRevision, seedRevision)
-              : selection.kind === 'background'
-                ? this.#renderBackgroundPanel(draft, formRevision)
-                : selection.kind === 'style'
-                  ? this.#renderStylePanel(draft, formRevision)
-                  : selection.kind === 'element' && selectedElement
-                    ? this.#renderElementPanel(
-                        selectedElement,
-                        selectedElementIndex,
-                        draft.caption.elements.length,
-                        formRevision,
-                      )
-                    : selection.kind === 'envelope'
-                      ? this.#renderEnvelopePanel(draft, formRevision, seedRevision)
-                      : this.#renderJsonPanel()
+            inspectorTab === 'envelope'
+              ? this.#renderEnvelopePanel(draft, formRevision, seedRevision)
+              : inspectorTab === 'json'
+                ? this.#renderJsonPanel()
+                : selection.kind === 'background'
+                  ? this.#renderBackgroundPanel(draft, formRevision)
+                  : selection.kind === 'style'
+                    ? this.#renderStylePanel(draft, formRevision)
+                    : selection.kind === 'element' && selectedElement
+                      ? this.#renderElementPanel(
+                          selectedElement,
+                          selectedElementIndex,
+                          draft.caption.elements.length,
+                          formRevision,
+                        )
+                      : this.#renderScenePanel(draft, formRevision, seedRevision)
           }
 
           ${
             opSpec?.acceptsFiles
               ? html`
-                <div ?hidden=${selection.kind !== 'envelope'}>
+                <div ?hidden=${inspectorTab !== 'envelope'}>
                   ${renderMediaAttachmentsSection(
                     draft,
                     {

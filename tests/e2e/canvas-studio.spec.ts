@@ -3,13 +3,13 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
 
-// Valid 1x1 RGBA PNG binary fixture
+// Valid 1x1 opaque terracotta RGBA PNG binary fixture ([204, 118, 62, 255])
 const VALID_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
   0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
-  0x42, 0x60, 0x82,
+  0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x38, 0x53, 0x66, 0xf7,
+  0x1f, 0x00, 0x06, 0x12, 0x02, 0x80, 0x92, 0x82, 0xb5, 0x8d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+  0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ]);
 
 let mockDiffusionBear: Server;
@@ -484,7 +484,7 @@ test('flags interrelated prompt drift on element removal and normalizes via Olla
   expect(postNormAxe.violations).toEqual([]);
 });
 
-test('fills 100% viewport across all workspace states, prevents number-field and topbar overflow/overlap, resizes panels horizontally and vertically, and toggles debug telemetry', async ({
+test('toggles debug telemetry, keeps inspector steppers free of overflow/overlap, and resizes panels horizontally and vertically at 100% viewport height', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -500,7 +500,7 @@ test('fills 100% viewport across all workspace states, prevents number-field and
   await expect(page.getByTestId('debug-telemetry-bar')).toHaveCount(0);
 
   // 2. Envelope inspector has no nested en-card and keeps all en-number-field steppers inside their frame without overlap
-  await page.locator('#layer-btn-envelope').click();
+  await page.locator('#layer-btn-envelope').locator('button').click();
   await expect(page.getByTestId('jit-panel-envelope')).toBeVisible();
 
   const envelopeGeometry = await page.evaluate(() => {
@@ -595,20 +595,33 @@ test('fills 100% viewport across all workspace states, prevents number-field and
   const widenedLeftWidth = await readLeftWidth();
   expect(widenedLeftWidth).toBeGreaterThan(initialLeftWidth + 40);
 
-  // 4. Resize right-docked inspector horizontally via #inspector-panel-splitter
+  // 4. Resize right-docked inspector horizontally via #inspector-panel-splitter and assert ALL panes reach window.innerHeight
   const readInspectorRect = () =>
     page.evaluate(() => {
       const app = document.querySelector('ideogram-canvas-app');
+      const leftRect = (
+        app?.shadowRoot?.querySelector('#layers-outline-pane') ??
+        app?.shadowRoot?.querySelector('.compact-icon-rail')
+      )?.getBoundingClientRect();
+      const stageRect = app?.shadowRoot
+        ?.querySelector('#canvas-stage-pane')
+        ?.getBoundingClientRect();
       const rect = app?.shadowRoot?.querySelector('#inspector-pane')?.getBoundingClientRect();
       return {
         width: rect?.width ?? 0,
         height: rect?.height ?? 0,
+        leftBottom: leftRect?.bottom ?? 0,
+        stageBottom: stageRect?.bottom ?? 0,
+        inspectorBottom: rect?.bottom ?? 0,
         appHeight: app?.getBoundingClientRect().height ?? 0,
         innerHeight: window.innerHeight,
       };
     });
   const initialInspector = await readInspectorRect();
   expect(Math.round(initialInspector.appHeight)).toBe(initialInspector.innerHeight);
+  expect(Math.round(initialInspector.leftBottom)).toBe(initialInspector.innerHeight);
+  expect(Math.round(initialInspector.stageBottom)).toBe(initialInspector.innerHeight);
+  expect(Math.round(initialInspector.inspectorBottom)).toBe(initialInspector.innerHeight);
 
   const rightSplitterBox = await page.locator('#inspector-panel-splitter').boundingBox();
   if (!rightSplitterBox) throw new Error('Missing #inspector-panel-splitter');
@@ -626,10 +639,12 @@ test('fills 100% viewport across all workspace states, prevents number-field and
   const widenedRightInspector = await readInspectorRect();
   expect(widenedRightInspector.width).toBeGreaterThan(initialInspector.width + 50);
 
-  // 5. Switch inspector to Bottom dock, verify full-page fill, and resize vertically via #inspector-panel-splitter
+  // 5. Switch inspector to Bottom dock, verify full-page fill to bottom edge, and resize vertically
   await page.locator('#toggle-inspector-dock-button').locator('button').click();
   const bottomInitial = await readInspectorRect();
   expect(Math.round(bottomInitial.appHeight)).toBe(bottomInitial.innerHeight);
+  expect(Math.round(bottomInitial.leftBottom)).toBe(bottomInitial.innerHeight);
+  expect(Math.round(bottomInitial.inspectorBottom)).toBe(bottomInitial.innerHeight);
 
   const bottomSplitterBox = await page.locator('#inspector-panel-splitter').boundingBox();
   if (!bottomSplitterBox) throw new Error('Missing bottom #inspector-panel-splitter');
@@ -651,12 +666,78 @@ test('fills 100% viewport across all workspace states, prevents number-field and
   await page.locator('#field-generation-magic-prompt').scrollIntoViewIfNeeded();
   const bottomDockAxe = await new AxeBuilder({ page }).analyze();
   expect(bottomDockAxe.violations).toEqual([]);
+});
 
-  // 6. Collapse left panel into Compact Icon Rail and verify full-page fill + zero axe violations
-  await page.locator('#collapse-left-rail-button').click();
+test('collapses left panel to semantic En Reve icon rail with non-empty slotted tooltips and preserves full-height layout across responsive viewports', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  await page.locator('#collapse-left-rail-button').locator('button').click();
   await expect(page.locator('#expand-left-rail-button')).toBeVisible();
-  const railCheck = await readInspectorRect();
+  const railCheck = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const leftRect = app?.shadowRoot?.querySelector('.compact-icon-rail')?.getBoundingClientRect();
+    return {
+      leftBottom: leftRect?.bottom ?? 0,
+      appHeight: app?.getBoundingClientRect().height ?? 0,
+      innerHeight: window.innerHeight,
+    };
+  });
   expect(Math.round(railCheck.appHeight)).toBe(railCheck.innerHeight);
+  expect(Math.round(railCheck.leftBottom)).toBe(railCheck.innerHeight);
+
+  await page.locator('#rail-icon-style').hover();
+  const railStyleBox = await page.locator('#rail-icon-style').boundingBox();
+  expect(railStyleBox).not.toBeNull();
+  if (railStyleBox) {
+    await page.mouse.move(
+      railStyleBox.x + railStyleBox.width / 2 + 2,
+      railStyleBox.y + railStyleBox.height / 2,
+    );
+  }
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const app = document.querySelector('ideogram-canvas-app');
+        const rail = app?.shadowRoot?.querySelector('.compact-icon-rail');
+        const tooltip = rail?.querySelector('en-tooltip[for="rail-icon-style"]') as
+          | (HTMLElement & { open?: boolean })
+          | null;
+        return Boolean(tooltip?.open);
+      }),
+    )
+    .toBe(true);
+
+  const railAudit = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const rail = app?.shadowRoot?.querySelector('.compact-icon-rail');
+    const tooltip = rail?.querySelector('en-tooltip[for="rail-icon-style"]') as
+      | (HTMLElement & { open?: boolean })
+      | null;
+    const iconElements = [...(rail?.querySelectorAll('en-icon, ideogram-studio-icon') ?? [])];
+    const iconCount = iconElements.filter(
+      (iconEl) => iconEl.shadowRoot?.querySelector('svg.en-icon') !== null,
+    ).length;
+    const visibleDigitLabels = [...(rail?.querySelectorAll('en-toggle-button, en-button') ?? [])]
+      .map((el) => {
+        const btn = el.shadowRoot?.querySelector('button');
+        return btn && !el.hasAttribute('icon-only') ? (el.textContent?.trim() ?? '') : '';
+      })
+      .filter(Boolean);
+    return {
+      iconCount,
+      visibleDigitLabels,
+      tooltipOpen: Boolean(tooltip?.open),
+      tooltipSlotText: tooltip?.querySelector('[slot="content"]')?.textContent?.trim() ?? '',
+    };
+  });
+  expect(railAudit.iconCount).toBeGreaterThanOrEqual(7);
+  expect(railAudit.visibleDigitLabels).toEqual([]);
+  expect(railAudit.tooltipOpen).toBe(true);
+  expect(railAudit.tooltipSlotText).toBe('Style & Palette');
+
   const compactRailAxe = await new AxeBuilder({ page }).analyze();
   expect(compactRailAxe.violations).toEqual([]);
 
@@ -692,7 +773,7 @@ test('fills 100% viewport across all workspace states, prevents number-field and
   }
 });
 
-test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and shares archived generations from Form Studio onto the WebGPU canvas', async ({
+test('hydrates shared Form Studio generations onto the WebGPU canvas artboard with real image pixels and supports Place on Canvas Undo/Redo', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -704,36 +785,118 @@ test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and 
     timeout: 10000,
   });
 
-  // 2. Navigate to Canvas Studio (/canvas) -> verify shared generation automatically hydrates & renders onto the WebGPU canvas!
+  // 2. Navigate to Canvas Studio (/canvas) -> verify shared generation automatically hydrates & paints non-zero WebGPU pixels!
   await page.locator('#open-canvas-studio-link').click();
   await expect(page.getByRole('heading', { name: 'Ideogram Canvas' })).toBeVisible();
-  await expect(page.locator('#generations-drawer-trigger')).toContainText('Generations (1)');
+  await expect(page.locator('#generations-drawer-trigger')).toContainText('Generations (1)', {
+    timeout: 8000,
+  });
 
+  const readWebGpuPixelState = () =>
+    page.evaluate(() => {
+      const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+        store: { deconstruction: { get: () => { placeholderVisible: boolean } } };
+      };
+      const canvasHost = app?.shadowRoot?.querySelector('ideogram-webgpu-canvas') as
+        | (HTMLElement & {
+            gpuStatus: { backend: string };
+            repaintNow: () => void;
+            renderer: { hasLoadedBitmap: boolean };
+          })
+        | null;
+      const gpuCanvas = canvasHost?.shadowRoot?.querySelector(
+        'canvas.gpu-surface',
+      ) as HTMLCanvasElement | null;
+      if (!canvasHost || !gpuCanvas || gpuCanvas.width === 0 || gpuCanvas.height === 0) {
+        return {
+          backend: 'none',
+          placeholderVisible: false,
+          hasLoadedBitmap: false,
+          centerAlpha: 0,
+          centerChannelSum: 0,
+        };
+      }
+      // WebGPU swapchain textures only retain pixels within the synchronous task that submitted the render pass
+      canvasHost.repaintNow();
+      const probe = document.createElement('canvas');
+      probe.width = gpuCanvas.width;
+      probe.height = gpuCanvas.height;
+      const ctx = probe.getContext('2d');
+      ctx?.drawImage(gpuCanvas, 0, 0);
+      const px = ctx?.getImageData(
+        Math.floor(gpuCanvas.width / 2),
+        Math.floor(gpuCanvas.height / 2),
+        1,
+        1,
+      ).data;
+      return {
+        backend: canvasHost.gpuStatus.backend,
+        placeholderVisible: app?.store.deconstruction.get().placeholderVisible ?? false,
+        hasLoadedBitmap: canvasHost.renderer.hasLoadedBitmap,
+        centerAlpha: px ? px[3] : 0,
+        centerChannelSum: px ? px[0] + px[1] + px[2] : 0,
+      };
+    });
+
+  await expect.poll(readWebGpuPixelState, { timeout: 8000 }).toEqual({
+    backend: 'webgpu',
+    placeholderVisible: true,
+    hasLoadedBitmap: true,
+    centerAlpha: 255,
+    centerChannelSum: expect.any(Number),
+  });
+  const livePixels = await readWebGpuPixelState();
+  expect(livePixels.centerChannelSum).toBeGreaterThan(60);
+
+  // 3. Generations drawer disables "On Canvas" / "Current State" when already active, and pushes Place on Canvas onto Undo/Redo when invoked!
+  const undoBtn = page.locator('#undo-button').locator('button');
+  const redoBtn = page.locator('#redo-button').locator('button');
+
+  await page.locator('#generations-drawer-trigger').locator('button').click();
+  const genCard = page.getByTestId('stored-generations-list').locator('.generation-card').first();
+  await expect(genCard.getByRole('button', { name: 'On Canvas' })).toBeDisabled();
+  await expect(genCard.getByRole('button', { name: 'Current State' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  // Switch to another preset so the stored generation detaches, then Place on Canvas and Undo/Redo it!
+  nextSystemOneNoul = 0.08;
+  await page.locator('#prompts-drawer-trigger').locator('button').click();
+  await page.getByRole('button', { name: 'Load Preset' }).nth(1).click();
+  await expect.poll(async () => (await readWebGpuPixelState()).placeholderVisible).toBe(false);
+
+  await page.locator('#generations-drawer-trigger').locator('button').click();
+  await genCard.getByRole('button', { name: 'Place on Canvas' }).click();
   await expect
-    .poll(
-      async () =>
-        page.evaluate(() => {
-          const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
-            store: { deconstruction: { get: () => { placeholderVisible: boolean } } };
-          };
-          const canvas = app?.shadowRoot?.querySelector('ideogram-webgpu-canvas') as
-            | (HTMLElement & { renderer: { hasLoadedBitmap: boolean } })
-            | null;
-          return {
-            placeholderVisible: app?.store.deconstruction.get().placeholderVisible ?? false,
-            hasLoadedBitmap: canvas?.renderer.hasLoadedBitmap ?? false,
-          };
-        }),
-      { timeout: 8000 },
-    )
-    .toEqual({ placeholderVisible: true, hasLoadedBitmap: true });
+    .poll(async () => {
+      const s = await readWebGpuPixelState();
+      return s.placeholderVisible && s.centerAlpha === 255;
+    })
+    .toBe(true);
 
-  // 3. Test Undo & Redo across canvas bbox edits (toolbar buttons + keyboard shortcut)
+  // Undo reverts Place on Canvas!
+  await undoBtn.click();
+  await expect.poll(async () => (await readWebGpuPixelState()).placeholderVisible).toBe(false);
+  // Redo re-applies Place on Canvas!
+  await redoBtn.click();
+  await expect.poll(async () => (await readWebGpuPixelState()).placeholderVisible).toBe(true);
+});
+
+test('preserves selected canvas element across Inspector tabs, supports bbox Undo/Redo, and persists saved JSON prompts in IndexedDB', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Verify decoupled Inspector Tabs preserve selected canvas element
   const bbox1 = page.locator('#canvas-bbox-el-1');
   await bbox1.click();
+  await page.locator('#layer-btn-json').locator('button').click();
+  await expect(page.getByTestId('jit-panel-json')).toBeVisible();
+  await page.locator('#inspector-tab-design').locator('button').click();
   const xMinInput = page.locator('#field-element-0-bbox-xmin').locator('input');
   await expect(xMinInput).toHaveValue('210');
 
+  // 2. Test Undo & Redo across canvas bbox edits (toolbar buttons + keyboard shortcut)
   await bbox1.focus();
   await page.keyboard.press('Shift+ArrowRight');
   await expect(xMinInput).toHaveValue('235');
@@ -748,13 +911,12 @@ test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and 
   await redoBtn.click();
   await expect(xMinInput).toHaveValue('235');
 
-  // Keyboard Ctrl/Cmd+Z also undoes cleanly
   await bbox1.focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(xMinInput).toHaveValue('210');
 
-  // 4. Save a named JSON prompt to IndexedDB, reload /canvas, and verify persistence + restoration
-  await page.locator('#layer-btn-style').click();
+  // 3. Save a named JSON prompt to IndexedDB, reload /canvas, and verify persistence + restoration
+  await page.locator('#layer-btn-style').locator('button').click();
   await page
     .locator('#field-style-aesthetics')
     .locator('input')
@@ -767,7 +929,6 @@ test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and 
   await page.locator('#save-prompt-confirm-button').locator('button').click();
   await expect(page.getByTestId('saved-prompts-list')).toContainText('Kiln Shelf Study v2');
 
-  // Reload page -> reset draft via preset, then load saved prompt from IndexedDB
   await page.reload();
   await expect(page.locator('#prompts-drawer-trigger')).toContainText('Prompts (1)');
   await page.locator('#prompts-drawer-trigger').locator('button').click();
@@ -778,7 +939,7 @@ test('supports Undo/Redo history, persists saved JSON prompts in IndexedDB, and 
     .first()
     .click();
 
-  await page.locator('#layer-btn-style').click();
+  await page.locator('#layer-btn-style').locator('button').click();
   await expect(page.locator('#field-style-aesthetics').locator('input')).toHaveValue(
     'IndexedDB Saved Studio Aesthetics',
   );

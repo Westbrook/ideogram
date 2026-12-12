@@ -37,6 +37,7 @@ import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
 import type { IdeogramJitInspector, SampleRegionRequestDetail } from './ideogram-jit-inspector.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
 import type { CanvasContextPointDetail, IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+import { renderStudioIcon, type StudioIconName } from './studio-icons.js';
 
 interface GenerateAsyncAcceptedResponse {
   readonly status: 'accepted' | 'done' | 'compiled';
@@ -56,6 +57,14 @@ type EnContextMenuElement = HTMLElement & {
 type EnDrawerElement = HTMLElement & {
   open: boolean;
 };
+
+function handleExclusiveToggle(event: Event, isAlreadyActive: boolean, activate: () => void): void {
+  if (isAlreadyActive) {
+    event.preventDefault();
+    return;
+  }
+  activate();
+}
 
 export class IdeogramCanvasApp extends LitElement {
   static override properties = {
@@ -79,6 +88,11 @@ export class IdeogramCanvasApp extends LitElement {
       color: var(--en-color-text, CanvasText);
       background: var(--en-color-canvas, Canvas);
       -webkit-font-smoothing: antialiased;
+    }
+
+    en-context-menu,
+    en-drawer {
+      flex: none;
     }
 
     [hidden] {
@@ -106,6 +120,14 @@ export class IdeogramCanvasApp extends LitElement {
       transform: translateY(0);
     }
 
+    en-button[variant='ghost'],
+    en-toggle-button[variant='ghost']:not([pressed='true']) {
+      --en-button-color: var(--en-color-text);
+      --en-button-border-color: transparent;
+      --en-button-hover-background: color-mix(in oklch, var(--en-color-text) 7%, transparent);
+      --en-button-hover-color: var(--en-color-text);
+    }
+
     /* Top application bar: Document identity, history, coherency, view chrome, & primary Generate */
     .topbar {
       flex: none;
@@ -113,18 +135,19 @@ export class IdeogramCanvasApp extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      min-block-size: 2.75rem;
+      min-block-size: 2.625rem;
       padding: 0.25rem 0.625rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface, Canvas);
       min-inline-size: 0;
+      --en-button-inline-padding: 0.5rem;
     }
 
     .topbar-left,
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.375rem;
+      gap: 0.3125rem;
       min-inline-size: 0;
     }
 
@@ -134,9 +157,20 @@ export class IdeogramCanvasApp extends LitElement {
 
     .topbar en-button,
     .topbar en-toggle-button,
+    .topbar en-link,
     .action-cluster {
       flex: none;
       white-space: nowrap;
+    }
+
+    .topbar en-button::part(label),
+    .topbar en-toggle-button::part(label) {
+      white-space: nowrap;
+    }
+
+    .topbar en-link {
+      font-size: 0.75rem;
+      font-weight: 600;
     }
 
     .action-cluster {
@@ -155,45 +189,12 @@ export class IdeogramCanvasApp extends LitElement {
 
     .app-heading {
       margin: 0;
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
       font-weight: 700;
       letter-spacing: -0.02em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-    }
-
-    .compare-link {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      min-block-size: 1.75rem;
-      padding: 0.125rem 0.5rem;
-      border-radius: var(--en-radius-control, 6px);
-      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.24));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      color: var(--en-color-text-muted, CanvasText);
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-decoration: none;
-      white-space: nowrap;
-      flex: none;
-      transition:
-        background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
-        color 140ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .compare-link:hover {
-        background: var(--en-color-surface-raised, oklch(0.5 0 0 / 0.1));
-        color: var(--en-color-text, CanvasText);
-      }
-    }
-
-    .compare-link:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
     }
 
     /* Full-height resizable workspace */
@@ -205,14 +206,15 @@ export class IdeogramCanvasApp extends LitElement {
       block-size: 100%;
       overflow: hidden;
       display: grid;
+      grid-template-rows: minmax(0, 1fr);
       grid-template-columns:
-        minmax(10.75rem, calc(var(--left-split-pct, 16%) - 3px))
+        minmax(11.5rem, calc(var(--left-split-pct, 16%) - 3px))
         6px
         minmax(0, 1fr);
     }
 
     .workspace[data-left-mode='rail'] {
-      grid-template-columns: 2.625rem minmax(0, 1fr);
+      grid-template-columns: 2.75rem minmax(0, 1fr);
     }
 
     /* Standalone EnSplitter sashes */
@@ -251,22 +253,23 @@ export class IdeogramCanvasApp extends LitElement {
 
     @media (hover: hover) and (pointer: fine) {
       .pane-splitter:hover {
-        background: color-mix(in oklch, var(--en-color-action, #3b82f6) 28%, var(--en-color-surface, Canvas));
+        background: color-mix(in oklch, var(--en-color-action, #2563eb) 28%, var(--en-color-surface, Canvas));
       }
     }
 
     .pane-splitter:focus-visible {
       outline: 2px solid var(--en-color-focus, Highlight);
       outline-offset: -1px;
-      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 35%, var(--en-color-surface, Canvas));
+      background: color-mix(in oklch, var(--en-color-action, #2563eb) 35%, var(--en-color-surface, Canvas));
     }
 
-    /* Compact 42px Icon Rail (stateful minimal mode: zero scrolling, 75% narrower) */
+    /* Compact 44px Icon Rail (stateful minimal mode: zero scrolling, semantic parallel icons) */
     .compact-icon-rail {
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       block-size: 100%;
       min-block-size: 0;
       padding: 0.375rem 0.25rem;
@@ -274,56 +277,28 @@ export class IdeogramCanvasApp extends LitElement {
       background: var(--en-color-surface, Canvas);
     }
 
-    .rail-icon-stack {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.25rem;
-      inline-size: 100%;
+    .rail-toolbar {
+      --en-space-actions: 0.25rem;
     }
 
-    .rail-icon-btn {
-      box-sizing: border-box;
-      position: relative;
-      display: inline-grid;
-      place-items: center;
-      inline-size: 2rem;
-      block-size: 2rem;
-      padding: 0;
-      border: 1px solid transparent;
-      border-radius: var(--en-radius-control, 6px);
-      background: transparent;
-      color: var(--en-color-text-muted, CanvasText);
-      font: inherit;
-      font-size: 0.71875rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      cursor: pointer;
-      transition:
-        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
-        color 130ms cubic-bezier(0.23, 1, 0.32, 1);
+    .compact-icon-rail en-button[data-active='true'] {
+      --en-button-background: var(--en-color-selected);
+      --en-button-color: var(--en-color-action-text);
+      --en-button-border-color: var(--en-color-action);
+      --en-button-hover-background: var(--en-color-selected);
+      --en-button-hover-color: var(--en-color-action-text);
     }
 
-    @media (hover: hover) and (pointer: fine) {
-      .rail-icon-btn:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.1));
-        color: var(--en-color-text, CanvasText);
-      }
+    .rail-sep {
+      inline-size: 1.375rem;
+      block-size: 1px;
+      margin-block: 0.25rem;
+      background: var(--en-color-line, oklch(0.5 0 0 / 0.22));
     }
 
-    .rail-icon-btn[aria-current='true'] {
-      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 16%, transparent);
-      border-color: color-mix(in oklch, var(--en-color-action, #3b82f6) 45%, transparent);
-      color: var(--en-color-action-text, var(--en-color-action, #3b82f6));
-    }
-
-    .rail-icon-btn:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
-    }
-
-    /* Expanded progressive-disclosure Left Outline Panel */
+    /* Expanded progressive-disclosure Left Layers Panel */
     .layer-panel {
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
       block-size: 100%;
@@ -342,12 +317,14 @@ export class IdeogramCanvasApp extends LitElement {
       min-block-size: 2.375rem;
       padding: 0.25rem 0.5rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
     }
 
     .layer-panel-title {
       margin: 0;
       font-size: 0.75rem;
       font-weight: 650;
+      letter-spacing: 0.01em;
       color: var(--en-color-text-muted, CanvasText);
       white-space: nowrap;
     }
@@ -355,45 +332,7 @@ export class IdeogramCanvasApp extends LitElement {
     .layer-header-actions {
       display: inline-flex;
       align-items: center;
-      gap: 0.2rem;
-    }
-
-    .micro-btn {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.2rem;
-      min-block-size: 1.65rem;
-      min-inline-size: 1.65rem;
-      padding: 0.125rem 0.425rem;
-      border-radius: var(--en-radius-choice, 5px);
-      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.22));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      color: var(--en-color-text, CanvasText);
-      font: inherit;
-      font-size: 0.6875rem;
-      font-weight: 600;
-      white-space: nowrap;
-      cursor: pointer;
-      transition:
-        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    .micro-btn:active {
-      transform: scale(0.96);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .micro-btn:hover {
-        background: var(--en-color-surface-raised, oklch(0.5 0 0 / 0.1));
-      }
-    }
-
-    .micro-btn:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
+      gap: 0.1875rem;
     }
 
     .layer-accordion-scroll {
@@ -407,89 +346,51 @@ export class IdeogramCanvasApp extends LitElement {
 
     .disclosure-stack {
       display: grid;
-      gap: 0.15rem;
+      gap: 0.125rem;
       padding-block: 0.125rem;
     }
 
-    .rail-item {
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.35rem;
+    .layer-row-btn {
+      display: block;
       inline-size: 100%;
-      min-block-size: 1.75rem;
-      padding: 0.15rem 0.45rem;
-      border: 1px solid transparent;
-      border-radius: var(--en-radius-choice, 5px);
-      background: transparent;
-      color: var(--en-color-text, CanvasText);
-      font: inherit;
-      font-size: 0.75rem;
-      font-weight: 550;
-      text-align: left;
-      cursor: pointer;
-      transition: background-color 130ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .rail-item:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.08));
-      }
-    }
-
-    .rail-item[aria-current='true'] {
-      background: color-mix(in oklch, var(--en-color-action, #3b82f6) 15%, transparent);
-      border-color: color-mix(in oklch, var(--en-color-action, #3b82f6) 42%, transparent);
-      color: var(--en-color-text, CanvasText);
-      font-weight: 650;
-    }
-
-    .rail-item:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
-    }
-
-    .rail-item-label {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
       min-inline-size: 0;
+    }
+
+    .layer-row-btn::part(control) {
+      inline-size: 100%;
+      justify-content: flex-start;
+    }
+
+    .layer-row-btn::part(label) {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      text-align: start;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    .rail-item-suffix {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex: none;
+    }
+
     .rail-item-tag {
       flex: none;
-      font-size: 0.625rem;
+      font-size: 0.6875rem;
       font-weight: 600;
       color: var(--en-color-text-muted, CanvasText);
       font-variant-numeric: tabular-nums;
     }
 
     .rail-dot {
-      inline-size: 0.45rem;
-      block-size: 0.45rem;
+      inline-size: 0.5rem;
+      block-size: 0.5rem;
       border-radius: 999px;
+      outline: 1px solid oklch(0 0 0 / 0.16);
       flex: none;
-    }
-
-    /* Pinned 2-column compact footer for Envelope & JSON so they never scroll off or bloat the list */
-    .layer-panel-footer {
-      flex: none;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.25rem;
-      padding: 0.35rem;
-      border-block-start: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
-      background: var(--en-color-surface, Canvas);
-    }
-
-    .layer-panel-footer .rail-item {
-      justify-content: center;
-      text-align: center;
-      padding-inline: 0.25rem;
     }
 
     /* Compact mobile disclosure bar (hidden on desktop) */
@@ -505,10 +406,11 @@ export class IdeogramCanvasApp extends LitElement {
       min-inline-size: 0;
       min-block-size: 0;
       overflow: hidden;
+      grid-template-rows: minmax(0, 1fr);
       grid-template-columns:
-        minmax(15rem, calc(var(--inspector-right-pct, 72%) - 3px))
+        minmax(15rem, calc(var(--inspector-right-pct, 70%) - 3px))
         6px
-        minmax(15.5rem, 1fr);
+        minmax(19.25rem, 1fr);
     }
 
     .stage-and-inspector[data-dock='bottom'] {
@@ -542,80 +444,44 @@ export class IdeogramCanvasApp extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.45rem;
+      gap: 0.3125rem;
       min-block-size: 2.375rem;
-      padding: 0.2rem 0.5rem;
+      padding: 0.25rem 0.45rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface, Canvas);
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scrollbar-width: thin;
+      --en-button-inline-padding: 0.375rem;
+      --en-space-icon-label: 0.25rem;
+      --en-icon-size: 0.875rem;
+    }
+
+    .canvas-subbar en-button::part(label),
+    .canvas-subbar en-toggle-button::part(label) {
+      white-space: nowrap;
     }
 
     .canvas-subbar-start,
     .canvas-subbar-end {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: 0.3125rem;
       flex: none;
     }
 
     .tool-group {
       display: inline-flex;
       align-items: center;
-      gap: 0.15rem;
       padding: 0.125rem;
       border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
+      --en-space-actions: 0.125rem;
     }
 
-    .tool-btn {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.25rem;
-      min-block-size: 1.65rem;
-      min-inline-size: 1.85rem;
-      padding: 0.125rem 0.475rem;
-      border: 1px solid transparent;
-      border-radius: var(--en-radius-choice, 5px);
-      background: transparent;
-      color: var(--en-color-text-muted, CanvasText);
-      font: inherit;
-      font-size: 0.735rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      cursor: pointer;
-      white-space: nowrap;
-      transition:
-        background-color 130ms cubic-bezier(0.23, 1, 0.32, 1),
-        color 130ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-    }
-
-    .tool-btn:active {
-      transform: scale(0.96);
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      .tool-btn:hover {
-        color: var(--en-color-text, CanvasText);
-        background: color-mix(in oklch, var(--en-color-surface-raised, Canvas) 60%, transparent);
-      }
-    }
-
-    .tool-btn[aria-pressed='true'] {
-      background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
-      border-color: var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
-      color: var(--en-color-action-text, var(--en-color-action, #2563eb));
-      box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
-    }
-
-    .tool-btn:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
+    .tool-group::part(base) {
+      flex-wrap: nowrap;
     }
 
     /* Toggled Debug Telemetry Footer Bar (hidden by default when debugUiEnabled=false) */
@@ -626,13 +492,13 @@ export class IdeogramCanvasApp extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      min-block-size: 1.75rem;
-      padding: 0.2rem 0.625rem;
+      min-block-size: 1.875rem;
+      padding: 0.1875rem 0.625rem;
       border-block-start: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface, Canvas);
       color: var(--en-color-text-muted, CanvasText);
       font-family: var(--en-font-data-family, ui-monospace, SFMono-Regular, monospace);
-      font-size: 0.6875rem;
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
     }
 
@@ -660,7 +526,7 @@ export class IdeogramCanvasApp extends LitElement {
       background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
       box-shadow: 0 8px 24px oklch(0 0 0 / 0.2);
-      font-size: 0.78125rem;
+      font-size: 0.75rem;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       z-index: 25;
@@ -729,7 +595,7 @@ export class IdeogramCanvasApp extends LitElement {
     }
 
     .library-item[data-active='true'] {
-      border-color: var(--en-color-action, #3b82f6);
+      border-color: var(--en-color-action, #2563eb);
     }
 
     .library-item-head {
@@ -772,6 +638,10 @@ export class IdeogramCanvasApp extends LitElement {
       align-items: start;
     }
 
+    .generation-card[data-active='true'] {
+      border-color: var(--en-color-action, #2563eb);
+    }
+
     .generation-thumb {
       inline-size: 4.5rem;
       block-size: 4.5rem;
@@ -787,7 +657,7 @@ export class IdeogramCanvasApp extends LitElement {
       border-radius: var(--en-radius-control, 6px);
       border: 1px dashed var(--en-color-line, oklch(0.5 0 0 / 0.25));
       color: var(--en-color-text-muted, CanvasText);
-      font-size: 0.78125rem;
+      font-size: 0.75rem;
     }
 
     .sr-status {
@@ -861,32 +731,6 @@ export class IdeogramCanvasApp extends LitElement {
         flex: none;
       }
 
-      .mobile-layer-pill {
-        box-sizing: border-box;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
-        min-inline-size: 0;
-        max-inline-size: 11rem;
-        min-block-size: 1.75rem;
-        padding: 0.125rem 0.5rem;
-        border-radius: var(--en-radius-control, 6px);
-        border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.06));
-        color: var(--en-color-text, CanvasText);
-        font: inherit;
-        font-size: 0.75rem;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      .mobile-layer-pill-text {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        min-inline-size: 0;
-      }
-
       .stage-and-inspector,
       .stage-and-inspector[data-dock='right'] {
         grid-template-columns: minmax(0, 1fr);
@@ -938,12 +782,7 @@ export class IdeogramCanvasApp extends LitElement {
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .skip-link,
-      .compare-link,
-      .tool-btn,
-      .micro-btn,
-      .rail-item,
-      .rail-icon-btn {
+      .skip-link {
         transition: none;
       }
     }
@@ -982,6 +821,9 @@ export class IdeogramCanvasApp extends LitElement {
     if (!value) return;
     this.#store = new IdeogramCanvasStore(value);
     this.#attachObserver();
+    if (this.isConnected && this.hasUpdated) {
+      this.#hydrateClientWorkspaceState();
+    }
     this.requestUpdate();
   }
 
@@ -990,16 +832,27 @@ export class IdeogramCanvasApp extends LitElement {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#handleShortcuts);
-      const prefs = loadCanvasUiPreferences();
-      this.#store.hydrateUiPreferences(prefs);
-      applyStudioAppearanceInBrowser(prefs.appearance);
-      void this.#refreshWorkspaceStorage(true);
+      if (this.hasUpdated) {
+        this.#hydrateClientWorkspaceState();
+      }
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'prompts' || topic === 'generations') {
           void this.#refreshWorkspaceStorage(false);
         }
       });
     }
+  }
+
+  protected override firstUpdated(): void {
+    this.#hydrateClientWorkspaceState();
+  }
+
+  #hydrateClientWorkspaceState(): void {
+    if (typeof window === 'undefined') return;
+    const prefs = loadCanvasUiPreferences();
+    this.#store.hydrateUiPreferences(prefs);
+    applyStudioAppearanceInBrowser(prefs.appearance);
+    void this.#refreshWorkspaceStorage(true);
   }
 
   override disconnectedCallback(): void {
@@ -1077,6 +930,11 @@ export class IdeogramCanvasApp extends LitElement {
     this.#lastScoredKey = key;
 
     if (this.#similarityTimer) clearTimeout(this.#similarityTimer);
+    if (
+      JSON.stringify(frame.draftAtCapture.caption) === JSON.stringify(snap.studio.draft.caption)
+    ) {
+      return;
+    }
     this.#similarityTimer = setTimeout(async () => {
       try {
         const res = await fetch('/api/ollama/similarity', {
@@ -1588,21 +1446,29 @@ export class IdeogramCanvasApp extends LitElement {
   }
 
   readonly #handleLoadSamplePlaceholder = (): void => {
-    const snap = this.#store.snapshot.get();
-    if (snap.studio.presetId !== 'ceramics-studio') {
-      this.#store.loadPreset('ceramics-studio');
+    this.#store.beginHistoryTransaction('Load ceramics sample plate');
+    try {
+      const snap = this.#store.snapshot.get();
+      if (snap.studio.presetId !== 'ceramics-studio') {
+        this.#store.loadPreset('ceramics-studio');
+      }
+      const baseDraft = this.#store.studioStore.draft.get();
+      this.#store.placeReferenceFrame(
+        {
+          id: 'sample-ceramics-workbench',
+          label: 'Ceramics Reference Generation (1024×1024)',
+          imageUrl: '/samples/ceramics-studio-reference.jpg',
+          width: 1024,
+          height: 1024,
+          draftAtCapture: baseDraft,
+          introspection: null,
+          isSyntheticDemo: true,
+        },
+        'Load ceramics sample plate',
+      );
+    } finally {
+      this.#store.endHistoryTransaction();
     }
-    const baseDraft = this.#store.studioStore.draft.get();
-    this.#store.registerPlaceholderFrame({
-      id: 'sample-ceramics-workbench',
-      label: 'Ceramics Reference Generation (1024×1024)',
-      imageUrl: '/samples/ceramics-studio-reference.jpg',
-      width: 1024,
-      height: 1024,
-      draftAtCapture: baseDraft,
-      introspection: null,
-      isSyntheticDemo: true,
-    });
   };
 
   readonly #handleUploadPlaceholderFile = (event: Event): void => {
@@ -1611,105 +1477,116 @@ export class IdeogramCanvasApp extends LitElement {
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
     const curDraft = this.#store.studioStore.draft.get();
-    this.#store.registerPlaceholderFrame({
-      id: `upload-${Date.now()}`,
-      label: file.name,
-      imageUrl: objectUrl,
-      width: Number.parseInt(curDraft.generation.width, 10) || 1024,
-      height: Number.parseInt(curDraft.generation.height, 10) || 1024,
-      draftAtCapture: curDraft,
-      introspection: null,
-      isSyntheticDemo: false,
-    });
+    this.#store.placeReferenceFrame(
+      {
+        id: `upload-${Date.now()}`,
+        label: file.name,
+        imageUrl: objectUrl,
+        width: Number.parseInt(curDraft.generation.width, 10) || 1024,
+        height: Number.parseInt(curDraft.generation.height, 10) || 1024,
+        draftAtCapture: curDraft,
+        introspection: null,
+        isSyntheticDemo: false,
+      },
+      `Import reference plate "${file.name}"`,
+    );
     input.value = '';
   };
 
   #describeActiveSelection(snap: IdeogramCanvasSnapshot): string {
-    const { selection, selectedElement, selectedElementIndex } = snap;
+    const { selection, inspectorTab, selectedElement, selectedElementIndex } = snap;
+    if (inspectorTab === 'envelope') return 'Render Settings';
+    if (inspectorTab === 'json') return 'JSON Prompt';
     switch (selection.kind) {
-      case 'scene':
-        return '1 · Scene & Camera';
       case 'style':
-        return '2 · Style & Palette';
+        return 'Style & Palette';
       case 'background':
-        return '3a · Background';
+        return 'Background';
       case 'element':
         return selectedElement
           ? `#${selectedElementIndex + 1} ${summarizeElementLabel(selectedElement, selectedElementIndex)}`
-          : '3b · Element';
-      case 'envelope':
-        return 'Envelope & Files';
-      case 'json':
-        return 'JSON & Telemetry';
+          : 'Element';
+      default:
+        return 'Scene & Camera';
     }
   }
 
   #renderCompactIconRail(snap: IdeogramCanvasSnapshot) {
-    const { selection, studio } = snap;
+    const { selection, inspectorTab, studio } = snap;
+    const isDesign = inspectorTab === 'design';
     const elements = studio.draft.caption.elements;
     const firstEl = elements[0];
 
     return html`
       <nav class="compact-icon-rail" aria-label="Prompt layers compact rail">
-        <div class="rail-icon-stack">
-          <button
-            type="button"
+        <en-toolbar
+          class="rail-toolbar"
+          orientation="vertical"
+          label="Prompt layers and quick insertion"
+        >
+          <en-button
             id="expand-left-rail-button"
-            class="rail-icon-btn"
-            aria-label="» Expand layers outline panel ([)"
+            variant="ghost"
+            size="small"
+            icon-only
             @click=${() => {
               this.#store.setLeftPanelMode('expanded');
               this.#persistPrefs();
             }}
           >
-            »
-          </button>
-          <en-tooltip for="expand-left-rail-button">Expand Outline ([)</en-tooltip>
+            ${renderStudioIcon('sidebar-left', { slot: 'prefix' })}
+            <span slot="label">Expand layers panel ([)</span>
+          </en-button>
 
-          <button
-            type="button"
+          <en-button
             id="rail-icon-scene"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
-            aria-label="1 · Scene and Camera"
+            variant="ghost"
+            size="small"
+            icon-only
+            data-active=${isDesign && selection.kind === 'scene' ? 'true' : 'false'}
             @click=${() => this.#store.select({ kind: 'scene' })}
           >
-            1
-          </button>
-          <en-tooltip for="rail-icon-scene">1 · Scene &amp; Camera</en-tooltip>
+            ${renderStudioIcon('scene', { slot: 'prefix' })}
+            <span slot="label">Scene &amp; Camera</span>
+          </en-button>
 
-          <button
-            type="button"
+          <en-button
             id="rail-icon-style"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'style' ? 'true' : 'false'}
-            aria-label="2 · Style and Palette"
+            variant="ghost"
+            size="small"
+            icon-only
+            data-active=${isDesign && selection.kind === 'style' ? 'true' : 'false'}
             @click=${() => this.#store.select({ kind: 'style' })}
           >
-            2
-          </button>
-          <en-tooltip for="rail-icon-style">2 · Style &amp; Palette</en-tooltip>
+            ${renderStudioIcon('style', { slot: 'prefix' })}
+            <span slot="label">Style &amp; Palette</span>
+          </en-button>
 
-          <button
-            type="button"
+          <en-button
             id="rail-icon-background"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'background' ? 'true' : 'false'}
-            aria-label="3a · Background"
+            variant="ghost"
+            size="small"
+            icon-only
+            data-active=${isDesign && selection.kind === 'background' ? 'true' : 'false'}
             @click=${() => this.#store.select({ kind: 'background' })}
           >
-            3a
-          </button>
-          <en-tooltip for="rail-icon-background">3a · Background</en-tooltip>
+            ${renderStudioIcon('background', { slot: 'prefix' })}
+            <span slot="label">Background</span>
+          </en-button>
 
-          <button
-            type="button"
+          <en-button
             id="rail-icon-elements"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'element' ? 'true' : 'false'}
-            aria-label=${`${elements.length} · Scene Elements (click to expand)`}
+            variant="ghost"
+            size="small"
+            icon-only
+            data-active=${isDesign && selection.kind === 'element' ? 'true' : 'false'}
             @click=${() => {
-              if (firstEl && selection.kind !== 'element') {
+              if (isDesign && selection.kind === 'element') {
+                this.#store.setLeftPanelMode('expanded');
+                this.#persistPrefs();
+                return;
+              }
+              if (firstEl) {
                 this.#store.select({ kind: 'element', elementId: firstEl.id });
               } else {
                 this.#store.setLeftPanelMode('expanded');
@@ -1717,56 +1594,68 @@ export class IdeogramCanvasApp extends LitElement {
               }
             }}
           >
-            ${elements.length}
-          </button>
-          <en-tooltip for="rail-icon-elements">Elements (${elements.length})</en-tooltip>
+            ${renderStudioIcon('layers', { slot: 'prefix' })}
+            <span slot="label">${`Elements (${elements.length})`}</span>
+          </en-button>
 
-          <button
-            type="button"
+          <en-button
             id="rail-icon-add-obj"
-            class="rail-icon-btn"
-            aria-label="+ Add object box"
+            variant="ghost"
+            size="small"
+            icon-only
             @click=${() =>
               this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
                 desc: 'Foreground hero object with specific material and lighting cues.',
               })}
           >
-            +
-          </button>
-          <en-tooltip for="rail-icon-add-obj">Add Object Box</en-tooltip>
-        </div>
+            ${renderStudioIcon('obj', { slot: 'prefix' })}
+            <span slot="label">Add object box</span>
+          </en-button>
 
-        <div class="rail-icon-stack">
-          <button
-            type="button"
-            id="rail-icon-envelope"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
-            aria-label="API · Operation and Envelope"
-            @click=${() => this.#store.select({ kind: 'envelope' })}
+          <en-button
+            id="rail-icon-add-text"
+            variant="ghost"
+            size="small"
+            icon-only
+            @click=${() =>
+              this.#store.addElementAtBBox('text', [120, 200, 260, 800], {
+                text: 'TITLE',
+                desc: 'Centered bold uppercase display typography.',
+              })}
           >
-            API
-          </button>
-          <en-tooltip for="rail-icon-envelope">Operation &amp; Envelope</en-tooltip>
+            ${renderStudioIcon('text', { slot: 'prefix' })}
+            <span slot="label">Add typography box</span>
+          </en-button>
+        </en-toolbar>
 
-          <button
-            type="button"
-            id="rail-icon-json"
-            class="rail-icon-btn"
-            aria-current=${selection.kind === 'json' ? 'true' : 'false'}
-            aria-label="{} · JSON and Telemetry"
-            @click=${() => this.#store.select({ kind: 'json' })}
-          >
-            {}
-          </button>
-          <en-tooltip for="rail-icon-json">JSON &amp; Telemetry</en-tooltip>
-        </div>
+        <en-tooltip for="expand-left-rail-button" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Expand Layers ([)</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-scene" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Scene &amp; Camera</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-style" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Style &amp; Palette</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-background" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Background</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-elements" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Elements (${elements.length})</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-add-obj" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Add Object Box</span>
+        </en-tooltip>
+        <en-tooltip for="rail-icon-add-text" warmup-group="left-rail" inline="end" block="center">
+          <span slot="content">Add Typography Box</span>
+        </en-tooltip>
       </nav>
     `;
   }
 
   #renderExpandedLayerPanel(snap: IdeogramCanvasSnapshot) {
-    const { selection, studio, leftOpenSections } = snap;
+    const { selection, inspectorTab, studio, leftOpenSections } = snap;
+    const isDesign = inspectorTab === 'design';
     const elements = studio.draft.caption.elements;
 
     return html`
@@ -1776,44 +1665,57 @@ export class IdeogramCanvasApp extends LitElement {
         aria-label="Prompt layers and scene elements"
       >
         <div class="layer-panel-header">
-          <h2 class="layer-panel-title">Outline</h2>
+          <h2 class="layer-panel-title">Layers</h2>
           <div class="layer-header-actions">
-            <button
-              type="button"
+            <en-button
               id="rail-add-obj-button"
-              class="micro-btn"
+              variant="ghost"
+              size="small"
+              icon-only
               @click=${() =>
                 this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
                   desc: 'Foreground hero object with specific material and lighting cues.',
                 })}
             >
-              + Obj
-            </button>
-            <button
-              type="button"
+              ${renderStudioIcon('obj', { slot: 'prefix' })}
+              <span slot="label">Add object box</span>
+            </en-button>
+            <en-button
               id="rail-add-text-button"
-              class="micro-btn"
+              variant="ghost"
+              size="small"
+              icon-only
               @click=${() =>
                 this.#store.addElementAtBBox('text', [120, 200, 260, 800], {
                   text: 'TITLE',
                   desc: 'Centered bold uppercase display typography.',
                 })}
             >
-              + Text
-            </button>
-            <button
-              type="button"
+              ${renderStudioIcon('text', { slot: 'prefix' })}
+              <span slot="label">Add typography box</span>
+            </en-button>
+            <en-button
               id="collapse-left-rail-button"
-              class="micro-btn"
-              aria-label="« Collapse outline to compact icon rail ([)"
-              title="Collapse to compact icon rail ([)"
+              variant="ghost"
+              size="small"
+              icon-only
               @click=${() => {
                 this.#store.setLeftPanelMode('rail');
                 this.#persistPrefs();
               }}
             >
-              «
-            </button>
+              ${renderStudioIcon('sidebar-left', { slot: 'prefix' })}
+              <span slot="label">Collapse layers panel to icon rail ([)</span>
+            </en-button>
+            <en-tooltip for="rail-add-obj-button" warmup-group="layer-header" inline="end" block="end">
+              <span slot="content">Add Object Box</span>
+            </en-tooltip>
+            <en-tooltip for="rail-add-text-button" warmup-group="layer-header" inline="end" block="end">
+              <span slot="content">Add Typography Box</span>
+            </en-tooltip>
+            <en-tooltip for="collapse-left-rail-button" warmup-group="layer-header" inline="end" block="end">
+              <span slot="content">Collapse Layers ([)</span>
+            </en-tooltip>
           </div>
         </div>
 
@@ -1830,95 +1732,97 @@ export class IdeogramCanvasApp extends LitElement {
           >
             <en-accordion-item
               value="grammar"
-              label="Prompt Grammar"
+              label="Composition"
               size="small"
               ?open=${leftOpenSections.includes('grammar')}
             >
               <div class="disclosure-stack">
-                <button
-                  type="button"
+                <en-toggle-button
                   id="layer-btn-scene"
-                  class="rail-item"
-                  aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
-                  @click=${() => this.#store.select({ kind: 'scene' })}
+                  class="layer-row-btn"
+                  variant="ghost"
+                  size="small"
+                  .pressed=${isDesign && selection.kind === 'scene'}
+                  @en-change=${(e: Event) =>
+                    handleExclusiveToggle(e, isDesign && selection.kind === 'scene', () =>
+                      this.#store.select({ kind: 'scene' }),
+                    )}
                 >
-                  <span class="rail-item-label">1 · Scene &amp; Camera</span>
-                </button>
-                <button
-                  type="button"
+                  ${renderStudioIcon('scene', { slot: 'prefix' })}
+                  <span slot="label">Scene &amp; Camera</span>
+                </en-toggle-button>
+
+                <en-toggle-button
                   id="layer-btn-style"
-                  class="rail-item"
-                  aria-current=${selection.kind === 'style' ? 'true' : 'false'}
-                  @click=${() => this.#store.select({ kind: 'style' })}
+                  class="layer-row-btn"
+                  variant="ghost"
+                  size="small"
+                  .pressed=${isDesign && selection.kind === 'style'}
+                  @en-change=${(e: Event) =>
+                    handleExclusiveToggle(e, isDesign && selection.kind === 'style', () =>
+                      this.#store.select({ kind: 'style' }),
+                    )}
                 >
-                  <span class="rail-item-label">2 · Style &amp; Palette</span>
-                  <span class="rail-item-tag">
+                  ${renderStudioIcon('style', { slot: 'prefix' })}
+                  <span slot="label">Style &amp; Palette</span>
+                  <span slot="suffix" class="rail-item-tag">
                     ${studio.draft.caption.styleBranch === 'photo' ? 'Photo' : 'Art'}
                   </span>
-                </button>
-                <button
-                  type="button"
+                </en-toggle-button>
+
+                <en-toggle-button
                   id="layer-btn-background"
-                  class="rail-item"
-                  aria-current=${selection.kind === 'background' ? 'true' : 'false'}
-                  @click=${() => this.#store.select({ kind: 'background' })}
+                  class="layer-row-btn"
+                  variant="ghost"
+                  size="small"
+                  .pressed=${isDesign && selection.kind === 'background'}
+                  @en-change=${(e: Event) =>
+                    handleExclusiveToggle(e, isDesign && selection.kind === 'background', () =>
+                      this.#store.select({ kind: 'background' }),
+                    )}
                 >
-                  <span class="rail-item-label">3a · Background</span>
-                </button>
+                  ${renderStudioIcon('background', { slot: 'prefix' })}
+                  <span slot="label">Background</span>
+                </en-toggle-button>
               </div>
             </en-accordion-item>
 
             <en-accordion-item
               value="elements"
-              label=${`3b · Elements (${elements.length})`}
+              label=${`Elements (${elements.length})`}
               size="small"
               ?open=${leftOpenSections.includes('elements')}
             >
               <div class="disclosure-stack">
                 ${elements.map((el, idx) => {
-                  const isSel = selection.kind === 'element' && selection.elementId === el.id;
+                  const isSel =
+                    isDesign && selection.kind === 'element' && selection.elementId === el.id;
                   const dotColor =
-                    el.colorPalette[0] ?? (el.type === 'text' ? '#0ea5e9' : '#3b82f6');
+                    el.colorPalette[0] ?? (el.type === 'text' ? '#0ea5e9' : '#2563eb');
+                  const elIcon: StudioIconName = el.type === 'text' ? 'text' : 'obj';
                   return html`
-                    <button
-                      type="button"
+                    <en-toggle-button
                       id=${`layer-btn-element-${idx}`}
-                      class="rail-item"
-                      aria-current=${isSel ? 'true' : 'false'}
-                      @click=${() => this.#store.select({ kind: 'element', elementId: el.id })}
+                      class="layer-row-btn"
+                      variant="ghost"
+                      size="small"
+                      .pressed=${isSel}
+                      @en-change=${(e: Event) =>
+                        handleExclusiveToggle(e, isSel, () =>
+                          this.#store.select({ kind: 'element', elementId: el.id }),
+                        )}
                     >
-                      <span class="rail-item-label">
+                      ${renderStudioIcon(elIcon, { slot: 'prefix' })}
+                      <span slot="label">#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
+                      <span slot="suffix" class="rail-item-suffix">
                         <span class="rail-dot" style=${`background:${dotColor}`}></span>
-                        <span>#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
                       </span>
-                      <span class="rail-item-tag">${el.type === 'text' ? 'txt' : 'obj'}</span>
-                    </button>
+                    </en-toggle-button>
                   `;
                 })}
               </div>
             </en-accordion-item>
           </en-accordion>
-        </div>
-
-        <div class="layer-panel-footer">
-          <button
-            type="button"
-            id="layer-btn-envelope"
-            class="rail-item"
-            aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'envelope' })}
-          >
-            <span class="rail-item-label">Envelope</span>
-          </button>
-          <button
-            type="button"
-            id="layer-btn-json"
-            class="rail-item"
-            aria-current=${selection.kind === 'json' ? 'true' : 'false'}
-            @click=${() => this.#store.select({ kind: 'json' })}
-          >
-            <span class="rail-item-label">JSON</span>
-          </button>
         </div>
       </nav>
     `;
@@ -2060,7 +1964,8 @@ export class IdeogramCanvasApp extends LitElement {
   }
 
   #renderGenerationsDrawer(snap: IdeogramCanvasSnapshot) {
-    const { storedGenerations, activeFrameId } = snap;
+    const { storedGenerations, activeFrameId, deconstruction, studio } = snap;
+    const currentDraftJson = JSON.stringify(studio.draft);
 
     return html`
       <en-drawer
@@ -2086,9 +1991,17 @@ export class IdeogramCanvasApp extends LitElement {
                 <div class="library-list" data-testid="stored-generations-list">
                   ${storedGenerations.map((rec) => {
                     const thumbSrc = rec.imageDataUrl ?? rec.introspection.imageUrl;
-                    const isActive = activeFrameId === rec.id;
+                    const isAlreadyOnCanvas =
+                      activeFrameId === rec.id && deconstruction.placeholderVisible;
+                    const isAlreadyRestored =
+                      isAlreadyOnCanvas &&
+                      currentDraftJson === JSON.stringify(rec.draftAtSubmission);
+
                     return html`
-                      <div class="generation-card" data-active=${isActive ? 'true' : 'false'}>
+                      <div
+                        class="generation-card"
+                        data-active=${isAlreadyOnCanvas ? 'true' : 'false'}
+                      >
                         <img
                           class="generation-thumb"
                           src=${thumbSrc}
@@ -2105,29 +2018,30 @@ export class IdeogramCanvasApp extends LitElement {
                             </en-badge>
                           </div>
                           <p class="library-item-meta">
-                            ${rec.introspection.width}×${rec.introspection.height}
-                            ${rec.introspection.seed !== undefined ? ` · Seed ${rec.introspection.seed}` : ''}
+                            ${rec.introspection.width}×${rec.introspection.height}${rec.introspection.seed !== undefined ? ` · Seed ${rec.introspection.seed}` : nothing}
                           </p>
                           <div class="library-item-actions">
                             <en-button
-                              variant=${isActive ? 'primary' : 'secondary'}
+                              variant=${isAlreadyOnCanvas ? 'secondary' : 'primary'}
                               size="small"
+                              ?disabled=${isAlreadyOnCanvas}
                               @click=${() => {
                                 this.#store.activateStoredGeneration(rec, { restorePrompt: false });
                                 this.#closeDrawer('generations-drawer');
                               }}
                             >
-                              Place on Canvas
+                              ${isAlreadyOnCanvas ? 'On Canvas' : 'Place on Canvas'}
                             </en-button>
                             <en-button
                               variant="secondary"
                               size="small"
+                              ?disabled=${isAlreadyRestored}
                               @click=${() => {
                                 this.#store.activateStoredGeneration(rec, { restorePrompt: true });
                                 this.#closeDrawer('generations-drawer');
                               }}
                             >
-                              Restore All
+                              ${isAlreadyRestored ? 'Current State' : 'Restore All'}
                             </en-button>
                             <en-button
                               variant="ghost"
@@ -2156,7 +2070,8 @@ export class IdeogramCanvasApp extends LitElement {
   }
 
   #renderMobileLayersDrawer(snap: IdeogramCanvasSnapshot) {
-    const { selection, studio } = snap;
+    const { selection, inspectorTab, studio } = snap;
+    const isDesign = inspectorTab === 'design';
     const elements = studio.draft.caption.elements;
     const choose = (target: CanvasSelectionTarget): void => {
       this.#store.select(target);
@@ -2169,81 +2084,95 @@ export class IdeogramCanvasApp extends LitElement {
         for="mobile-layers-drawer-trigger"
         placement="start"
         presentation="responsive"
-        label="Prompt Layers &amp; Scene Elements"
+        label="Prompt Layers &amp; Inspector Views"
       >
         <div class="drawer-stack">
           <div>
-            <h3 class="drawer-section-title">Prompt Grammar</h3>
+            <h3 class="drawer-section-title">Composition Layers</h3>
             <div class="disclosure-stack">
-              <button
-                type="button"
-                class="rail-item"
-                aria-current=${selection.kind === 'scene' ? 'true' : 'false'}
-                @click=${() => choose({ kind: 'scene' })}
+              <en-toggle-button
+                class="layer-row-btn"
+                variant="ghost"
+                size="small"
+                .pressed=${isDesign && selection.kind === 'scene'}
+                @en-change=${() => choose({ kind: 'scene' })}
               >
-                <span class="rail-item-label">1 · Scene &amp; Camera</span>
-              </button>
-              <button
-                type="button"
-                class="rail-item"
-                aria-current=${selection.kind === 'style' ? 'true' : 'false'}
-                @click=${() => choose({ kind: 'style' })}
+                ${renderStudioIcon('scene', { slot: 'prefix' })}
+                <span slot="label">Scene &amp; Camera</span>
+              </en-toggle-button>
+              <en-toggle-button
+                class="layer-row-btn"
+                variant="ghost"
+                size="small"
+                .pressed=${isDesign && selection.kind === 'style'}
+                @en-change=${() => choose({ kind: 'style' })}
               >
-                <span class="rail-item-label">2 · Style &amp; Palette</span>
-              </button>
-              <button
-                type="button"
-                class="rail-item"
-                aria-current=${selection.kind === 'background' ? 'true' : 'false'}
-                @click=${() => choose({ kind: 'background' })}
+                ${renderStudioIcon('style', { slot: 'prefix' })}
+                <span slot="label">Style &amp; Palette</span>
+              </en-toggle-button>
+              <en-toggle-button
+                class="layer-row-btn"
+                variant="ghost"
+                size="small"
+                .pressed=${isDesign && selection.kind === 'background'}
+                @en-change=${() => choose({ kind: 'background' })}
               >
-                <span class="rail-item-label">3a · Background</span>
-              </button>
+                ${renderStudioIcon('background', { slot: 'prefix' })}
+                <span slot="label">Background</span>
+              </en-toggle-button>
             </div>
           </div>
 
           <div>
-            <h3 class="drawer-section-title">3b · Elements (${elements.length})</h3>
+            <h3 class="drawer-section-title">Elements (${elements.length})</h3>
             <div class="disclosure-stack">
               ${elements.map((el, idx) => {
-                const isSel = selection.kind === 'element' && selection.elementId === el.id;
-                const dotColor = el.colorPalette[0] ?? '#3b82f6';
+                const isSel =
+                  isDesign && selection.kind === 'element' && selection.elementId === el.id;
+                const dotColor = el.colorPalette[0] ?? '#2563eb';
+                const elIcon: StudioIconName = el.type === 'text' ? 'text' : 'obj';
                 return html`
-                  <button
-                    type="button"
-                    class="rail-item"
-                    aria-current=${isSel ? 'true' : 'false'}
-                    @click=${() => choose({ kind: 'element', elementId: el.id })}
+                  <en-toggle-button
+                    class="layer-row-btn"
+                    variant="ghost"
+                    size="small"
+                    .pressed=${isSel}
+                    @en-change=${() => choose({ kind: 'element', elementId: el.id })}
                   >
-                    <span class="rail-item-label">
+                    ${renderStudioIcon(elIcon, { slot: 'prefix' })}
+                    <span slot="label">#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
+                    <span slot="suffix" class="rail-item-suffix">
                       <span class="rail-dot" style=${`background:${dotColor}`}></span>
-                      <span>#${idx + 1} ${summarizeElementLabel(el, idx)}</span>
                     </span>
-                  </button>
+                  </en-toggle-button>
                 `;
               })}
             </div>
           </div>
 
           <div>
-            <h3 class="drawer-section-title">Delivery &amp; Diagnostics</h3>
+            <h3 class="drawer-section-title">Inspector Tabs</h3>
             <div class="disclosure-stack">
-              <button
-                type="button"
-                class="rail-item"
-                aria-current=${selection.kind === 'envelope' ? 'true' : 'false'}
-                @click=${() => choose({ kind: 'envelope' })}
+              <en-toggle-button
+                class="layer-row-btn"
+                variant="ghost"
+                size="small"
+                .pressed=${inspectorTab === 'envelope'}
+                @en-change=${() => choose({ kind: 'envelope' })}
               >
-                <span class="rail-item-label">Operation &amp; API Envelope</span>
-              </button>
-              <button
-                type="button"
-                class="rail-item"
-                aria-current=${selection.kind === 'json' ? 'true' : 'false'}
-                @click=${() => choose({ kind: 'json' })}
+                ${renderStudioIcon('sliders', { slot: 'prefix' })}
+                <span slot="label">Render &amp; Operation Settings</span>
+              </en-toggle-button>
+              <en-toggle-button
+                class="layer-row-btn"
+                variant="ghost"
+                size="small"
+                .pressed=${inspectorTab === 'json'}
+                @en-change=${() => choose({ kind: 'json' })}
               >
-                <span class="rail-item-label">JSON &amp; Telemetry</span>
-              </button>
+                ${renderStudioIcon('code-json', { slot: 'prefix' })}
+                <span slot="label">JSON Prompt &amp; Introspection</span>
+              </en-toggle-button>
             </div>
           </div>
         </div>
@@ -2397,14 +2326,24 @@ export class IdeogramCanvasApp extends LitElement {
     const isBusy = studio.runState.phase === 'submitting' || studio.runState.phase === 'polling';
     const elements = studio.draft.caption.elements;
 
-    const navigationTools: readonly { id: CanvasToolId; label: string; key: string }[] = [
-      { id: 'select', label: 'Select', key: 'V' },
-      { id: 'pan', label: 'Pan', key: 'H' },
+    const navigationTools: readonly {
+      id: CanvasToolId;
+      label: string;
+      key: string;
+      icon: StudioIconName;
+    }[] = [
+      { id: 'select', label: 'Select', key: 'V', icon: 'pointer' },
+      { id: 'pan', label: 'Pan', key: 'H', icon: 'hand' },
     ];
 
-    const creationTools: readonly { id: CanvasToolId; label: string; key: string }[] = [
-      { id: 'draw-obj', label: '+ Box', key: 'O' },
-      { id: 'draw-text', label: '+ Text', key: 'T' },
+    const creationTools: readonly {
+      id: CanvasToolId;
+      label: string;
+      key: string;
+      icon: StudioIconName;
+    }[] = [
+      { id: 'draw-obj', label: '+ Box', key: 'O', icon: 'obj' },
+      { id: 'draw-text', label: '+ Text', key: 'T', icon: 'text' },
     ];
 
     const modes: readonly { id: CanvasDeconstructionMode; label: string }[] = [
@@ -2430,9 +2369,9 @@ export class IdeogramCanvasApp extends LitElement {
 
         <div class="topbar-left">
           <h1 class="app-heading">Ideogram Canvas</h1>
-          <a id="compare-form-studio-link" class="compare-link" href="/">
-            <span>Form<span class="compare-studio-word"> Studio</span> ↗</span>
-          </a>
+          <en-link id="compare-form-studio-link" href="/">
+            Form<span class="compare-studio-word"> Studio</span> ↗
+          </en-link>
 
           <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
 
@@ -2444,7 +2383,7 @@ export class IdeogramCanvasApp extends LitElement {
             <en-button id="prompts-drawer-trigger" variant="secondary" size="small">
               <en-icon slot="prefix" name="file" size="inherit"></en-icon>
               <span slot="label">
-                Prompts${savedPrompts.length > 0 ? ` (${savedPrompts.length})` : ''}
+                ${savedPrompts.length > 0 ? `Prompts (${savedPrompts.length})` : 'Prompts'}
               </span>
             </en-button>
 
@@ -2474,7 +2413,7 @@ export class IdeogramCanvasApp extends LitElement {
               <span slot="label">${undoLabel ? `Undo: ${undoLabel}` : 'Undo'}</span>
             </en-button>
             <en-tooltip for="undo-button">
-              ${undoLabel ? `Undo: ${undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
+              <span slot="content">${undoLabel ? `Undo: ${undoLabel} (⌘Z)` : 'Undo (⌘Z)'}</span>
             </en-tooltip>
 
             <en-button
@@ -2489,7 +2428,7 @@ export class IdeogramCanvasApp extends LitElement {
               <span slot="label">${redoLabel ? `Redo: ${redoLabel}` : 'Redo'}</span>
             </en-button>
             <en-tooltip for="redo-button">
-              ${redoLabel ? `Redo: ${redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
+              <span slot="content">${redoLabel ? `Redo: ${redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}</span>
             </en-tooltip>
           </div>
         </div>
@@ -2531,7 +2470,10 @@ export class IdeogramCanvasApp extends LitElement {
             variant="ghost"
             size="small"
           >
-            Generations${storedGenerations.length > 0 ? ` (${storedGenerations.length})` : ''}
+            ${renderStudioIcon('image', { slot: 'prefix' })}
+            <span slot="label">
+              ${storedGenerations.length > 0 ? `Generations (${storedGenerations.length})` : 'Generations'}
+            </span>
           </en-button>
 
           <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
@@ -2551,6 +2493,7 @@ export class IdeogramCanvasApp extends LitElement {
                 this.#persistPrefs();
               }}
             >
+              ${renderStudioIcon('bug', { slot: 'prefix' })}
               Debug
             </en-toggle-button>
 
@@ -2564,6 +2507,9 @@ export class IdeogramCanvasApp extends LitElement {
                 this.#persistPrefs();
               }}
             >
+              ${renderStudioIcon(inspectorDock === 'bottom' ? 'dock-bottom' : 'dock-right', {
+                slot: 'prefix',
+              })}
               Dock: ${inspectorDock === 'bottom' ? 'Bottom' : 'Right'}
             </en-button>
 
@@ -2623,57 +2569,61 @@ export class IdeogramCanvasApp extends LitElement {
       >
         <div class="mobile-layer-bar" role="region" aria-label="Compact layer and workspace bar">
           <div class="mobile-layer-bar-start">
-            <button
-              type="button"
+            <en-button
               id="mobile-layers-drawer-trigger"
-              class="mobile-layer-pill"
-              aria-haspopup="dialog"
+              variant="secondary"
+              size="small"
+              popup-role="dialog"
             >
-              <span class="mobile-layer-pill-text">${this.#describeActiveSelection(snap)}</span>
-              <span aria-hidden="true">▾</span>
-            </button>
-            <button
-              type="button"
-              class="micro-btn"
+              ${renderStudioIcon('layers', { slot: 'prefix' })}
+              <span slot="label">${this.#describeActiveSelection(snap)}</span>
+              <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
+            </en-button>
+            <en-button
+              variant="ghost"
+              size="small"
               @click=${() =>
                 this.#store.addElementAtBBox('obj', [260, 260, 740, 740], {
                   desc: 'Foreground hero object with specific material and lighting cues.',
                 })}
             >
+              ${renderStudioIcon('obj', { slot: 'prefix' })}
               + Obj
-            </button>
+            </en-button>
           </div>
 
           <div class="mobile-layer-bar-end">
-            <button
-              type="button"
-              class="micro-btn"
+            <en-button
+              variant="ghost"
+              size="small"
+              icon-only
               ?disabled=${!canUndo}
-              aria-label="↺ Undo"
               @click=${() => this.#store.undo()}
             >
-              ↺
-            </button>
-            <button
-              type="button"
-              class="micro-btn"
+              <en-icon slot="prefix" name="undo" size="inherit"></en-icon>
+              <span slot="label">Undo</span>
+            </en-button>
+            <en-button
+              variant="ghost"
+              size="small"
+              icon-only
               ?disabled=${!canRedo}
-              aria-label="↻ Redo"
               @click=${() => this.#store.redo()}
             >
-              ↻
-            </button>
-            <button
-              type="button"
-              class="micro-btn"
-              aria-pressed=${debugUiEnabled ? 'true' : 'false'}
-              @click=${() => {
+              <en-icon slot="prefix" name="redo" size="inherit"></en-icon>
+              <span slot="label">Redo</span>
+            </en-button>
+            <en-toggle-button
+              variant="ghost"
+              size="small"
+              .pressed=${debugUiEnabled}
+              @en-change=${() => {
                 this.#store.toggleDebugUi();
                 this.#persistPrefs();
               }}
             >
               Debug
-            </button>
+            </en-toggle-button>
           </div>
         </div>
 
@@ -2715,58 +2665,68 @@ export class IdeogramCanvasApp extends LitElement {
             class="stage-column"
             aria-label="Interactive WebGPU composition canvas"
           >
-            <div class="canvas-subbar" role="toolbar" aria-label="Canvas tools and viewport modes">
+            <div class="canvas-subbar" role="region" aria-label="Canvas tools and viewport modes">
               <div class="canvas-subbar-start">
-                <div class="tool-group" role="group" aria-label="Pointer and pan navigation">
+                <en-toolbar class="tool-group" label="Pointer and pan navigation">
                   ${navigationTools.map(
                     (t) => html`
-                      <button
-                        type="button"
+                      <en-toggle-button
                         id=${`tool-${t.id}`}
-                        class="tool-btn"
-                        aria-pressed=${activeTool === t.id ? 'true' : 'false'}
-                        title=${`${t.label} (${t.key})`}
-                        @click=${() => this.#store.setActiveTool(t.id)}
+                        variant="ghost"
+                        size="small"
+                        .pressed=${activeTool === t.id}
+                        @en-change=${(e: Event) =>
+                          handleExclusiveToggle(e, activeTool === t.id, () =>
+                            this.#store.setActiveTool(t.id),
+                          )}
                       >
-                        <span>${t.label}</span>
-                      </button>
+                        ${renderStudioIcon(t.icon, { slot: 'prefix' })}
+                        ${t.label}
+                      </en-toggle-button>
                     `,
                   )}
-                </div>
+                </en-toolbar>
 
-                <div class="tool-group" role="group" aria-label="Draw bounding box regions">
+                <en-toolbar class="tool-group" label="Draw bounding box regions">
                   ${creationTools.map(
                     (t) => html`
-                      <button
-                        type="button"
+                      <en-toggle-button
                         id=${`tool-${t.id}`}
-                        class="tool-btn"
-                        aria-pressed=${activeTool === t.id ? 'true' : 'false'}
-                        title=${`${t.label} (${t.key})`}
-                        @click=${() => this.#store.setActiveTool(t.id)}
+                        variant="ghost"
+                        size="small"
+                        .pressed=${activeTool === t.id}
+                        @en-change=${(e: Event) =>
+                          handleExclusiveToggle(e, activeTool === t.id, () =>
+                            this.#store.setActiveTool(t.id),
+                          )}
                       >
-                        <span>${t.label}</span>
-                      </button>
+                        ${renderStudioIcon(t.icon, { slot: 'prefix' })}
+                        ${t.label}
+                      </en-toggle-button>
                     `,
                   )}
-                </div>
+                </en-toolbar>
 
-                <div class="tool-group" role="group" aria-label="Color sampling and context menu">
-                  <button
-                    type="button"
+                <en-toolbar class="tool-group" label="Color sampling and context menu">
+                  <en-toggle-button
                     id="tool-eyedropper"
-                    class="tool-btn"
-                    aria-pressed=${activeTool === 'eyedropper' ? 'true' : 'false'}
-                    title="Sample color from canvas (I)"
-                    @click=${() => this.#store.setActiveTool('eyedropper')}
+                    variant="ghost"
+                    size="small"
+                    .pressed=${activeTool === 'eyedropper'}
+                    @en-change=${(e: Event) =>
+                      handleExclusiveToggle(e, activeTool === 'eyedropper', () =>
+                        this.#store.setActiveTool('eyedropper'),
+                      )}
                   >
-                    <span>Sample</span>
-                  </button>
-                  <button
-                    type="button"
+                    ${renderStudioIcon('eyedropper', { slot: 'prefix' })}
+                    Sample
+                  </en-toggle-button>
+
+                  <en-button
                     id="canvas-actions-menu-button"
-                    class="tool-btn"
-                    aria-haspopup="menu"
+                    variant="ghost"
+                    size="small"
+                    popup-role="menu"
                     @click=${(ev: MouseEvent) => {
                       const btn = ev.currentTarget as HTMLElement;
                       const rect = btn.getBoundingClientRect();
@@ -2792,69 +2752,72 @@ export class IdeogramCanvasApp extends LitElement {
                       );
                     }}
                   >
-                    <span>Actions ▾</span>
-                  </button>
-                </div>
+                    Actions
+                    <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
+                  </en-button>
+                </en-toolbar>
               </div>
 
               <div class="canvas-subbar-end">
                 ${
                   deconstruction.hasPlaceholderImage
                     ? html`
-                      <div
+                      <en-toolbar
                         class="tool-group"
-                        role="group"
-                        aria-label="Placeholder deconstruction view"
+                        label="Placeholder deconstruction view"
                         data-testid="placeholder-hud"
                       >
                         ${
                           deconstruction.placeholderDetachedReason
                             ? html`
-                              <button
-                                type="button"
-                                class="tool-btn"
-                                aria-pressed="false"
+                              <en-button
+                                variant="secondary"
+                                size="small"
                                 @click=${() => this.#store.setPlaceholderOverride('force-show')}
                               >
                                 Re-attach Image
-                              </button>
+                              </en-button>
                             `
                             : modes.map(
                                 (m) => html`
-                                  <button
-                                    type="button"
-                                    class="tool-btn"
-                                    aria-pressed=${deconstructionMode === m.id ? 'true' : 'false'}
-                                    @click=${() => this.#store.setDeconstructionMode(m.id)}
+                                  <en-toggle-button
+                                    variant="ghost"
+                                    size="small"
+                                    .pressed=${deconstructionMode === m.id}
+                                    @en-change=${(e: Event) =>
+                                      handleExclusiveToggle(e, deconstructionMode === m.id, () =>
+                                        this.#store.setDeconstructionMode(m.id),
+                                      )}
                                   >
                                     ${m.label}
-                                  </button>
+                                  </en-toggle-button>
                                 `,
                               )
                         }
-                      </div>
+                      </en-toolbar>
                     `
                     : html`
-                      <div class="tool-group" role="group" aria-label="Reference plate actions">
-                        <button
-                          type="button"
+                      <div class="action-cluster" role="group" aria-label="Reference plate actions">
+                        <en-button
                           id="load-sample-generation-button"
-                          class="tool-btn"
+                          variant="secondary"
+                          size="small"
                           @click=${this.#handleLoadSamplePlaceholder}
                         >
+                          ${renderStudioIcon('image', { slot: 'prefix' })}
                           Sample Plate
-                        </button>
-                        <button
-                          type="button"
+                        </en-button>
+                        <en-button
                           id="upload-reference-plate-button"
-                          class="tool-btn"
+                          variant="ghost"
+                          size="small"
                           @click=${() =>
                             this.renderRoot
                               .querySelector<HTMLInputElement>('#placeholder-upload-input')
                               ?.click()}
                         >
                           Import…
-                        </button>
+                        </en-button>
                         <input
                           id="placeholder-upload-input"
                           class="hidden-file-input"
@@ -2867,32 +2830,33 @@ export class IdeogramCanvasApp extends LitElement {
                     `
                 }
 
-                <div class="tool-group" role="group" aria-label="Zoom controls">
-                  <button
-                    type="button"
-                    class="tool-btn"
-                    aria-label="− Zoom out"
+                <en-toolbar class="tool-group" label="Zoom controls">
+                  <en-button
+                    variant="ghost"
+                    size="small"
+                    icon-only
                     @click=${() => this.#store.setZoom(zoom - 0.15)}
                   >
-                    −
-                  </button>
-                  <button
-                    type="button"
-                    class="tool-btn"
-                    aria-label=${`${Math.round(zoom * 100)}% — Reset zoom to fit`}
+                    ${renderStudioIcon('minus', { slot: 'prefix' })}
+                    <span slot="label">Zoom out</span>
+                  </en-button>
+                  <en-button
+                    variant="ghost"
+                    size="small"
                     @click=${() => this.#store.resetViewport()}
                   >
                     ${Math.round(zoom * 100)}%
-                  </button>
-                  <button
-                    type="button"
-                    class="tool-btn"
-                    aria-label="+ Zoom in"
+                  </en-button>
+                  <en-button
+                    variant="ghost"
+                    size="small"
+                    icon-only
                     @click=${() => this.#store.setZoom(zoom + 0.15)}
                   >
-                    +
-                  </button>
-                </div>
+                    ${renderStudioIcon('plus', { slot: 'prefix' })}
+                    <span slot="label">Zoom in</span>
+                  </en-button>
+                </en-toolbar>
               </div>
             </div>
 
@@ -2969,24 +2933,25 @@ export class IdeogramCanvasApp extends LitElement {
                       }
                     </div>
                     <div class="action-cluster">
-                      <button
-                        type="button"
-                        class="micro-btn"
-                        @click=${() => this.#store.select({ kind: 'json' })}
+                      <en-button
+                        variant="ghost"
+                        size="small"
+                        @click=${() => this.#store.setInspectorTab('json')}
                       >
                         JSON
-                      </button>
-                      <button
-                        type="button"
-                        class="micro-btn"
-                        aria-label="× Close debug telemetry"
+                      </en-button>
+                      <en-button
+                        variant="ghost"
+                        size="small"
+                        icon-only
                         @click=${() => {
                           this.#store.setDebugUiEnabled(false);
                           this.#persistPrefs();
                         }}
                       >
-                        ×
-                      </button>
+                        <en-icon slot="prefix" name="close" size="inherit"></en-icon>
+                        <span slot="label">Close debug telemetry</span>
+                      </en-button>
                     </div>
                   </div>
                 `
@@ -3035,20 +3000,20 @@ export class IdeogramCanvasApp extends LitElement {
             ></ideogram-jit-inspector>
           </aside>
         </div>
-
-        <en-context-menu
-          id="canvas-context-menu"
-          for="canvas-actions-menu-button"
-          label="Point-of-interaction canvas commands"
-          @en-action=${this.#handleMenuAction}
-        >
-          ${this.#renderContextMenuItems()}
-        </en-context-menu>
-
-        ${this.#renderPromptsDrawer(snap)}
-        ${this.#renderGenerationsDrawer(snap)}
-        ${this.#renderMobileLayersDrawer(snap)}
       </main>
+
+      <en-context-menu
+        id="canvas-context-menu"
+        for="canvas-actions-menu-button"
+        label="Point-of-interaction canvas commands"
+        @en-action=${this.#handleMenuAction}
+      >
+        ${this.#renderContextMenuItems()}
+      </en-context-menu>
+
+      ${this.#renderPromptsDrawer(snap)}
+      ${this.#renderGenerationsDrawer(snap)}
+      ${this.#renderMobileLayersDrawer(snap)}
 
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
         ${studio.announcement}

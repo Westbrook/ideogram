@@ -10,8 +10,10 @@ import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
 import { IdeogramPromptForm } from './ideogram-prompt-form.js';
 import { IdeogramStudioApp } from './ideogram-studio-app.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerIdeogramComponents(): void {
+  registerStudioIconComponent();
   if (!customElements.get('ideogram-budget-meter')) {
     customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
   }

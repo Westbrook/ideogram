@@ -6,8 +6,10 @@ import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerCanvasPageComponents(): void {
+  registerStudioIconComponent();
   if (!customElements.get('ideogram-budget-meter')) {
     customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
   }
