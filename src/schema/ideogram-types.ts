@@ -179,6 +179,59 @@ export interface IdeogramUploadedFileMeta {
   readonly sizeBytes: number;
 }
 
+export type TypographyFontFamily =
+  | 'sans-geometric'
+  | 'sans-grotesque'
+  | 'serif-editorial'
+  | 'serif-slab'
+  | 'display-condensed'
+  | 'script-handwritten'
+  | 'monospace'
+  | 'neon-tube';
+
+export type TypographyAlign = 'left' | 'center' | 'right';
+export type TypographyVerticalAlign = 'top' | 'middle' | 'bottom';
+export type TypographyLetterSpacing = 'tight' | 'normal' | 'wide' | 'ultra-wide';
+export type TypographyTreatment =
+  | 'clean-flat'
+  | 'letterpress-ink'
+  | 'embossed-foil'
+  | 'neon-glow'
+  | 'hand-painted'
+  | 'outlined-shadow';
+
+/**
+ * Authoring-only visual typography controls for `type: 'text'` elements.
+ * Processed into natural-language Ideogram 4.6 Dev prompting in `element.desc`
+ * (and bbox sizing/alignment) — never emitted as non-schema JSON caption keys.
+ */
+export interface ElementTypographyStyle {
+  readonly fontFamily: TypographyFontFamily;
+  /** Relative font size in 0..1000 canvas height units (clamped 16..180). */
+  readonly fontSize: number;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly uppercase: boolean;
+  readonly underline: boolean;
+  readonly align: TypographyAlign;
+  readonly verticalAlign: TypographyVerticalAlign;
+  readonly letterSpacing: TypographyLetterSpacing;
+  readonly treatment: TypographyTreatment;
+}
+
+export const DEFAULT_ELEMENT_TYPOGRAPHY: ElementTypographyStyle = Object.freeze({
+  fontFamily: 'sans-geometric',
+  fontSize: 64,
+  bold: true,
+  italic: false,
+  uppercase: false,
+  underline: false,
+  align: 'center',
+  verticalAlign: 'middle',
+  letterSpacing: 'normal',
+  treatment: 'clean-flat',
+});
+
 /**
  * Editable form draft representation for each compositional element.
  * Keeps stable client/form key identity and raw string inputs so invalid drafts remain inspectable.
@@ -194,6 +247,7 @@ export interface ElementFormDraft {
   readonly text: string;
   readonly desc: string;
   readonly colorPalette: readonly string[];
+  readonly typography?: ElementTypographyStyle;
 }
 
 export interface InstructionEntryFormDraft {
@@ -359,4 +413,28 @@ export interface IdeogramIntrospectionPackage {
     readonly savedMetaJson: string;
   };
   readonly completedAt: string;
+}
+
+/**
+ * Validated API payload envelope returned by `POST /api/generate` for non-local operations
+ * (`edit`, `remix`, `reframe`, `upscale`, `describe`), stored for immediate inspection,
+ * copying, downloading, and diagnostic debugging.
+ */
+export interface CompiledApiEnvelopeRecord {
+  readonly compiledAt: string;
+  readonly httpStatus: number;
+  readonly durationMs: number;
+  readonly operation: IdeogramOperation;
+  readonly model: string;
+  readonly width: number;
+  readonly height: number;
+  readonly steps: number;
+  readonly attachments: IdeogramFormDraft['attachments'];
+  readonly stats: PromptBudgetStats;
+  readonly warnings: readonly ValidationIssue[];
+  readonly prettyPrompt: string;
+  readonly compactPrompt: string;
+  readonly caption: IdeogramCaptionPayload;
+  readonly extendedApi?: ValidatedGenerationEnvelope['extendedApi'];
+  readonly hasSyntheticAttachments?: boolean;
 }

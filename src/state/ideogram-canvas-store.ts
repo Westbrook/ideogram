@@ -4,6 +4,7 @@ import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
   type ElementFormDraft,
+  type ElementTypographyStyle,
   type IdeogramBBox,
   type IdeogramFormDraft,
   type IdeogramIntrospectionPackage,
@@ -44,6 +45,7 @@ import {
   type PromptMutationLedger,
   parseElementBBox,
 } from './prompt-coherency.js';
+import { computeTypographyBBoxUpdate, resolveElementTypography } from './typography-helpers.js';
 import {
   type CanvasUiPreferences,
   DEFAULT_CANVAS_UI_PREFERENCES,
@@ -190,12 +192,44 @@ export interface CanvasDeconstructionPlan {
   readonly backgroundBokehStrength: number;
 }
 
+export interface PendingNormalizationProposal {
+  readonly id: string;
+  readonly sourceSignature: string;
+  readonly triggerReason: 'coherency' | 'typography' | 'spatial-edit';
+  readonly result: PromptNormalizationResult;
+  readonly createdAt: string;
+}
+
+export interface DiagnosticTraceEntry {
+  readonly id: string;
+  readonly timestamp: string;
+  readonly kind: 'generate' | 'job' | 'ollama' | 'system';
+  readonly method: string;
+  readonly endpoint: string;
+  readonly httpStatus: number | null;
+  readonly durationMs: number;
+  readonly summary: string;
+  readonly detail?: unknown;
+}
+
+export interface TypographySyncStatus {
+  readonly elementId: string;
+  readonly phase: 'idle' | 'syncing' | 'synced' | 'failed';
+  readonly provider?: string;
+  readonly model?: string;
+  readonly summary?: string;
+  readonly errorMessage?: string;
+}
+
 export interface NormalizationUiState {
   readonly phase: 'idle' | 'normalizing' | 'succeeded' | 'failed';
   readonly lastResult: PromptNormalizationResult | null;
   readonly previousDraftForUndo: IdeogramFormDraft | null;
   readonly previousLedgerForUndo: PromptMutationLedger | null;
   readonly errorMessage: string | null;
+  readonly proactiveBusy: boolean;
+  readonly pendingProposal: PendingNormalizationProposal | null;
+  readonly dismissedProposalSignatures: readonly string[];
 }
 
 export interface CanvasHistoryCheckpoint {
@@ -231,6 +265,8 @@ export interface IdeogramCanvasSnapshot {
   readonly featherRadius: number;
   readonly showBokehPreview: boolean;
   readonly showColorGradePreview: boolean;
+  readonly showBBoxTags: boolean;
+  readonly autoProposeNormalization: boolean;
   readonly appearance: StudioAppearancePreference;
   readonly leftPanelMode: LeftPanelDisclosureMode;
   readonly leftSplitPct: number;
@@ -255,6 +291,8 @@ export interface IdeogramCanvasSnapshot {
   readonly coherencyAdvisories: readonly PromptCoherencyAdvisory[];
   readonly ollamaStatus: OllamaServiceStatus;
   readonly normalization: NormalizationUiState;
+  readonly typographySyncStatus: TypographySyncStatus | null;
+  readonly diagnosticTrace: readonly DiagnosticTraceEntry[];
   readonly placeholderFrames: readonly CanvasPlaceholderFrame[];
   readonly activeFrameId: string | null;
   readonly compareFrameId: string | null;
@@ -364,6 +402,10 @@ export class IdeogramCanvasStore {
   readonly #debugUiEnabled = new Signal.State<boolean>(
     DEFAULT_CANVAS_UI_PREFERENCES.debugUiEnabled,
   );
+  readonly #showBBoxTags = new Signal.State<boolean>(DEFAULT_CANVAS_UI_PREFERENCES.showBBoxTags);
+  readonly #autoProposeNormalization = new Signal.State<boolean>(
+    DEFAULT_CANVAS_UI_PREFERENCES.autoProposeNormalization,
+  );
   readonly #coherencyPopoverOpen = new Signal.State<boolean>(false);
 
   readonly #zoom = new Signal.State<number>(1);
@@ -393,7 +435,13 @@ export class IdeogramCanvasStore {
     previousDraftForUndo: null,
     previousLedgerForUndo: null,
     errorMessage: null,
+    proactiveBusy: false,
+    pendingProposal: null,
+    dismissedProposalSignatures: [],
   });
+  readonly #typographySyncStatus = new Signal.State<TypographySyncStatus | null>(null);
+  readonly #diagnosticTrace = new Signal.State<readonly DiagnosticTraceEntry[]>([]);
+  #traceSeq = 0;
 
   readonly #placeholderFrames = new SignalArray<CanvasPlaceholderFrame>([]);
   readonly #activeFrameId = new Signal.State<string | null>(null);
@@ -906,6 +954,8 @@ export class IdeogramCanvasStore {
         featherRadius: this.#featherRadius.get(),
         showBokehPreview: this.#showBokehPreview.get(),
         showColorGradePreview: this.#showColorGradePreview.get(),
+        showBBoxTags: this.#showBBoxTags.get(),
+        autoProposeNormalization: this.#autoProposeNormalization.get(),
         appearance: this.#appearance.get(),
         leftPanelMode: this.#leftPanelMode.get(),
         leftSplitPct: this.#leftSplitPct.get(),
@@ -930,6 +980,8 @@ export class IdeogramCanvasStore {
         coherencyAdvisories: this.coherencyAdvisories.get(),
         ollamaStatus: this.#ollamaStatus.get(),
         normalization: this.#normalization.get(),
+        typographySyncStatus: this.#typographySyncStatus.get(),
+        diagnosticTrace: this.#diagnosticTrace.get(),
         placeholderFrames: Object.freeze(frames),
         activeFrameId,
         compareFrameId,
@@ -1113,6 +1165,8 @@ export class IdeogramCanvasStore {
       inspectorCollapsed: this.#inspectorCollapsed.get(),
       debugUiEnabled: this.#debugUiEnabled.get(),
       referenceStripHeightPx: this.#referenceStripHeightPx.get(),
+      showBBoxTags: this.#showBBoxTags.get(),
+      autoProposeNormalization: this.#autoProposeNormalization.get(),
     });
   }
 
@@ -1137,6 +1191,12 @@ export class IdeogramCanvasStore {
       this.#referenceStripHeightPx.set(
         Math.max(128, Math.min(360, Math.round(prefs.referenceStripHeightPx))),
       );
+    }
+    if (typeof prefs.showBBoxTags === 'boolean') {
+      this.#showBBoxTags.set(prefs.showBBoxTags);
+    }
+    if (typeof prefs.autoProposeNormalization === 'boolean') {
+      this.#autoProposeNormalization.set(prefs.autoProposeNormalization);
     }
   }
 
@@ -1214,6 +1274,26 @@ export class IdeogramCanvasStore {
 
   toggleDebugUi(): void {
     this.#debugUiEnabled.set(!this.#debugUiEnabled.get());
+  }
+
+  setShowBBoxTags(show: boolean): void {
+    this.#showBBoxTags.set(show);
+  }
+
+  toggleBBoxTags(): void {
+    this.#showBBoxTags.set(!this.#showBBoxTags.get());
+  }
+
+  setAutoProposeNormalization(enabled: boolean): void {
+    this.#autoProposeNormalization.set(enabled);
+    if (!enabled) {
+      const cur = this.#normalization.get();
+      this.#normalization.set({
+        ...cur,
+        proactiveBusy: false,
+        pendingProposal: null,
+      });
+    }
   }
 
   setSavedPrompts(records: readonly SavedPromptRecord[]): void {
@@ -1444,6 +1524,9 @@ export class IdeogramCanvasStore {
         previousDraftForUndo: null,
         previousLedgerForUndo: null,
         errorMessage: null,
+        proactiveBusy: false,
+        pendingProposal: null,
+        dismissedProposalSignatures: [],
       });
     });
   }
@@ -1671,9 +1754,63 @@ export class IdeogramCanvasStore {
     });
   }
 
+  computeCoherencySignature(): string {
+    const snap = this.snapshot.get();
+    const advisoryIds = snap.coherencyAdvisories
+      .map((a) => a.id)
+      .sort()
+      .join(',');
+    const instHash =
+      snap.studio.draft.operation === 'edit'
+        ? `${snap.studio.draft.instruction.highLevelInstruction}|${snap.studio.draft.instruction.contentChanges.length}|${snap.editDelta.totalEdits}`
+        : '';
+    return `${snap.studio.draft.operation}::${snap.studio.validation.compactPrompt}::${advisoryIds}::${instHash}`;
+  }
+
+  setProactiveNormalizationBusy(busy: boolean): void {
+    const cur = this.#normalization.get();
+    if (cur.proactiveBusy === busy) return;
+    this.#normalization.set({
+      ...cur,
+      proactiveBusy: busy,
+    });
+  }
+
+  setPendingNormalizationProposal(proposal: PendingNormalizationProposal | null): void {
+    const cur = this.#normalization.get();
+    this.#normalization.set({
+      ...cur,
+      proactiveBusy: false,
+      pendingProposal: proposal,
+    });
+  }
+
+  acceptPendingNormalizationProposal(): boolean {
+    const pending = this.#normalization.get().pendingProposal;
+    if (!pending) return false;
+    this.applyNormalizationResult(pending.result);
+    return true;
+  }
+
+  dismissPendingNormalizationProposal(): void {
+    const cur = this.#normalization.get();
+    const sig = cur.pendingProposal?.sourceSignature;
+    const nextDismissed =
+      sig && !cur.dismissedProposalSignatures.includes(sig)
+        ? Object.freeze([...cur.dismissedProposalSignatures.slice(-19), sig])
+        : cur.dismissedProposalSignatures;
+    this.#normalization.set({
+      ...cur,
+      proactiveBusy: false,
+      pendingProposal: null,
+      dismissedProposalSignatures: nextDismissed,
+    });
+  }
+
   applyNormalizationResult(result: PromptNormalizationResult): void {
     const previousDraft = structuredClone(this.studioStore.draft.get());
     const previousLedger = structuredClone(this.#ledger.get());
+    const cur = this.#normalization.get();
     this.#runAtomicTransaction(`Normalize prompt via ${result.model}`, () => {
       this.studioStore.replaceDraft(
         result.normalizedDraft,
@@ -1686,6 +1823,9 @@ export class IdeogramCanvasStore {
         previousDraftForUndo: previousDraft,
         previousLedgerForUndo: previousLedger,
         errorMessage: null,
+        proactiveBusy: false,
+        pendingProposal: null,
+        dismissedProposalSignatures: cur.dismissedProposalSignatures,
       });
     });
   }
@@ -1707,12 +1847,19 @@ export class IdeogramCanvasStore {
         }
       });
     }
+    const revertedSig = this.computeCoherencySignature();
+    const nextDismissed = norm.dismissedProposalSignatures.includes(revertedSig)
+      ? norm.dismissedProposalSignatures
+      : Object.freeze([...norm.dismissedProposalSignatures.slice(-19), revertedSig]);
     this.#normalization.set({
       phase: 'idle',
       lastResult: null,
       previousDraftForUndo: null,
       previousLedgerForUndo: null,
       errorMessage: null,
+      proactiveBusy: false,
+      pendingProposal: null,
+      dismissedProposalSignatures: nextDismissed,
     });
   }
 
@@ -2822,5 +2969,202 @@ export class IdeogramCanvasStore {
     this.#activeTool.set('select');
     this.studioStore.announce(`Added AI Magic ${element.type === 'text' ? 'Text' : 'Item'}.`);
     return createdId;
+  }
+
+  /**
+   * Updates visual typography controls on a `type: 'text'` element and proportionally
+   * updates its bounding box size when `fontSize` changes.
+   */
+  updateElementTypography(
+    elementId: string,
+    patch: Partial<ElementTypographyStyle>,
+    options?: { readonly syncBBox?: boolean },
+  ): ElementTypographyStyle | null {
+    const elements = this.studioStore.draft.get().caption.elements;
+    const idx = elements.findIndex((e) => e.id === elementId);
+    if (idx < 0) return null;
+    const el = elements[idx];
+    if (!el || el.type !== 'text') return null;
+
+    const prev = resolveElementTypography(el);
+    const next: ElementTypographyStyle = Object.freeze({
+      ...prev,
+      ...patch,
+      fontSize:
+        patch.fontSize !== undefined
+          ? Math.max(16, Math.min(180, Math.round(patch.fontSize)))
+          : prev.fontSize,
+    });
+
+    const bboxPatch =
+      options?.syncBBox !== false ? computeTypographyBBoxUpdate(el, prev, next) : null;
+
+    this.#runAtomicTransaction(`Customize text typography (#${idx + 1})`, () => {
+      this.studioStore.updateElement(idx, {
+        typography: next,
+        ...(bboxPatch ?? {}),
+      });
+    });
+
+    return next;
+  }
+
+  setTypographySyncStatus(status: TypographySyncStatus | null): void {
+    this.#typographySyncStatus.set(status);
+  }
+
+  /**
+   * Applies the LLM-generated typography description into `element.desc` without
+   * clobbering unrelated fields, preserving full Undo/Redo history.
+   */
+  applyTypographyPromptSync(
+    elementId: string,
+    desc: string,
+    meta: { readonly provider: string; readonly model: string; readonly summary: string },
+  ): boolean {
+    const elements = this.studioStore.draft.get().caption.elements;
+    const idx = elements.findIndex((e) => e.id === elementId);
+    if (idx < 0) return false;
+    const el = elements[idx];
+    if (!el || el.type !== 'text') return false;
+    const trimmed = desc.trim();
+    if (!trimmed) return false;
+
+    if (el.desc.trim() !== trimmed) {
+      this.#runAtomicTransaction(`Sync typography prompt (#${idx + 1})`, () => {
+        this.studioStore.updateElement(idx, { desc: trimmed });
+        this.studioStore.bumpFormRevision();
+      });
+    }
+
+    this.#typographySyncStatus.set({
+      elementId,
+      phase: 'synced',
+      provider: meta.provider,
+      model: meta.model,
+      summary: meta.summary,
+    });
+    return true;
+  }
+
+  recordDiagnosticTrace(entry: Omit<DiagnosticTraceEntry, 'id' | 'timestamp'>): void {
+    this.#traceSeq += 1;
+    const fullEntry: DiagnosticTraceEntry = Object.freeze({
+      ...entry,
+      id: `trace-${this.#traceSeq}`,
+      timestamp: new Date().toISOString(),
+    });
+    const next = [fullEntry, ...this.#diagnosticTrace.get()].slice(0, 25);
+    this.#diagnosticTrace.set(Object.freeze(next));
+  }
+
+  clearDiagnosticTrace(): void {
+    this.#diagnosticTrace.set([]);
+  }
+
+  /**
+   * Produces a structured, copyable diagnostic state dump for debugging compile,
+   * generation, attachment, Ollama sync, and canvas rendering behavior.
+   */
+  buildDebugStateDump(extra?: {
+    readonly gpuBackend?: string;
+    readonly pageUrl?: string;
+  }): Record<string, unknown> {
+    const snap = this.snapshot.get();
+    const { studio, normalization, deconstruction, editDelta, referenceAssets } = snap;
+    const attachments = studio.draft.attachments;
+    const allAttachmentMetas = [
+      ...attachments.referenceImages,
+      ...(attachments.maskImage ? [attachments.maskImage] : []),
+      ...attachments.styleReferenceImages,
+      ...attachments.characterReferenceImages,
+    ];
+    const syntheticPlaceholderAttachments = allAttachmentMetas.filter((m) => m.sizeBytes <= 64);
+
+    return {
+      capturedAt: new Date().toISOString(),
+      pageUrl: extra?.pageUrl ?? null,
+      gpuBackend: extra?.gpuBackend ?? null,
+      workflow: {
+        operation: studio.draft.operation,
+        localDiffusionBearSupport:
+          studio.draft.operation === 'generate' ? 'full-pixel-generation' : 'caption-compile-only',
+        runState: studio.runState,
+        announcement: studio.announcement,
+        presetId: studio.presetId,
+      },
+      validation: {
+        valid: studio.validation.valid,
+        errorCount: studio.validation.errors.length,
+        warningCount: studio.validation.warnings.length,
+        errors: studio.validation.errors,
+        warnings: studio.validation.warnings,
+        stats: studio.validation.stats,
+      },
+      services: {
+        diffusionBear: {
+          reachable: studio.modelsStatus.reachable,
+          baseUrl: studio.modelsStatus.baseUrl,
+          recommendedModel: studio.modelsStatus.recommendedModel,
+          error: studio.modelsStatus.error ?? null,
+        },
+        ollama: snap.ollamaStatus,
+      },
+      attachments: {
+        counts: {
+          referenceImages: attachments.referenceImages.length,
+          maskImage: attachments.maskImage ? 1 : 0,
+          styleReferenceImages: attachments.styleReferenceImages.length,
+          characterReferenceImages: attachments.characterReferenceImages.length,
+        },
+        details: attachments,
+        syntheticPlaceholderWarning:
+          syntheticPlaceholderAttachments.length > 0
+            ? `${syntheticPlaceholderAttachments.length} attachment(s) use 64-byte placeholder metadata rather than original uploaded binary bytes.`
+            : null,
+      },
+      canvas: {
+        selection: snap.selection,
+        inspectorTab: snap.inspectorTab,
+        inspectorCollapsed: snap.inspectorCollapsed,
+        activeTool: snap.activeTool,
+        zoom: snap.zoom,
+        showBBoxTags: snap.showBBoxTags,
+        elementsCount: studio.draft.caption.elements.length,
+        activeFrameId: snap.activeFrameId,
+        placeholderVisible: deconstruction.placeholderVisible,
+        placeholderDetachedReason: deconstruction.placeholderDetachedReason,
+        referenceAssetCount: referenceAssets.length,
+        editDeltaSummary: {
+          hasSourceBaseline: editDelta.hasSourceBaseline,
+          totalEdits: editDelta.totalEdits,
+          summaryItems: editDelta.summaryItems,
+        },
+      },
+      coherencyAndSync: {
+        autoProposeNormalization: snap.autoProposeNormalization,
+        advisoryCount: snap.coherencyAdvisories.length,
+        advisoryKinds: snap.coherencyAdvisories.map((a) => a.kind),
+        normalizationPhase: normalization.phase,
+        proactiveBusy: normalization.proactiveBusy,
+        hasPendingProposal: normalization.pendingProposal !== null,
+        pendingProposalSummary: normalization.pendingProposal?.result.summaryOfChanges ?? [],
+        typographySyncStatus: snap.typographySyncStatus,
+      },
+      lastCompiledEnvelope: studio.lastCompiledEnvelope,
+      latestResultSummary: studio.latestResult
+        ? {
+            imageId: studio.latestResult.imageId,
+            jobId: studio.latestResult.jobId,
+            operation: studio.latestResult.operation,
+            model: studio.latestResult.model,
+            width: studio.latestResult.width,
+            height: studio.latestResult.height,
+            seed: studio.latestResult.seed,
+            completedAt: studio.latestResult.completedAt,
+          }
+        : null,
+      recentTrace: snap.diagnosticTrace,
+    };
   }
 }

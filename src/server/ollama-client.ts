@@ -2,6 +2,7 @@ import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
   type ElementFormDraft,
+  type ElementTypographyStyle,
   type IdeogramBBox,
   type IdeogramFormDraft,
   type InstructionChangeType,
@@ -18,6 +19,12 @@ import {
   type RemovedElementRecord,
   tokenizeWords,
 } from '../state/prompt-coherency.js';
+import {
+  buildDeterministicTypographyDescription,
+  TYPOGRAPHY_FONT_OPTIONS,
+  TYPOGRAPHY_SPACING_OPTIONS,
+  TYPOGRAPHY_TREATMENT_OPTIONS,
+} from '../state/typography-helpers.js';
 
 export interface OllamaClientConfig {
   readonly baseUrl?: string;
@@ -101,6 +108,15 @@ export interface MagicElementPayload {
 export interface MagicElementResult {
   readonly element: MagicElementPayload;
   readonly rationale: string;
+  readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
+  readonly model: string;
+  readonly ollamaError?: string;
+}
+
+export interface TypographyPromptSyncResult {
+  readonly elementId: string;
+  readonly desc: string;
+  readonly summary: string;
   readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
   readonly model: string;
   readonly ollamaError?: string;
@@ -1634,7 +1650,166 @@ export class OllamaClient {
       clearTimeout(timer);
     }
   }
+
+  /**
+   * Translates visual typography controls (font family, font size, bold/italic/caps/underline,
+   * alignment, tracking, treatment, color, and bbox placement) into crisp natural-language
+   * Ideogram 4.6 Dev typography prompting for `element.desc` via Ollama (`qwen4:latest`),
+   * with immediate deterministic fallback when Ollama is unreachable.
+   */
+  async syncTypographyToPrompt(params: {
+    readonly draft: IdeogramFormDraft;
+    readonly elementId: string;
+    readonly text: string;
+    readonly existingDesc: string;
+    readonly typography: ElementTypographyStyle;
+    readonly bbox: IdeogramBBox | null;
+    readonly colorHex?: string | null;
+    readonly allowFallback?: boolean;
+    readonly timeoutMs?: number;
+  }): Promise<TypographyPromptSyncResult> {
+    const fontOpt =
+      TYPOGRAPHY_FONT_OPTIONS.find((f) => f.id === params.typography.fontFamily) ??
+      TYPOGRAPHY_FONT_OPTIONS[0];
+    const treatOpt =
+      TYPOGRAPHY_TREATMENT_OPTIONS.find((t) => t.id === params.typography.treatment) ??
+      TYPOGRAPHY_TREATMENT_OPTIONS[0];
+    const spacingOpt =
+      TYPOGRAPHY_SPACING_OPTIONS.find((s) => s.id === params.typography.letterSpacing) ??
+      TYPOGRAPHY_SPACING_OPTIONS[1];
+
+    const fallbackDesc = buildDeterministicTypographyDescription({
+      text: params.text,
+      existingDesc: params.existingDesc,
+      typography: params.typography,
+      bbox: params.bbox,
+      colorHex: params.colorHex,
+    });
+    const fallbackSummary = `Synced ${fontOpt?.label ?? params.typography.fontFamily} (${params.typography.fontSize}u${params.typography.bold ? ' bold' : ''}${params.typography.italic ? ' italic' : ''}, ${params.typography.align})`;
+
+    const systemPrompt = [
+      'You are an Ideogram 4.6 Dev typography prompt specialist.',
+      'Convert visual typography controls into a concise, vivid 1-2 sentence natural-language `desc` for a `type: "text"` element.',
+      'Hard rules:',
+      '1. Reflect EVERY active typography control faithfully: font family style, visual scale, bold/regular weight, italic slant, all-caps/case, underline, horizontal/vertical alignment, letter spacing, surface finish/treatment, and primary hex color if given.',
+      '2. Preserve any scene-specific surface context from existing_desc (e.g. printed on poster paper, mounted on brick wall, painted on wooden sign) while replacing outdated font/weight/alignment/treatment cues.',
+      '3. Keep the output concise (under 280 characters) and strictly descriptive — never output JSON or CSS syntax inside `desc`.',
+    ].join('\n');
+
+    const userPayload = {
+      verbatim_text: params.text,
+      existing_desc: params.existingDesc,
+      bbox: params.bbox,
+      spatial_zone: params.bbox ? describeBBoxRegion(params.bbox) : 'unboxed',
+      color_hex: params.colorHex ? normalizeHexColor(params.colorHex) : null,
+      typography_controls: {
+        font_family: fontOpt?.label ?? params.typography.fontFamily,
+        font_phrase: fontOpt?.promptPhrase ?? '',
+        font_size_units_of_1000: params.typography.fontSize,
+        bold: params.typography.bold,
+        italic: params.typography.italic,
+        uppercase: params.typography.uppercase,
+        underline: params.typography.underline,
+        align: params.typography.align,
+        vertical_align: params.typography.verticalAlign,
+        letter_spacing: spacingOpt?.promptPhrase ?? params.typography.letterSpacing,
+        surface_treatment: treatOpt?.promptPhrase ?? params.typography.treatment,
+      },
+      scene_context: {
+        high_level_description: params.draft.caption.highLevelDescription.slice(0, 260),
+        style_branch: params.draft.caption.styleBranch,
+        medium: params.draft.caption.medium,
+        lighting: params.draft.caption.lighting.slice(0, 140),
+      },
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 12000);
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({
+          model: this.normalizeModel,
+          stream: false,
+          think: false,
+          format: QWEN4_TYPOGRAPHY_SYNC_JSON_SCHEMA,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `Rewrite this text element's Ideogram 4.6 Dev visual description to match the typography controls:\n${JSON.stringify(userPayload)}`,
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new OllamaApiError(
+          `Ollama POST /api/chat (${this.normalizeModel}) returned HTTP ${response.status}: ${errBody.slice(0, 180) || response.statusText}`,
+          response.status >= 400 && response.status < 600 ? response.status : 502,
+        );
+      }
+
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly message?: { readonly content?: string };
+      };
+      const parsed = JSON.parse(data.message?.content ?? '{}') as Record<string, unknown>;
+      const desc =
+        typeof parsed.desc === 'string' && parsed.desc.trim().length >= 8
+          ? parsed.desc.trim()
+          : fallbackDesc;
+      const summary =
+        typeof parsed.summary === 'string' && parsed.summary.trim().length > 0
+          ? parsed.summary.trim()
+          : fallbackSummary;
+
+      return {
+        elementId: params.elementId,
+        desc,
+        summary,
+        provider: 'ollama-qwen4',
+        model: typeof data.model === 'string' ? data.model : this.normalizeModel,
+      };
+    } catch (error) {
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : `Could not connect to Ollama (${this.normalizeModel}) at ${this.baseUrl}.`;
+
+      if (params.allowFallback !== false) {
+        return {
+          elementId: params.elementId,
+          desc: fallbackDesc,
+          summary: `${fallbackSummary} (deterministic fallback)`,
+          provider: 'deterministic-fallback',
+          model: 'deterministic-typography-sync',
+          ollamaError: errMessage,
+        };
+      }
+      if (error instanceof OllamaApiError) throw error;
+      throw new OllamaApiError(errMessage, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }
+
+const QWEN4_TYPOGRAPHY_SYNC_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    desc: { type: 'string' },
+    summary: { type: 'string' },
+  },
+  required: ['desc', 'summary'],
+} as const;
 
 const QWEN4_EXPAND_OR_RESOLVE_JSON_SCHEMA = {
   type: 'object',

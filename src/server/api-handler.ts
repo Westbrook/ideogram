@@ -1,6 +1,7 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type {
   AspectRatioPreset,
+  ElementTypographyStyle,
   IdeogramBBox,
   IdeogramFormDraft,
   StyleBranch,
@@ -13,8 +14,10 @@ import {
   analyzePromptCoherency,
   createLedgerFromDraft,
   type PromptCoherencyAdvisory,
+  parseElementBBox,
   type RemovedElementRecord,
 } from '../state/prompt-coherency.js';
+import { resolveElementTypography } from '../state/typography-helpers.js';
 import {
   DiffusionBearApiError,
   DiffusionBearClient,
@@ -332,6 +335,51 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               error instanceof Error
                 ? error.message
                 : 'Failed to generate magic element via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
+    }
+
+    // 2h. Ollama qwen4:latest Typography Customization -> Prompt Sync (`POST /api/ollama/sync-typography`)
+    if (method === 'POST' && pathname === '/api/ollama/sync-typography') {
+      try {
+        const body = (await request.json()) as {
+          readonly draft?: IdeogramFormDraft;
+          readonly elementId?: string;
+          readonly typography?: Partial<ElementTypographyStyle>;
+          readonly allowFallback?: boolean;
+        };
+        if (!body.draft || !body.elementId) {
+          return jsonResponse({ error: 'Expected draft and elementId in JSON request body.' }, 400);
+        }
+        const element = body.draft.caption.elements.find((e) => e.id === body.elementId);
+        if (!element) {
+          return jsonResponse({ error: `Element ${body.elementId} not found in draft.` }, 404);
+        }
+        const resolvedTypography: ElementTypographyStyle = {
+          ...resolveElementTypography(element),
+          ...(body.typography ?? {}),
+        };
+        const synced = await ollamaClient.syncTypographyToPrompt({
+          draft: body.draft,
+          elementId: element.id,
+          text: element.text,
+          existingDesc: element.desc,
+          typography: resolvedTypography,
+          bbox: parseElementBBox(element),
+          colorHex: element.colorPalette[0] ?? null,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(synced, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to sync typography controls to prompt via Ollama qwen4:latest.',
           },
           code,
         );

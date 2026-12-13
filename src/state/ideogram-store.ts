@@ -3,6 +3,7 @@ import { SignalArray } from 'signal-utils/array';
 import { SignalObject } from 'signal-utils/object';
 import type {
   AspectRatioPreset,
+  CompiledApiEnvelopeRecord,
   DiffusionBearJobProgress,
   DiffusionBearModelsStatus,
   ElementFormDraft,
@@ -18,7 +19,7 @@ import type {
   PromptValidationResult,
   StyleBranch,
 } from '../schema/ideogram-types.js';
-import { ASPECT_RATIO_PRESETS } from '../schema/ideogram-types.js';
+import { ASPECT_RATIO_PRESETS, DEFAULT_ELEMENT_TYPOGRAPHY } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
 import { createFocusedPhotoStudioDraft, IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 
@@ -53,6 +54,7 @@ export interface IdeogramStudioSnapshot {
   readonly modelsStatus: DiffusionBearModelsStatus;
   readonly runState: GenerationRunState;
   readonly latestResult: IdeogramIntrospectionPackage | null;
+  readonly lastCompiledEnvelope: CompiledApiEnvelopeRecord | null;
   readonly history: readonly IdeogramIntrospectionPackage[];
   readonly announcement: string;
 }
@@ -135,6 +137,7 @@ export class IdeogramStudioStore {
     errorMessage: null,
   });
   readonly #latestResult = new Signal.State<IdeogramIntrospectionPackage | null>(null);
+  readonly #lastCompiledEnvelope = new Signal.State<CompiledApiEnvelopeRecord | null>(null);
   readonly #history = new SignalArray<IdeogramIntrospectionPackage>([]);
 
   #nextElementCounter = 20;
@@ -261,6 +264,7 @@ export class IdeogramStudioStore {
         modelsStatus: this.#modelsStatus.get(),
         runState: this.#runState.get(),
         latestResult: this.#latestResult.get(),
+        lastCompiledEnvelope: this.#lastCompiledEnvelope.get(),
         history: Object.freeze([...this.#history]),
         announcement: this.#announcement.get(),
       }),
@@ -521,6 +525,7 @@ export class IdeogramStudioStore {
       text: type === 'text' ? '' : '',
       desc: '',
       colorPalette: [],
+      typography: type === 'text' ? { ...DEFAULT_ELEMENT_TYPOGRAPHY } : undefined,
     });
     this.#announcement.set(
       `Added ${type === 'text' ? 'typography' : 'object'} element ${this.#elements.length}.`,
@@ -717,6 +722,10 @@ export class IdeogramStudioStore {
     this.#announcement.set(message);
   }
 
+  bumpFormRevision(): void {
+    this.#formRevision.set(this.#formRevision.get() + 1);
+  }
+
   setRunState(state: GenerationRunState, announcement?: string): void {
     this.#runState.set(state);
     if (announcement !== undefined) {
@@ -724,8 +733,27 @@ export class IdeogramStudioStore {
     }
   }
 
+  recordCompiledEnvelope(record: CompiledApiEnvelopeRecord, announcement?: string): void {
+    this.#lastCompiledEnvelope.set(record);
+    this.#runState.set({
+      phase: 'compiled',
+      jobId: null,
+      progress: null,
+      errorMessage: null,
+    });
+    this.#announcement.set(
+      announcement ??
+        `Compiled ${record.operation} API payload (${record.stats.compactChars} chars, ~${record.stats.estimatedTokens} tokens).`,
+    );
+  }
+
+  clearCompiledEnvelope(): void {
+    this.#lastCompiledEnvelope.set(null);
+  }
+
   recordGenerationResult(result: IdeogramIntrospectionPackage): void {
     this.#latestResult.set(result);
+    this.#lastCompiledEnvelope.set(null);
     this.#history.unshift(result);
     this.#runState.set({
       phase: 'succeeded',
