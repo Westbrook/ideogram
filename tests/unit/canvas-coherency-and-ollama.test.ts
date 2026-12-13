@@ -594,4 +594,212 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     expect(store.snapshot.get().inspectorTab).toBe('design');
     expect(store.snapshot.get().selectedElement?.id).toBe('el-2');
   });
+
+  it('syncs Reference Strip role toggles to draft.attachments, applies extracted palettes, and supports Undo/Redo', () => {
+    const store = new IdeogramCanvasStore({ draft: createFocusedPhotoStudioDraft() });
+
+    const asset = store.upsertReferenceAsset(
+      {
+        id: 'ref-editorial-1',
+        label: 'editorial-lighting.png',
+        fileName: 'editorial-lighting.png',
+        imageUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        width: 1024,
+        height: 1024,
+        mimeType: 'image/png',
+        sizeBytes: 180_000,
+        sourceKind: 'upload',
+        extractedPalette: ['#12161F', '#B85D3B', '#E3C178', '#F2ECE1'],
+      },
+      { makeActivePlate: true, initialRoles: ['style-ref'] },
+    );
+
+    expect(asset.id).toBe('ref-editorial-1');
+    expect(store.snapshot.get().studio.draft.attachments.styleReferenceImages).toEqual([
+      {
+        name: 'editorial-lighting.png',
+        mimeType: 'image/png',
+        sizeBytes: 180_000,
+      },
+    ]);
+
+    // Style Ref with unapplied palette raises a proactive suggestion
+    const styleSug = store.operationSuggestions
+      .get()
+      .find((s) => s.id === 'op:style-palette:ref-editorial-1');
+    expect(styleSug).toBeDefined();
+
+    // Apply extracted palette via suggestion action
+    store.applyOperationSuggestionAction(styleSug!.id, styleSug!.actions[0]!);
+    expect(store.studioStore.draft.get().caption.colorPalette).toEqual([
+      '#12161F',
+      '#B85D3B',
+      '#E3C178',
+      '#F2ECE1',
+    ]);
+
+    // Tag as Edit Source & Character Ref -> updates attachments and suggests Edit Image / Remix while in Create
+    store.toggleReferenceRole('ref-editorial-1', 'edit-source');
+    store.toggleReferenceRole('ref-editorial-1', 'character-ref');
+    expect(store.studioStore.draft.get().attachments.referenceImages.length).toBe(1);
+    expect(store.studioStore.draft.get().attachments.characterReferenceImages.length).toBe(1);
+    expect(
+      store.operationSuggestions
+        .get()
+        .some((s) => s.id === 'op:edit-source-assigned:ref-editorial-1'),
+    ).toBe(true);
+
+    // Undo reverts Character Ref and Edit Source cleanly
+    expect(store.undo()).toBe(true);
+    expect(store.studioStore.draft.get().attachments.characterReferenceImages.length).toBe(0);
+    expect(store.undo()).toBe(true);
+    expect(store.studioStore.draft.get().attachments.referenceImages.length).toBe(0);
+  });
+
+  it('compiles spatial canvas additions, moves, removals, and palette shifts into valid instruction_caption JSON', () => {
+    const sourceDraft = createFocusedPhotoStudioDraft();
+    const store = new IdeogramCanvasStore({ draft: structuredClone(sourceDraft) });
+
+    store.placeReferenceFrame({
+      id: 'frame-source-1',
+      label: 'Ceramics Source (1024×1024)',
+      imageUrl: '/samples/ceramics-studio-reference.jpg',
+      width: 1024,
+      height: 1024,
+      draftAtCapture: structuredClone(sourceDraft),
+      introspection: null,
+      isSyntheticDemo: true,
+    });
+
+    // 1. Move el-1 to right foreground, remove el-2, and add a new typography headline
+    store.applyElementSpatialPreset('el-1', 'right-third');
+    store.removeElementWithTracking('el-2');
+    store.addElementAtBBox('text', [80, 120, 220, 880], {
+      text: 'KILN NOTES',
+      desc: 'Crisp uppercase display serif headline centered at top.',
+    });
+
+    const delta = store.editDelta.get();
+    expect(delta.hasSourceBaseline).toBe(true);
+    expect(delta.movedCount).toBe(1);
+    expect(delta.removedCount).toBe(1);
+    expect(delta.addedCount).toBe(1);
+    expect(delta.elementBadges['el-1']).toBe('moved');
+
+    // Proactive suggestion surfaces editing over active plate
+    const plateSug = store.operationSuggestions
+      .get()
+      .find((s) => s.id === 'op:editing-active-plate:frame-source-1');
+    expect(plateSug).toBeDefined();
+
+    // Switch to Edit Image & sync spatial edits into instruction_caption
+    const syncedCount = store.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
+    expect(syncedCount).toBeGreaterThanOrEqual(3);
+
+    const updatedDraft = store.studioStore.draft.get();
+    expect(updatedDraft.operation).toBe('edit');
+    expect(updatedDraft.attachments.referenceImages.length).toBe(1);
+    expect(updatedDraft.instruction.contentChanges.some((c) => c.type === 'object_remove')).toBe(
+      true,
+    );
+    expect(updatedDraft.instruction.contentChanges.some((c) => c.type === 'object_replace')).toBe(
+      true,
+    );
+    expect(updatedDraft.instruction.contentChanges.some((c) => c.type === 'text_replace')).toBe(
+      true,
+    );
+    expect(updatedDraft.instruction.contentPreserved.length).toBeGreaterThan(0);
+
+    // Compiled Edit payload passes strict Ideogram 4.6 Dev schema validation
+    const validation = store.studioStore.validation.get();
+    expect(validation.valid).toBe(true);
+    const parsedJson = JSON.parse(validation.compactPrompt) as Record<string, unknown>;
+    expect(Object.keys(parsedJson)).toEqual(['instruction_caption']);
+  });
+
+  it('supports startNewGeneration across Blank scaffolds, Start from Image, Reframe suggestions, and A/B frame comparison', () => {
+    const store = new IdeogramCanvasStore({ draft: createFocusedPhotoStudioDraft() });
+
+    // 1. Blank empty canvas -> add first box -> composeSceneFromBoxes produces valid prompt
+    store.startNewGeneration({
+      startMode: 'blank',
+      blankScaffold: 'empty',
+      aspectPreset: '16:9',
+      styleBranch: 'art_style',
+      model: 'ideogram-4.6-dev-fp8',
+      steps: '18',
+      seed: '4040',
+    });
+
+    expect(store.studioStore.draft.get().generation.width).toBe('1344');
+    expect(store.studioStore.draft.get().generation.height).toBe('768');
+    expect(store.studioStore.draft.get().caption.styleBranch).toBe('art_style');
+    expect(store.studioStore.draft.get().caption.elements.length).toBe(0);
+
+    store.addElementAtBBox('obj', [180, 240, 840, 760], {
+      desc: 'Bold geometric risograph sun emblem in vermilion ink.',
+    });
+    store.composeSceneFromBoxes();
+    expect(store.studioStore.validation.get().valid).toBe(true);
+
+    // 2. Start from Image (intent: edit-source) places plate, sets Edit Image mode, and applies palette
+    store.startNewGeneration({
+      startMode: 'image',
+      blankScaffold: 'single-hero',
+      aspectPreset: '1:1',
+      styleBranch: 'photo',
+      model: 'ideogram-4.6-dev-fp8',
+      steps: '14',
+      seed: '',
+      imageAsset: {
+        id: 'start-img-1',
+        label: 'portrait-source.jpg',
+        fileName: 'portrait-source.jpg',
+        imageUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+        width: 1024,
+        height: 1024,
+        mimeType: 'image/jpeg',
+        sizeBytes: 210_000,
+        sourceKind: 'upload',
+        intent: 'edit-source',
+        extractedPalette: ['#151312', '#6E4F3A', '#D29B68', '#EFE6DA'],
+      },
+    });
+
+    expect(store.studioStore.draft.get().operation).toBe('edit');
+    expect(store.deconstruction.get().placeholderVisible).toBe(true);
+    expect(store.studioStore.draft.get().attachments.referenceImages[0]?.name).toBe(
+      'portrait-source.jpg',
+    );
+    expect(store.studioStore.draft.get().caption.colorPalette[0]).toBe('#151312');
+
+    // Changing aspect ratio relative to active 1024x1024 image raises Reframe suggestion
+    store.studioStore.setAspectPreset('16:9');
+    const reframeSug = store.operationSuggestions
+      .get()
+      .find((s) => s.recommendedOperation === 'reframe');
+    expect(reframeSug).toBeDefined();
+    store.applyOperationSuggestionAction(reframeSug!.id, reframeSug!.actions[0]!);
+    expect(store.studioStore.draft.get().operation).toBe('reframe');
+
+    // Register a second completed generation and activate A/B compare wipe against start-img-1
+    store.registerPlaceholderFrame(
+      {
+        id: 'gen-second-2',
+        label: 'gen-second-2 (1344×768)',
+        imageUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        width: 1344,
+        height: 768,
+        draftAtCapture: structuredClone(store.studioStore.draft.get()),
+        introspection: null,
+        isSyntheticDemo: false,
+      },
+      true,
+    );
+    store.setCompareFrameId('start-img-1');
+    expect(store.snapshot.get().compareFrame?.id).toBe('start-img-1');
+    // Toggling same frame ID again exits compare cleanly
+    store.setCompareFrameId('start-img-1');
+    expect(store.snapshot.get().compareFrame).toBeNull();
+  });
 });

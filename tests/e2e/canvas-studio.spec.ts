@@ -944,3 +944,123 @@ test('preserves selected canvas element across Inspector tabs, supports bbox Und
     'IndexedDB Saved Studio Aesthetics',
   );
 });
+
+test('supports New Generation workflow across Blank Canvas launchpad, Draft Scene from Boxes, and Start from Image with zero axe violations', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Open "+ New" Generation dialog and verify modal accessibility
+  await page.locator('#new-generation-button').locator('button').click();
+  const dialog = page.locator('#new-generation-dialog');
+  await expect(dialog.locator('dialog')).toBeVisible();
+
+  const dialogAxe = await new AxeBuilder({ page }).analyze();
+  expect(dialogAxe.violations).toEqual([]);
+
+  // 2. Choose Empty Frame + Art & Design + 16 steps -> verify empty-canvas launchpad appears
+  await page.locator('#new-gen-blank-scaffold').getByText('Empty Frame').click();
+  await page.locator('#new-gen-style-branch').getByText('Art & Design').click();
+  await page.locator('#new-gen-steps-input').locator('input').fill('16');
+  await page.locator('#confirm-new-generation-button').locator('button').click();
+
+  const launchpad = page.getByTestId('empty-canvas-launchpad');
+  await expect(launchpad).toBeVisible();
+
+  // Click "+ Headline + Subject" scaffold on empty canvas -> creates 2 boxes & composes scene narrative
+  await page.locator('#launchpad-poster-button').locator('button').click();
+  await expect(launchpad).toBeHidden();
+  await page.locator('#layer-btn-scene').locator('button').click();
+  const narrativeInput = page.locator('#field-high-level-description').locator('textarea');
+  await expect(narrativeInput).not.toHaveValue('');
+
+  // Clear narrative and click "Draft Scene from Boxes" in Scene & Camera
+  await narrativeInput.fill('');
+  await page.locator('#compose-scene-from-boxes-button').locator('button').click();
+  await expect(narrativeInput).toContainText('STUDIO EDITION');
+
+  // 3. Open "+ New" -> "Start from Image" with Sample Ceramics Plate & Edit Source intent
+  await page.locator('#new-generation-button').locator('button').click();
+  await page.locator('#new-gen-start-mode').getByText('Start from Image').click();
+  await page.locator('#new-gen-use-sample-button').locator('button').click();
+  await expect(page.getByTestId('new-gen-image-preview')).toBeVisible();
+  await page.locator('#confirm-new-generation-button').locator('button').click();
+
+  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Compile');
+  await expect(page.getByTestId('reference-role-controls')).toBeVisible();
+});
+
+test('guides Reference Strip role assignment, palette extraction, proactive operation suggestion, spatial instruction sync, and A/B generation comparison', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Load sample plate directly from the docked Reference Strip & extract its pixel palette into Style
+  await page.locator('#strip-load-sample-button').locator('button').click();
+  await expect(page.getByTestId('reference-role-controls')).toBeVisible();
+  await page.locator('#extract-apply-palette-button').locator('button').click();
+
+  const paletteCount = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: {
+        studioStore: { draft: { get: () => { caption: { colorPalette: readonly string[] } } } };
+      };
+    };
+    return app.store.studioStore.draft.get().caption.colorPalette.length;
+  });
+  expect(paletteCount).toBeGreaterThanOrEqual(4);
+
+  // 2. Select Element #1 and use 1-click Quick Spatial Placement ("Right Third")
+  const bbox1 = page.locator('#canvas-bbox-el-1');
+  await bbox1.click();
+  await page.locator('#field-element-0-place-right-third').locator('button').click();
+
+  // Verify live on-canvas "Moved" edit delta badge and proactive Operation Suggestion banner
+  await expect(bbox1.locator('.bbox-edit-badge')).toHaveText('Moved');
+  await expect(page.getByTestId('reference-edit-delta-badge')).toContainText('vs. source');
+  const suggestionBanner = page.getByTestId('operation-suggestion-banner');
+  await expect(suggestionBanner).toBeVisible();
+
+  // Verify single-window 100dvh layout & zero axe-core accessibility violations with Reference Strip + Suggestion Banner active
+  const viewportFit = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(viewportFit.scrollHeight).toBe(viewportFit.innerHeight);
+
+  const axeReport = await new AxeBuilder({ page }).analyze();
+  expect(axeReport.violations).toEqual([]);
+
+  // 3. Accept proactive suggestion ("Switch to Edit Image & Sync Rules") and compile the edit envelope
+  await suggestionBanner
+    .locator('en-button')
+    .filter({ hasText: 'Switch to Edit Image & Sync Rules' })
+    .locator('button')
+    .click();
+  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
+  // Boxes remain interactive on canvas in Edit Image mode!
+  await expect(bbox1).toBeVisible();
+
+  await page.locator('#canvas-generate-button').locator('button').click();
+  await expect(page.getByTestId('pretty-json-output')).toContainText('instruction_caption');
+
+  // 4. Switch to Create mode via topbar Workflow Mode switcher, generate an image, and toggle A/B Split Compare
+  await page.locator('#workflow-mode-trigger').locator('button').click();
+  await page.locator('#workflow-switch-generate').locator('button').click();
+  await expect(page.locator('#canvas-generate-button')).toContainText('Generate');
+
+  await page.locator('#canvas-generate-button').locator('button').click();
+  await expect
+    .poll(async () => page.locator('.asset-card').count(), { timeout: 10000 })
+    .toBeGreaterThanOrEqual(2);
+
+  await page.locator('#compare-ab-toggle').locator('button').click();
+  await expect(page.getByTestId('ab-compare-overlay')).toBeVisible();
+  await expect(page.getByTestId('ab-compare-badges')).toContainText('A ·');
+
+  await page.locator('#exit-ab-compare-button').locator('button').click();
+  await expect(page.getByTestId('ab-compare-overlay')).toBeHidden();
+});
