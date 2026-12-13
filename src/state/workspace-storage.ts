@@ -54,6 +54,7 @@ export interface CanvasUiPreferences {
   readonly inspectorBottomSplitPct: number;
   readonly inspectorCollapsed: boolean;
   readonly debugUiEnabled: boolean;
+  readonly referenceStripHeightPx: number;
 }
 
 export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze({
@@ -66,6 +67,7 @@ export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze(
   inspectorBottomSplitPct: 60,
   inspectorCollapsed: false,
   debugUiEnabled: false,
+  referenceStripHeightPx: 184,
 });
 
 const DB_NAME = 'ideogram-studio-workspace';
@@ -431,6 +433,11 @@ export function loadCanvasUiPreferences(): CanvasUiPreferences {
         typeof parsed.debugUiEnabled === 'boolean'
           ? parsed.debugUiEnabled
           : DEFAULT_CANVAS_UI_PREFERENCES.debugUiEnabled,
+      referenceStripHeightPx:
+        typeof parsed.referenceStripHeightPx === 'number' &&
+        Number.isFinite(parsed.referenceStripHeightPx)
+          ? Math.max(128, Math.min(360, Math.round(parsed.referenceStripHeightPx)))
+          : DEFAULT_CANVAS_UI_PREFERENCES.referenceStripHeightPx,
     });
   } catch {
     return DEFAULT_CANVAS_UI_PREFERENCES;

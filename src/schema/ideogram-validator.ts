@@ -512,7 +512,8 @@ export function validateCaptionPayload(raw: unknown): PromptValidationResult {
         fieldId: 'field-add-obj-element',
         path: 'compositional_deconstruction.elements',
         severity: 'error',
-        message: 'compositional_deconstruction.elements must contain at least 1 hero element.',
+        message:
+          'compositional_deconstruction.elements must contain at least 1 element (object or text).',
       });
     } else {
       elements = cdRecord.elements;

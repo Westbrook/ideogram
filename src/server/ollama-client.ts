@@ -1,12 +1,17 @@
-import type {
-  ElementFormDraft,
-  IdeogramFormDraft,
-  InstructionChangeType,
-  InstructionEntryFormDraft,
-  PromptValidationResult,
-  StyleBranch,
+import {
+  ASPECT_RATIO_PRESETS,
+  type AspectRatioPreset,
+  type ElementFormDraft,
+  type IdeogramBBox,
+  type IdeogramFormDraft,
+  type InstructionChangeType,
+  type InstructionEntryFormDraft,
+  type PromptValidationResult,
+  type StyleBranch,
+  type ValidationIssue,
 } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
+import { computeNextUnoccupiedBBox, describeBBoxRegion } from '../state/canvas-workflow-helpers.js';
 import {
   extractSalientKeywords,
   type PromptCoherencyAdvisory,
@@ -62,6 +67,40 @@ export interface PromptNormalizationResult {
   readonly validation: PromptValidationResult;
   readonly summaryOfChanges: readonly string[];
   readonly changedFields: readonly PromptNormalizationFieldDiff[];
+  readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
+  readonly model: string;
+  readonly ollamaError?: string;
+}
+
+export interface ValidationIssueResolutionResult {
+  readonly resolvedDraft: IdeogramFormDraft;
+  readonly validation: PromptValidationResult;
+  readonly summaryOfChanges: readonly string[];
+  readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
+  readonly model: string;
+  readonly ollamaError?: string;
+}
+
+export interface PromptExpansionResult {
+  readonly expandedDraft: IdeogramFormDraft;
+  readonly validation: PromptValidationResult;
+  readonly summaryOfChanges: readonly string[];
+  readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
+  readonly model: string;
+  readonly ollamaError?: string;
+}
+
+export interface MagicElementPayload {
+  readonly type: 'obj' | 'text';
+  readonly bbox: IdeogramBBox;
+  readonly text: string;
+  readonly desc: string;
+  readonly colorPalette: readonly string[];
+}
+
+export interface MagicElementResult {
+  readonly element: MagicElementPayload;
+  readonly rationale: string;
   readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
   readonly model: string;
   readonly ollamaError?: string;
@@ -1182,4 +1221,1069 @@ export class OllamaClient {
       clearTimeout(timer);
     }
   }
+
+  /**
+   * Resolves one or all Ideogram 4.6 Dev blocking validation errors using `qwen4:latest`
+   * by expanding the user's existing prompt context rather than overwriting it.
+   */
+  async resolveValidationIssues(params: {
+    readonly draft: IdeogramFormDraft;
+    readonly issuePaths?: readonly string[];
+    readonly allowFallback?: boolean;
+    readonly timeoutMs?: number;
+  }): Promise<ValidationIssueResolutionResult> {
+    const initialValidation = compileAndValidateFormDraft(params.draft);
+    const targetedErrors: readonly ValidationIssue[] =
+      params.issuePaths && params.issuePaths.length > 0
+        ? initialValidation.errors.filter(
+            (err) =>
+              params.issuePaths?.includes(err.path) || params.issuePaths?.includes(err.fieldId),
+          )
+        : initialValidation.errors;
+
+    if (targetedErrors.length === 0) {
+      return {
+        resolvedDraft: params.draft,
+        validation: initialValidation,
+        summaryOfChanges: ['Prompt already satisfies the selected Ideogram 4.6 Dev requirements.'],
+        provider: 'deterministic-fallback',
+        model: this.normalizeModel,
+      };
+    }
+
+    const systemPrompt = [
+      'You expand and repair Ideogram 4.6 Dev structured JSON prompts to fix blocking validation errors.',
+      'Hard rules:',
+      '1. Preserve every valid user-written phrase and expand from the existing narrative/style/elements rather than inventing unrelated subjects.',
+      '2. Only modify fields needed to resolve the listed validation issues (e.g. create positioned elements[] from high_level_description, derive background, fix invalid bboxes to integers 0 <= y_min < y_max <= 1000 and 0 <= x_min < x_max <= 1000, fix invalid #RRGGBB hexes, fill missing text copy, or shorten text if > 2048 tokens).',
+      '3. photo and art_style are mutually exclusive; honor the existing style_branch.',
+      '4. Every element bbox must be 4 integers [y_min, x_min, y_max, x_max] with y first.',
+      '5. Keep all color_palette entries as 6-digit uppercase #RRGGBB strings (1-16 global, 1-5 per element).',
+      '6. Return strictly valid JSON matching the provided schema.',
+    ].join('\n');
+
+    const userPayload = {
+      operation: params.draft.operation,
+      current_caption: {
+        high_level_description: params.draft.caption.highLevelDescription,
+        style_branch: params.draft.caption.styleBranch,
+        aesthetics: params.draft.caption.aesthetics,
+        lighting: params.draft.caption.lighting,
+        photo: params.draft.caption.photo,
+        medium: params.draft.caption.medium,
+        art_style: params.draft.caption.artStyle,
+        color_palette: params.draft.caption.colorPalette,
+        background: params.draft.caption.background,
+        elements: params.draft.caption.elements.map((el) => ({
+          id: el.id,
+          type: el.type,
+          bbox: el.bboxEnabled
+            ? [Number(el.yMin), Number(el.xMin), Number(el.yMax), Number(el.xMax)]
+            : null,
+          text: el.type === 'text' ? el.text : '',
+          desc: el.desc,
+          color_palette: el.colorPalette,
+        })),
+      },
+      current_instruction:
+        params.draft.operation === 'edit' ? params.draft.instruction.highLevelInstruction : '',
+      issues_to_resolve: targetedErrors.map((e) => ({
+        path: e.path,
+        field_id: e.fieldId,
+        message: e.message,
+      })),
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 28000);
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({
+          model: this.normalizeModel,
+          stream: false,
+          think: false,
+          format: QWEN4_EXPAND_OR_RESOLVE_JSON_SCHEMA,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `Resolve these Ideogram 4.6 Dev validation issues by expanding the user's current prompt:\n${JSON.stringify(userPayload)}`,
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new OllamaApiError(
+          `Ollama POST /api/chat (${this.normalizeModel}) returned HTTP ${response.status}: ${errBody.slice(0, 180) || response.statusText}`,
+          response.status >= 400 && response.status < 600 ? response.status : 502,
+        );
+      }
+
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly message?: { readonly content?: string };
+      };
+      const parsed = JSON.parse(data.message?.content ?? '{}') as Record<string, unknown>;
+      const merged = mergeLlmCaptionIntoDraft(params.draft, parsed, targetedErrors);
+      const patched = patchDeterministicEnvelopeIssues(merged, targetedErrors);
+      const validation = compileAndValidateFormDraft(patched);
+
+      // If any targeted issue still remains, finish it deterministically so the user isn't blocked
+      const finalDraft = targetedErrors.some((t) =>
+        validation.errors.some((e) => e.path === t.path),
+      )
+        ? applyDeterministicIssueResolution({
+            draft: patched,
+            issuePaths: targetedErrors.map((t) => t.path),
+          }).resolvedDraft
+        : patched;
+
+      const finalValidation = compileAndValidateFormDraft(finalDraft);
+      const rawSummary = Array.isArray(parsed.summary_of_changes)
+        ? parsed.summary_of_changes.filter(
+            (s): s is string => typeof s === 'string' && s.trim().length > 0,
+          )
+        : [];
+
+      return {
+        resolvedDraft: finalDraft,
+        validation: finalValidation,
+        summaryOfChanges:
+          rawSummary.length > 0
+            ? rawSummary
+            : [
+                `Resolved ${targetedErrors.length} Ideogram validation issue${targetedErrors.length === 1 ? '' : 's'} via ${this.normalizeModel}.`,
+              ],
+        provider: 'ollama-qwen4',
+        model: typeof data.model === 'string' ? data.model : this.normalizeModel,
+      };
+    } catch (error) {
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : `Could not connect to Ollama (${this.normalizeModel}) at ${this.baseUrl}.`;
+
+      if (params.allowFallback !== false) {
+        const fallback = applyDeterministicIssueResolution({
+          draft: params.draft,
+          issuePaths: params.issuePaths,
+        });
+        return {
+          ...fallback,
+          ollamaError: errMessage,
+        };
+      }
+      if (error instanceof OllamaApiError) throw error;
+      throw new OllamaApiError(errMessage, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Expands a short natural-language prompt (`Start from Prompt`) into a complete,
+   * strictly ordered Ideogram 4.6 Dev structured JSON draft with positioned elements.
+   */
+  async expandPromptToDraft(params: {
+    readonly prompt: string;
+    readonly aspectPreset?: AspectRatioPreset;
+    readonly styleBranch?: StyleBranch;
+    readonly model?: string;
+    readonly steps?: string;
+    readonly seed?: string;
+    readonly allowFallback?: boolean;
+    readonly timeoutMs?: number;
+  }): Promise<PromptExpansionResult> {
+    const cleanPrompt = params.prompt.trim();
+    const baseDraft = buildDeterministicExpandedDraft(params).expandedDraft;
+
+    const systemPrompt = [
+      'You expand a short creative idea into a complete Ideogram 4.6 Dev structured JSON composition.',
+      'Hard rules:',
+      '1. Honor the requested style_branch ("photo" or "art_style"); photo and art_style are mutually exclusive.',
+      '2. Write a rich 1-2 sentence high_level_description locking one physical 3D camera viewpoint, setting, and exact subject counts.',
+      '3. Write background describing base environment, ground, walls, sky, and ambient depth (never box spanning floors/walls as elements).',
+      '4. Create 2 to 4 well-composed elements with non-overlapping integer bboxes [y_min, x_min, y_max, x_max] (0..1000, y first), vivid tactile descriptions, and 2-3 #RRGGBB colors each.',
+      '5. Provide 5-6 uppercase 6-digit #RRGGBB hexes in color_palette spanning dark shadow floor to highlight.',
+      '6. Keep serialized JSON well under 5,500 chars and return valid JSON matching the schema.',
+    ].join('\n');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 28000);
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({
+          model: this.normalizeModel,
+          stream: false,
+          think: false,
+          format: QWEN4_EXPAND_OR_RESOLVE_JSON_SCHEMA,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: JSON.stringify({
+                user_idea: cleanPrompt,
+                style_branch: params.styleBranch ?? 'photo',
+                aspect_ratio: params.aspectPreset ?? '1:1',
+              }),
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new OllamaApiError(
+          `Ollama POST /api/chat (${this.normalizeModel}) returned HTTP ${response.status}: ${errBody.slice(0, 180) || response.statusText}`,
+          response.status >= 400 && response.status < 600 ? response.status : 502,
+        );
+      }
+
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly message?: { readonly content?: string };
+      };
+      const parsed = JSON.parse(data.message?.content ?? '{}') as Record<string, unknown>;
+      const merged = mergeLlmCaptionIntoDraft(baseDraft, parsed, null);
+      const validation = compileAndValidateFormDraft(merged);
+
+      const finalDraft = validation.valid
+        ? merged
+        : applyDeterministicIssueResolution({ draft: merged }).resolvedDraft;
+      const finalValidation = compileAndValidateFormDraft(finalDraft);
+
+      return {
+        expandedDraft: finalDraft,
+        validation: finalValidation,
+        summaryOfChanges: [
+          `Expanded "${cleanPrompt.slice(0, 60)}${cleanPrompt.length > 60 ? '…' : ''}" into ${finalDraft.caption.elements.length} positioned canvas elements via ${this.normalizeModel}.`,
+        ],
+        provider: 'ollama-qwen4',
+        model: typeof data.model === 'string' ? data.model : this.normalizeModel,
+      };
+    } catch (error) {
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : `Could not connect to Ollama (${this.normalizeModel}) at ${this.baseUrl}.`;
+
+      if (params.allowFallback !== false) {
+        const fallback = buildDeterministicExpandedDraft(params);
+        return {
+          ...fallback,
+          ollamaError: errMessage,
+        };
+      }
+      if (error instanceof OllamaApiError) throw error;
+      throw new OllamaApiError(errMessage, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Generates a single Magic Item (`obj`) or Magic Text (`text`) element via `qwen4:latest`.
+   * If `bbox` is omitted (1-click action), the LLM derives both size/position (`bbox`) and prompt properties;
+   * if `bbox` is provided (dragged on canvas), the LLM locks that geometry and derives spatial-aware prompt properties.
+   */
+  async generateMagicElement(params: {
+    readonly draft: IdeogramFormDraft;
+    readonly kind: 'obj' | 'text';
+    readonly idea?: string;
+    readonly bbox?: IdeogramBBox;
+    readonly allowFallback?: boolean;
+    readonly timeoutMs?: number;
+  }): Promise<MagicElementResult> {
+    const lockedBBox = params.bbox ? clampValidBBox(params.bbox) : undefined;
+    const zoneHint = lockedBBox ? describeBBoxRegion(lockedBBox) : 'open unoccupied area';
+
+    const systemPrompt = [
+      'You design a single Ideogram 4.6 Dev compositional element (type "obj" or "text") that fits seamlessly into an existing scene.',
+      'Hard rules:',
+      '1. Match the existing scene narrative, background, style, and color palette.',
+      '2. Enforce single-ownership: do not duplicate subjects already listed in existing_elements.',
+      '3. bbox must be 4 integers [y_min, x_min, y_max, x_max] with 0 <= y_min < y_max <= 1000 and 0 <= x_min < x_max <= 1000 (y first).',
+      '4. If locked_bbox is provided, return that exact bbox and describe how the element naturally inhabits that zone.',
+      '5. If locked_bbox is null, choose a natural size and position avoiding existing_elements bboxes.',
+      '6. If kind is "text", include a crisp, short verbatim "text" string (2-4 words) AND rich typographic styling in "desc".',
+      '7. Include 2-3 uppercase 6-digit #RRGGBB hex codes in color_palette harmonized with the scene.',
+    ].join('\n');
+
+    const userPayload = {
+      kind: params.kind,
+      user_idea: params.idea?.trim() ?? '',
+      locked_bbox: lockedBBox ?? null,
+      spatial_zone: zoneHint,
+      scene: {
+        high_level_description: params.draft.caption.highLevelDescription,
+        background: params.draft.caption.background,
+        style_branch: params.draft.caption.styleBranch,
+        lighting: params.draft.caption.lighting,
+        color_palette: params.draft.caption.colorPalette,
+        existing_elements: params.draft.caption.elements.map((el) => ({
+          type: el.type,
+          bbox: el.bboxEnabled
+            ? [Number(el.yMin), Number(el.xMin), Number(el.yMax), Number(el.xMax)]
+            : null,
+          text: el.text,
+          desc: el.desc,
+        })),
+      },
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 20000);
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({
+          model: this.normalizeModel,
+          stream: false,
+          think: false,
+          format: QWEN4_MAGIC_ELEMENT_JSON_SCHEMA,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `Design one Ideogram 4.6 Dev ${params.kind} element for this canvas:\n${JSON.stringify(userPayload)}`,
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new OllamaApiError(
+          `Ollama POST /api/chat (${this.normalizeModel}) returned HTTP ${response.status}: ${errBody.slice(0, 180) || response.statusText}`,
+          response.status >= 400 && response.status < 600 ? response.status : 502,
+        );
+      }
+
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly message?: { readonly content?: string };
+      };
+      const parsed = JSON.parse(data.message?.content ?? '{}') as Record<string, unknown>;
+      const fallbackEl = buildDeterministicMagicElement(params).element;
+      const derivedBBox = lockedBBox ?? parseLlmBBox(parsed.bbox) ?? fallbackEl.bbox;
+      const desc =
+        typeof parsed.desc === 'string' && parsed.desc.trim().length > 0
+          ? parsed.desc.trim()
+          : fallbackEl.desc;
+      const text =
+        params.kind === 'text'
+          ? typeof parsed.text === 'string' && parsed.text.trim().length > 0
+            ? parsed.text.trim()
+            : fallbackEl.text
+          : '';
+      const palette = cleanHexArray(parsed.color_palette, fallbackEl.colorPalette, 5);
+
+      return {
+        element: {
+          type: params.kind,
+          bbox: derivedBBox,
+          text,
+          desc,
+          colorPalette: palette,
+        },
+        rationale:
+          typeof parsed.rationale === 'string' && parsed.rationale.trim().length > 0
+            ? parsed.rationale.trim()
+            : `Placed ${params.kind === 'text' ? 'typography' : 'subject'} in ${describeBBoxRegion(derivedBBox)} via ${this.normalizeModel}.`,
+        provider: 'ollama-qwen4',
+        model: typeof data.model === 'string' ? data.model : this.normalizeModel,
+      };
+    } catch (error) {
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : `Could not connect to Ollama (${this.normalizeModel}) at ${this.baseUrl}.`;
+
+      if (params.allowFallback !== false) {
+        const fallback = buildDeterministicMagicElement(params);
+        return {
+          ...fallback,
+          ollamaError: errMessage,
+        };
+      }
+      if (error instanceof OllamaApiError) throw error;
+      throw new OllamaApiError(errMessage, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+const QWEN4_EXPAND_OR_RESOLVE_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    high_level_description: { type: 'string' },
+    high_level_instruction: { type: 'string' },
+    style_branch: { type: 'string', enum: ['photo', 'art_style'] },
+    aesthetics: { type: 'string' },
+    lighting: { type: 'string' },
+    photo: { type: 'string' },
+    medium: { type: 'string' },
+    art_style: { type: 'string' },
+    color_palette: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    background: { type: 'string' },
+    elements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          type: { type: 'string', enum: ['obj', 'text'] },
+          bbox: {
+            type: 'array',
+            items: { type: 'integer' },
+          },
+          text: { type: 'string' },
+          desc: { type: 'string' },
+          color_palette: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+        },
+        required: ['type', 'desc'],
+      },
+    },
+    summary_of_changes: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+  },
+  required: ['high_level_description', 'background', 'elements'],
+} as const;
+
+const QWEN4_MAGIC_ELEMENT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: ['obj', 'text'] },
+    bbox: {
+      type: 'array',
+      items: { type: 'integer' },
+    },
+    text: { type: 'string' },
+    desc: { type: 'string' },
+    color_palette: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    rationale: { type: 'string' },
+  },
+  required: ['type', 'bbox', 'desc', 'color_palette'],
+} as const;
+
+function clampValidBBox(raw: IdeogramBBox): IdeogramBBox {
+  const y0 = Math.max(0, Math.min(940, Math.round(raw[0])));
+  const x0 = Math.max(0, Math.min(940, Math.round(raw[1])));
+  const y1 = Math.max(y0 + 40, Math.min(1000, Math.round(raw[2])));
+  const x1 = Math.max(x0 + 40, Math.min(1000, Math.round(raw[3])));
+  return [y0, x0, y1, x1];
+}
+
+function parseLlmBBox(raw: unknown): IdeogramBBox | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null;
+  const nums = raw.map((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : NaN));
+  if (nums.some((n) => Number.isNaN(n))) return null;
+  return clampValidBBox([nums[0]!, nums[1]!, nums[2]!, nums[3]!]);
+}
+
+function cleanHexArray(raw: unknown, fallback: readonly string[], max: number): string[] {
+  if (!Array.isArray(raw)) return [...fallback].slice(0, max);
+  const cleaned = Array.from(
+    new Set(
+      raw
+        .filter((item): item is string => typeof item === 'string')
+        .map(normalizeHexColor)
+        .filter((c) => c.length === 7 && c.startsWith('#')),
+    ),
+  ).slice(0, max);
+  return cleaned.length > 0 ? cleaned : [...fallback].slice(0, max);
+}
+
+function mergeLlmCaptionIntoDraft(
+  baseDraft: IdeogramFormDraft,
+  parsed: Record<string, unknown>,
+  targetedErrors: readonly ValidationIssue[] | null,
+): IdeogramFormDraft {
+  const allTargets = targetedErrors === null;
+  const hasPath = (prefix: string) =>
+    allTargets || targetedErrors.some((e) => e.path === prefix || e.path.startsWith(prefix));
+
+  const branch: StyleBranch =
+    parsed.style_branch === 'art_style'
+      ? 'art_style'
+      : parsed.style_branch === 'photo'
+        ? 'photo'
+        : baseDraft.caption.styleBranch;
+
+  const existingById = new Map(baseDraft.caption.elements.map((e) => [e.id, e]));
+  const rawEls = Array.isArray(parsed.elements) ? parsed.elements : null;
+  const shouldUpdateElements =
+    allTargets ||
+    hasPath('compositional_deconstruction.elements') ||
+    hasPath('elements[') ||
+    hasPath('prompt');
+
+  const nextElements: ElementFormDraft[] =
+    shouldUpdateElements && rawEls && rawEls.length > 0
+      ? rawEls.map((rawEl, idx) => {
+          const rec = (rawEl && typeof rawEl === 'object' ? rawEl : {}) as Record<string, unknown>;
+          const id =
+            typeof rec.id === 'string' && rec.id.trim()
+              ? rec.id.trim()
+              : (baseDraft.caption.elements[idx]?.id ?? `el-ai-${idx + 1}`);
+          const prev = existingById.get(id) ?? baseDraft.caption.elements[idx];
+          const elType = rec.type === 'text' ? 'text' : (prev?.type ?? 'obj');
+          const parsedBBox = parseLlmBBox(rec.bbox);
+          const fallbackBBox: IdeogramBBox =
+            prev && prev.bboxEnabled
+              ? clampValidBBox([
+                  Number(prev.yMin) || 200,
+                  Number(prev.xMin) || 200,
+                  Number(prev.yMax) || 800,
+                  Number(prev.xMax) || 800,
+                ])
+              : computeNextUnoccupiedBBox(baseDraft.caption.elements.slice(0, idx), elType);
+          const bbox = parsedBBox ?? fallbackBBox;
+
+          return {
+            id,
+            type: elType,
+            bboxEnabled: prev ? prev.bboxEnabled || parsedBBox !== null : true,
+            yMin: String(bbox[0]),
+            xMin: String(bbox[1]),
+            yMax: String(bbox[2]),
+            xMax: String(bbox[3]),
+            text:
+              elType === 'text'
+                ? typeof rec.text === 'string' && rec.text.trim()
+                  ? rec.text.trim()
+                  : prev?.text.trim() || 'HEADLINE'
+                : '',
+            desc:
+              typeof rec.desc === 'string' && rec.desc.trim()
+                ? rec.desc.trim()
+                : prev?.desc.trim() || 'Primary scene subject with clear tactile material cues.',
+            colorPalette: cleanHexArray(
+              rec.color_palette,
+              prev?.colorPalette.length
+                ? prev.colorPalette
+                : baseDraft.caption.colorPalette.slice(0, 3),
+              5,
+            ),
+          };
+        })
+      : [...baseDraft.caption.elements];
+
+  return {
+    ...baseDraft,
+    caption: {
+      ...baseDraft.caption,
+      highLevelDescription:
+        (allTargets || hasPath('high_level_description') || hasPath('prompt')) &&
+        typeof parsed.high_level_description === 'string' &&
+        parsed.high_level_description.trim()
+          ? parsed.high_level_description.trim()
+          : baseDraft.caption.highLevelDescription,
+      styleBranch: allTargets ? branch : baseDraft.caption.styleBranch,
+      aesthetics:
+        allTargets && typeof parsed.aesthetics === 'string' && parsed.aesthetics.trim()
+          ? parsed.aesthetics.trim()
+          : baseDraft.caption.aesthetics,
+      lighting:
+        allTargets && typeof parsed.lighting === 'string' && parsed.lighting.trim()
+          ? parsed.lighting.trim()
+          : baseDraft.caption.lighting,
+      photo:
+        (allTargets ? branch : baseDraft.caption.styleBranch) === 'photo'
+          ? allTargets && typeof parsed.photo === 'string' && parsed.photo.trim()
+            ? parsed.photo.trim()
+            : baseDraft.caption.photo
+          : '',
+      medium:
+        allTargets && typeof parsed.medium === 'string' && parsed.medium.trim()
+          ? parsed.medium.trim()
+          : baseDraft.caption.medium,
+      artStyle:
+        (allTargets ? branch : baseDraft.caption.styleBranch) === 'art_style'
+          ? allTargets && typeof parsed.art_style === 'string' && parsed.art_style.trim()
+            ? parsed.art_style.trim()
+            : baseDraft.caption.artStyle
+          : '',
+      colorPalette:
+        allTargets || hasPath('style_description.color_palette')
+          ? cleanHexArray(parsed.color_palette, baseDraft.caption.colorPalette, 16)
+          : baseDraft.caption.colorPalette,
+      background:
+        (allTargets || hasPath('compositional_deconstruction.background') || hasPath('prompt')) &&
+        typeof parsed.background === 'string' &&
+        parsed.background.trim()
+          ? parsed.background.trim()
+          : baseDraft.caption.background,
+      elements: nextElements,
+    },
+    instruction:
+      hasPath('instruction_caption') &&
+      typeof parsed.high_level_instruction === 'string' &&
+      parsed.high_level_instruction.trim()
+        ? {
+            ...baseDraft.instruction,
+            highLevelInstruction: parsed.high_level_instruction.trim(),
+          }
+        : baseDraft.instruction,
+  };
+}
+
+function patchDeterministicEnvelopeIssues(
+  draft: IdeogramFormDraft,
+  issues: readonly ValidationIssue[],
+): IdeogramFormDraft {
+  const paths = new Set(issues.map((i) => i.path));
+  const generation = { ...draft.generation };
+
+  if (paths.has('generation.width')) {
+    const w = Number.parseInt(generation.width, 10);
+    generation.width = String(Number.isFinite(w) ? Math.max(256, Math.min(2048, w)) : 1024);
+  }
+  if (paths.has('generation.height')) {
+    const h = Number.parseInt(generation.height, 10);
+    generation.height = String(Number.isFinite(h) ? Math.max(256, Math.min(2048, h)) : 1024);
+  }
+  if (paths.has('generation.steps')) {
+    generation.steps = '12';
+  }
+  if (paths.has('generation.seed')) {
+    generation.seed = '';
+  }
+  if (paths.has('generation.magic_prompt')) {
+    generation.magicPrompt = false;
+  }
+  if (paths.has('generation.num_images')) {
+    generation.numImages = '1';
+  }
+  return { ...draft, generation };
+}
+
+/**
+ * Context-aware deterministic resolver used when Ollama (`qwen4:latest`) is offline,
+ * expanding whatever scene/style/element prose the user already wrote to fix blocking issues.
+ */
+export function applyDeterministicIssueResolution(params: {
+  readonly draft: IdeogramFormDraft;
+  readonly issuePaths?: readonly string[];
+}): ValidationIssueResolutionResult {
+  const initialValidation = compileAndValidateFormDraft(params.draft);
+  const targeted =
+    params.issuePaths && params.issuePaths.length > 0
+      ? initialValidation.errors.filter(
+          (err) =>
+            params.issuePaths?.includes(err.path) || params.issuePaths?.includes(err.fieldId),
+        )
+      : initialValidation.errors;
+
+  if (targeted.length === 0) {
+    return {
+      resolvedDraft: params.draft,
+      validation: initialValidation,
+      summaryOfChanges: ['No matching blocking issues remain.'],
+      provider: 'deterministic-fallback',
+      model: 'qwen4:latest (local deterministic fallback)',
+    };
+  }
+
+  let next = patchDeterministicEnvelopeIssues(structuredClone(params.draft), targeted);
+  const summaries: string[] = [];
+  const hasTarget = (pathPrefix: string) =>
+    targeted.some((e) => e.path === pathPrefix || e.path.startsWith(pathPrefix));
+
+  const narrative = next.caption.highLevelDescription.trim();
+  const basePalette = next.caption.colorPalette
+    .map(normalizeHexColor)
+    .filter((c) => c.length === 7 && c.startsWith('#'));
+  const fallbackPalette =
+    basePalette.length > 0 ? basePalette : ['#181B20', '#4A5546', '#9C7B58', '#D8BE96', '#F4EEE2'];
+
+  if (hasTarget('high_level_description') && !next.caption.highLevelDescription.trim()) {
+    const elLead = next.caption.elements[0]?.desc.trim();
+    const bgLead = next.caption.background.trim();
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        highLevelDescription: elLead
+          ? `Three-quarter eye-level view focusing on ${elLead.replace(/\.$/, '')}${bgLead ? ` set against ${bgLead.replace(/\.$/, '')}` : ''}.`
+          : 'Balanced eye-level composition framing the primary subject with crisp material texture and directional natural light.',
+      },
+    };
+    summaries.push('Expanded high_level_description from current canvas composition.');
+  }
+
+  if (hasTarget('compositional_deconstruction.background') && !next.caption.background.trim()) {
+    const settingSeed = narrative
+      ? `Natural surrounding environment and atmospheric depth matching: ${narrative.replace(/\.$/, '')}, rendered seamlessly behind the primary subjects.`
+      : 'Clean continuous background environment with natural perspective, subtle texture, and soft depth-of-field separation.';
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        background: settingSeed,
+      },
+    };
+    summaries.push('Expanded compositional_deconstruction.background from scene context.');
+  }
+
+  if (hasTarget('compositional_deconstruction.elements') && next.caption.elements.length === 0) {
+    const keywords = extractSalientKeywords(narrative, 8);
+    const subjectPhrase = narrative
+      ? narrative.replace(/\.$/, '')
+      : keywords.length > 0
+        ? keywords.slice(0, 4).join(' ')
+        : 'primary hero subject';
+    const heroBox = computeNextUnoccupiedBBox([], 'obj');
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        elements: [
+          {
+            id: `el-resolved-${Date.now().toString(36)}`,
+            type: 'obj',
+            bboxEnabled: true,
+            yMin: String(heroBox[0]),
+            xMin: String(heroBox[1]),
+            yMax: String(heroBox[2]),
+            xMax: String(heroBox[3]),
+            text: '',
+            desc: `Primary focal subject derived from the scene narrative: ${subjectPhrase}, rendered with distinct silhouette, tactile surface detail, and clear directional lighting.`,
+            colorPalette: fallbackPalette.slice(0, 3),
+          },
+        ],
+      },
+    };
+    summaries.push('Created a positioned primary element from your scene narrative.');
+  }
+
+  if (hasTarget('style_description.color_palette')) {
+    const fixedStylePalette = next.caption.colorPalette
+      .map(normalizeHexColor)
+      .filter((c) => c.length === 7 && c.startsWith('#'))
+      .slice(0, 16);
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        colorPalette: fixedStylePalette.length > 0 ? fixedStylePalette : fallbackPalette,
+      },
+    };
+    summaries.push(
+      'Normalized style_description.color_palette to valid 6-digit #RRGGBB hex codes.',
+    );
+  }
+
+  if (hasTarget('elements[')) {
+    const fixedElements = next.caption.elements.map((el, idx) => {
+      const prefix = `elements[${idx + 1}]`;
+      if (!hasTarget(prefix)) return el;
+      const updated = { ...el };
+      if (!updated.desc.trim()) {
+        updated.desc =
+          updated.type === 'text'
+            ? `Clean high-contrast display typography reading "${updated.text.trim() || 'TITLE'}" harmonized with scene lighting.`
+            : `Detailed scene subject positioned in the ${describeBBoxRegion(
+                computeNextUnoccupiedBBox(next.caption.elements.slice(0, idx), 'obj'),
+              )} with realistic texture.`;
+      }
+      if (updated.type === 'text' && !updated.text.trim()) {
+        const kw = extractSalientKeywords(narrative || updated.desc, 2);
+        updated.text = kw.length > 0 ? kw.join(' ').toUpperCase() : 'STUDIO TITLE';
+      }
+      if (updated.bboxEnabled) {
+        const y0 = Number.parseInt(updated.yMin, 10);
+        const x0 = Number.parseInt(updated.xMin, 10);
+        const y1 = Number.parseInt(updated.yMax, 10);
+        const x1 = Number.parseInt(updated.xMax, 10);
+        const safeBox = clampValidBBox([
+          Number.isFinite(y0) ? y0 : 200,
+          Number.isFinite(x0) ? x0 : 200,
+          Number.isFinite(y1) ? y1 : 800,
+          Number.isFinite(x1) ? x1 : 800,
+        ]);
+        updated.yMin = String(safeBox[0]);
+        updated.xMin = String(safeBox[1]);
+        updated.yMax = String(safeBox[2]);
+        updated.xMax = String(safeBox[3]);
+      }
+      const cleanElPalette = updated.colorPalette
+        .map(normalizeHexColor)
+        .filter((c) => c.length === 7 && c.startsWith('#'))
+        .slice(0, 5);
+      updated.colorPalette = cleanElPalette;
+      return updated;
+    });
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        elements: fixedElements,
+      },
+    };
+    summaries.push(
+      'Repaired missing element descriptions, text copy, palettes, or bounding-box coordinates.',
+    );
+  }
+
+  if (hasTarget('instruction_caption') && !next.instruction.highLevelInstruction.trim()) {
+    next = {
+      ...next,
+      instruction: {
+        ...next.instruction,
+        highLevelInstruction:
+          narrative ||
+          'Apply the requested edits cleanly while preserving the untouched composition, camera angle, and lighting.',
+      },
+    };
+    summaries.push('Populated instruction_caption.high_level_instruction.');
+  }
+
+  if (hasTarget('prompt')) {
+    next = {
+      ...next,
+      caption: {
+        ...next.caption,
+        highLevelDescription: next.caption.highLevelDescription.slice(0, 420),
+        background: next.caption.background.slice(0, 420),
+        elements: next.caption.elements.map((el) => ({
+          ...el,
+          desc: el.desc.slice(0, 260),
+          colorPalette: el.colorPalette.slice(0, 3),
+        })),
+      },
+    };
+    summaries.push(
+      'Trimmed verbose descriptions to fit within Ideogram 4.6 Dev 2,048-token budget.',
+    );
+  }
+
+  const validation = compileAndValidateFormDraft(next);
+  return {
+    resolvedDraft: next,
+    validation,
+    summaryOfChanges:
+      summaries.length > 0 ? summaries : ['Resolved blocking Ideogram validation issues.'],
+    provider: 'deterministic-fallback',
+    model: 'qwen4:latest (local deterministic fallback)',
+  };
+}
+
+/**
+ * Deterministic prompt-to-draft expander used when local Ollama is offline.
+ */
+export function buildDeterministicExpandedDraft(params: {
+  readonly prompt: string;
+  readonly aspectPreset?: AspectRatioPreset;
+  readonly styleBranch?: StyleBranch;
+  readonly model?: string;
+  readonly steps?: string;
+  readonly seed?: string;
+}): PromptExpansionResult {
+  const cleanPrompt =
+    params.prompt.trim() || 'Sunlit architectural studio desk with ceramic vessel and warm shadows';
+  const aspect =
+    ASPECT_RATIO_PRESETS.find((p) => p.preset === (params.aspectPreset ?? '1:1')) ??
+    ASPECT_RATIO_PRESETS[0]!;
+  const isArt = params.styleBranch === 'art_style';
+  const basePalette = isArt
+    ? ['#141824', '#2F4858', '#C85A32', '#E5B769', '#F4EFE6']
+    : ['#121417', '#3E4A3D', '#8C6D4F', '#D4B483', '#F2E9DC'];
+
+  const clauses = cleanPrompt
+    .split(/(?:\bwith\b|\bunder\b|\bin front of\b|\bbeside\b|,)/i)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 3);
+
+  const primarySubject = clauses[0] ?? cleanPrompt;
+  const secondaryDetail = clauses[1] ?? '';
+
+  const elements: ElementFormDraft[] = [
+    {
+      id: 'el-prompt-1',
+      type: 'obj',
+      bboxEnabled: true,
+      yMin: '240',
+      xMin: '180',
+      yMax: '840',
+      xMax: '740',
+      text: '',
+      desc: `${primarySubject.charAt(0).toUpperCase()}${primarySubject.slice(1).replace(/\.$/, '')}, rendered as the crisp hero focal subject with rich tactile surface detail and natural perspective.`,
+      colorPalette: [basePalette[1]!, basePalette[2]!, basePalette[3]!],
+    },
+  ];
+
+  if (secondaryDetail) {
+    elements.push({
+      id: 'el-prompt-2',
+      type: 'obj',
+      bboxEnabled: true,
+      yMin: '110',
+      xMin: '540',
+      yMax: '620',
+      xMax: '930',
+      text: '',
+      desc: `Supporting environmental element framing the scene: ${secondaryDetail.replace(/\.$/, '')}, positioned cleanly in the upper-right midground.`,
+      colorPalette: [basePalette[0]!, basePalette[2]!, basePalette[4]!],
+    });
+  }
+
+  const expandedDraft: IdeogramFormDraft = {
+    operation: 'generate',
+    generation: {
+      model: params.model || 'ideogram-4.6-dev-fp8',
+      aspectPreset: aspect.preset,
+      width: String(aspect.width),
+      height: String(aspect.height),
+      steps: params.steps || '12',
+      seed: params.seed ?? '',
+      magicPrompt: false,
+      renderingSpeed: 'DEFAULT',
+      numImages: '1',
+      negativePrompt: '',
+      apiStyleType: 'AUTO',
+      imageWeight: '',
+    },
+    caption: {
+      highLevelDescription: isArt
+        ? `Editorial art composition illustrating ${cleanPrompt.replace(/\.$/, '')}, balanced with crisp silhouette hierarchy and intentional negative space.`
+        : `Three-quarter eye-level 35mm photograph capturing ${cleanPrompt.replace(/\.$/, '')}, with grounded physical depth and directional natural light.`,
+      styleEnabled: true,
+      styleBranch: isArt ? 'art_style' : 'photo',
+      aesthetics: isArt
+        ? 'Curated editorial print finish, crisp shape hierarchy, refined paper texture'
+        : 'Tactile documentary realism, subtle film grain, authentic surface patina',
+      lighting: isArt
+        ? 'Layered directional illustration lighting with clear tonal value separation'
+        : 'Directional golden natural key light casting soft grounded shadows with natural falloff',
+      photo: isArt
+        ? ''
+        : '35mm documentary lens at f/2.8, sharp focal plane on primary subjects, gentle background bokeh',
+      medium: isArt ? 'editorial illustration' : 'photograph',
+      artStyle: isArt
+        ? 'Contemporary editorial vector and gouache illustration with clean edge definition'
+        : '',
+      colorPalette: basePalette,
+      background: `Expansive atmospheric environment and ground plane supporting ${cleanPrompt.replace(/\.$/, '')}, smoothly separating into soft background depth.`,
+      elements,
+    },
+    instruction: {
+      highLevelInstruction: '',
+      contentChanges: [],
+      contentPreserved: [],
+      styleChanges: [],
+      stylePreserved: [],
+    },
+    attachments: {
+      referenceImages: [],
+      maskImage: null,
+      styleReferenceImages: [],
+      characterReferenceImages: [],
+    },
+  };
+
+  return {
+    expandedDraft,
+    validation: compileAndValidateFormDraft(expandedDraft),
+    summaryOfChanges: [
+      `Expanded "${cleanPrompt.slice(0, 60)}${cleanPrompt.length > 60 ? '…' : ''}" into ${elements.length} positioned elements.`,
+    ],
+    provider: 'deterministic-fallback',
+    model: 'qwen4:latest (local deterministic fallback)',
+  };
+}
+
+/**
+ * Deterministic Magic Item / Text builder used when local Ollama is offline.
+ */
+export function buildDeterministicMagicElement(params: {
+  readonly draft: IdeogramFormDraft;
+  readonly kind: 'obj' | 'text';
+  readonly idea?: string;
+  readonly bbox?: IdeogramBBox;
+}): MagicElementResult {
+  const bbox = params.bbox
+    ? clampValidBBox(params.bbox)
+    : computeNextUnoccupiedBBox(params.draft.caption.elements, params.kind);
+  const zone = describeBBoxRegion(bbox);
+  const cleanIdea = params.idea?.trim() ?? '';
+  const narrative = params.draft.caption.highLevelDescription.trim();
+  const palette =
+    params.draft.caption.colorPalette.length > 0
+      ? params.draft.caption.colorPalette.slice(0, 3).map(normalizeHexColor)
+      : ['#1E293B', '#C87B2E', '#F4EFE6'];
+
+  if (params.kind === 'text') {
+    const keywords = extractSalientKeywords(cleanIdea || narrative, 3);
+    const verbatim = cleanIdea
+      ? cleanIdea.slice(0, 26).toUpperCase()
+      : keywords.length > 0
+        ? keywords.slice(0, 2).join(' ').toUpperCase()
+        : 'STUDIO EDITION';
+    return {
+      element: {
+        type: 'text',
+        bbox,
+        text: verbatim,
+        desc: `Crisp high-contrast display typography reading "${verbatim}", aligned cleanly in the ${zone} and harmonized with the scene lighting.`,
+        colorPalette: palette.slice(0, 2),
+      },
+      rationale: `Generated Magic Typography in ${zone}.`,
+      provider: 'deterministic-fallback',
+      model: 'qwen4:latest (local deterministic fallback)',
+    };
+  }
+
+  const subjectDesc = cleanIdea
+    ? `${cleanIdea.charAt(0).toUpperCase()}${cleanIdea.slice(1).replace(/\.$/, '')}, positioned naturally in the ${zone} with tactile material detail and lighting matching the scene.`
+    : narrative
+      ? `Complementary focal prop in the ${zone} reinforcing "${narrative.slice(0, 72).replace(/\.$/, '')}", rendered with authentic scale, surface texture, and grounded shadow.`
+      : `Distinct foreground hero subject positioned in the ${zone} with crisp silhouette, tactile material detail, and soft natural highlights.`;
+
+  return {
+    element: {
+      type: 'obj',
+      bbox,
+      text: '',
+      desc: subjectDesc,
+      colorPalette: palette.slice(0, 3),
+    },
+    rationale: `Generated Magic Object in ${zone}.`,
+    provider: 'deterministic-fallback',
+    model: 'qwen4:latest (local deterministic fallback)',
+  };
 }

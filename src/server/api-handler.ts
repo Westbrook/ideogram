@@ -1,5 +1,10 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
-import type { IdeogramFormDraft } from '../schema/ideogram-types.js';
+import type {
+  AspectRatioPreset,
+  IdeogramBBox,
+  IdeogramFormDraft,
+  StyleBranch,
+} from '../schema/ideogram-types.js';
 import {
   compileAndValidateFormDraft,
   validateCaptionPayload,
@@ -221,6 +226,112 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               error instanceof Error
                 ? error.message
                 : 'Failed to normalize prompt via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
+    }
+
+    // 2e. Ollama qwen4:latest Blocking Validation Auto-Resolve (`POST /api/ollama/resolve-issues`)
+    if (method === 'POST' && pathname === '/api/ollama/resolve-issues') {
+      try {
+        const body = (await request.json()) as {
+          readonly draft?: IdeogramFormDraft;
+          readonly issuePaths?: readonly string[];
+          readonly allowFallback?: boolean;
+        };
+        if (!body.draft) {
+          return jsonResponse({ error: 'Expected draft in JSON request body.' }, 400);
+        }
+        const resolved = await ollamaClient.resolveValidationIssues({
+          draft: body.draft,
+          issuePaths: body.issuePaths,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(resolved, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to auto-resolve prompt issues via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
+    }
+
+    // 2f. Ollama qwen4:latest Start-from-Prompt Expansion (`POST /api/ollama/expand-prompt`)
+    if (method === 'POST' && pathname === '/api/ollama/expand-prompt') {
+      try {
+        const body = (await request.json()) as {
+          readonly prompt?: string;
+          readonly aspectPreset?: AspectRatioPreset;
+          readonly styleBranch?: StyleBranch;
+          readonly model?: string;
+          readonly steps?: string;
+          readonly seed?: string;
+          readonly allowFallback?: boolean;
+        };
+        if (!body.prompt || !body.prompt.trim()) {
+          return jsonResponse({ error: 'Expected non-empty prompt in JSON request body.' }, 400);
+        }
+        const expanded = await ollamaClient.expandPromptToDraft({
+          prompt: body.prompt,
+          aspectPreset: body.aspectPreset,
+          styleBranch: body.styleBranch,
+          model: body.model,
+          steps: body.steps,
+          seed: body.seed,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(expanded, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to expand prompt via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
+    }
+
+    // 2g. Ollama qwen4:latest Magic Item / Text Generation (`POST /api/ollama/magic-element`)
+    if (method === 'POST' && pathname === '/api/ollama/magic-element') {
+      try {
+        const body = (await request.json()) as {
+          readonly draft?: IdeogramFormDraft;
+          readonly kind?: 'obj' | 'text';
+          readonly idea?: string;
+          readonly bbox?: IdeogramBBox;
+          readonly allowFallback?: boolean;
+        };
+        if (!body.draft) {
+          return jsonResponse({ error: 'Expected draft in JSON request body.' }, 400);
+        }
+        const kind = body.kind === 'text' ? 'text' : 'obj';
+        const result = await ollamaClient.generateMagicElement({
+          draft: body.draft,
+          kind,
+          idea: body.idea,
+          bbox: Array.isArray(body.bbox) && body.bbox.length === 4 ? body.bbox : undefined,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(result, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to generate magic element via Ollama qwen4:latest.',
           },
           code,
         );

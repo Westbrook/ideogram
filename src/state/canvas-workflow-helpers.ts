@@ -712,3 +712,136 @@ export function buildScaffoldDraft(options: {
     },
   };
 }
+
+/**
+ * Detects opaque hex/UUID-like image IDs (e.g. `74888d73d918497693b854e9ada47b58`)
+ * so the UI never displays unreadable content hashes as primary titles.
+ */
+export function isOpaqueHashLabel(label: string): boolean {
+  const cleaned =
+    label
+      .trim()
+      .split(' ')[0]
+      ?.replace(/\.(png|jpe?g|webp)$/i, '') ?? '';
+  if (cleaned.length < 16) return false;
+  let hexOrDashCount = 0;
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const ch = cleaned.charCodeAt(i);
+    const isHex =
+      (ch >= 48 && ch <= 57) ||
+      (ch >= 65 && ch <= 70) ||
+      (ch >= 97 && ch <= 102) ||
+      ch === 45 ||
+      ch === 95;
+    if (isHex) hexOrDashCount += 1;
+  }
+  return hexOrDashCount === cleaned.length;
+}
+
+/**
+ * Produces a concise, human-readable title for a generation or reference plate from its
+ * scene narrative, first element, or filename — avoiding raw hex hash IDs in UI chrome.
+ */
+export function formatHumanGenerationLabel(
+  draft: IdeogramFormDraft | null | undefined,
+  options: {
+    readonly fallbackLabel?: string;
+    readonly seed?: number | null;
+    readonly indexHint?: number;
+  } = {},
+): string {
+  const hld = draft?.caption.highLevelDescription.trim() ?? '';
+  if (hld) {
+    const firstSentence = hld.split(/[.!?\n]/)[0]?.trim() ?? hld;
+    const strippedLead = firstSentence
+      .replace(
+        /^(a|an|the|three-quarter angle|eye-level|wide-angle|candid|cinematic|editorial|minimalist|35mm|documentary|photograph of|photo of|illustration of)\s+/i,
+        '',
+      )
+      .replace(/^(photograph of|photo of|illustration of|scene of|view of)\s+/i, '')
+      .trim();
+    const words = (strippedLead || firstSentence).split(/\s+/).filter(Boolean).slice(0, 5);
+    if (words.length > 0) {
+      const joined = words.join(' ').replace(/[,:;]+$/, '');
+      const titled = `${joined.charAt(0).toUpperCase()}${joined.slice(1)}`;
+      return titled.length > 34 ? `${titled.slice(0, 33).trimEnd()}…` : titled;
+    }
+  }
+
+  const firstEl = draft?.caption.elements[0];
+  if (firstEl) {
+    const elSummary = summarizeElementLabel(firstEl, 0);
+    if (elSummary && !isOpaqueHashLabel(elSummary)) {
+      return elSummary.length > 32 ? `${elSummary.slice(0, 31).trimEnd()}…` : elSummary;
+    }
+  }
+
+  const fallback = options.fallbackLabel?.trim() ?? '';
+  if (fallback && !isOpaqueHashLabel(fallback)) {
+    const noExt = fallback.replace(/\.(png|jpe?g|webp)$/i, '');
+    return noExt.length > 32 ? `${noExt.slice(0, 31).trimEnd()}…` : noExt;
+  }
+
+  if (options.indexHint !== undefined) {
+    return `Generation #${options.indexHint}`;
+  }
+  if (options.seed !== undefined && options.seed !== null) {
+    return `Generation · Seed ${String(options.seed).slice(-5)}`;
+  }
+  return 'Generated Image';
+}
+
+function bboxOverlapArea(a: IdeogramBBox, b: IdeogramBBox): number {
+  const yOverlap = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
+  const xOverlap = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  return yOverlap * xOverlap;
+}
+
+/**
+ * Picks a balanced, least-overlapping `[y_min, x_min, y_max, x_max]` bounding box
+ * for 1-click Magic Item / Text placement when no explicit region is dragged.
+ */
+export function computeNextUnoccupiedBBox(
+  existingElements: readonly ElementFormDraft[],
+  kind: 'obj' | 'text',
+): IdeogramBBox {
+  const existingBoxes = existingElements
+    .map((el) => parseElementBBox(el))
+    .filter((b): b is IdeogramBBox => b !== null);
+
+  const candidates: readonly IdeogramBBox[] =
+    kind === 'text'
+      ? [
+          [75, 130, 225, 870],
+          [785, 130, 920, 870],
+          [75, 520, 225, 930],
+          [75, 70, 225, 480],
+          [420, 180, 560, 820],
+        ]
+      : [
+          [240, 280, 780, 720],
+          [260, 90, 820, 440],
+          [260, 560, 820, 910],
+          [560, 280, 910, 720],
+          [160, 580, 520, 910],
+          [160, 90, 520, 420],
+          [560, 80, 910, 420],
+          [560, 580, 910, 920],
+        ];
+
+  let best = candidates[0] ?? ([240, 280, 780, 720] as IdeogramBBox);
+  let lowestOverlap = Number.POSITIVE_INFINITY;
+
+  for (const cand of candidates) {
+    let overlapSum = 0;
+    for (const ex of existingBoxes) {
+      overlapSum += bboxOverlapArea(cand, ex);
+    }
+    if (overlapSum < lowestOverlap) {
+      lowestOverlap = overlapSum;
+      best = cand;
+      if (overlapSum === 0) break;
+    }
+  }
+  return best;
+}

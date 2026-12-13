@@ -27,6 +27,7 @@ import {
   compileCanvasSpatialEditsToInstruction,
   composeSceneNarrativeFromBoxes,
   computeCanvasEditDelta,
+  formatHumanGenerationLabel,
 } from './canvas-workflow-helpers.js';
 import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 import {
@@ -62,7 +63,13 @@ export type CanvasSelectionTarget =
 
 export type InspectorTabId = 'design' | 'envelope' | 'json';
 
-export type CanvasToolId = 'select' | 'draw-obj' | 'draw-text' | 'eyedropper' | 'pan';
+export type CanvasToolId =
+  | 'select'
+  | 'draw-obj'
+  | 'draw-text'
+  | 'magic-element'
+  | 'eyedropper'
+  | 'pan';
 
 export type CanvasDeconstructionMode =
   | 'ghost-deconstruct'
@@ -113,7 +120,7 @@ export interface OperationSuggestion {
   readonly actions: readonly OperationSuggestionAction[];
 }
 
-export type NewGenerationStartMode = 'blank' | 'preset' | 'image';
+export type NewGenerationStartMode = 'prompt' | 'blank' | 'preset' | 'image';
 export type StartFromImageIntent = 'edit-source' | 'remix-source' | 'style-ref' | 'plate';
 
 export interface NewGenerationOptions {
@@ -257,6 +264,10 @@ export interface IdeogramCanvasSnapshot {
   readonly referenceAssets: readonly CanvasReferenceAsset[];
   readonly selectedReferenceId: string | null;
   readonly referenceStripExpanded: boolean;
+  readonly referenceStripHeightPx: number;
+  readonly magicElementKind: 'obj' | 'text';
+  readonly magicElementIdea: string;
+  readonly magicElementBusy: boolean;
   readonly editDelta: CanvasEditDeltaSummary;
   readonly operationSuggestions: readonly OperationSuggestion[];
 }
@@ -396,7 +407,13 @@ export class IdeogramCanvasStore {
 
   readonly #referenceAssets = new SignalArray<CanvasReferenceAsset>([]);
   readonly #selectedReferenceId = new Signal.State<string | null>(null);
-  readonly #referenceStripExpanded = new Signal.State<boolean>(true);
+  readonly #referenceStripExpanded = new Signal.State<boolean>(false);
+  readonly #referenceStripHeightPx = new Signal.State<number>(
+    DEFAULT_CANVAS_UI_PREFERENCES.referenceStripHeightPx,
+  );
+  readonly #magicElementKind = new Signal.State<'obj' | 'text'>('obj');
+  readonly #magicElementIdea = new Signal.State<string>('');
+  readonly #magicElementBusy = new Signal.State<boolean>(false);
   readonly #dismissedSuggestionIds = new Signal.State<readonly string[]>([]);
 
   readonly coherencyAdvisories: Signal.Computed<readonly PromptCoherencyAdvisory[]>;
@@ -421,7 +438,10 @@ export class IdeogramCanvasStore {
     if (bootstrap?.latestResult) {
       const bootFrame: CanvasPlaceholderFrame = {
         id: bootstrap.latestResult.imageId,
-        label: `Generation ${bootstrap.latestResult.imageId}`,
+        label: formatHumanGenerationLabel(initialDraft, {
+          fallbackLabel: bootstrap.latestResult.imageId,
+          seed: bootstrap.latestResult.seed,
+        }),
         imageUrl: bootstrap.latestResult.imageUrl,
         width: bootstrap.latestResult.width,
         height: bootstrap.latestResult.height,
@@ -721,27 +741,27 @@ export class IdeogramCanvasStore {
             {
               id: 'act-compile-edit',
               kind: 'switch-to-edit-and-sync',
-              label: 'Switch to Edit Image & Sync Rules',
+              label: 'Switch to Edit Image',
               primary: true,
             },
             {
               id: 'act-remix-plate',
               kind: 'switch-to-remix',
-              label: 'Remix Image',
+              label: 'Remix',
             },
           ];
           if (canLockSeed) {
             actions.push({
               id: 'act-lock-seed',
               kind: 'lock-frame-seed',
-              label: `Keep Create & Lock Seed ${frameSeed}`,
+              label: 'Lock Seed',
             });
           }
           suggestions.push({
             id: sugId,
             title: `${delta.totalEdits} edit${delta.totalEdits === 1 ? '' : 's'} over "${deconstruct.frame.label}"`,
             detail:
-              'Keep Create mode for local DiffusionBear layout regeneration, or switch to Edit Image / Remix using this plate as your Edit Source.',
+              'Keep Create mode for layout regeneration, or switch to Edit Image / Remix using this plate.',
             recommendedOperation: 'edit',
             actions,
           });
@@ -919,6 +939,10 @@ export class IdeogramCanvasStore {
         referenceAssets: Object.freeze(projectedAssets),
         selectedReferenceId: effectiveSelectedRef,
         referenceStripExpanded: this.#referenceStripExpanded.get(),
+        referenceStripHeightPx: this.#referenceStripHeightPx.get(),
+        magicElementKind: this.#magicElementKind.get(),
+        magicElementIdea: this.#magicElementIdea.get(),
+        magicElementBusy: this.#magicElementBusy.get(),
         editDelta: this.editDelta.get(),
         operationSuggestions: this.operationSuggestions.get(),
       });
@@ -1088,6 +1112,7 @@ export class IdeogramCanvasStore {
       inspectorBottomSplitPct: this.#inspectorBottomSplitPct.get(),
       inspectorCollapsed: this.#inspectorCollapsed.get(),
       debugUiEnabled: this.#debugUiEnabled.get(),
+      referenceStripHeightPx: this.#referenceStripHeightPx.get(),
     });
   }
 
@@ -1095,12 +1120,24 @@ export class IdeogramCanvasStore {
     this.#appearance.set(prefs.appearance);
     this.#leftPanelMode.set(prefs.leftPanelMode);
     this.#leftSplitPct.set(prefs.leftSplitPct);
-    this.#leftOpenSections.set(prefs.leftOpenSections);
+    this.#leftOpenSections.set(
+      Array.isArray(prefs.leftOpenSections)
+        ? Object.freeze(prefs.leftOpenSections.filter((s): s is string => typeof s === 'string'))
+        : DEFAULT_CANVAS_UI_PREFERENCES.leftOpenSections,
+    );
     this.#inspectorDock.set(prefs.inspectorDock);
     this.#inspectorRightSplitPct.set(prefs.inspectorRightSplitPct);
     this.#inspectorBottomSplitPct.set(prefs.inspectorBottomSplitPct);
     this.#inspectorCollapsed.set(prefs.inspectorCollapsed);
     this.#debugUiEnabled.set(prefs.debugUiEnabled);
+    if (
+      typeof prefs.referenceStripHeightPx === 'number' &&
+      Number.isFinite(prefs.referenceStripHeightPx)
+    ) {
+      this.#referenceStripHeightPx.set(
+        Math.max(128, Math.min(360, Math.round(prefs.referenceStripHeightPx))),
+      );
+    }
   }
 
   setAppearance(appearance: StudioAppearancePreference): void {
@@ -1129,7 +1166,26 @@ export class IdeogramCanvasStore {
   }
 
   setLeftOpenSections(sections: readonly string[]): void {
-    this.#leftOpenSections.set(Object.freeze([...sections]));
+    if (!Array.isArray(sections)) return;
+    const valid = sections.filter((section): section is string => typeof section === 'string');
+    this.#leftOpenSections.set(Object.freeze(valid));
+  }
+
+  setReferenceStripHeightPx(heightPx: number): void {
+    if (!Number.isFinite(heightPx)) return;
+    this.#referenceStripHeightPx.set(Math.max(128, Math.min(360, Math.round(heightPx))));
+  }
+
+  setMagicElementKind(kind: 'obj' | 'text'): void {
+    this.#magicElementKind.set(kind);
+  }
+
+  setMagicElementIdea(idea: string): void {
+    this.#magicElementIdea.set(idea);
+  }
+
+  setMagicElementBusy(busy: boolean): void {
+    this.#magicElementBusy.set(busy);
   }
 
   setInspectorDock(dock: InspectorDockOrientation): void {
@@ -1189,9 +1245,14 @@ export class IdeogramCanvasStore {
       const rec = records[i];
       if (!rec) continue;
       const imageUrl = rec.imageDataUrl ?? rec.introspection.imageUrl;
+      const humanLabel = formatHumanGenerationLabel(rec.draftAtSubmission, {
+        fallbackLabel: rec.introspection.imageId,
+        seed: rec.introspection.seed,
+        indexHint: records.length - i,
+      });
       const frame: CanvasPlaceholderFrame = {
         id: rec.id,
-        label: `${rec.introspection.imageId} (${rec.introspection.width}×${rec.introspection.height})`,
+        label: humanLabel,
         imageUrl,
         width: rec.introspection.width,
         height: rec.introspection.height,
@@ -1230,9 +1291,13 @@ export class IdeogramCanvasStore {
     options: { readonly restorePrompt?: boolean } = {},
   ): void {
     const imageUrl = record.imageDataUrl ?? record.introspection.imageUrl;
+    const humanLabel = formatHumanGenerationLabel(record.draftAtSubmission, {
+      fallbackLabel: record.introspection.imageId,
+      seed: record.introspection.seed,
+    });
     const frame: CanvasPlaceholderFrame = {
       id: record.id,
-      label: `${record.introspection.imageId} (${record.introspection.width}×${record.introspection.height})`,
+      label: humanLabel,
       imageUrl,
       width: record.introspection.width,
       height: record.introspection.height,
@@ -1248,16 +1313,14 @@ export class IdeogramCanvasStore {
       const draftUnchanged =
         JSON.stringify(this.studioStore.draft.get()) === JSON.stringify(record.draftAtSubmission);
       if (isFrameAlreadyVisible && draftUnchanged) {
-        this.studioStore.announce(
-          `Generation ${record.introspection.imageId} and its prompt are already active.`,
-        );
+        this.studioStore.announce(`"${humanLabel}" and its prompt are already active.`);
         return;
       }
 
-      this.#runAtomicTransaction(`Restore generation ${record.introspection.imageId}`, () => {
+      this.#runAtomicTransaction(`Restore "${humanLabel}"`, () => {
         this.studioStore.replaceDraft(
           structuredClone(record.draftAtSubmission),
-          `Restored prompt and canvas generation ${record.introspection.imageId}.`,
+          `Restored prompt and canvas generation "${humanLabel}".`,
         );
         this.#ledger.set(createLedgerFromDraft(record.draftAtSubmission));
         this.registerPlaceholderFrame(frame, true);
@@ -1266,16 +1329,14 @@ export class IdeogramCanvasStore {
     }
 
     if (isFrameAlreadyVisible) {
-      this.studioStore.announce(
-        `Generation ${record.introspection.imageId} is already placed on canvas.`,
-      );
+      this.studioStore.announce(`"${humanLabel}" is already placed on canvas.`);
       return;
     }
 
-    this.#runAtomicTransaction(`Place generation ${record.introspection.imageId} on canvas`, () => {
+    this.#runAtomicTransaction(`Place "${humanLabel}" on canvas`, () => {
       this.registerPlaceholderFrame(frame, true);
       this.#placeholderOverride.set('force-show');
-      this.studioStore.announce(`Placed generation ${record.introspection.imageId} on canvas.`);
+      this.studioStore.announce(`Placed "${humanLabel}" on canvas.`);
     });
   }
 
@@ -1662,9 +1723,13 @@ export class IdeogramCanvasStore {
   ): void {
     const previousActiveId = this.#activeFrameId.get();
     this.studioStore.recordGenerationResult(result);
+    const humanLabel = formatHumanGenerationLabel(draftAtSubmission, {
+      fallbackLabel: result.imageId,
+      seed: result.seed,
+    });
     const frame: CanvasPlaceholderFrame = {
       id: result.imageId,
-      label: `${result.imageId} (${result.width}×${result.height})`,
+      label: humanLabel,
       imageUrl: durableImageUrl ?? result.imageUrl,
       width: result.width,
       height: result.height,
@@ -1719,6 +1784,7 @@ export class IdeogramCanvasStore {
   placeReferenceFrame(frame: CanvasPlaceholderFrame, label = `Place ${frame.label}`): void {
     this.#runAtomicTransaction(label, () => {
       this.registerPlaceholderFrame(frame, true);
+      this.#referenceStripExpanded.set(true);
       const sim = evaluateDeterministicPromptSimilarity(
         frame.draftAtCapture,
         this.studioStore.draft.get(),
@@ -2575,6 +2641,7 @@ export class IdeogramCanvasStore {
       } else {
         this.#activeFrameId.set(null);
         this.#placeholderOverride.set('auto');
+        this.#referenceStripExpanded.set(false);
       }
 
       this.#ledger.set(createLedgerFromDraft(this.studioStore.draft.get()));
@@ -2585,7 +2652,175 @@ export class IdeogramCanvasStore {
           : { kind: 'scene' },
       );
       this.#inspectorTab.set('design');
+      this.#activeTool.set('select');
       this.resetViewport();
     });
+  }
+
+  /**
+   * Applies an explicit set of `#RRGGBB` colors from the unified image palette extractor
+   * into either `style_description.color_palette` (replace or append) or the selected element.
+   */
+  applyPaletteColors(
+    colors: readonly string[],
+    options: {
+      readonly mode: 'replace' | 'append';
+      readonly target: 'global' | 'selected-element';
+      readonly sourceLabel?: string;
+    },
+  ): boolean {
+    const cleaned = Array.from(
+      new Set(
+        colors.map(normalizeHexColor).filter((hex) => hex.length === 7 && hex.startsWith('#')),
+      ),
+    );
+    if (cleaned.length === 0) return false;
+
+    const sourceTag = options.sourceLabel ? ` from "${options.sourceLabel}"` : '';
+
+    if (options.target === 'selected-element') {
+      const sel = this.#selection.get();
+      if (sel.kind !== 'element') return false;
+      const elements = this.studioStore.draft.get().caption.elements;
+      const idx = elements.findIndex((e) => e.id === sel.elementId);
+      const currentEl = idx >= 0 ? elements[idx] : undefined;
+      if (idx < 0 || !currentEl) return false;
+
+      const merged =
+        options.mode === 'append'
+          ? Array.from(
+              new Set([...currentEl.colorPalette.map(normalizeHexColor), ...cleaned]),
+            ).slice(0, 5)
+          : cleaned.slice(0, 5);
+
+      this.#runAtomicTransaction(
+        `${options.mode === 'append' ? 'Add' : 'Apply'} palette colors to Element #${idx + 1}`,
+        () => {
+          this.studioStore.updateElement(idx, { colorPalette: merged });
+          this.studioStore.announce(
+            `Applied ${merged.length} colors${sourceTag} to Element #${idx + 1}.`,
+          );
+        },
+      );
+      return true;
+    }
+
+    const existing = this.studioStore.draft.get().caption.colorPalette.map(normalizeHexColor);
+    const nextGlobal =
+      options.mode === 'append'
+        ? Array.from(new Set([...existing, ...cleaned])).slice(0, 16)
+        : cleaned.slice(0, 16);
+
+    this.#runAtomicTransaction(
+      `${options.mode === 'append' ? 'Append' : 'Replace'} Style Palette${sourceTag}`,
+      () => {
+        this.studioStore.setStyleEnabled(true);
+        this.studioStore.replaceStylePalette(
+          nextGlobal,
+          `Applied ${nextGlobal.length} colors${sourceTag} to Style Palette.`,
+        );
+      },
+    );
+    return true;
+  }
+
+  /**
+   * Applies a complete draft returned by LLM prompt expansion (`Start from Prompt`) or
+   * validation issue auto-resolution (`Auto Resolve` / `Auto Resolve Batch`) as one undoable step.
+   */
+  applyResolvedDraft(
+    nextDraft: IdeogramFormDraft,
+    options: {
+      readonly label: string;
+      readonly announcement?: string;
+      readonly resetActivePlate?: boolean;
+      readonly clearValidationSummary?: boolean;
+    },
+  ): void {
+    this.#runAtomicTransaction(options.label, () => {
+      this.studioStore.replaceDraft(
+        structuredClone(nextDraft),
+        options.announcement ?? options.label,
+      );
+      if (options.clearValidationSummary) {
+        const validNow = this.studioStore.validation.get().valid;
+        if (validNow) {
+          this.studioStore.revealValidationSummary(false);
+        }
+      }
+      if (options.resetActivePlate) {
+        this.#activeFrameId.set(null);
+        this.#compareFrameId.set(null);
+        this.#placeholderOverride.set('auto');
+        this.#referenceStripExpanded.set(false);
+      }
+      this.#ledger.set(createLedgerFromDraft(this.studioStore.draft.get()));
+      const curSel = this.#selection.get();
+      if (
+        curSel.kind === 'element' &&
+        !nextDraft.caption.elements.some((el) => el.id === curSel.elementId)
+      ) {
+        const firstEl = nextDraft.caption.elements[0];
+        this.#selection.set(
+          firstEl ? { kind: 'element', elementId: firstEl.id } : { kind: 'scene' },
+        );
+      }
+    });
+  }
+
+  /**
+   * Inserts a new AI-generated Magic Item/Text element (1-click auto-placed) OR hydrates
+   * an existing placeholder element drawn directly on the canvas with LLM properties.
+   */
+  applyMagicElementResult(
+    element: {
+      readonly type: 'obj' | 'text';
+      readonly bbox: IdeogramBBox;
+      readonly text: string;
+      readonly desc: string;
+      readonly colorPalette: readonly string[];
+    },
+    existingElementId?: string | null,
+    label = 'Add AI Magic Element',
+  ): string {
+    const cleanedPalette = element.colorPalette
+      .map(normalizeHexColor)
+      .filter((hex) => hex.length === 7 && hex.startsWith('#'))
+      .slice(0, 5);
+
+    if (existingElementId) {
+      const elements = this.studioStore.draft.get().caption.elements;
+      const idx = elements.findIndex((e) => e.id === existingElementId);
+      if (idx >= 0) {
+        this.#runAtomicTransaction(label, () => {
+          this.studioStore.updateElement(idx, {
+            type: element.type,
+            bboxEnabled: true,
+            yMin: String(element.bbox[0]),
+            xMin: String(element.bbox[1]),
+            yMax: String(element.bbox[2]),
+            xMax: String(element.bbox[3]),
+            text: element.type === 'text' ? element.text : '',
+            desc: element.desc,
+            colorPalette: cleanedPalette,
+          });
+          this.#selection.set({ kind: 'element', elementId: existingElementId });
+          this.#inspectorTab.set('design');
+          this.studioStore.announce(
+            `Filled Magic ${element.type === 'text' ? 'Text' : 'Item'} with AI.`,
+          );
+        });
+        return existingElementId;
+      }
+    }
+
+    const createdId = this.addElementAtBBox(element.type, element.bbox, {
+      text: element.type === 'text' ? element.text : '',
+      desc: element.desc,
+      colorPalette: cleanedPalette,
+    });
+    this.#activeTool.set('select');
+    this.studioStore.announce(`Added AI Magic ${element.type === 'text' ? 'Text' : 'Item'}.`);
+    return createdId;
   }
 }
