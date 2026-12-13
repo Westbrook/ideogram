@@ -651,6 +651,33 @@ export class IdeogramStudioStore {
     list.splice(index, 1);
   }
 
+  replaceInstructionCaption(
+    next: IdeogramFormDraft['instruction'],
+    announcement = 'Synced spatial edits into instruction_caption.',
+  ): void {
+    this.#notifyBeforeMutate('inst-replace', 'Sync spatial edits to instruction_caption', false);
+    this.#highLevelInstruction.set(next.highLevelInstruction);
+    this.#contentChanges.splice(0, this.#contentChanges.length, ...next.contentChanges);
+    this.#contentPreserved.splice(0, this.#contentPreserved.length, ...next.contentPreserved);
+    this.#styleChanges.splice(0, this.#styleChanges.length, ...next.styleChanges);
+    this.#stylePreserved.splice(0, this.#stylePreserved.length, ...next.stylePreserved);
+    this.#formRevision.set(this.#formRevision.get() + 1);
+    this.#announcement.set(announcement);
+  }
+
+  replaceStylePalette(
+    colors: readonly string[],
+    announcement = 'Applied extracted reference palette to global style.',
+  ): void {
+    const normalized = colors.map(normalizeHexColor).slice(0, 16);
+    if (normalized.length === 0) return;
+    this.#notifyBeforeMutate('replace-style-palette', 'Apply reference color palette', false);
+    this.#captionMeta.styleEnabled = true;
+    this.#stylePalette.splice(0, this.#stylePalette.length, ...normalized);
+    this.#formRevision.set(this.#formRevision.get() + 1);
+    this.#announcement.set(announcement);
+  }
+
   setAttachmentFiles(
     slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
     files: readonly IdeogramUploadedFileMeta[],

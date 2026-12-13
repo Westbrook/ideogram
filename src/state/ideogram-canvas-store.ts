@@ -1,10 +1,15 @@
 import { Signal } from 'signal-polyfill';
 import { SignalArray } from 'signal-utils/array';
-import type {
-  ElementFormDraft,
-  IdeogramBBox,
-  IdeogramFormDraft,
-  IdeogramIntrospectionPackage,
+import {
+  ASPECT_RATIO_PRESETS,
+  type AspectRatioPreset,
+  type ElementFormDraft,
+  type IdeogramBBox,
+  type IdeogramFormDraft,
+  type IdeogramIntrospectionPackage,
+  type IdeogramOperation,
+  type IdeogramUploadedFileMeta,
+  type StyleBranch,
 } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
 import {
@@ -14,6 +19,16 @@ import {
   type PromptSimilarityDecision,
 } from '../server/ollama-client.js';
 import type { StudioAppearancePreference } from '../theme/studio-theme.js';
+import {
+  type BlankCanvasScaffoldId,
+  buildScaffoldDraft,
+  CANVAS_BBOX_PLACEMENT_PRESETS,
+  type CanvasEditDeltaSummary,
+  compileCanvasSpatialEditsToInstruction,
+  composeSceneNarrativeFromBoxes,
+  computeCanvasEditDelta,
+} from './canvas-workflow-helpers.js';
+import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 import {
   type IdeogramStudioInitialBootstrap,
   type IdeogramStudioSnapshot,
@@ -54,6 +69,79 @@ export type CanvasDeconstructionMode =
   | 'split-compare'
   | 'raw-placeholder'
   | 'wireframe-only';
+
+export type CanvasReferenceRole = 'plate' | 'edit-source' | 'style-ref' | 'character-ref';
+
+export interface CanvasReferenceAsset {
+  readonly id: string;
+  readonly label: string;
+  readonly fileName?: string;
+  readonly imageUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sourceKind: 'upload' | 'generation' | 'sample';
+  readonly roles: readonly CanvasReferenceRole[];
+  readonly extractedPalette: readonly string[];
+  readonly linkedFrameId: string | null;
+}
+
+export type OperationSuggestionActionKind =
+  | 'switch-to-edit-and-sync'
+  | 'switch-to-remix'
+  | 'switch-to-reframe'
+  | 'switch-to-create'
+  | 'lock-frame-seed'
+  | 'apply-style-ref-palette'
+  | 'promote-plate-to-edit-source'
+  | 'sync-spatial-edits-to-instruction';
+
+export interface OperationSuggestionAction {
+  readonly id: string;
+  readonly kind: OperationSuggestionActionKind;
+  readonly label: string;
+  readonly primary?: boolean;
+  readonly assetId?: string;
+}
+
+export interface OperationSuggestion {
+  readonly id: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly recommendedOperation?: IdeogramOperation;
+  readonly actions: readonly OperationSuggestionAction[];
+}
+
+export type NewGenerationStartMode = 'blank' | 'preset' | 'image';
+export type StartFromImageIntent = 'edit-source' | 'remix-source' | 'style-ref' | 'plate';
+
+export interface NewGenerationOptions {
+  readonly startMode: NewGenerationStartMode;
+  readonly presetId?: string;
+  readonly blankScaffold?: BlankCanvasScaffoldId;
+  readonly operation?: IdeogramOperation;
+  readonly aspectPreset: AspectRatioPreset;
+  readonly styleBranch: StyleBranch;
+  readonly model: string;
+  readonly steps: string;
+  readonly seed: string;
+  readonly imageWeight?: string;
+  readonly imageAsset?: {
+    readonly id: string;
+    readonly label: string;
+    readonly fileName?: string;
+    readonly imageUrl: string;
+    readonly width: number;
+    readonly height: number;
+    readonly mimeType?: string;
+    readonly sizeBytes?: number;
+    readonly sourceKind: 'upload' | 'generation' | 'sample';
+    readonly intent: StartFromImageIntent;
+    readonly extractedPalette?: readonly string[];
+    readonly draftAtCapture?: IdeogramFormDraft;
+  };
+}
 
 export interface CanvasPlaceholderFrame {
   readonly id: string;
@@ -113,8 +201,10 @@ export interface CanvasHistoryCheckpoint {
   readonly selection: CanvasSelectionTarget;
   readonly inspectorTab: InspectorTabId;
   readonly activeFrameId: string | null;
+  readonly compareFrameId: string | null;
   readonly placeholderOverride: 'auto' | 'force-show' | 'force-hide';
   readonly deconstructionMode: CanvasDeconstructionMode;
+  readonly referenceAssets: readonly CanvasReferenceAsset[];
 }
 
 export interface IdeogramCanvasInitialBootstrap extends IdeogramStudioInitialBootstrap {
@@ -160,8 +250,15 @@ export interface IdeogramCanvasSnapshot {
   readonly normalization: NormalizationUiState;
   readonly placeholderFrames: readonly CanvasPlaceholderFrame[];
   readonly activeFrameId: string | null;
+  readonly compareFrameId: string | null;
+  readonly compareFrame: CanvasPlaceholderFrame | null;
   readonly placeholderOverride: 'auto' | 'force-show' | 'force-hide';
   readonly deconstruction: CanvasDeconstructionPlan;
+  readonly referenceAssets: readonly CanvasReferenceAsset[];
+  readonly selectedReferenceId: string | null;
+  readonly referenceStripExpanded: boolean;
+  readonly editDelta: CanvasEditDeltaSummary;
+  readonly operationSuggestions: readonly OperationSuggestion[];
 }
 
 const DEFAULT_OLLAMA_STATUS: OllamaServiceStatus = Object.freeze({
@@ -289,6 +386,7 @@ export class IdeogramCanvasStore {
 
   readonly #placeholderFrames = new SignalArray<CanvasPlaceholderFrame>([]);
   readonly #activeFrameId = new Signal.State<string | null>(null);
+  readonly #compareFrameId = new Signal.State<string | null>(null);
   readonly #placeholderOverride = new Signal.State<'auto' | 'force-show' | 'force-hide'>('auto');
   readonly #remoteSimilarity = new Signal.State<{
     readonly frameId: string;
@@ -296,8 +394,15 @@ export class IdeogramCanvasStore {
     readonly decision: PromptSimilarityDecision;
   } | null>(null);
 
+  readonly #referenceAssets = new SignalArray<CanvasReferenceAsset>([]);
+  readonly #selectedReferenceId = new Signal.State<string | null>(null);
+  readonly #referenceStripExpanded = new Signal.State<boolean>(true);
+  readonly #dismissedSuggestionIds = new Signal.State<readonly string[]>([]);
+
   readonly coherencyAdvisories: Signal.Computed<readonly PromptCoherencyAdvisory[]>;
   readonly deconstruction: Signal.Computed<CanvasDeconstructionPlan>;
+  readonly editDelta: Signal.Computed<CanvasEditDeltaSummary>;
+  readonly operationSuggestions: Signal.Computed<readonly OperationSuggestion[]>;
   readonly snapshot: Signal.Computed<IdeogramCanvasSnapshot>;
 
   constructor(bootstrap?: IdeogramCanvasInitialBootstrap) {
@@ -326,6 +431,19 @@ export class IdeogramCanvasStore {
       };
       this.#placeholderFrames.push(bootFrame);
       this.#activeFrameId.set(bootFrame.id);
+      this.#referenceAssets.push({
+        id: bootFrame.id,
+        label: bootFrame.label,
+        imageUrl: bootFrame.imageUrl,
+        width: bootFrame.width,
+        height: bootFrame.height,
+        mimeType: 'image/png',
+        sizeBytes: 0,
+        sourceKind: 'generation',
+        roles: ['plate'],
+        extractedPalette: [...initialDraft.caption.colorPalette.slice(0, 6)],
+        linkedFrameId: bootFrame.id,
+      });
     }
 
     this.coherencyAdvisories = new Signal.Computed<readonly PromptCoherencyAdvisory[]>(() =>
@@ -510,6 +628,193 @@ export class IdeogramCanvasStore {
       });
     });
 
+    this.editDelta = new Signal.Computed<CanvasEditDeltaSummary>(() => {
+      const currentDraft = this.studioStore.draft.get();
+      const deconstruct = this.deconstruction.get();
+      const ledger = this.#ledger.get();
+      const sourceDraft = deconstruct.placeholderVisible
+        ? (deconstruct.frame?.draftAtCapture ?? null)
+        : null;
+      return computeCanvasEditDelta(currentDraft, sourceDraft, ledger.removedElements);
+    });
+
+    this.operationSuggestions = new Signal.Computed<readonly OperationSuggestion[]>(() => {
+      const currentDraft = this.studioStore.draft.get();
+      const deconstruct = this.deconstruction.get();
+      const delta = this.editDelta.get();
+      const rawAssets = [...this.#referenceAssets];
+      const dismissed = new Set(this.#dismissedSuggestionIds.get());
+      const suggestions: OperationSuggestion[] = [];
+
+      const editSourceAssets = rawAssets.filter((a) => a.roles.includes('edit-source'));
+      const styleRefAssets = rawAssets.filter((a) => a.roles.includes('style-ref'));
+
+      // 1. User tagged a reference as Edit Source while still in Create (generate)
+      if (currentDraft.operation === 'generate' && editSourceAssets.length > 0) {
+        const sugId = `op:edit-source-assigned:${editSourceAssets[0]!.id}`;
+        if (!dismissed.has(sugId)) {
+          suggestions.push({
+            id: sugId,
+            title: `Edit Source "${editSourceAssets[0]!.label}" is attached while mode is Create`,
+            detail:
+              'Switch to Edit Image to compile targeted instruction_caption rules for this source image, or Remix Image for weighted variations.',
+            recommendedOperation: 'edit',
+            actions: [
+              {
+                id: 'act-edit-sync',
+                kind: 'switch-to-edit-and-sync',
+                label: 'Switch to Edit Image & Sync Rules',
+                primary: true,
+              },
+              {
+                id: 'act-remix',
+                kind: 'switch-to-remix',
+                label: 'Switch to Remix (Weight 65)',
+              },
+            ],
+          });
+        }
+      }
+
+      // 2. Canvas aspect/dimensions changed relative to the active reference/generation plate
+      if (
+        deconstruct.placeholderVisible &&
+        deconstruct.frame &&
+        currentDraft.operation !== 'reframe' &&
+        (String(deconstruct.frame.width) !== currentDraft.generation.width.trim() ||
+          String(deconstruct.frame.height) !== currentDraft.generation.height.trim())
+      ) {
+        const sugId = `op:reframe:${deconstruct.frame.id}:${currentDraft.generation.width}x${currentDraft.generation.height}`;
+        if (!dismissed.has(sugId)) {
+          suggestions.push({
+            id: sugId,
+            title: `Frame dimensions changed (${deconstruct.frame.width}×${deconstruct.frame.height} → ${currentDraft.generation.width}×${currentDraft.generation.height})`,
+            detail:
+              'Want to switch to Reframe / Outpaint to expand the active image into the new aspect ratio?',
+            recommendedOperation: 'reframe',
+            actions: [
+              {
+                id: 'act-reframe',
+                kind: 'switch-to-reframe',
+                label: 'Switch to Reframe / Outpaint',
+                primary: true,
+              },
+            ],
+          });
+        }
+      }
+
+      // 3. User is editing elements on top of a previous generation or imported plate in Create mode
+      if (
+        currentDraft.operation === 'generate' &&
+        editSourceAssets.length === 0 &&
+        deconstruct.placeholderVisible &&
+        deconstruct.frame &&
+        delta.totalEdits > 0 &&
+        !delta.aspectChanged
+      ) {
+        const frameSeed = deconstruct.frame.introspection?.seed;
+        const canLockSeed = frameSeed !== undefined && !currentDraft.generation.seed.trim();
+        const sugId = `op:editing-active-plate:${deconstruct.frame.id}`;
+        if (!dismissed.has(sugId)) {
+          const actions: OperationSuggestionAction[] = [
+            {
+              id: 'act-compile-edit',
+              kind: 'switch-to-edit-and-sync',
+              label: 'Switch to Edit Image & Sync Rules',
+              primary: true,
+            },
+            {
+              id: 'act-remix-plate',
+              kind: 'switch-to-remix',
+              label: 'Remix Image',
+            },
+          ];
+          if (canLockSeed) {
+            actions.push({
+              id: 'act-lock-seed',
+              kind: 'lock-frame-seed',
+              label: `Keep Create & Lock Seed ${frameSeed}`,
+            });
+          }
+          suggestions.push({
+            id: sugId,
+            title: `${delta.totalEdits} edit${delta.totalEdits === 1 ? '' : 's'} over "${deconstruct.frame.label}"`,
+            detail:
+              'Keep Create mode for local DiffusionBear layout regeneration, or switch to Edit Image / Remix using this plate as your Edit Source.',
+            recommendedOperation: 'edit',
+            actions,
+          });
+        }
+      }
+
+      // 4. Style Ref attached whose extracted palette has not been applied to style_description yet
+      if (styleRefAssets.length > 0) {
+        const styleAsset = styleRefAssets[0]!;
+        if (styleAsset.extractedPalette.length > 0) {
+          const currentSet = new Set(currentDraft.caption.colorPalette.map(normalizeHexColor));
+          const overlap = styleAsset.extractedPalette.filter((hex) =>
+            currentSet.has(normalizeHexColor(hex)),
+          ).length;
+          const sugId = `op:style-palette:${styleAsset.id}`;
+          if (overlap < 2 && !dismissed.has(sugId)) {
+            suggestions.push({
+              id: sugId,
+              title: `Style Reference "${styleAsset.label}" has ${styleAsset.extractedPalette.length} extracted colors`,
+              detail:
+                'Apply its extracted hex palette to style_description.color_palette so local and API generations share its color harmony.',
+              actions: [
+                {
+                  id: 'act-apply-palette',
+                  kind: 'apply-style-ref-palette',
+                  label: 'Apply Palette to Style',
+                  primary: true,
+                  assetId: styleAsset.id,
+                },
+              ],
+            });
+          }
+        }
+      }
+
+      // 5. Image-requiring operation selected with zero Edit Source reference images attached
+      if (
+        currentDraft.operation !== 'generate' &&
+        currentDraft.attachments.referenceImages.length === 0
+      ) {
+        const sugId = `op:missing-source:${currentDraft.operation}`;
+        if (!dismissed.has(sugId)) {
+          const hasPlate = deconstruct.frame !== null;
+          const actions: OperationSuggestionAction[] = [];
+          if (hasPlate) {
+            actions.push({
+              id: 'act-promote-plate',
+              kind: 'promote-plate-to-edit-source',
+              label: 'Use Canvas Plate as Edit Source',
+              primary: true,
+            });
+          }
+          actions.push({
+            id: 'act-back-create',
+            kind: 'switch-to-create',
+            label: 'Switch to Create (Text & Layout)',
+            primary: !hasPlate,
+          });
+          suggestions.push({
+            id: sugId,
+            title: `Mode "${currentDraft.operation}" expects an Edit Source reference image`,
+            detail: hasPlate
+              ? 'Attach your active canvas plate as the Edit Source, or switch back to Create mode for from-scratch generation.'
+              : 'Import an image into the Reference Strip, or switch back to Create mode for from-scratch generation.',
+            recommendedOperation: hasPlate ? currentDraft.operation : 'generate',
+            actions,
+          });
+        }
+      }
+
+      return Object.freeze(suggestions);
+    });
+
     this.snapshot = new Signal.Computed<IdeogramCanvasSnapshot>(() => {
       const studio = this.studioStore.snapshot.get();
       const rawSelection = this.#selection.get();
@@ -533,6 +838,40 @@ export class IdeogramCanvasStore {
         this.#undoStack.length > 0 ? (this.#undoStack[this.#undoStack.length - 1] ?? null) : null;
       const redoTop =
         this.#redoStack.length > 0 ? (this.#redoStack[this.#redoStack.length - 1] ?? null) : null;
+
+      const frames = [...this.#placeholderFrames];
+      const deconstruct = this.deconstruction.get();
+      const activeFrameId = this.#activeFrameId.get();
+      const compareFrameId = this.#compareFrameId.get();
+      const compareFrame =
+        compareFrameId && compareFrameId !== activeFrameId
+          ? (frames.find((f) => f.id === compareFrameId) ?? null)
+          : null;
+
+      // Project 'plate' role dynamically from live placeholder visibility
+      const rawAssets = [...this.#referenceAssets];
+      const projectedAssets = rawAssets.map((asset) => {
+        const matchesActivePlate =
+          deconstruct.placeholderVisible &&
+          deconstruct.frame !== null &&
+          (asset.linkedFrameId === deconstruct.frame.id || asset.id === deconstruct.frame.id);
+        const nonPlateRoles = asset.roles.filter((r) => r !== 'plate');
+        const nextRoles: CanvasReferenceRole[] = matchesActivePlate
+          ? ['plate', ...nonPlateRoles]
+          : nonPlateRoles;
+        return Object.freeze({
+          ...asset,
+          roles: Object.freeze(nextRoles),
+        });
+      });
+
+      const rawSelectedRef = this.#selectedReferenceId.get();
+      const effectiveSelectedRef =
+        rawSelectedRef && projectedAssets.some((a) => a.id === rawSelectedRef)
+          ? rawSelectedRef
+          : (projectedAssets.find((a) => a.roles.includes('plate'))?.id ??
+            projectedAssets[0]?.id ??
+            null);
 
       return Object.freeze({
         studio,
@@ -571,10 +910,17 @@ export class IdeogramCanvasStore {
         coherencyAdvisories: this.coherencyAdvisories.get(),
         ollamaStatus: this.#ollamaStatus.get(),
         normalization: this.#normalization.get(),
-        placeholderFrames: Object.freeze([...this.#placeholderFrames]),
-        activeFrameId: this.#activeFrameId.get(),
+        placeholderFrames: Object.freeze(frames),
+        activeFrameId,
+        compareFrameId,
+        compareFrame,
         placeholderOverride: this.#placeholderOverride.get(),
-        deconstruction: this.deconstruction.get(),
+        deconstruction: deconstruct,
+        referenceAssets: Object.freeze(projectedAssets),
+        selectedReferenceId: effectiveSelectedRef,
+        referenceStripExpanded: this.#referenceStripExpanded.get(),
+        editDelta: this.editDelta.get(),
+        operationSuggestions: this.operationSuggestions.get(),
       });
     });
   }
@@ -590,8 +936,10 @@ export class IdeogramCanvasStore {
       selection: this.#selection.get(),
       inspectorTab: this.#inspectorTab.get(),
       activeFrameId: this.#activeFrameId.get(),
+      compareFrameId: this.#compareFrameId.get(),
       placeholderOverride: this.#placeholderOverride.get(),
       deconstructionMode: this.#deconstructionMode.get(),
+      referenceAssets: structuredClone([...this.#referenceAssets]),
     };
   }
 
@@ -686,8 +1034,10 @@ export class IdeogramCanvasStore {
         this.#remoteSimilarity.set(null);
       }
       this.#activeFrameId.set(target.activeFrameId);
+      this.#compareFrameId.set(target.compareFrameId);
       this.#placeholderOverride.set(target.placeholderOverride);
       this.#deconstructionMode.set(target.deconstructionMode);
+      this.#referenceAssets.splice(0, this.#referenceAssets.length, ...target.referenceAssets);
     } finally {
       this.#suppressHistoryCapture = false;
     }
@@ -717,8 +1067,10 @@ export class IdeogramCanvasStore {
         this.#remoteSimilarity.set(null);
       }
       this.#activeFrameId.set(target.activeFrameId);
+      this.#compareFrameId.set(target.compareFrameId);
       this.#placeholderOverride.set(target.placeholderOverride);
       this.#deconstructionMode.set(target.deconstructionMode);
+      this.#referenceAssets.splice(0, this.#referenceAssets.length, ...target.referenceAssets);
     } finally {
       this.#suppressHistoryCapture = false;
     }
@@ -853,6 +1205,7 @@ export class IdeogramCanvasStore {
       } else {
         this.#placeholderFrames.unshift(frame);
       }
+      this.#ensureReferenceAssetForFrame(frame, 'generation');
     }
 
     if (autoActivateMatching && !this.#activeFrameId.get() && records.length > 0) {
@@ -1042,18 +1395,42 @@ export class IdeogramCanvasStore {
     return this.#runAtomicTransaction(
       `Add ${type === 'text' ? 'typography' : 'object'} box`,
       () => {
-        const id = this.studioStore.addElement(type);
-        const elements = this.studioStore.draft.get().caption.elements;
-        const idx = elements.findIndex((e) => e.id === id);
-        if (idx >= 0) {
-          this.studioStore.updateElement(idx, {
+        const existingElements = this.studioStore.draft.get().caption.elements;
+        const blankStarter =
+          existingElements.length === 1 &&
+          !existingElements[0]!.bboxEnabled &&
+          !existingElements[0]!.desc.trim() &&
+          !existingElements[0]!.text.trim()
+            ? existingElements[0]!
+            : null;
+
+        let id: string;
+        if (blankStarter) {
+          id = blankStarter.id;
+          this.studioStore.updateElement(0, {
+            type,
             bboxEnabled: true,
             yMin: String(bbox[0]),
             xMin: String(bbox[1]),
             yMax: String(bbox[2]),
             xMax: String(bbox[3]),
+            text: type === 'text' ? 'HEADLINE' : '',
             ...initialPatch,
           });
+        } else {
+          id = this.studioStore.addElement(type);
+          const elements = this.studioStore.draft.get().caption.elements;
+          const idx = elements.findIndex((e) => e.id === id);
+          if (idx >= 0) {
+            this.studioStore.updateElement(idx, {
+              bboxEnabled: true,
+              yMin: String(bbox[0]),
+              xMin: String(bbox[1]),
+              yMax: String(bbox[2]),
+              xMax: String(bbox[3]),
+              ...initialPatch,
+            });
+          }
         }
         this.#activeTool.set('select');
         this.select({ kind: 'element', elementId: id });
@@ -1211,20 +1588,7 @@ export class IdeogramCanvasStore {
           break;
         }
         case 'compile-edits-to-instruction': {
-          const removed = this.#ledger.get().removedElements;
-          if (removed.length > 0) {
-            this.studioStore.setHighLevelInstruction(
-              `Remove ${removed.map((r) => r.label).join(', ')} while keeping the remaining subjects, surfaces, and lighting identical.`,
-            );
-            for (const rem of removed) {
-              this.studioStore.addInstructionEntry('contentChanges', 'object_remove');
-              const list = this.studioStore.draft.get().instruction.contentChanges;
-              this.studioStore.updateInstructionEntry('contentChanges', list.length - 1, {
-                type: 'object_remove',
-                desc: `Remove ${rem.desc || rem.label} and cleanly reconstruct the background behind it.`,
-              });
-            }
-          }
+          this.#syncSpatialEditsInternal(false);
           break;
         }
       }
@@ -1296,6 +1660,7 @@ export class IdeogramCanvasStore {
     draftAtSubmission: IdeogramFormDraft,
     durableImageUrl?: string | null,
   ): void {
+    const previousActiveId = this.#activeFrameId.get();
     this.studioStore.recordGenerationResult(result);
     const frame: CanvasPlaceholderFrame = {
       id: result.imageId,
@@ -1313,8 +1678,13 @@ export class IdeogramCanvasStore {
     } else {
       this.#placeholderFrames.unshift(frame);
     }
+    this.#ensureReferenceAssetForFrame(frame, 'generation');
+    this.#selectedReferenceId.set(frame.id);
     this.#remoteSimilarity.set(null);
     this.#activeFrameId.set(frame.id);
+    if (this.#compareFrameId.get() === frame.id) {
+      this.#compareFrameId.set(previousActiveId !== frame.id ? previousActiveId : null);
+    }
     this.#placeholderOverride.set('auto');
     if (this.#deconstructionMode.get() === 'wireframe-only') {
       this.#deconstructionMode.set('ghost-deconstruct');
@@ -1329,9 +1699,16 @@ export class IdeogramCanvasStore {
     } else {
       this.#placeholderFrames.unshift(frame);
     }
+    const inferredKind: 'upload' | 'generation' | 'sample' = frame.isSyntheticDemo
+      ? 'sample'
+      : frame.introspection
+        ? 'generation'
+        : 'upload';
+    this.#ensureReferenceAssetForFrame(frame, inferredKind);
     if (makeActive) {
       this.#remoteSimilarity.set(null);
       this.#activeFrameId.set(frame.id);
+      this.#selectedReferenceId.set(frame.id);
       this.#placeholderOverride.set('auto');
       if (this.#deconstructionMode.get() === 'wireframe-only') {
         this.#deconstructionMode.set('ghost-deconstruct');
@@ -1359,6 +1736,9 @@ export class IdeogramCanvasStore {
       () => {
         this.#remoteSimilarity.set(null);
         this.#activeFrameId.set(frameId);
+        if (frameId && this.#compareFrameId.get() === frameId) {
+          this.#compareFrameId.set(null);
+        }
         this.#placeholderOverride.set('auto');
         if (frameId && this.#deconstructionMode.get() === 'wireframe-only') {
           this.#deconstructionMode.set('ghost-deconstruct');
@@ -1392,6 +1772,820 @@ export class IdeogramCanvasStore {
       frameId,
       compactPrompt,
       decision,
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Reference Strip, Role Assignment, Palette Extraction & A/B Compare
+  // ─────────────────────────────────────────────────────────────────────────
+
+  #ensureReferenceAssetForFrame(
+    frame: CanvasPlaceholderFrame,
+    sourceKind: 'upload' | 'generation' | 'sample',
+    options?: {
+      readonly initialRoles?: readonly CanvasReferenceRole[];
+      readonly extractedPalette?: readonly string[];
+      readonly fileName?: string;
+      readonly mimeType?: string;
+      readonly sizeBytes?: number;
+    },
+  ): CanvasReferenceAsset {
+    const existingIdx = this.#referenceAssets.findIndex(
+      (a) => a.id === frame.id || a.linkedFrameId === frame.id,
+    );
+    const derivedPalette =
+      options?.extractedPalette && options.extractedPalette.length > 0
+        ? options.extractedPalette.map(normalizeHexColor).slice(0, 8)
+        : frame.draftAtCapture.caption.colorPalette.map(normalizeHexColor).slice(0, 6);
+
+    if (existingIdx >= 0) {
+      const existing = this.#referenceAssets[existingIdx]!;
+      const mergedRoles = options?.initialRoles
+        ? Array.from(
+            new Set([
+              ...existing.roles.filter((r) => r !== 'plate'),
+              ...options.initialRoles.filter((r) => r !== 'plate'),
+            ]),
+          )
+        : existing.roles.filter((r) => r !== 'plate');
+      const updated: CanvasReferenceAsset = Object.freeze({
+        ...existing,
+        label: frame.label,
+        fileName: options?.fileName ?? existing.fileName,
+        imageUrl: frame.imageUrl,
+        width: frame.width,
+        height: frame.height,
+        mimeType: options?.mimeType ?? existing.mimeType,
+        sizeBytes: options?.sizeBytes ?? existing.sizeBytes,
+        extractedPalette:
+          existing.extractedPalette.length > 0
+            ? existing.extractedPalette
+            : Object.freeze(derivedPalette),
+        roles: Object.freeze(mergedRoles),
+        linkedFrameId: frame.id,
+      });
+      this.#referenceAssets.splice(existingIdx, 1, updated);
+      return updated;
+    }
+
+    const nonPlateRoles = (options?.initialRoles ?? []).filter((r) => r !== 'plate');
+    const created: CanvasReferenceAsset = Object.freeze({
+      id: frame.id,
+      label: frame.label,
+      fileName: options?.fileName ?? `${frame.id}.png`,
+      imageUrl: frame.imageUrl,
+      width: frame.width,
+      height: frame.height,
+      mimeType: options?.mimeType ?? 'image/png',
+      sizeBytes: options?.sizeBytes ?? 0,
+      sourceKind,
+      roles: Object.freeze(nonPlateRoles),
+      extractedPalette: Object.freeze(derivedPalette),
+      linkedFrameId: frame.id,
+    });
+    this.#referenceAssets.unshift(created);
+    return created;
+  }
+
+  #assetToFileMeta(asset: CanvasReferenceAsset): IdeogramUploadedFileMeta {
+    return Object.freeze({
+      name: asset.fileName ?? `${asset.id}.png`,
+      mimeType: asset.mimeType || 'image/png',
+      sizeBytes: asset.sizeBytes > 0 ? asset.sizeBytes : 262_144,
+    });
+  }
+
+  #syncAttachmentsFromReferenceAssets(): void {
+    const referenceImages: IdeogramUploadedFileMeta[] = [];
+    const styleReferenceImages: IdeogramUploadedFileMeta[] = [];
+    const characterReferenceImages: IdeogramUploadedFileMeta[] = [];
+
+    for (const asset of this.#referenceAssets) {
+      const meta = this.#assetToFileMeta(asset);
+      if (asset.roles.includes('edit-source')) {
+        referenceImages.push(meta);
+      }
+      if (asset.roles.includes('style-ref')) {
+        styleReferenceImages.push(meta);
+      }
+      if (asset.roles.includes('character-ref')) {
+        characterReferenceImages.push(meta);
+      }
+    }
+
+    this.studioStore.setAttachmentFiles('referenceImages', referenceImages);
+    this.studioStore.setAttachmentFiles('styleReferenceImages', styleReferenceImages);
+    this.studioStore.setAttachmentFiles('characterReferenceImages', characterReferenceImages);
+  }
+
+  setReferenceStripExpanded(expanded: boolean): void {
+    this.#referenceStripExpanded.set(expanded);
+  }
+
+  toggleReferenceStripExpanded(): void {
+    this.#referenceStripExpanded.set(!this.#referenceStripExpanded.get());
+  }
+
+  setSelectedReferenceId(assetId: string | null): void {
+    this.#selectedReferenceId.set(assetId);
+  }
+
+  setCompareFrameId(frameId: string | null): void {
+    const activeId = this.#activeFrameId.get();
+    if (frameId && frameId === activeId) {
+      this.#compareFrameId.set(null);
+      return;
+    }
+    if (this.#compareFrameId.get() === frameId) {
+      this.#compareFrameId.set(null);
+      return;
+    }
+    this.#compareFrameId.set(frameId);
+    if (frameId) {
+      // Ensure active canvas plate is visible when comparing A vs B
+      if (this.#placeholderOverride.get() === 'force-hide') {
+        this.#placeholderOverride.set('force-show');
+      }
+      const cmp = this.#placeholderFrames.find((f) => f.id === frameId);
+      if (cmp) {
+        this.studioStore.announce(
+          `Comparing active canvas against "${cmp.label}" (drag A|B wipe).`,
+        );
+      }
+    } else {
+      this.studioStore.announce('Exited A/B image comparison.');
+    }
+  }
+
+  upsertReferenceAsset(
+    input: {
+      readonly id: string;
+      readonly label: string;
+      readonly fileName?: string;
+      readonly imageUrl: string;
+      readonly width: number;
+      readonly height: number;
+      readonly mimeType?: string;
+      readonly sizeBytes?: number;
+      readonly sourceKind: 'upload' | 'generation' | 'sample';
+      readonly extractedPalette?: readonly string[];
+      readonly draftAtCapture?: IdeogramFormDraft;
+    },
+    options: {
+      readonly makeActivePlate?: boolean;
+      readonly initialRoles?: readonly CanvasReferenceRole[];
+    } = {},
+  ): CanvasReferenceAsset {
+    return this.#runAtomicTransaction(`Import reference "${input.label}"`, () => {
+      const makePlate = options.makeActivePlate ?? options.initialRoles?.includes('plate') ?? false;
+      const frame: CanvasPlaceholderFrame = {
+        id: input.id,
+        label: input.label,
+        imageUrl: input.imageUrl,
+        width: input.width || 1024,
+        height: input.height || 1024,
+        draftAtCapture: structuredClone(input.draftAtCapture ?? this.studioStore.draft.get()),
+        introspection: null,
+        isSyntheticDemo: input.sourceKind === 'sample',
+      };
+      const existingFrameIdx = this.#placeholderFrames.findIndex((f) => f.id === frame.id);
+      if (existingFrameIdx >= 0) {
+        this.#placeholderFrames.splice(existingFrameIdx, 1, frame);
+      } else {
+        this.#placeholderFrames.unshift(frame);
+      }
+
+      const asset = this.#ensureReferenceAssetForFrame(frame, input.sourceKind, {
+        initialRoles: options.initialRoles,
+        extractedPalette: input.extractedPalette,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+      });
+
+      this.#selectedReferenceId.set(asset.id);
+      this.#referenceStripExpanded.set(true);
+
+      if (makePlate) {
+        this.#remoteSimilarity.set(null);
+        this.#activeFrameId.set(frame.id);
+        this.#placeholderOverride.set('force-show');
+        if (this.#deconstructionMode.get() === 'wireframe-only') {
+          this.#deconstructionMode.set('ghost-deconstruct');
+        }
+      }
+
+      this.#syncAttachmentsFromReferenceAssets();
+      this.studioStore.announce(`Added "${input.label}" to the Reference Strip.`);
+      return asset;
+    });
+  }
+
+  toggleReferenceRole(assetId: string, role: CanvasReferenceRole): void {
+    const idx = this.#referenceAssets.findIndex((a) => a.id === assetId);
+    if (idx < 0) return;
+    const asset = this.#referenceAssets[idx]!;
+
+    if (role === 'plate') {
+      const frameId = asset.linkedFrameId ?? asset.id;
+      const isCurrentlyPlate =
+        this.#activeFrameId.get() === frameId && this.deconstruction.get().placeholderVisible;
+      this.#runAtomicTransaction(
+        isCurrentlyPlate
+          ? `Detach "${asset.label}" from canvas plate`
+          : `Set "${asset.label}" as canvas plate`,
+        () => {
+          if (isCurrentlyPlate) {
+            this.#placeholderOverride.set('force-hide');
+          } else {
+            this.#remoteSimilarity.set(null);
+            this.#activeFrameId.set(frameId);
+            if (this.#compareFrameId.get() === frameId) {
+              this.#compareFrameId.set(null);
+            }
+            this.#placeholderOverride.set('force-show');
+            if (this.#deconstructionMode.get() === 'wireframe-only') {
+              this.#deconstructionMode.set('ghost-deconstruct');
+            }
+          }
+          this.#selectedReferenceId.set(asset.id);
+        },
+      );
+      return;
+    }
+
+    const hasRole = asset.roles.includes(role);
+    const roleLabel =
+      role === 'edit-source' ? 'Edit Source' : role === 'style-ref' ? 'Style Ref' : 'Character Ref';
+
+    this.#runAtomicTransaction(
+      hasRole
+        ? `Unassign ${roleLabel} from "${asset.label}"`
+        : `Tag "${asset.label}" as ${roleLabel}`,
+      () => {
+        const nextRoles = hasRole
+          ? asset.roles.filter((r) => r !== role && r !== 'plate')
+          : [...asset.roles.filter((r) => r !== 'plate'), role];
+        const updated: CanvasReferenceAsset = Object.freeze({
+          ...asset,
+          roles: Object.freeze(nextRoles),
+        });
+        this.#referenceAssets.splice(idx, 1, updated);
+        this.#selectedReferenceId.set(asset.id);
+
+        // When tagging an asset as Edit Source and no canvas plate is active yet, place it on canvas
+        if (!hasRole && role === 'edit-source' && !this.deconstruction.get().placeholderVisible) {
+          const frameId = asset.linkedFrameId ?? asset.id;
+          if (this.#placeholderFrames.some((f) => f.id === frameId)) {
+            this.#activeFrameId.set(frameId);
+            this.#placeholderOverride.set('force-show');
+            if (this.#deconstructionMode.get() === 'wireframe-only') {
+              this.#deconstructionMode.set('ghost-deconstruct');
+            }
+          }
+        }
+
+        this.#syncAttachmentsFromReferenceAssets();
+        this.studioStore.announce(
+          hasRole
+            ? `Removed ${roleLabel} role from "${asset.label}".`
+            : `Tagged "${asset.label}" as ${roleLabel}.`,
+        );
+      },
+    );
+  }
+
+  removeReferenceAsset(assetId: string): void {
+    const idx = this.#referenceAssets.findIndex((a) => a.id === assetId);
+    if (idx < 0) return;
+    const asset = this.#referenceAssets[idx]!;
+    this.#runAtomicTransaction(`Remove reference "${asset.label}"`, () => {
+      this.#referenceAssets.splice(idx, 1);
+      const frameId = asset.linkedFrameId ?? asset.id;
+      if (this.#activeFrameId.get() === frameId) {
+        this.#activeFrameId.set(null);
+      }
+      if (this.#compareFrameId.get() === frameId) {
+        this.#compareFrameId.set(null);
+      }
+      if (this.#selectedReferenceId.get() === assetId) {
+        this.#selectedReferenceId.set(this.#referenceAssets[0]?.id ?? null);
+      }
+      this.#syncAttachmentsFromReferenceAssets();
+      this.studioStore.announce(`Removed "${asset.label}" from Reference Strip.`);
+    });
+  }
+
+  setReferenceExtractedPalette(assetId: string, colors: readonly string[]): void {
+    const idx = this.#referenceAssets.findIndex((a) => a.id === assetId);
+    if (idx < 0) return;
+    const normalized = Array.from(new Set(colors.map(normalizeHexColor))).slice(0, 8);
+    if (normalized.length === 0) return;
+    const existing = this.#referenceAssets[idx]!;
+    this.#referenceAssets.splice(
+      idx,
+      1,
+      Object.freeze({
+        ...existing,
+        extractedPalette: Object.freeze(normalized),
+      }),
+    );
+  }
+
+  applyExtractedPaletteFromAsset(
+    assetId: string,
+    target: 'global' | 'selected-element' = 'global',
+  ): boolean {
+    const asset = this.#referenceAssets.find((a) => a.id === assetId);
+    if (!asset || asset.extractedPalette.length === 0) return false;
+
+    return this.#runAtomicTransaction(`Apply palette from "${asset.label}"`, () => {
+      if (target === 'selected-element') {
+        const sel = this.snapshot.get().selection;
+        if (sel.kind === 'element') {
+          const elIdx = this.studioStore.draft
+            .get()
+            .caption.elements.findIndex((e) => e.id === sel.elementId);
+          if (elIdx >= 0) {
+            this.studioStore.updateElement(elIdx, {
+              colorPalette: asset.extractedPalette.slice(0, 5),
+            });
+            this.studioStore.announce(
+              `Applied ${Math.min(5, asset.extractedPalette.length)} colors from "${asset.label}" to Element #${elIdx + 1}.`,
+            );
+            return true;
+          }
+        }
+      }
+
+      this.studioStore.replaceStylePalette(
+        asset.extractedPalette.slice(0, 8),
+        `Applied ${asset.extractedPalette.length} extracted colors from "${asset.label}" to style_description.color_palette.`,
+      );
+      return true;
+    });
+  }
+
+  ingestUploadedAttachmentFiles(
+    slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
+    items: readonly {
+      readonly id: string;
+      readonly meta: IdeogramUploadedFileMeta;
+      readonly imageUrl: string;
+      readonly width?: number;
+      readonly height?: number;
+      readonly extractedPalette?: readonly string[];
+    }[],
+  ): void {
+    const mappedRole: CanvasReferenceRole =
+      slot === 'referenceImages'
+        ? 'edit-source'
+        : slot === 'styleReferenceImages'
+          ? 'style-ref'
+          : 'character-ref';
+
+    this.#runAtomicTransaction(`Upload ${items.length} reference file(s)`, () => {
+      // Clear previous occurrences of this role so Render file-upload replaces cleanly
+      for (let i = 0; i < this.#referenceAssets.length; i += 1) {
+        const cur = this.#referenceAssets[i]!;
+        if (cur.roles.includes(mappedRole)) {
+          this.#referenceAssets.splice(
+            i,
+            1,
+            Object.freeze({
+              ...cur,
+              roles: Object.freeze(cur.roles.filter((r) => r !== mappedRole)),
+            }),
+          );
+        }
+      }
+
+      items.forEach((item, index) => {
+        const frame: CanvasPlaceholderFrame = {
+          id: item.id,
+          label: item.meta.name,
+          imageUrl: item.imageUrl,
+          width: item.width ?? 1024,
+          height: item.height ?? 1024,
+          draftAtCapture: structuredClone(this.studioStore.draft.get()),
+          introspection: null,
+          isSyntheticDemo: false,
+        };
+        const existingFrameIdx = this.#placeholderFrames.findIndex((f) => f.id === frame.id);
+        if (existingFrameIdx >= 0) {
+          this.#placeholderFrames.splice(existingFrameIdx, 1, frame);
+        } else {
+          this.#placeholderFrames.unshift(frame);
+        }
+        const asset = this.#ensureReferenceAssetForFrame(frame, 'upload', {
+          initialRoles: [mappedRole],
+          extractedPalette: item.extractedPalette,
+          fileName: item.meta.name,
+          mimeType: item.meta.mimeType,
+          sizeBytes: item.meta.sizeBytes,
+        });
+        if (index === 0) {
+          this.#selectedReferenceId.set(asset.id);
+          if (mappedRole === 'edit-source' && !this.deconstruction.get().placeholderVisible) {
+            this.#activeFrameId.set(frame.id);
+            this.#placeholderOverride.set('force-show');
+          }
+        }
+      });
+
+      this.#referenceStripExpanded.set(true);
+      this.#syncAttachmentsFromReferenceAssets();
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Spatial-to-instruction_caption Sync & Proactive Workflow Suggestions
+  // ─────────────────────────────────────────────────────────────────────────
+
+  #syncSpatialEditsInternal(switchToEdit: boolean): number {
+    const currentDraft = this.studioStore.draft.get();
+    const deconstruct = this.deconstruction.get();
+    const sourceDraft = deconstruct.placeholderVisible
+      ? (deconstruct.frame?.draftAtCapture ?? null)
+      : null;
+
+    if (switchToEdit && currentDraft.operation !== 'edit') {
+      this.studioStore.setOperation('edit');
+    }
+
+    // Ensure an Edit Source attachment exists if there is an active canvas plate
+    const hasEditSource = this.#referenceAssets.some((a) => a.roles.includes('edit-source'));
+    if (!hasEditSource && deconstruct.frame) {
+      const idx = this.#referenceAssets.findIndex(
+        (a) => a.linkedFrameId === deconstruct.frame!.id || a.id === deconstruct.frame!.id,
+      );
+      if (idx >= 0) {
+        const cur = this.#referenceAssets[idx]!;
+        const nextRoles: readonly CanvasReferenceRole[] = [
+          ...cur.roles.filter((r) => r !== 'plate'),
+          'edit-source',
+        ];
+        this.#referenceAssets.splice(
+          idx,
+          1,
+          Object.freeze({
+            ...cur,
+            roles: Object.freeze(nextRoles),
+          }),
+        );
+        this.#syncAttachmentsFromReferenceAssets();
+      }
+    }
+
+    const compiled = compileCanvasSpatialEditsToInstruction(
+      this.studioStore.draft.get(),
+      sourceDraft,
+      this.#ledger.get(),
+    );
+    this.studioStore.replaceInstructionCaption(compiled.instruction, compiled.summary);
+    return compiled.changeCount;
+  }
+
+  syncSpatialEditsToInstructionCaption(options: { readonly switchToEdit?: boolean } = {}): number {
+    const switchToEdit = options.switchToEdit ?? false;
+    return this.#runAtomicTransaction(
+      switchToEdit
+        ? 'Switch to Edit Image & sync spatial rules'
+        : 'Sync canvas edits to instruction_caption',
+      () => this.#syncSpatialEditsInternal(switchToEdit),
+    );
+  }
+
+  dismissOperationSuggestion(suggestionId: string): void {
+    const current = this.#dismissedSuggestionIds.get();
+    if (current.includes(suggestionId)) return;
+    this.#dismissedSuggestionIds.set(Object.freeze([...current, suggestionId]));
+  }
+
+  applyOperationSuggestionAction(suggestionId: string, action: OperationSuggestionAction): void {
+    switch (action.kind) {
+      case 'switch-to-edit-and-sync': {
+        this.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'sync-spatial-edits-to-instruction': {
+        this.syncSpatialEditsToInstructionCaption({ switchToEdit: false });
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'switch-to-remix': {
+        this.#runAtomicTransaction('Switch workflow to Remix Image', () => {
+          this.studioStore.setOperation('remix');
+          if (!this.studioStore.draft.get().generation.imageWeight.trim()) {
+            this.studioStore.setExtendedApiField('imageWeight', '65');
+          }
+          const hasEditSource = this.#referenceAssets.some((a) => a.roles.includes('edit-source'));
+          const activeFrame = this.deconstruction.get().frame;
+          if (!hasEditSource && activeFrame) {
+            const idx = this.#referenceAssets.findIndex(
+              (a) => a.linkedFrameId === activeFrame.id || a.id === activeFrame.id,
+            );
+            if (idx >= 0) {
+              const cur = this.#referenceAssets[idx]!;
+              const nextRoles: readonly CanvasReferenceRole[] = [
+                ...cur.roles.filter((r) => r !== 'plate'),
+                'edit-source',
+              ];
+              this.#referenceAssets.splice(
+                idx,
+                1,
+                Object.freeze({
+                  ...cur,
+                  roles: Object.freeze(nextRoles),
+                }),
+              );
+              this.#syncAttachmentsFromReferenceAssets();
+            }
+          }
+          this.studioStore.announce('Switched workflow to Remix Image (image weight 65).');
+        });
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'switch-to-reframe': {
+        this.#runAtomicTransaction('Switch workflow to Reframe / Outpaint', () => {
+          this.studioStore.setOperation('reframe');
+          const hasEditSource = this.#referenceAssets.some((a) => a.roles.includes('edit-source'));
+          const activeFrame = this.deconstruction.get().frame;
+          if (!hasEditSource && activeFrame) {
+            const idx = this.#referenceAssets.findIndex(
+              (a) => a.linkedFrameId === activeFrame.id || a.id === activeFrame.id,
+            );
+            if (idx >= 0) {
+              const cur = this.#referenceAssets[idx]!;
+              const nextRoles: readonly CanvasReferenceRole[] = [
+                ...cur.roles.filter((r) => r !== 'plate'),
+                'edit-source',
+              ];
+              this.#referenceAssets.splice(
+                idx,
+                1,
+                Object.freeze({
+                  ...cur,
+                  roles: Object.freeze(nextRoles),
+                }),
+              );
+              this.#syncAttachmentsFromReferenceAssets();
+            }
+          }
+          this.studioStore.announce('Switched workflow to Reframe / Outpaint.');
+        });
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'switch-to-create': {
+        this.#runAtomicTransaction('Switch workflow to Create', () => {
+          this.studioStore.setOperation('generate');
+          this.studioStore.announce('Switched workflow to Create (Text & Layout).');
+        });
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'lock-frame-seed': {
+        const seed = this.deconstruction.get().frame?.introspection?.seed;
+        if (seed !== undefined) {
+          this.studioStore.setSeed(String(seed), true);
+        }
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'apply-style-ref-palette': {
+        const targetId =
+          action.assetId ?? this.#referenceAssets.find((a) => a.roles.includes('style-ref'))?.id;
+        if (targetId) {
+          this.applyExtractedPaletteFromAsset(targetId, 'global');
+        }
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+      case 'promote-plate-to-edit-source': {
+        const activeFrame = this.deconstruction.get().frame;
+        if (activeFrame) {
+          const asset = this.#referenceAssets.find(
+            (a) => a.linkedFrameId === activeFrame.id || a.id === activeFrame.id,
+          );
+          if (asset && !asset.roles.includes('edit-source')) {
+            this.toggleReferenceRole(asset.id, 'edit-source');
+          }
+        }
+        this.dismissOperationSuggestion(suggestionId);
+        break;
+      }
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Layout-First Helpers & "New Generation" Workflow
+  // ─────────────────────────────────────────────────────────────────────────
+
+  composeSceneFromBoxes(): void {
+    this.#runAtomicTransaction('Draft scene narrative from boxes', () => {
+      const currentDraft = this.studioStore.draft.get();
+      const composed = composeSceneNarrativeFromBoxes(currentDraft);
+      this.studioStore.setCaptionField('highLevelDescription', composed.highLevelDescription);
+      if (!currentDraft.caption.background.trim()) {
+        this.studioStore.setCaptionField('background', composed.background);
+      }
+      this.studioStore.announce('Drafted scene narrative and framing from canvas bounding boxes.');
+    });
+  }
+
+  applyElementSpatialPreset(elementId: string, presetId: string): boolean {
+    const preset = CANVAS_BBOX_PLACEMENT_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return false;
+    const idx = this.studioStore.draft.get().caption.elements.findIndex((e) => e.id === elementId);
+    if (idx < 0) return false;
+
+    this.#runAtomicTransaction(`Place element #${idx + 1} (${preset.label})`, () => {
+      this.studioStore.updateElement(idx, {
+        bboxEnabled: true,
+        yMin: String(preset.bbox[0]),
+        xMin: String(preset.bbox[1]),
+        yMax: String(preset.bbox[2]),
+        xMax: String(preset.bbox[3]),
+      });
+    });
+    return true;
+  }
+
+  startNewGeneration(options: NewGenerationOptions): void {
+    const label =
+      options.startMode === 'image'
+        ? `New generation from image${options.imageAsset ? ` "${options.imageAsset.label}"` : ''}`
+        : options.startMode === 'preset'
+          ? `New generation from layout (${options.presetId ?? 'preset'})`
+          : `New blank generation (${options.blankScaffold ?? 'single-hero'})`;
+
+    this.#runAtomicTransaction(label, () => {
+      const resolvedOperation: IdeogramOperation =
+        options.operation ??
+        (options.startMode === 'image' && options.imageAsset
+          ? options.imageAsset.intent === 'edit-source'
+            ? 'edit'
+            : options.imageAsset.intent === 'remix-source'
+              ? 'remix'
+              : 'generate'
+          : 'generate');
+
+      let nextDraft: IdeogramFormDraft;
+
+      if (options.startMode === 'preset' && options.presetId) {
+        const preset =
+          IDEOGRAM_STARTER_PRESETS.find((p) => p.id === options.presetId) ??
+          IDEOGRAM_STARTER_PRESETS[0]!;
+        const base = preset.createDraft();
+        const aspect =
+          ASPECT_RATIO_PRESETS.find((p) => p.preset === options.aspectPreset) ??
+          ASPECT_RATIO_PRESETS[0]!;
+        const switchToArt =
+          options.styleBranch === 'art_style' && base.caption.styleBranch !== 'art_style';
+        const switchToPhoto =
+          options.styleBranch === 'photo' && base.caption.styleBranch !== 'photo';
+        nextDraft = {
+          ...base,
+          operation: resolvedOperation,
+          generation: {
+            ...base.generation,
+            model: options.model || base.generation.model,
+            aspectPreset: aspect.preset,
+            width: String(aspect.width),
+            height: String(aspect.height),
+            steps: options.steps || base.generation.steps,
+            seed: options.seed,
+            imageWeight:
+              options.imageWeight ??
+              (resolvedOperation === 'remix' ? '65' : base.generation.imageWeight),
+          },
+          caption: {
+            ...base.caption,
+            styleBranch: options.styleBranch,
+            medium: switchToArt
+              ? 'risograph print poster'
+              : switchToPhoto
+                ? 'photograph'
+                : base.caption.medium,
+            artStyle:
+              switchToArt && !base.caption.artStyle.trim()
+                ? 'Modernist editorial illustration with layered spot-ink geometry.'
+                : base.caption.artStyle,
+            photo:
+              switchToPhoto && !base.caption.photo.trim()
+                ? '35mm color film photograph, 50mm f/1.8 lens, natural depth of field.'
+                : base.caption.photo,
+          },
+        };
+      } else {
+        const scaffold: BlankCanvasScaffoldId =
+          options.startMode === 'image'
+            ? (options.blankScaffold ?? 'single-hero')
+            : (options.blankScaffold ?? 'single-hero');
+        nextDraft = buildScaffoldDraft({
+          scaffold,
+          operation: resolvedOperation,
+          aspectPreset: options.aspectPreset,
+          styleBranch: options.styleBranch,
+          model: options.model,
+          steps: options.steps,
+          seed: options.seed,
+          imageWeight: options.imageWeight,
+        });
+      }
+
+      // Clear previous attachment roles when starting a clean document
+      for (let i = 0; i < this.#referenceAssets.length; i += 1) {
+        const cur = this.#referenceAssets[i]!;
+        if (cur.roles.length > 0) {
+          this.#referenceAssets.splice(
+            i,
+            1,
+            Object.freeze({
+              ...cur,
+              roles: Object.freeze([]),
+            }),
+          );
+        }
+      }
+
+      this.studioStore.replaceDraft(nextDraft, `${label}.`);
+      this.#activeSavedPromptId.set(null);
+      this.#compareFrameId.set(null);
+      this.#dismissedSuggestionIds.set(Object.freeze([]));
+
+      if (options.startMode === 'image' && options.imageAsset) {
+        const img = options.imageAsset;
+        const initialRoles: CanvasReferenceRole[] =
+          img.intent === 'edit-source' || img.intent === 'remix-source'
+            ? ['edit-source']
+            : img.intent === 'style-ref'
+              ? ['style-ref']
+              : [];
+
+        if (img.extractedPalette && img.extractedPalette.length > 0) {
+          this.studioStore.replaceStylePalette(
+            img.extractedPalette.slice(0, 8),
+            `Applied extracted palette from "${img.label}".`,
+          );
+        }
+
+        const frame: CanvasPlaceholderFrame = {
+          id: img.id,
+          label: img.label,
+          imageUrl: img.imageUrl,
+          width: img.width || Number(nextDraft.generation.width) || 1024,
+          height: img.height || Number(nextDraft.generation.height) || 1024,
+          draftAtCapture: structuredClone(img.draftAtCapture ?? this.studioStore.draft.get()),
+          introspection: null,
+          isSyntheticDemo: img.sourceKind === 'sample',
+        };
+        const existingIdx = this.#placeholderFrames.findIndex((f) => f.id === frame.id);
+        if (existingIdx >= 0) {
+          this.#placeholderFrames.splice(existingIdx, 1, frame);
+        } else {
+          this.#placeholderFrames.unshift(frame);
+        }
+        const asset = this.#ensureReferenceAssetForFrame(frame, img.sourceKind, {
+          initialRoles,
+          extractedPalette: img.extractedPalette,
+          fileName: img.fileName,
+          mimeType: img.mimeType,
+          sizeBytes: img.sizeBytes,
+        });
+        this.#selectedReferenceId.set(asset.id);
+        this.#referenceStripExpanded.set(true);
+
+        const placeOnStage = img.intent !== 'style-ref';
+        if (placeOnStage) {
+          this.#remoteSimilarity.set(null);
+          this.#activeFrameId.set(frame.id);
+          this.#placeholderOverride.set('force-show');
+          if (this.#deconstructionMode.get() === 'wireframe-only') {
+            this.#deconstructionMode.set('ghost-deconstruct');
+          }
+        } else {
+          this.#activeFrameId.set(null);
+          this.#placeholderOverride.set('force-hide');
+        }
+        this.#syncAttachmentsFromReferenceAssets();
+      } else {
+        this.#activeFrameId.set(null);
+        this.#placeholderOverride.set('auto');
+      }
+
+      this.#ledger.set(createLedgerFromDraft(this.studioStore.draft.get()));
+      const firstEl = this.studioStore.draft.get().caption.elements[0];
+      this.#selection.set(
+        firstEl && firstEl.bboxEnabled
+          ? { kind: 'element', elementId: firstEl.id }
+          : { kind: 'scene' },
+      );
+      this.#inspectorTab.set('design');
+      this.resetViewport();
     });
   }
 }

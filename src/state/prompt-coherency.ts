@@ -1082,37 +1082,75 @@ export function analyzePromptCoherency(
     }
   }
 
-  // 9. Reference Edit instruction_caption Desync
-  if (draft.operation === 'edit' && ledger.removedElements.length > 0) {
+  // 9. Reference Edit instruction_caption Desync (removals, additions, moves, and text/desc edits)
+  if (draft.operation === 'edit') {
     const instText = [
       draft.instruction.highLevelInstruction,
       ...draft.instruction.contentChanges.map((c) => c.desc),
     ]
       .join(' ')
       .toLowerCase();
-    const unreflectedRemovals = ledger.removedElements.filter(
-      (rem) => !rem.keywords.some((kw) => instText.includes(kw)),
-    );
+
+    const desyncedLabels: string[] = [];
+
+    for (const rem of ledger.removedElements) {
+      if (!rem.keywords.some((kw) => instText.includes(kw))) {
+        desyncedLabels.push(`removed ${rem.label}`);
+      }
+    }
+
+    draft.caption.elements.forEach((el, index) => {
+      if (!el.desc.trim() && !el.text.trim()) return;
+      const base = ledger.baselineElementsById[el.id];
+      const curBBox = parseElementBBox(el);
+      const label = summarizeElementLabel(el, index);
+      const kws = extractSalientKeywords(`${el.desc} ${el.text}`);
+
+      if (!base) {
+        const mentioned =
+          (el.type === 'text' &&
+            el.text.trim() &&
+            instText.includes(el.text.trim().toLowerCase())) ||
+          kws.some((kw) => instText.includes(kw));
+        if (!mentioned) {
+          desyncedLabels.push(`added ${label}`);
+        }
+        return;
+      }
+
+      const moved =
+        Boolean(base.bbox && curBBox) &&
+        (Math.abs(base.bbox![0] - curBBox![0]) >= 25 ||
+          Math.abs(base.bbox![1] - curBBox![1]) >= 25 ||
+          Math.abs(base.bbox![2] - curBBox![2]) >= 25 ||
+          Math.abs(base.bbox![3] - curBBox![3]) >= 25);
+      const textChanged = el.type === 'text' && el.text.trim() !== base.verbatimText.trim();
+
+      if (textChanged && el.text.trim() && !instText.includes(el.text.trim().toLowerCase())) {
+        desyncedLabels.push(`updated text "${el.text.trim()}"`);
+      } else if (moved && !kws.some((kw) => instText.includes(kw))) {
+        desyncedLabels.push(`repositioned ${label}`);
+      }
+    });
+
     const editSyncId = 'instruction:canvas-edits-desync';
-    if (unreflectedRemovals.length > 0 && !dismissed.has(editSyncId)) {
+    if (desyncedLabels.length > 0 && !dismissed.has(editSyncId)) {
       advisories.push({
         id: editSyncId,
         kind: 'instruction-edit-desync',
         severity: 'warning',
-        title: 'Canvas element removals are not yet reflected in instruction_caption',
-        detail: `Operation is set to Reference Edit, but ${unreflectedRemovals
-          .map((r) => r.label)
-          .join(
-            ', ',
-          )} was removed on the canvas without a corresponding object_remove rule in instruction_caption.`,
+        title: 'Canvas spatial edits are not yet synced into instruction_caption',
+        detail: `Operation is Edit Image, and ${desyncedLabels.slice(0, 3).join(', ')}${
+          desyncedLabels.length > 3 ? ` (+${desyncedLabels.length - 3} more)` : ''
+        } on the canvas has not been compiled into instruction_caption rules yet.`,
         sourceLocation: 'background',
         targetLocations: ['instruction_caption'],
-        matchedTerms: unreflectedRemovals.map((r) => r.label),
+        matchedTerms: desyncedLabels,
         llmPromptHint:
-          'Update instruction_caption (high_level_instruction, content_change_instructions, content_that_stay_the_same) to reflect the canvas element changes.',
+          'Update instruction_caption (high_level_instruction, content_change_instructions, content_that_stay_the_same) to reflect all canvas spatial edits.',
         quickFix: {
           kind: 'compile-edits-to-instruction',
-          label: 'Sync Edits to instruction_caption',
+          label: 'Sync Spatial Edits to instruction_caption',
         },
       });
     }
