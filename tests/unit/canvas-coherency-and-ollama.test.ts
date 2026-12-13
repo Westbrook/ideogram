@@ -911,4 +911,174 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     expect(magicDragged.element.bbox).toEqual(draggedBox);
     expect(magicDragged.element.desc.toLowerCase()).toContain('brass lantern');
   });
+
+  it('tracks compiled envelopes, debug state dump + trace, bbox tag visibility, proactive proposals, and typography sync without leaking extra JSON keys', async () => {
+    const store = new IdeogramCanvasStore();
+
+    // 1. BBox tag visibility toggles and persists via UI preferences
+    expect(store.snapshot.get().showBBoxTags).toBe(true);
+    store.toggleBBoxTags();
+    expect(store.snapshot.get().showBBoxTags).toBe(false);
+    expect(store.getUiPreferences().showBBoxTags).toBe(false);
+    store.hydrateUiPreferences({ ...store.getUiPreferences(), showBBoxTags: true });
+    expect(store.snapshot.get().showBBoxTags).toBe(true);
+
+    // 2. Compiled envelope & diagnostic trace surface inside buildDebugStateDump()
+    store.studioStore.setOperation('edit');
+    store.studioStore.setAttachmentFiles('referenceImages', [
+      { name: 'ref.png', mimeType: 'image/png', sizeBytes: 64 },
+    ]);
+    const validation = store.studioStore.validation.get();
+    store.studioStore.recordCompiledEnvelope({
+      compiledAt: '2026-12-13T22:00:00.000Z',
+      httpStatus: 200,
+      durationMs: 14,
+      operation: 'edit',
+      model: 'ideogram-4.6-dev-fp8',
+      width: 1024,
+      height: 1024,
+      steps: 12,
+      attachments: store.studioStore.draft.get().attachments,
+      stats: validation.stats,
+      warnings: validation.warnings,
+      prettyPrompt: validation.prettyPrompt,
+      compactPrompt: validation.compactPrompt,
+      caption: validation.caption,
+      hasSyntheticAttachments: true,
+    });
+    store.recordDiagnosticTrace({
+      kind: 'generate',
+      method: 'POST',
+      endpoint: '/api/generate',
+      httpStatus: 200,
+      durationMs: 14,
+      summary: 'Compiled edit API envelope',
+    });
+
+    const dump = store.buildDebugStateDump({ gpuBackend: 'WebGPU' }) as {
+      workflow: { operation: string; localDiffusionBearSupport: string };
+      attachments: { syntheticPlaceholderWarning: string | null };
+      lastCompiledEnvelope: { operation: string; httpStatus: number } | null;
+      recentTrace: readonly { endpoint: string }[];
+    };
+    expect(dump.workflow.operation).toBe('edit');
+    expect(dump.workflow.localDiffusionBearSupport).toBe('caption-compile-only');
+    expect(dump.attachments.syntheticPlaceholderWarning).toContain('64-byte');
+    expect(dump.lastCompiledEnvelope?.operation).toBe('edit');
+    expect(dump.recentTrace[0]?.endpoint).toBe('/api/generate');
+
+    // 3. Proactive normalization proposal accepts cleanly & dismisses cleanly
+    store.studioStore.setOperation('generate');
+    const firstEl = store.studioStore.draft.get().caption.elements[0];
+    expect(firstEl).toBeDefined();
+    if (firstEl) {
+      store.removeElementWithTracking(firstEl.id);
+    }
+    const sig = store.computeCoherencySignature();
+    const cleanedDraft = structuredClone(store.studioStore.draft.get());
+    const proposalDraft = {
+      ...cleanedDraft,
+      caption: {
+        ...cleanedDraft.caption,
+        highLevelDescription: 'Updated coherent scene without removed hero.',
+      },
+    };
+    store.setPendingNormalizationProposal({
+      id: 'prop-test-1',
+      sourceSignature: sig,
+      triggerReason: 'coherency',
+      createdAt: '2026-12-13T22:01:00.000Z',
+      result: {
+        normalizedDraft: proposalDraft,
+        validation: store.studioStore.validation.get(),
+        changedFields: [
+          {
+            field: 'high_level_description',
+            before: cleanedDraft.caption.highLevelDescription,
+            after: 'Updated coherent scene without removed hero.',
+          },
+        ],
+        summaryOfChanges: ['Removed lingering mention of deleted element.'],
+        provider: 'ollama-qwen4',
+        model: 'qwen4:latest',
+      },
+    });
+    expect(store.snapshot.get().normalization.pendingProposal).not.toBeNull();
+    expect(store.acceptPendingNormalizationProposal()).toBe(true);
+    expect(store.studioStore.draft.get().caption.highLevelDescription).toBe(
+      'Updated coherent scene without removed hero.',
+    );
+    expect(store.snapshot.get().normalization.pendingProposal).toBeNull();
+
+    // 4. Typography customization scales bbox proportionally, syncs via Ollama/fallback, and emits zero extra JSON caption keys
+    const textId = store.addElementAtBBox('text', [120, 200, 240, 800], {
+      text: 'OPEN LATE',
+      desc: 'Simple header text.',
+      colorPalette: ['#22C55E'],
+    });
+    const prevEl = store.studioStore.draft.get().caption.elements.find((e) => e.id === textId);
+    expect(prevEl).toBeDefined();
+    const prevHeight = Number(prevEl?.yMax) - Number(prevEl?.yMin);
+
+    const updatedTypo = store.updateElementTypography(textId, {
+      fontFamily: 'serif-editorial',
+      fontSize: 112,
+      italic: true,
+      align: 'left',
+      treatment: 'neon-glow',
+    });
+    expect(updatedTypo?.fontFamily).toBe('serif-editorial');
+    expect(updatedTypo?.italic).toBe(true);
+    if (!updatedTypo) throw new Error('Expected updatedTypo');
+
+    const afterEl = store.studioStore.draft.get().caption.elements.find((e) => e.id === textId);
+    const nextHeight = Number(afterEl?.yMax) - Number(afterEl?.yMin);
+    expect(nextHeight).toBeGreaterThan(prevHeight);
+
+    const offlineOllama = new OllamaClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetchImpl: async () => {
+        throw new Error('ECONNREFUSED');
+      },
+    });
+    const synced = await offlineOllama.syncTypographyToPrompt({
+      draft: store.studioStore.draft.get(),
+      elementId: textId,
+      text: 'OPEN LATE',
+      existingDesc: afterEl?.desc ?? '',
+      typography: updatedTypo,
+      bbox: [
+        Number(afterEl?.yMin),
+        Number(afterEl?.xMin),
+        Number(afterEl?.yMax),
+        Number(afterEl?.xMax),
+      ],
+      colorHex: '#22C55E',
+      allowFallback: true,
+    });
+    expect(synced.desc.toLowerCase()).toContain('editorial serif');
+    expect(synced.desc.toLowerCase()).toContain('italicized');
+    expect(synced.desc.toLowerCase()).toContain('left-aligned');
+
+    store.applyTypographyPromptSync(textId, synced.desc, {
+      provider: synced.provider,
+      model: synced.model,
+      summary: synced.summary,
+    });
+    const compiledCaption = JSON.parse(store.studioStore.validation.get().compactPrompt) as {
+      compositional_deconstruction: { elements: Array<Record<string, unknown>> };
+    };
+    const textJsonEl = compiledCaption.compositional_deconstruction.elements.find(
+      (e) => e.type === 'text',
+    );
+    expect(textJsonEl).toBeDefined();
+    expect(Object.keys(textJsonEl ?? {})).toEqual([
+      'type',
+      'bbox',
+      'text',
+      'desc',
+      'color_palette',
+    ]);
+    expect(textJsonEl?.typography).toBeUndefined();
+  });
 });

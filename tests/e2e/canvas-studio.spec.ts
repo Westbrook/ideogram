@@ -148,7 +148,14 @@ test.beforeAll(async () => {
       const incoming =
         jsonStart >= 0
           ? (JSON.parse(userMsg.slice(jsonStart)) as {
-              current_caption: {
+              typography_controls?: {
+                font_family?: string;
+                italic?: boolean;
+                align?: string;
+                surface_treatment?: string;
+              };
+              verbatim_text?: string;
+              current_caption?: {
                 style_branch: string;
                 aesthetics: string;
                 lighting: string;
@@ -167,6 +174,25 @@ test.beforeAll(async () => {
               };
             })
           : null;
+
+      if (incoming?.typography_controls) {
+        const tc = incoming.typography_controls;
+        const typoResp = {
+          desc: `Bold ${tc.italic ? 'italicized ' : ''}${tc.font_family ?? 'Editorial Serif'} lettering reading "${incoming.verbatim_text ?? 'SIGN'}" aligned ${tc.align ?? 'left'} with ${tc.surface_treatment ?? 'crisp edges'}.`,
+          summary: `Synced ${tc.font_family ?? 'Editorial Serif'} (${tc.align ?? 'left'}) via qwen4:latest`,
+        };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            model: 'qwen4:latest',
+            message: {
+              role: 'assistant',
+              content: JSON.stringify(typoResp),
+            },
+          }),
+        );
+        return;
+      }
 
       const cap = incoming?.current_caption;
       const responseContent = {
@@ -1047,9 +1073,9 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
   await page.locator('#canvas-generate-button').locator('button').click();
   await expect(page.getByTestId('pretty-json-output')).toContainText('instruction_caption');
 
-  // 4. Switch to Create mode via topbar Workflow Mode switcher, generate an image, and toggle A/B Split Compare
+  // 4. Switch to Create mode via topbar Workflow Mode switcher (full clickable row), generate an image, and toggle A/B Split Compare
   await page.locator('#workflow-mode-trigger').locator('button').click();
-  await page.locator('#workflow-switch-generate').locator('button').click();
+  await page.locator('#workflow-switch-generate').click();
   await expect(page.locator('#canvas-generate-button')).toContainText('Generate');
 
   await page.locator('#canvas-generate-button').locator('button').click();
@@ -1162,6 +1188,95 @@ test('deep-links all blocking validation issues, supports individual & batch Aut
   });
   await expect(page.getByTestId('palette-extractor-preview')).toBeVisible({ timeout: 5000 });
   await page.locator('#palette-extractor-replace-button').locator('button').click();
+
+  const axeReport = await new AxeBuilder({ page }).analyze();
+  expect(axeReport.violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('supports full-row Workflow Mode clicks, Compile feedback + Debug State Dump, bbox-tag visibility toggle, proactive AI sync proposal, and live Typography controls with LLM prompt sync', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Clicking anywhere on the Workflow & Operation Mode option card (not just the Use pill) switches modes
+  await page.locator('#workflow-mode-trigger').locator('button').click();
+  await page.locator('#workflow-switch-edit .workflow-option-desc').click();
+  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Compile');
+
+  // 2. Pressing Compile displays clear banner + Compiled API Envelope card even when already on JSON tab, plus Debug State Dump
+  await page.locator('#layer-btn-json').click();
+  await page.locator('#canvas-generate-button').locator('button').click();
+  await expect(page.getByTestId('run-feedback-banner')).toBeVisible();
+  await expect(page.getByTestId('compiled-envelope-card')).toBeVisible();
+  await expect(page.getByTestId('compiled-envelope-card')).toContainText(
+    'Compiled EDIT API Envelope',
+  );
+
+  await page.locator('#toggle-debug-ui-button').locator('button').click();
+  await expect(page.getByTestId('debug-telemetry-bar')).toContainText('POST /api/generate');
+  await page.locator('#open-debug-dump-button').locator('button').click();
+  await expect(page.getByTestId('debug-trace-list')).toContainText('POST /api/generate');
+  const dumpText = (await page.getByTestId('debug-state-dump-json').textContent()) ?? '{}';
+  const parsedDump = JSON.parse(dumpText) as {
+    workflow: { operation: string; localDiffusionBearSupport: string };
+    lastCompiledEnvelope: { operation: string } | null;
+  };
+  expect(parsedDump.workflow.operation).toBe('edit');
+  expect(parsedDump.workflow.localDiffusionBearSupport).toBe('caption-compile-only');
+  expect(parsedDump.lastCompiledEnvelope?.operation).toBe('edit');
+
+  // Close debug drawer & switch back to Create mode
+  await page.keyboard.press('Escape');
+  await page.locator('#compiled-switch-to-create-button').locator('button').click();
+  await expect(page.locator('#canvas-generate-button')).toContainText('Generate');
+
+  // 3. Toggle .bbox-tag visibility off and back on via canvas subbar Tags toggle
+  await expect(page.locator('.bbox-tag')).toHaveCount(3);
+  await page.locator('#toggle-bbox-tags-button').locator('button').click();
+  await expect(page.locator('.bbox-tag')).toHaveCount(0);
+  await expect(page.locator('.bbox-item')).toHaveCount(3);
+  await page.locator('#toggle-bbox-tags-button').locator('button').click();
+  await expect(page.locator('.bbox-tag')).toHaveCount(3);
+
+  // 4. Deleting an element proactively triggers background LLM sync proposal -> user accepts in 1 click
+  await page.locator('#canvas-bbox-el-2').click();
+  await page.locator('#field-element-1-remove').locator('button').click();
+  await expect(page.getByTestId('proactive-sync-banner')).toBeVisible({ timeout: 5000 });
+  await page.locator('#accept-proactive-sync-button').locator('button').click();
+  await expect(page.getByTestId('proactive-sync-banner')).toBeHidden();
+  await page.locator('#layer-btn-json').click();
+  const syncedJson = JSON.parse(
+    (await page.getByTestId('pretty-json-output').textContent()) ?? '{}',
+  ) as { high_level_description: string };
+  expect(syncedJson.high_level_description.includes('dripper')).toBe(false);
+
+  // 5. Add a Typography element, customize Font Family, Italic, Alignment, and Size -> live canvas preview & automatic LLM prompt sync
+  await page.locator('#rail-add-text-button').locator('button').click();
+  await expect(page.getByTestId('typography-controls')).toBeVisible();
+  const textInput = page.locator('en-text-field[id$="-text"]').locator('input');
+  await textInput.fill('OPEN LATE');
+
+  await page.locator('#typo-toggle-italic').locator('button').click();
+  await page.locator('#typo-align-left').locator('button').click();
+
+  // Wait for automatic debounced Ollama typography sync to rewrite element.desc
+  const descTextarea = page.locator('en-textarea[id$="-desc"]').locator('textarea');
+  await expect
+    .poll(async () => (await descTextarea.inputValue()).toLowerCase(), { timeout: 6000 })
+    .toContain('italicized');
+  expect((await descTextarea.inputValue()).toLowerCase()).toContain('left');
+  await expect(page.getByTestId('typography-sync-badge')).toContainText('Prompt Synced');
+
+  // Verify live canvas text preview reflects italic & left-aligned styling
+  const previewStyle = await page.locator('.bbox-text-preview').first().getAttribute('style');
+  expect(previewStyle).toContain('font-style:italic');
+  expect(previewStyle).toContain('text-align:left');
 
   const axeReport = await new AxeBuilder({ page }).analyze();
   expect(axeReport.violations).toEqual([]);
