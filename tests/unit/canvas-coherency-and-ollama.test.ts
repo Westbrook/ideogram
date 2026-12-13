@@ -2,9 +2,15 @@ import { parse } from 'parse5';
 import { describe, expect, it } from 'vitest';
 import { TOP_LEVEL_KEY_ORDER } from '../../src/schema/ideogram-validator.js';
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
+import { OllamaClient } from '../../src/server/ollama-client.js';
 import { renderCanvasStudioComponentMarkup } from '../../src/server/ssr-entry.js';
+import {
+  formatHumanGenerationLabel,
+  isOpaqueHashLabel,
+} from '../../src/state/canvas-workflow-helpers.js';
 import { IdeogramCanvasStore } from '../../src/state/ideogram-canvas-store.js';
 import {
+  createBlankStructuredDraft,
   createDiveBarPlaybookDraft,
   createFocusedPhotoStudioDraft,
 } from '../../src/state/ideogram-presets.js';
@@ -801,5 +807,108 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     // Toggling same frame ID again exits compare cleanly
     store.setCompareFrameId('start-img-1');
     expect(store.snapshot.get().compareFrame).toBeNull();
+  });
+
+  it('guards setLeftOpenSections against non-iterable inputs and humanizes opaque hex generation IDs', () => {
+    const store = new IdeogramCanvasStore();
+    expect(store.snapshot.get().leftOpenSections).toEqual(['grammar', 'elements']);
+
+    // Simulate bubbling boolean from child <en-toggle-button> inside <en-accordion>
+    store.setLeftOpenSections(true as unknown as readonly string[]);
+    expect(store.snapshot.get().leftOpenSections).toEqual(['grammar', 'elements']);
+
+    store.setLeftOpenSections(['grammar']);
+    expect(store.snapshot.get().leftOpenSections).toEqual(['grammar']);
+
+    expect(isOpaqueHashLabel('74888d73d918497693b854e9ada47b58')).toBe(true);
+    expect(isOpaqueHashLabel('Ceramics Studio Workbench')).toBe(false);
+
+    const baseDraft = createBlankStructuredDraft();
+    const draft = {
+      ...baseDraft,
+      caption: {
+        ...baseDraft.caption,
+        highLevelDescription:
+          'A family of tiny elephants graze under the shade of a magic mushroom forest.',
+      },
+    };
+    const label = formatHumanGenerationLabel(draft, {
+      fallbackLabel: '74888d73d918497693b854e9ada47b58',
+      seed: 1797132396,
+    });
+    expect(label).toContain('Family of tiny elephants');
+    expect(label).not.toContain('74888d73');
+  });
+
+  it('auto-resolves single and batch Ideogram validation issues, expands Start from Prompt, and builds Magic Items/Text with or without locked bbox', async () => {
+    const client = new OllamaClient({
+      baseUrl: 'http://127.0.0.1:1',
+      fetchImpl: async () => {
+        throw new Error('Ollama offline in unit fallback test');
+      },
+    });
+
+    // 1. Single & Batch Auto-Resolve from partial user draft (narrative only, missing background & elements)
+    const blankBase = createBlankStructuredDraft();
+    const partial = {
+      ...blankBase,
+      caption: {
+        ...blankBase.caption,
+        highLevelDescription:
+          'A family of tiny elephants graze under the shade of a magic mushroom forest.',
+        background: '',
+        elements: [],
+      },
+    };
+
+    const singleRes = await client.resolveValidationIssues({
+      draft: partial,
+      issuePaths: ['compositional_deconstruction.elements'],
+      allowFallback: true,
+    });
+    expect(singleRes.resolvedDraft.caption.elements.length).toBeGreaterThanOrEqual(1);
+    expect(singleRes.resolvedDraft.caption.elements[0]?.desc.toLowerCase()).toContain('elephants');
+
+    const batchRes = await client.resolveValidationIssues({
+      draft: partial,
+      allowFallback: true,
+    });
+    expect(batchRes.validation.valid).toBe(true);
+    expect(batchRes.resolvedDraft.caption.background.trim().length).toBeGreaterThan(10);
+    expect(batchRes.resolvedDraft.caption.elements.length).toBeGreaterThanOrEqual(1);
+
+    // 2. Start from Prompt expansion produces strict key-ordered valid draft
+    const expanded = await client.expandPromptToDraft({
+      prompt: 'A cozy coastal lighthouse perched above misty basalt cliffs at dusk',
+      aspectPreset: '16:9',
+      styleBranch: 'photo',
+      steps: '12',
+      allowFallback: true,
+    });
+    expect(expanded.validation.valid).toBe(true);
+    expect(expanded.expandedDraft.generation.width).toBe('1344');
+    expect(expanded.expandedDraft.caption.elements.length).toBeGreaterThanOrEqual(1);
+
+    // 3. Magic Item / Text: 1-click derives unoccupied bbox; dragged bbox preserves exact coordinates
+    const magicOneClick = await client.generateMagicElement({
+      draft: expanded.expandedDraft,
+      kind: 'text',
+      idea: 'NORTH POINT',
+      allowFallback: true,
+    });
+    expect(magicOneClick.element.type).toBe('text');
+    expect(magicOneClick.element.text).toBe('NORTH POINT');
+    expect(magicOneClick.element.bbox.length).toBe(4);
+
+    const draggedBox: [number, number, number, number] = [320, 140, 760, 480];
+    const magicDragged = await client.generateMagicElement({
+      draft: expanded.expandedDraft,
+      kind: 'obj',
+      idea: 'weathered brass lantern',
+      bbox: draggedBox,
+      allowFallback: true,
+    });
+    expect(magicDragged.element.bbox).toEqual(draggedBox);
+    expect(magicDragged.element.desc.toLowerCase()).toContain('brass lantern');
   });
 });

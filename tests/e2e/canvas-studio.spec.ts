@@ -1034,10 +1034,10 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
   const axeReport = await new AxeBuilder({ page }).analyze();
   expect(axeReport.violations).toEqual([]);
 
-  // 3. Accept proactive suggestion ("Switch to Edit Image & Sync Rules") and compile the edit envelope
+  // 3. Accept proactive suggestion ("Switch to Edit Image") and compile the edit envelope
   await suggestionBanner
     .locator('en-button')
-    .filter({ hasText: 'Switch to Edit Image & Sync Rules' })
+    .filter({ hasText: 'Switch to Edit Image' })
     .locator('button')
     .click();
   await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
@@ -1057,10 +1057,113 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
     .poll(async () => page.locator('.asset-card').count(), { timeout: 10000 })
     .toBeGreaterThanOrEqual(2);
 
+  // Verify Reference Strip is collapsible, resizable, and displays human-readable titles (no raw hex hashes)
+  await expect(page.locator('#reference-strip-splitter')).toBeVisible();
+  const assetLabels = await page.locator('.asset-card en-button').allInnerTexts();
+  expect(assetLabels.some((lbl) => /^[0-9a-f]{16,}/i.test(lbl.trim()))).toBe(false);
+
   await page.locator('#compare-ab-toggle').locator('button').click();
   await expect(page.getByTestId('ab-compare-overlay')).toBeVisible();
   await expect(page.getByTestId('ab-compare-badges')).toContainText('A ·');
 
   await page.locator('#exit-ab-compare-button').locator('button').click();
   await expect(page.getByTestId('ab-compare-overlay')).toBeHidden();
+});
+
+test('deep-links all blocking validation issues, supports individual & batch Auto Resolve, Start from Prompt, 1-click & drag Magic Item, shared Palette Extractor, and zero accordion TypeErrors', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Clicking layer buttons inside the left <en-accordion> must never throw `sections is not iterable`
+  await page.locator('#layer-btn-style').locator('button').click();
+  await page.locator('#layer-btn-background').locator('button').click();
+  await page.locator('#layer-btn-scene').locator('button').click();
+  expect(pageErrors).toEqual([]);
+
+  // 2. Start Empty Frame with only narrative & cleared background -> triggers multiple blocking issues
+  await page.locator('#new-generation-button').locator('button').click();
+  await page.locator('#new-gen-blank-scaffold').getByText('Empty Frame').click();
+  await page.locator('#confirm-new-generation-button').locator('button').click();
+
+  await page
+    .locator('#field-high-level-description')
+    .locator('textarea')
+    .fill('A family of tiny elephants graze under the shade of a magic mushroom forest.');
+  await page.locator('#layer-btn-background').locator('button').click();
+  await page.locator('#field-background').locator('textarea').fill('');
+
+  // Submit -> reveals validation summary with individual Auto Resolve buttons AND single Auto Resolve Batch button
+  await page.locator('#canvas-generate-button').locator('button').click();
+  const validationPanel = page.getByTestId('validation-panel');
+  await expect(validationPanel).toBeVisible();
+  await expect(page.locator('#auto-resolve-batch-button')).toBeVisible();
+  const singleResolveCount = await page
+    .getByTestId('validation-auto-resolve-list')
+    .locator('en-button[data-resolve-path]')
+    .count();
+  expect(singleResolveCount).toBeGreaterThanOrEqual(2);
+
+  // Clicking the elements issue link deep-links straight to #field-add-obj-element
+  await validationPanel
+    .locator('en-validation-summary')
+    .locator('a', { hasText: 'compositional_deconstruction.elements' })
+    .click();
+  await expect(page.locator('#field-add-obj-element')).toBeVisible();
+
+  // Click Auto Resolve Batch -> LLM resolves missing background & elements cleanly
+  await page.locator('#auto-resolve-batch-button').locator('button').click();
+  await expect(validationPanel).toBeHidden({ timeout: 8000 });
+  await expect(page.locator('.bbox-item')).toHaveCount(1);
+
+  // 3. Start from Prompt inside "+ New" dialog expands natural-language prompt into positioned boxes
+  await page.locator('#new-generation-button').locator('button').click();
+  await page.locator('#new-gen-start-mode').getByText('Start from Prompt').click();
+  await page
+    .locator('#new-gen-prompt-input')
+    .locator('textarea')
+    .fill('A sunlit greenhouse with terracotta pots and hanging ferns');
+  await page.locator('#confirm-new-generation-button').locator('button').click();
+  await expect(page.locator('.bbox-item').first()).toBeVisible({ timeout: 8000 });
+
+  // 4. Select Magic tool -> 1-click Auto-Place Now AND drag-on-canvas auto-populates LLM element at locked bbox
+  const countBeforeMagic = await page.locator('.bbox-item').count();
+  await page.locator('#tool-magic-element').locator('button').click();
+  await expect(page.getByTestId('magic-element-bar')).toBeVisible();
+  await page.locator('#magic-auto-place-button').locator('button').click();
+  await expect(page.locator('.bbox-item')).toHaveCount(countBeforeMagic + 1, { timeout: 8000 });
+
+  // Drag on canvas while Magic tool is selected -> creates box at dragged region and auto-fills via LLM
+  await page.locator('#tool-magic-element').locator('button').click();
+  const artboard = page.locator('.artboard');
+  const artRect = await artboard.boundingBox();
+  expect(artRect).not.toBeNull();
+  if (artRect) {
+    await page.mouse.move(artRect.x + artRect.width * 0.12, artRect.y + artRect.height * 0.15);
+    await page.mouse.down();
+    await page.mouse.move(artRect.x + artRect.width * 0.42, artRect.y + artRect.height * 0.45, {
+      steps: 6,
+    });
+    await page.mouse.up();
+  }
+  await expect(page.locator('.bbox-item')).toHaveCount(countBeforeMagic + 2, { timeout: 8000 });
+
+  // 5. Shared Image Palette Extractor inside Style & Palette extracts swatches from uploaded PNG & applies to Style Palette
+  await page.locator('#layer-btn-style').locator('button').click();
+  await expect(page.getByTestId('palette-extractor')).toBeVisible();
+  await page.locator('#palette-extractor-file-input').setInputFiles({
+    name: 'emerald-reference.png',
+    mimeType: 'image/png',
+    buffer: VALID_PNG,
+  });
+  await expect(page.getByTestId('palette-extractor-preview')).toBeVisible({ timeout: 5000 });
+  await page.locator('#palette-extractor-replace-button').locator('button').click();
+
+  const axeReport = await new AxeBuilder({ page }).analyze();
+  expect(axeReport.violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });
