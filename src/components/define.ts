@@ -11,6 +11,7 @@ import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
 import { IdeogramPromptForm } from './ideogram-prompt-form.js';
 import { IdeogramReferenceStrip } from './ideogram-reference-strip.js';
 import { IdeogramStudioApp } from './ideogram-studio-app.js';
+import { IdeogramTypographyControls } from './ideogram-typography-controls.js';
 import { IdeogramValidationPanel } from './ideogram-validation-panel.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
 import { registerStudioIconComponent } from './studio-icons.js';
@@ -25,6 +26,9 @@ export function registerIdeogramComponents(): void {
   }
   if (!customElements.get('ideogram-palette-extractor')) {
     customElements.define('ideogram-palette-extractor', IdeogramPaletteExtractor);
+  }
+  if (!customElements.get('ideogram-typography-controls')) {
+    customElements.define('ideogram-typography-controls', IdeogramTypographyControls);
   }
   if (!customElements.get('ideogram-prompt-form')) {
     customElements.define('ideogram-prompt-form', IdeogramPromptForm);

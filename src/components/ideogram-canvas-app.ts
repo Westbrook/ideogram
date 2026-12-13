@@ -4,14 +4,20 @@ import { extractDominantHexPaletteFromImageUrl } from '../canvas/palette-extract
 import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
+  type CompiledApiEnvelopeRecord,
   type DiffusionBearModelsStatus,
   type GenerationJobStatusResponse,
   IDEOGRAM_OPERATIONS,
   type IdeogramBBox,
+  type IdeogramCaptionPayload,
+  type IdeogramFormDraft,
   type IdeogramIntrospectionPackage,
   type IdeogramOperation,
   type IdeogramUploadedFileMeta,
+  type PromptBudgetStats,
   type StyleBranch,
+  type ValidatedGenerationEnvelope,
+  type ValidationIssue,
 } from '../schema/ideogram-types.js';
 import type {
   MagicElementResult,
@@ -19,6 +25,7 @@ import type {
   PromptExpansionResult,
   PromptNormalizationResult,
   PromptSimilarityDecision,
+  TypographyPromptSyncResult,
 } from '../server/ollama-client.js';
 import {
   type BlankCanvasScaffoldId,
@@ -56,6 +63,10 @@ import type { PaletteExtractorUploadDetail } from './ideogram-palette-extractor.
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
 import type { ExtractAssetPaletteEventDetail } from './ideogram-reference-strip.js';
 import type {
+  TypographyChangeEventDetail,
+  TypographyResyncEventDetail,
+} from './ideogram-typography-controls.js';
+import type {
   CanvasContextPointDetail,
   IdeogramWebGpuCanvas,
   MagicElementRequestDetail,
@@ -83,13 +94,29 @@ interface NewGenerationImageCandidate {
 
 interface GenerateAsyncAcceptedResponse {
   readonly status: 'accepted' | 'done' | 'compiled';
+  readonly operation?: IdeogramOperation;
   readonly jobId?: string;
   readonly model: string;
   readonly width: number;
   readonly height: number;
   readonly steps: number;
+  readonly attachments?: IdeogramFormDraft['attachments'];
+  readonly stats?: PromptBudgetStats;
+  readonly warnings?: readonly ValidationIssue[];
+  readonly prettyPrompt?: string;
+  readonly compactPrompt?: string;
+  readonly caption?: IdeogramCaptionPayload;
+  readonly extendedApi?: ValidatedGenerationEnvelope['extendedApi'];
   readonly result?: IdeogramIntrospectionPackage;
   readonly error?: string;
+}
+
+interface RunFeedbackBannerState {
+  readonly variant: 'success' | 'danger' | 'info';
+  readonly title: string;
+  readonly detail: string;
+  readonly showInspectEnvelope?: boolean;
+  readonly showSwitchToCreate?: boolean;
 }
 
 type EnContextMenuElement = HTMLElement & {
@@ -137,6 +164,8 @@ export class IdeogramCanvasApp extends LitElement {
     newGenPromptText: { state: true },
     newGenExpanding: { state: true },
     newGenError: { state: true },
+    runFeedbackBanner: { state: true },
+    copiedDebugDump: { state: true },
   };
 
   static override styles = css`
@@ -954,43 +983,181 @@ export class IdeogramCanvasApp extends LitElement {
       padding: 0.25rem;
     }
 
-    .workflow-option-row {
+    button.workflow-option-row {
+      appearance: none;
+      font: inherit;
+      color: inherit;
+      text-align: start;
+      inline-size: 100%;
+      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.45rem 0.55rem;
+      gap: 0.55rem;
+      padding: 0.5rem 0.6rem;
       border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        transform 120ms ease;
     }
 
-    .workflow-option-row[data-active='true'] {
+    button.workflow-option-row:hover {
+      border-color: color-mix(in oklch, var(--en-color-action, #2563eb) 55%, var(--en-color-line));
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 7%,
+        var(--en-color-surface, Canvas)
+      );
+    }
+
+    button.workflow-option-row:active {
+      transform: scale(0.992);
+    }
+
+    button.workflow-option-row:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: 2px;
+    }
+
+    button.workflow-option-row[data-active='true'] {
       border-color: var(--en-color-action, #2563eb);
       background: color-mix(
         in oklch,
-        var(--en-color-action, #2563eb) 10%,
+        var(--en-color-action, #2563eb) 11%,
         var(--en-color-surface, Canvas)
       );
     }
 
     .workflow-option-copy {
       display: grid;
-      gap: 0.1rem;
+      gap: 0.12rem;
       min-inline-size: 0;
     }
 
     .workflow-option-title {
+      display: block;
       margin: 0;
       font-size: 0.75rem;
       font-weight: 650;
     }
 
     .workflow-option-desc {
+      display: block;
       margin: 0;
       font-size: 0.6875rem;
       color: var(--en-color-text-muted, CanvasText);
-      line-height: 1.3;
+      line-height: 1.32;
+    }
+
+    .workflow-option-pill {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: 3.1rem;
+      padding: 0.25rem 0.55rem;
+      border-radius: var(--en-radius-control, 6px);
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.28));
+      background: var(--en-color-surface, Canvas);
+      color: var(--en-color-text, CanvasText);
+    }
+
+    button.workflow-option-row[data-active='true'] .workflow-option-pill {
+      border-color: var(--en-color-action, #2563eb);
+      background: var(--en-color-action, #2563eb);
+      color: var(--en-color-on-action, #ffffff);
+    }
+
+    .proactive-sync-banner,
+    .run-feedback-banner {
+      flex: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem 0.75rem;
+      padding: 0.42rem 0.7rem;
+      border-block-end: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 32%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 8%,
+        var(--en-color-surface, Canvas)
+      );
+      font-size: 0.75rem;
+      box-sizing: border-box;
+    }
+
+    .run-feedback-banner[data-variant='success'] {
+      border-block-end-color: oklch(0.58 0.13 152 / 0.42);
+      background: color-mix(in oklch, oklch(0.65 0.13 152) 11%, var(--en-color-surface, Canvas));
+    }
+
+    .run-feedback-banner[data-variant='danger'] {
+      border-block-end-color: oklch(0.58 0.2 25 / 0.45);
+      background: color-mix(in oklch, oklch(0.6 0.2 25) 11%, var(--en-color-surface, Canvas));
+    }
+
+    .debug-dump-stack {
+      display: grid;
+      gap: 0.75rem;
+      padding: 0.25rem;
+    }
+
+    .debug-dump-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .debug-dump-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .debug-trace-list {
+      display: grid;
+      gap: 0.35rem;
+      max-block-size: 13rem;
+      overflow-y: auto;
+    }
+
+    .debug-trace-row {
+      display: grid;
+      gap: 0.15rem;
+      padding: 0.42rem 0.55rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+      font-size: 0.72rem;
+    }
+
+    .debug-trace-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-weight: 650;
+      font-family: var(--en-font-data-family, ui-monospace, SFMono-Regular, monospace);
+    }
+
+    .debug-dump-pre {
+      margin: 0;
+      padding: 0.65rem;
+      max-block-size: 22rem;
+      overflow: auto;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.24));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
+      font-family: var(--en-font-data-family, ui-monospace, SFMono-Regular, monospace);
+      font-size: 0.6875rem;
+      line-height: 1.45;
+      white-space: pre;
     }
 
     #new-generation-dialog {
@@ -1071,6 +1238,13 @@ export class IdeogramCanvasApp extends LitElement {
   #activeAbort?: AbortController;
   #similarityTimer?: ReturnType<typeof setTimeout>;
   #lastScoredKey = '';
+  #proactiveNormTimer?: ReturnType<typeof setTimeout>;
+  #proactiveNormAbort?: AbortController;
+  #proactiveNormScheduledSig = '';
+  #proactiveNormInFlightSig: string | null = null;
+  #proactiveNormInFlightPromise: Promise<PromptNormalizationResult | null> | null = null;
+  #typoSyncTimer?: ReturnType<typeof setTimeout>;
+  #typoSyncAbort?: AbortController;
   readonly #attachmentFilesByName = new Map<string, File>();
 
   declare contextPoint: CanvasContextPointDetail | null;
@@ -1090,6 +1264,8 @@ export class IdeogramCanvasApp extends LitElement {
   declare newGenPromptText: string;
   declare newGenExpanding: boolean;
   declare newGenError: string | null;
+  declare runFeedbackBanner: RunFeedbackBannerState | null;
+  declare copiedDebugDump: boolean;
 
   constructor() {
     super();
@@ -1110,6 +1286,8 @@ export class IdeogramCanvasApp extends LitElement {
     this.newGenPromptText = '';
     this.newGenExpanding = false;
     this.newGenError = null;
+    this.runFeedbackBanner = null;
+    this.copiedDebugDump = false;
   }
 
   get store(): IdeogramCanvasStore {
@@ -1136,6 +1314,11 @@ export class IdeogramCanvasApp extends LitElement {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#handleShortcuts);
+      (
+        window as unknown as {
+          __IDEOGRAM_DEBUG_DUMP__?: () => Record<string, unknown>;
+        }
+      ).__IDEOGRAM_DEBUG_DUMP__ = () => this.#getDebugDumpPayload();
       if (this.hasUpdated) {
         this.#hydrateClientWorkspaceState();
       }
@@ -1162,14 +1345,27 @@ export class IdeogramCanvasApp extends LitElement {
   override disconnectedCallback(): void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.#handleShortcuts);
+      const win = window as unknown as { __IDEOGRAM_DEBUG_DUMP__?: unknown };
+      delete win.__IDEOGRAM_DEBUG_DUMP__;
     }
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = undefined;
     if (this.#similarityTimer) clearTimeout(this.#similarityTimer);
+    if (this.#proactiveNormTimer) clearTimeout(this.#proactiveNormTimer);
+    this.#proactiveNormAbort?.abort();
+    if (this.#typoSyncTimer) clearTimeout(this.#typoSyncTimer);
+    this.#typoSyncAbort?.abort();
     this.#cancelActiveRun(false);
     this.#observer?.dispose();
     this.#observer = undefined;
     super.disconnectedCallback();
+  }
+
+  #getDebugDumpPayload(): Record<string, unknown> {
+    return this.#store.buildDebugStateDump({
+      gpuBackend: this.gpuBackendLabel,
+      pageUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+    });
   }
 
   #attachObserver(): void {
@@ -1192,6 +1388,7 @@ export class IdeogramCanvasApp extends LitElement {
   protected override updated(): void {
     if (typeof window === 'undefined') return;
     this.#scheduleSystemOneSimilarityCheck();
+    this.#scheduleProactiveNormalizationCheck();
   }
 
   async refreshServiceStatuses(): Promise<void> {
@@ -1261,6 +1458,148 @@ export class IdeogramCanvasApp extends LitElement {
     }, 320);
   }
 
+  #scheduleProactiveNormalizationCheck(): void {
+    const snap = this.#store.snapshot.get();
+    const { autoProposeNormalization, coherencyAdvisories, normalization } = snap;
+    const currentSig = this.#store.computeCoherencySignature();
+
+    // Clear any stale proposal that no longer matches the live draft or has 0 advisories
+    if (
+      normalization.pendingProposal &&
+      (coherencyAdvisories.length === 0 ||
+        normalization.pendingProposal.sourceSignature !== currentSig)
+    ) {
+      this.#store.setPendingNormalizationProposal(null);
+    }
+
+    if (
+      !autoProposeNormalization ||
+      coherencyAdvisories.length === 0 ||
+      normalization.phase === 'normalizing'
+    ) {
+      if (this.#proactiveNormTimer) {
+        clearTimeout(this.#proactiveNormTimer);
+        this.#proactiveNormTimer = undefined;
+      }
+      this.#proactiveNormScheduledSig = '';
+      return;
+    }
+
+    if (
+      normalization.pendingProposal?.sourceSignature === currentSig ||
+      normalization.dismissedProposalSignatures.includes(currentSig) ||
+      this.#proactiveNormInFlightSig === currentSig ||
+      this.#proactiveNormScheduledSig === currentSig
+    ) {
+      return;
+    }
+
+    this.#proactiveNormScheduledSig = currentSig;
+    if (this.#proactiveNormTimer) clearTimeout(this.#proactiveNormTimer);
+    this.#proactiveNormAbort?.abort();
+
+    this.#proactiveNormTimer = setTimeout(() => {
+      this.#proactiveNormTimer = undefined;
+      const latestSnap = this.#store.snapshot.get();
+      if (
+        !latestSnap.autoProposeNormalization ||
+        latestSnap.coherencyAdvisories.length === 0 ||
+        latestSnap.normalization.phase === 'normalizing'
+      ) {
+        return;
+      }
+      const sigAtFire = this.#store.computeCoherencySignature();
+      if (
+        sigAtFire !== currentSig ||
+        latestSnap.normalization.dismissedProposalSignatures.includes(sigAtFire)
+      ) {
+        return;
+      }
+
+      const abortController = new AbortController();
+      this.#proactiveNormAbort = abortController;
+      this.#proactiveNormInFlightSig = sigAtFire;
+      this.#store.setProactiveNormalizationBusy(true);
+      const startedAt = performance.now();
+
+      const promise = (async (): Promise<PromptNormalizationResult | null> => {
+        try {
+          const response = await fetch('/api/ollama/normalize', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              draft: latestSnap.studio.draft,
+              advisories: latestSnap.coherencyAdvisories,
+              removedElements: latestSnap.ledger.removedElements,
+              allowFallback: true,
+            }),
+            signal: abortController.signal,
+          });
+          const durationMs = Math.round(performance.now() - startedAt);
+          if (!response.ok) {
+            this.#store.recordDiagnosticTrace({
+              kind: 'ollama',
+              method: 'POST',
+              endpoint: '/api/ollama/normalize (proactive)',
+              httpStatus: response.status,
+              durationMs,
+              summary: `Proactive normalization returned HTTP ${response.status}`,
+            });
+            return null;
+          }
+          const payload = (await response.json()) as PromptNormalizationResult;
+          this.#store.recordDiagnosticTrace({
+            kind: 'ollama',
+            method: 'POST',
+            endpoint: '/api/ollama/normalize (proactive)',
+            httpStatus: response.status,
+            durationMs,
+            summary: `Prepared sync proposal (${payload.changedFields.length} field${payload.changedFields.length === 1 ? '' : 's'}) via ${payload.model}`,
+            detail: {
+              provider: payload.provider,
+              changedFields: payload.changedFields,
+              summaryOfChanges: payload.summaryOfChanges,
+            },
+          });
+
+          if (abortController.signal.aborted) return null;
+          if (this.#store.computeCoherencySignature() !== sigAtFire) return null;
+
+          if (payload.changedFields.length > 0) {
+            const triggerReason = latestSnap.coherencyAdvisories.some(
+              (a) => a.kind === 'instruction-edit-desync',
+            )
+              ? 'spatial-edit'
+              : 'coherency';
+            this.#store.setPendingNormalizationProposal({
+              id: `prop-${Date.now()}`,
+              sourceSignature: sigAtFire,
+              triggerReason,
+              result: payload,
+              createdAt: new Date().toISOString(),
+            });
+          } else {
+            this.#store.setProactiveNormalizationBusy(false);
+          }
+          return payload;
+        } catch {
+          this.#store.setProactiveNormalizationBusy(false);
+          return null;
+        } finally {
+          if (this.#proactiveNormInFlightSig === sigAtFire) {
+            this.#proactiveNormInFlightSig = null;
+            this.#proactiveNormInFlightPromise = null;
+          }
+        }
+      })();
+
+      this.#proactiveNormInFlightPromise = promise;
+    }, 700);
+  }
+
   readonly #handleShortcuts = (event: KeyboardEvent): void => {
     const path = event.composedPath();
     const typing = path.some((node) => {
@@ -1309,7 +1648,10 @@ export class IdeogramCanvasApp extends LitElement {
     else if (key === 'm') this.#store.setActiveTool('magic-element');
     else if (key === 'i') this.#store.setActiveTool('eyedropper');
     else if (key === 'h') this.#store.setActiveTool('pan');
-    else if (event.key === '[') {
+    else if (key === 'l') {
+      this.#store.toggleBBoxTags();
+      this.#persistPrefs();
+    } else if (event.key === '[') {
       this.#store.toggleLeftPanelMode();
       this.#persistPrefs();
     } else if (event.key === '\\') {
@@ -1411,7 +1753,8 @@ export class IdeogramCanvasApp extends LitElement {
   #enrichFormDataWithRetainedFiles(
     formData: FormData,
     draft: IdeogramCanvasSnapshot['studio']['draft'],
-  ): void {
+  ): boolean {
+    let usedSyntheticPlaceholder = false;
     const slots: readonly {
       readonly formField: string;
       readonly metas: readonly IdeogramUploadedFileMeta[];
@@ -1438,6 +1781,7 @@ export class IdeogramCanvasApp extends LitElement {
           formData.append(slot.formField, retained, retained.name);
         } else {
           // Synthesize lightweight placeholder File metadata when an archived/sample frame is tagged as a reference
+          usedSyntheticPlaceholder = true;
           const synthetic = new File([new Uint8Array(64)], meta.name, {
             type: meta.mimeType || 'image/png',
           });
@@ -1445,6 +1789,7 @@ export class IdeogramCanvasApp extends LitElement {
         }
       }
     }
+    return usedSyntheticPlaceholder;
   }
 
   #cancelActiveRun(announce = false): void {
@@ -1466,13 +1811,15 @@ export class IdeogramCanvasApp extends LitElement {
     const runToken = ++this.#activeRunToken;
     const abortController = new AbortController();
     this.#activeAbort = abortController;
+    this.runFeedbackBanner = null;
 
     const formData = event.detail.formData;
     formData.set('wait', 'false');
 
     const draftSnapshot = structuredClone(this.#store.studioStore.draft.get());
-    this.#enrichFormDataWithRetainedFiles(formData, draftSnapshot);
+    const usedSyntheticPlaceholder = this.#enrichFormDataWithRetainedFiles(formData, draftSnapshot);
     const validationSnapshot = this.#store.studioStore.validation.get();
+    const startedAt = performance.now();
 
     this.#store.studioStore.setRunState(
       { phase: 'submitting', jobId: null, progress: null, errorMessage: null },
@@ -1486,6 +1833,7 @@ export class IdeogramCanvasApp extends LitElement {
         headers: { Accept: 'application/json' },
         signal: abortController.signal,
       });
+      const durationMs = Math.round(performance.now() - startedAt);
 
       if (runToken !== this.#activeRunToken) return;
 
@@ -1498,37 +1846,129 @@ export class IdeogramCanvasApp extends LitElement {
           payload.error ??
           payload.errors?.map((e) => e.message).join(' ') ??
           `Generation request failed with HTTP ${response.status}.`;
+        this.#store.recordDiagnosticTrace({
+          kind: 'generate',
+          method: 'POST',
+          endpoint: '/api/generate',
+          httpStatus: response.status,
+          durationMs,
+          summary: `Failed (${draftSnapshot.operation}): ${message}`,
+          detail: payload,
+        });
         this.#store.studioStore.setRunState(
           { phase: 'failed', jobId: null, progress: null, errorMessage: message },
           message,
         );
+        this.runFeedbackBanner = {
+          variant: 'danger',
+          title: `Submission failed (HTTP ${response.status})`,
+          detail: message,
+        };
         return;
       }
 
       if (payload.status === 'compiled') {
-        this.#store.studioStore.setRunState(
-          { phase: 'compiled', jobId: null, progress: null, errorMessage: null },
-          'Compiled and validated structured Ideogram API form payload.',
-        );
+        const compiledOp = payload.operation ?? draftSnapshot.operation;
+        const compiledAttachments = payload.attachments ?? draftSnapshot.attachments;
+        const compiledStats = payload.stats ?? validationSnapshot.stats;
+        const totalAttachments =
+          compiledAttachments.referenceImages.length +
+          (compiledAttachments.maskImage ? 1 : 0) +
+          compiledAttachments.styleReferenceImages.length +
+          compiledAttachments.characterReferenceImages.length;
+
+        const envelopeRecord: CompiledApiEnvelopeRecord = {
+          compiledAt: new Date().toISOString(),
+          httpStatus: response.status,
+          durationMs,
+          operation: compiledOp,
+          model: payload.model,
+          width: payload.width,
+          height: payload.height,
+          steps: payload.steps,
+          attachments: compiledAttachments,
+          stats: compiledStats,
+          warnings: payload.warnings ?? validationSnapshot.warnings,
+          prettyPrompt: payload.prettyPrompt ?? validationSnapshot.prettyPrompt,
+          compactPrompt: payload.compactPrompt ?? validationSnapshot.compactPrompt,
+          caption: payload.caption ?? validationSnapshot.caption,
+          extendedApi: payload.extendedApi ?? validationSnapshot.generation?.extendedApi,
+          hasSyntheticAttachments: usedSyntheticPlaceholder,
+        };
+
+        this.#store.recordDiagnosticTrace({
+          kind: 'generate',
+          method: 'POST',
+          endpoint: '/api/generate',
+          httpStatus: response.status,
+          durationMs,
+          summary: `Compiled ${compiledOp} API envelope (${compiledStats.compactChars}c, ${totalAttachments} attachment${totalAttachments === 1 ? '' : 's'}) — no local pixel job dispatched`,
+          detail: envelopeRecord,
+        });
+
+        this.#store.studioStore.recordCompiledEnvelope(envelopeRecord);
         this.#store.select({ kind: 'json' });
+        this.runFeedbackBanner = {
+          variant: 'success',
+          title: `Compiled ${WORKFLOW_OPERATION_LABELS[compiledOp]} API Envelope`,
+          detail: `Validated ${compiledStats.compactChars.toLocaleString('en-US')}c (~${compiledStats.estimatedTokens}t) with ${totalAttachments} attachment${totalAttachments === 1 ? '' : 's'}. Local DiffusionBear runs live pixels in Create mode; extended operations output an Ideogram API payload.`,
+          showInspectEnvelope: true,
+          showSwitchToCreate: true,
+        };
+        await this.updateComplete;
+        this.renderRoot
+          .querySelector<IdeogramJitInspector>('ideogram-jit-inspector')
+          ?.scrollToTop();
         return;
       }
 
       if (payload.status === 'done' && payload.result) {
+        this.#store.recordDiagnosticTrace({
+          kind: 'generate',
+          method: 'POST',
+          endpoint: '/api/generate',
+          httpStatus: response.status,
+          durationMs,
+          summary: `Generated image ${payload.result.imageId} immediately`,
+        });
         await this.#commitCompletedGeneration(payload.result, draftSnapshot);
         return;
       }
 
       const jobId = payload.jobId;
       if (!jobId) {
+        const msg = 'Server did not return a DiffusionBear job ID.';
+        this.#store.recordDiagnosticTrace({
+          kind: 'generate',
+          method: 'POST',
+          endpoint: '/api/generate',
+          httpStatus: response.status,
+          durationMs,
+          summary: msg,
+          detail: payload,
+        });
         this.#store.studioStore.setRunState({
           phase: 'failed',
           jobId: null,
           progress: null,
-          errorMessage: 'Server did not return a DiffusionBear job ID.',
+          errorMessage: msg,
         });
+        this.runFeedbackBanner = {
+          variant: 'danger',
+          title: 'Missing job ID',
+          detail: msg,
+        };
         return;
       }
+
+      this.#store.recordDiagnosticTrace({
+        kind: 'generate',
+        method: 'POST',
+        endpoint: '/api/generate',
+        httpStatus: response.status,
+        durationMs,
+        summary: `Accepted DiffusionBear job ${jobId} (${payload.width}×${payload.height}, ${payload.steps} steps)`,
+      });
 
       this.#store.studioStore.setRunState(
         { phase: 'polling', jobId, progress: null, errorMessage: null },
@@ -1550,6 +1990,7 @@ export class IdeogramCanvasApp extends LitElement {
 
         if (runToken !== this.#activeRunToken || abortController.signal.aborted) return;
 
+        const pollStart = performance.now();
         const pollResp = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
           headers: { Accept: 'application/json' },
           signal: abortController.signal,
@@ -1560,14 +2001,35 @@ export class IdeogramCanvasApp extends LitElement {
 
         if (!pollResp.ok || jobStatus.status === 'error' || jobStatus.status === 'cancelled') {
           const rawErr = jobStatus.error ?? `Job ${jobId} ended with status ${jobStatus.status}.`;
+          this.#store.recordDiagnosticTrace({
+            kind: 'job',
+            method: 'GET',
+            endpoint: `/api/jobs/${jobId}`,
+            httpStatus: pollResp.status,
+            durationMs: Math.round(performance.now() - pollStart),
+            summary: `Job ${jobStatus.status}: ${rawErr}`,
+          });
           this.#store.studioStore.setRunState(
             { phase: 'failed', jobId, progress: null, errorMessage: rawErr },
             rawErr,
           );
+          this.runFeedbackBanner = {
+            variant: 'danger',
+            title: `Generation ${jobStatus.status}`,
+            detail: rawErr,
+          };
           return;
         }
 
         if (jobStatus.status === 'done' && jobStatus.imageId) {
+          this.#store.recordDiagnosticTrace({
+            kind: 'job',
+            method: 'GET',
+            endpoint: `/api/jobs/${jobId}`,
+            httpStatus: pollResp.status,
+            durationMs: Math.round(performance.now() - pollStart),
+            summary: `Completed image ${jobStatus.imageId} (seed ${jobStatus.seed ?? 'random'})`,
+          });
           const pkg: IdeogramIntrospectionPackage = {
             jobId,
             imageId: jobStatus.imageId,
@@ -1608,10 +2070,23 @@ export class IdeogramCanvasApp extends LitElement {
         error instanceof Error
           ? `Could not reach generation server: ${error.message}`
           : 'Unexpected network failure while submitting generation form.';
+      this.#store.recordDiagnosticTrace({
+        kind: 'generate',
+        method: 'POST',
+        endpoint: '/api/generate',
+        httpStatus: null,
+        durationMs: Math.round(performance.now() - startedAt),
+        summary: `Network error: ${message}`,
+      });
       this.#store.studioStore.setRunState(
         { phase: 'failed', jobId: null, progress: null, errorMessage: message },
         message,
       );
+      this.runFeedbackBanner = {
+        variant: 'danger',
+        title: 'Generation request failed',
+        detail: message,
+      };
     }
   };
 
@@ -1619,7 +2094,40 @@ export class IdeogramCanvasApp extends LitElement {
     event: CustomEvent<NormalizeRequestDetail>,
   ): Promise<void> => {
     const snap = this.#store.snapshot.get();
+    const currentSig = this.#store.computeCoherencySignature();
+
+    // Reuse an already-prepared proactive proposal for the exact same state (zero duplicate LLM call)
+    if (
+      !event.detail.focusAdvisoryId &&
+      snap.normalization.pendingProposal &&
+      snap.normalization.pendingProposal.sourceSignature === currentSig
+    ) {
+      this.#store.acceptPendingNormalizationProposal();
+      return;
+    }
+
+    // Reuse an in-flight proactive request for the same state if already running
+    if (
+      !event.detail.focusAdvisoryId &&
+      this.#proactiveNormInFlightSig === currentSig &&
+      this.#proactiveNormInFlightPromise
+    ) {
+      this.#store.setNormalizationPhase('normalizing');
+      const inFlightResult = await this.#proactiveNormInFlightPromise;
+      if (inFlightResult && this.#store.computeCoherencySignature() === currentSig) {
+        this.#store.applyNormalizationResult(inFlightResult);
+        return;
+      }
+    }
+
+    // Otherwise cancel any pending proactive debounce and execute direct normalization
+    if (this.#proactiveNormTimer) {
+      clearTimeout(this.#proactiveNormTimer);
+      this.#proactiveNormTimer = undefined;
+    }
+    this.#proactiveNormAbort?.abort();
     this.#store.setNormalizationPhase('normalizing');
+    const startedAt = performance.now();
 
     try {
       const response = await fetch('/api/ollama/normalize', {
@@ -1636,12 +2144,21 @@ export class IdeogramCanvasApp extends LitElement {
           allowFallback: true,
         }),
       });
+      const durationMs = Math.round(performance.now() - startedAt);
 
       const payload = (await response.json()) as PromptNormalizationResult & {
         readonly error?: string;
       };
 
       if (!response.ok) {
+        this.#store.recordDiagnosticTrace({
+          kind: 'ollama',
+          method: 'POST',
+          endpoint: '/api/ollama/normalize',
+          httpStatus: response.status,
+          durationMs,
+          summary: payload.error ?? `Ollama normalization failed (HTTP ${response.status})`,
+        });
         this.#store.setNormalizationPhase(
           'failed',
           payload.error ?? `Ollama normalization failed (HTTP ${response.status}).`,
@@ -1649,6 +2166,14 @@ export class IdeogramCanvasApp extends LitElement {
         return;
       }
 
+      this.#store.recordDiagnosticTrace({
+        kind: 'ollama',
+        method: 'POST',
+        endpoint: '/api/ollama/normalize',
+        httpStatus: response.status,
+        durationMs,
+        summary: `Applied normalization (${payload.changedFields.length} fields) via ${payload.model}`,
+      });
       this.#store.applyNormalizationResult(payload);
     } catch (error) {
       this.#store.setNormalizationPhase(
@@ -1659,6 +2184,104 @@ export class IdeogramCanvasApp extends LitElement {
       );
     }
   };
+
+  readonly #handleTypographyChange = (event: CustomEvent<TypographyChangeEventDetail>): void => {
+    const { elementId, patch, syncBBox } = event.detail;
+    const updated = this.#store.updateElementTypography(elementId, patch, { syncBBox });
+    if (!updated) return;
+
+    this.#store.setTypographySyncStatus({
+      elementId,
+      phase: 'syncing',
+    });
+
+    if (this.#typoSyncTimer) clearTimeout(this.#typoSyncTimer);
+    this.#typoSyncAbort?.abort();
+    this.#typoSyncTimer = setTimeout(() => {
+      this.#typoSyncTimer = undefined;
+      void this.#runTypographyPromptSync(elementId);
+    }, 380);
+  };
+
+  readonly #handleTypographyResync = (event: CustomEvent<TypographyResyncEventDetail>): void => {
+    if (this.#typoSyncTimer) {
+      clearTimeout(this.#typoSyncTimer);
+      this.#typoSyncTimer = undefined;
+    }
+    this.#typoSyncAbort?.abort();
+    void this.#runTypographyPromptSync(event.detail.elementId);
+  };
+
+  async #runTypographyPromptSync(elementId: string): Promise<void> {
+    const draft = this.#store.studioStore.draft.get();
+    const element = draft.caption.elements.find((e) => e.id === elementId);
+    if (!element || element.type !== 'text') return;
+
+    const abortController = new AbortController();
+    this.#typoSyncAbort = abortController;
+    this.#store.setTypographySyncStatus({ elementId, phase: 'syncing' });
+    const startedAt = performance.now();
+
+    try {
+      const response = await fetch('/api/ollama/sync-typography', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          draft,
+          elementId,
+          typography: element.typography,
+          allowFallback: true,
+        }),
+        signal: abortController.signal,
+      });
+      const durationMs = Math.round(performance.now() - startedAt);
+      if (abortController.signal.aborted) return;
+
+      const payload = (await response.json()) as TypographyPromptSyncResult & {
+        readonly error?: string;
+      };
+      if (!response.ok) {
+        this.#store.recordDiagnosticTrace({
+          kind: 'ollama',
+          method: 'POST',
+          endpoint: '/api/ollama/sync-typography',
+          httpStatus: response.status,
+          durationMs,
+          summary: payload.error ?? `Typography sync failed (HTTP ${response.status})`,
+        });
+        this.#store.setTypographySyncStatus({
+          elementId,
+          phase: 'failed',
+          errorMessage: payload.error ?? `HTTP ${response.status}`,
+        });
+        return;
+      }
+
+      this.#store.recordDiagnosticTrace({
+        kind: 'ollama',
+        method: 'POST',
+        endpoint: '/api/ollama/sync-typography',
+        httpStatus: response.status,
+        durationMs,
+        summary: `Typography synced via ${payload.model}: ${payload.summary}`,
+      });
+      this.#store.applyTypographyPromptSync(elementId, payload.desc, {
+        provider: payload.provider,
+        model: payload.model,
+        summary: payload.summary,
+      });
+    } catch (error) {
+      if (abortController.signal.aborted) return;
+      this.#store.setTypographySyncStatus({
+        elementId,
+        phase: 'failed',
+        errorMessage: error instanceof Error ? error.message : 'Typography sync failed.',
+      });
+    }
+  }
 
   readonly #handleCanvasContext = async (
     event: CustomEvent<CanvasContextPointDetail>,
@@ -1722,6 +2345,9 @@ export class IdeogramCanvasApp extends LitElement {
       this.#store.select({ kind: 'json' });
     } else if (action === 'toggle-debug-ui') {
       this.#store.toggleDebugUi();
+      this.#persistPrefs();
+    } else if (action === 'toggle-bbox-tags') {
+      this.#store.toggleBBoxTags();
       this.#persistPrefs();
     } else if (action === 'reset-viewport') {
       this.#store.resetViewport();
@@ -3341,6 +3967,10 @@ export class IdeogramCanvasApp extends LitElement {
         <div class="menu-divider" role="separator"></div>
         <en-menu-item action="edit-scene">Edit Camera &amp; Scene Narrative</en-menu-item>
         <en-menu-item action="edit-style">Edit Style &amp; Global Palette</en-menu-item>
+        <en-menu-item action="toggle-bbox-tags">
+          ${snap.showBBoxTags ? 'Hide Bounding Box Tags' : 'Show Bounding Box Tags'}
+          <span slot="shortcut">L</span>
+        </en-menu-item>
         <en-menu-item action="toggle-debug-ui">
           ${snap.debugUiEnabled ? 'Hide Debug Telemetry' : 'Show Debug Telemetry'}
           <span slot="shortcut">⌥D</span>
@@ -3367,6 +3997,10 @@ export class IdeogramCanvasApp extends LitElement {
           : nothing
       }
       <div class="menu-divider" role="separator"></div>
+      <en-menu-item action="toggle-bbox-tags">
+        ${snap.showBBoxTags ? 'Hide Bounding Box Tags' : 'Show Bounding Box Tags'}
+        <span slot="shortcut">L</span>
+      </en-menu-item>
       <en-menu-item action="edit-background">Edit Background &amp; Spanning Surfaces</en-menu-item>
       <en-menu-item action="edit-scene">Edit Camera &amp; High-Level Narrative</en-menu-item>
       <en-menu-item action="edit-style">Edit Style, Lighting &amp; Global Palette</en-menu-item>
@@ -3382,6 +4016,115 @@ export class IdeogramCanvasApp extends LitElement {
           `
           : nothing
       }
+    `;
+  }
+
+  #renderDebugDumpDrawer(snap: IdeogramCanvasSnapshot) {
+    if (!snap.debugUiEnabled) return nothing;
+    const dumpObj = this.#getDebugDumpPayload();
+    const dumpJson = `${JSON.stringify(dumpObj, null, 2)}\n`;
+    const trace = snap.diagnosticTrace;
+
+    return html`
+      <en-drawer
+        id="debug-dump-drawer"
+        for="open-debug-dump-button"
+        placement="end"
+        presentation="responsive"
+        label="Studio Debug State Dump &amp; Trace"
+      >
+        <div class="debug-dump-stack" data-testid="debug-dump-drawer-content">
+          <div class="debug-dump-badges">
+            <en-badge variant="accent">Mode: ${snap.studio.draft.operation}</en-badge>
+            <en-badge variant=${snap.studio.runState.phase === 'failed' ? 'danger' : 'neutral'}>
+              Phase: ${snap.studio.runState.phase}
+            </en-badge>
+            <en-badge variant=${snap.studio.modelsStatus.reachable ? 'success' : 'warning'}>
+              DiffusionBear: ${snap.studio.modelsStatus.reachable ? 'Online' : 'Offline'}
+            </en-badge>
+            <en-badge variant=${snap.ollamaStatus.reachable ? 'success' : 'neutral'}>
+              Ollama: ${snap.ollamaStatus.reachable ? 'Online' : 'Fallback'}
+            </en-badge>
+            <en-badge variant="neutral">GPU: ${this.gpuBackendLabel}</en-badge>
+          </div>
+
+          <div class="debug-dump-actions">
+            <en-button
+              id="drawer-copy-debug-dump-button"
+              variant="primary"
+              size="small"
+              @click=${async () => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  await navigator.clipboard.writeText(dumpJson);
+                  this.copiedDebugDump = true;
+                  setTimeout(() => {
+                    this.copiedDebugDump = false;
+                  }, 1600);
+                }
+              }}
+            >
+              ${this.copiedDebugDump ? 'Copied Debug JSON' : 'Copy JSON State Dump'}
+            </en-button>
+            <en-button
+              id="drawer-download-debug-dump-button"
+              variant="secondary"
+              size="small"
+              @click=${() => this.#downloadTextFile('ideogram-debug-dump.json', dumpJson)}
+            >
+              Download .json
+            </en-button>
+            <en-button
+              id="drawer-clear-trace-button"
+              variant="ghost"
+              size="small"
+              ?disabled=${trace.length === 0}
+              @click=${() => this.#store.clearDiagnosticTrace()}
+            >
+              Clear Trace (${trace.length})
+            </en-button>
+          </div>
+
+          <div>
+            <p class="drawer-section-title">Recent Request &amp; Sync Trace (${trace.length})</p>
+            ${
+              trace.length === 0
+                ? html`
+                  <p class="drawer-empty">
+                    No API requests recorded yet. Click Generate/Compile or edit linked fields to capture live traces.
+                  </p>
+                `
+                : html`
+                  <div class="debug-trace-list" data-testid="debug-trace-list">
+                    ${trace.map(
+                      (entry) => html`
+                        <div class="debug-trace-row">
+                          <div class="debug-trace-top">
+                            <span>${entry.method} ${entry.endpoint}</span>
+                            <span>
+                              ${entry.httpStatus ?? 'ERR'} · ${entry.durationMs}ms
+                            </span>
+                          </div>
+                          <div>${entry.summary}</div>
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+            }
+          </div>
+
+          <div>
+            <p class="drawer-section-title">Full State Dump JSON</p>
+            <pre
+              class="debug-dump-pre"
+              tabindex="0"
+              role="region"
+              aria-label="Diagnostic state dump JSON"
+              data-testid="debug-state-dump-json"
+            ><code translate="no">${dumpJson}</code></pre>
+          </div>
+        </div>
+      </en-drawer>
     `;
   }
 
@@ -3550,15 +4293,25 @@ export class IdeogramCanvasApp extends LitElement {
           <en-button
             id="coherency-popover-trigger"
             class="mobile-hide-chrome"
-            variant=${coherencyAdvisories.length > 0 ? 'secondary' : 'ghost'}
+            variant=${
+              snap.normalization.pendingProposal
+                ? 'primary'
+                : coherencyAdvisories.length > 0
+                  ? 'secondary'
+                  : 'ghost'
+            }
             size="small"
           >
             <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
             <span slot="label">
               ${
-                coherencyAdvisories.length > 0
-                  ? `${coherencyAdvisories.length} Sync${coherencyAdvisories.length === 1 ? '' : 's'}`
-                  : 'Synced'
+                snap.normalization.pendingProposal
+                  ? `${coherencyAdvisories.length} Sync · Ready`
+                  : snap.normalization.proactiveBusy
+                    ? `${coherencyAdvisories.length} Sync…`
+                    : coherencyAdvisories.length > 0
+                      ? `${coherencyAdvisories.length} Sync${coherencyAdvisories.length === 1 ? '' : 's'}`
+                      : 'Synced'
               }
             </span>
           </en-button>
@@ -3574,6 +4327,7 @@ export class IdeogramCanvasApp extends LitElement {
                 id-prefix="popover"
                 .store=${this.#store}
                 @ideogram-normalize-request=${this.#handleNormalizeRequest}
+                @ideogram-prefs-changed=${() => this.#persistPrefs()}
               ></ideogram-coherency-panel>
             </div>
           </en-popover>
@@ -3685,30 +4439,32 @@ export class IdeogramCanvasApp extends LitElement {
               ${IDEOGRAM_OPERATIONS.map((op) => {
                 const isActiveOp = activeOperation === op.id;
                 return html`
-                  <div class="workflow-option-row" data-active=${isActiveOp ? 'true' : 'false'}>
-                    <div class="workflow-option-copy">
-                      <p class="workflow-option-title">
+                  <button
+                    type="button"
+                    id=${`workflow-switch-${op.id}`}
+                    class="workflow-option-row"
+                    data-active=${isActiveOp ? 'true' : 'false'}
+                    aria-pressed=${isActiveOp ? 'true' : 'false'}
+                    @click=${() => {
+                      if (op.id === 'edit' && snap.editDelta.totalEdits > 0) {
+                        this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
+                      } else {
+                        this.#store.studioStore.setOperation(op.id);
+                      }
+                      this.#closeDrawer('workflow-mode-popover');
+                    }}
+                  >
+                    <span class="workflow-option-copy">
+                      <span class="workflow-option-title">
                         ${WORKFLOW_OPERATION_LABELS[op.id]} ·
                         ${op.localDiffusionBearSupport === 'full' ? 'Local Live' : 'API Envelope'}
-                      </p>
-                      <p class="workflow-option-desc">${op.summary}</p>
-                    </div>
-                    <en-button
-                      id=${`workflow-switch-${op.id}`}
-                      size="small"
-                      variant=${isActiveOp ? 'primary' : 'secondary'}
-                      @click=${() => {
-                        if (op.id === 'edit' && snap.editDelta.totalEdits > 0) {
-                          this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
-                        } else {
-                          this.#store.studioStore.setOperation(op.id);
-                        }
-                        this.#closeDrawer('workflow-mode-popover');
-                      }}
-                    >
+                      </span>
+                      <span class="workflow-option-desc">${op.summary}</span>
+                    </span>
+                    <span class="workflow-option-pill" aria-hidden="true">
                       ${isActiveOp ? 'Active' : 'Use'}
-                    </en-button>
-                  </div>
+                    </span>
+                  </button>
                 `;
               })}
             </div>
@@ -3740,6 +4496,9 @@ export class IdeogramCanvasApp extends LitElement {
         @ideogram-normalize-request=${this.#handleNormalizeRequest}
         @ideogram-sample-region=${this.#handleSampleRegionEvent}
         @ideogram-magic-element-request=${this.#handleMagicElementRequest}
+        @ideogram-typography-change=${this.#handleTypographyChange}
+        @ideogram-typography-resync=${this.#handleTypographyResync}
+        @ideogram-prefs-changed=${() => this.#persistPrefs()}
       >
         <div class="mobile-layer-bar" role="region" aria-label="Compact layer and workspace bar">
           <div class="mobile-layer-bar-start">
@@ -3974,6 +4733,27 @@ export class IdeogramCanvasApp extends LitElement {
                     : nothing
                 }
 
+                <en-toolbar class="tool-group" label="Canvas overlay display">
+                  <en-toggle-button
+                    id="toggle-bbox-tags-button"
+                    variant="ghost"
+                    size="small"
+                    .pressed=${snap.showBBoxTags}
+                    @en-change=${() => {
+                      this.#store.toggleBBoxTags();
+                      this.#persistPrefs();
+                    }}
+                  >
+                    ${renderStudioIcon('tag', { slot: 'prefix' })}
+                    Tags
+                  </en-toggle-button>
+                  <en-tooltip for="toggle-bbox-tags-button">
+                    <span slot="content">
+                      ${snap.showBBoxTags ? 'Hide Bounding Box Tags (L)' : 'Show Bounding Box Tags (L)'}
+                    </span>
+                  </en-tooltip>
+                </en-toolbar>
+
                 <en-toolbar class="tool-group" label="Zoom controls">
                   <en-button
                     variant="ghost"
@@ -4081,7 +4861,136 @@ export class IdeogramCanvasApp extends LitElement {
             }
 
             ${
-              topSuggestion
+              this.runFeedbackBanner
+                ? html`
+                  <div
+                    class="run-feedback-banner"
+                    data-variant=${this.runFeedbackBanner.variant}
+                    data-testid="run-feedback-banner"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div class="suggestion-banner-copy">
+                      <p class="suggestion-banner-title">${this.runFeedbackBanner.title}</p>
+                      <p class="suggestion-banner-detail">${this.runFeedbackBanner.detail}</p>
+                    </div>
+                    <div class="suggestion-banner-actions">
+                      ${
+                        this.runFeedbackBanner.showInspectEnvelope
+                          ? html`
+                            <en-button
+                              id="feedback-inspect-envelope-button"
+                              size="small"
+                              variant="primary"
+                              @click=${() => {
+                                this.#store.select({ kind: 'json' });
+                                this.renderRoot
+                                  .querySelector<IdeogramJitInspector>('ideogram-jit-inspector')
+                                  ?.scrollToTop();
+                              }}
+                            >
+                              Inspect Envelope
+                            </en-button>
+                          `
+                          : nothing
+                      }
+                      ${
+                        this.runFeedbackBanner.showSwitchToCreate
+                          ? html`
+                            <en-button
+                              id="feedback-switch-create-button"
+                              size="small"
+                              variant="secondary"
+                              @click=${() => {
+                                this.#store.studioStore.setOperation('generate');
+                                this.#store.studioStore.clearCompiledEnvelope();
+                                this.runFeedbackBanner = null;
+                              }}
+                            >
+                              Switch to Create (Live)
+                            </en-button>
+                          `
+                          : nothing
+                      }
+                      <en-button
+                        id="dismiss-run-feedback-button"
+                        size="small"
+                        variant="ghost"
+                        icon-only
+                        @click=${() => {
+                          this.runFeedbackBanner = null;
+                        }}
+                      >
+                        <en-icon slot="prefix" name="close" size="inherit"></en-icon>
+                        <span slot="label">Dismiss feedback notice</span>
+                      </en-button>
+                    </div>
+                  </div>
+                `
+                : nothing
+            }
+
+            ${
+              snap.normalization.pendingProposal
+                ? html`
+                  <div
+                    class="proactive-sync-banner"
+                    data-testid="proactive-sync-banner"
+                    role="region"
+                    aria-label="Proactive AI prompt sync proposal"
+                  >
+                    <div class="suggestion-banner-copy">
+                      <p class="suggestion-banner-title">
+                        AI Prompt Sync Ready (${snap.normalization.pendingProposal.result.model} ·
+                        ${snap.normalization.pendingProposal.result.changedFields.length} field${
+                          snap.normalization.pendingProposal.result.changedFields.length === 1
+                            ? ''
+                            : 's'
+                        })
+                      </p>
+                      <p class="suggestion-banner-detail">
+                        ${
+                          snap.normalization.pendingProposal.result.summaryOfChanges[0] ??
+                          'Updated interrelated prompt fields to stay coherent with your canvas edits.'
+                        }
+                      </p>
+                    </div>
+                    <div class="suggestion-banner-actions">
+                      <en-button
+                        id="accept-proactive-sync-button"
+                        size="small"
+                        variant="primary"
+                        @click=${() => this.#store.acceptPendingNormalizationProposal()}
+                      >
+                        <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
+                        <span slot="label">Accept Sync</span>
+                      </en-button>
+                      <en-button
+                        id="review-proactive-sync-button"
+                        size="small"
+                        variant="secondary"
+                        @click=${() => this.#store.select({ kind: 'json' })}
+                      >
+                        Review Diff
+                      </en-button>
+                      <en-button
+                        id="dismiss-proactive-sync-button"
+                        size="small"
+                        variant="ghost"
+                        icon-only
+                        @click=${() => this.#store.dismissPendingNormalizationProposal()}
+                      >
+                        <en-icon slot="prefix" name="close" size="inherit"></en-icon>
+                        <span slot="label">Dismiss sync proposal</span>
+                      </en-button>
+                    </div>
+                  </div>
+                `
+                : nothing
+            }
+
+            ${
+              !this.runFeedbackBanner && topSuggestion
                 ? html`
                   <div
                     class="suggestion-banner"
@@ -4221,6 +5130,8 @@ export class IdeogramCanvasApp extends LitElement {
                     <div class="debug-metrics">
                       <span>GPU: ${gpuLabel}</span>
                       <span class="debug-dot-sep">·</span>
+                      <span>Mode: ${studio.draft.operation}/${studio.runState.phase}</span>
+                      <span class="debug-dot-sep">·</span>
                       <span>
                         Frame: ${studio.draft.generation.width}×${studio.draft.generation.height}
                       </span>
@@ -4239,6 +5150,18 @@ export class IdeogramCanvasApp extends LitElement {
                         (~${studio.validation.stats.estimatedTokens}/2,048t)
                       </span>
                       ${
+                        snap.diagnosticTrace[0]
+                          ? html`
+                            <span class="debug-dot-sep">·</span>
+                            <span>
+                              Last: ${snap.diagnosticTrace[0].method}
+                              ${snap.diagnosticTrace[0].endpoint}
+                              (${snap.diagnosticTrace[0].httpStatus ?? 'ERR'})
+                            </span>
+                          `
+                          : nothing
+                      }
+                      ${
                         deconstruction.similarity
                           ? html`
                             <span class="debug-dot-sep">·</span>
@@ -4251,6 +5174,31 @@ export class IdeogramCanvasApp extends LitElement {
                       }
                     </div>
                     <div class="action-cluster">
+                      <en-button
+                        id="open-debug-dump-button"
+                        variant="secondary"
+                        size="small"
+                      >
+                        ${renderStudioIcon('terminal', { slot: 'prefix' })}
+                        State Dump
+                      </en-button>
+                      <en-button
+                        id="copy-debug-dump-button"
+                        variant="ghost"
+                        size="small"
+                        @click=${async () => {
+                          const dumpJson = `${JSON.stringify(this.#getDebugDumpPayload(), null, 2)}\n`;
+                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                            await navigator.clipboard.writeText(dumpJson);
+                            this.copiedDebugDump = true;
+                            setTimeout(() => {
+                              this.copiedDebugDump = false;
+                            }, 1600);
+                          }
+                        }}
+                      >
+                        ${this.copiedDebugDump ? 'Copied Dump' : 'Copy Dump'}
+                      </en-button>
                       <en-button
                         variant="ghost"
                         size="small"
@@ -4335,6 +5283,7 @@ export class IdeogramCanvasApp extends LitElement {
       ${this.#renderPromptsDrawer(snap)}
       ${this.#renderGenerationsDrawer(snap)}
       ${this.#renderMobileLayersDrawer(snap)}
+      ${this.#renderDebugDumpDrawer(snap)}
 
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
         ${studio.announcement}

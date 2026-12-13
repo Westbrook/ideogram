@@ -144,6 +144,40 @@ export class IdeogramCoherencyPanel extends LitElement {
       gap: 0.2rem;
     }
 
+    .proposal-card {
+      display: grid;
+      gap: 0.45rem;
+      padding: 0.6875rem;
+      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 46%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 9%,
+        var(--en-color-surface, Canvas)
+      );
+      font-size: 0.75rem;
+    }
+
+    .proposal-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-weight: 650;
+    }
+
+    .auto-sync-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.35rem 0.55rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));
+      background: var(--en-color-surface, Canvas);
+    }
+
     .all-clear {
       margin: 0;
       padding: 0.5625rem 0.6875rem;
@@ -222,11 +256,12 @@ export class IdeogramCoherencyPanel extends LitElement {
   protected override render() {
     if (!this.#store) return nothing;
     const snap = this.#store.snapshot.get();
-    const { coherencyAdvisories, normalization, ollamaStatus } = snap;
+    const { coherencyAdvisories, normalization, ollamaStatus, autoProposeNormalization } = snap;
     const visibleAdvisories = coherencyAdvisories.filter((a) => this.#matchesFilter(a));
     const isBusy = normalization.phase === 'normalizing';
+    const pending = normalization.pendingProposal;
 
-    if (this.compact && visibleAdvisories.length === 0 && !normalization.lastResult) {
+    if (this.compact && visibleAdvisories.length === 0 && !normalization.lastResult && !pending) {
       return nothing;
     }
 
@@ -244,9 +279,11 @@ export class IdeogramCoherencyPanel extends LitElement {
                   </p>
                   <p class="overview-sub">
                     ${
-                      ollamaStatus.reachable
-                        ? `Ollama online · ${ollamaStatus.normalizeModel}`
-                        : `Ollama (${ollamaStatus.normalizeModel}) · ${ollamaStatus.baseUrl}`
+                      normalization.proactiveBusy
+                        ? `Preparing background sync via ${ollamaStatus.normalizeModel}…`
+                        : ollamaStatus.reachable
+                          ? `Ollama online · ${ollamaStatus.normalizeModel}`
+                          : `Ollama (${ollamaStatus.normalizeModel}) · ${ollamaStatus.baseUrl}`
                     }
                   </p>
                 </div>
@@ -259,8 +296,75 @@ export class IdeogramCoherencyPanel extends LitElement {
                   @click=${() => this.#requestNormalize()}
                 >
                   <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-                  <span slot="label">Normalize via qwen4:latest</span>
+                  <span slot="label">
+                    ${pending ? 'Apply Prepared Sync' : 'Normalize via qwen4:latest'}
+                  </span>
                 </en-button>
+              </div>
+
+              <div class="auto-sync-row">
+                <en-switch
+                  id=${`${pfx}toggle-auto-propose-normalization`}
+                  ?checked=${autoProposeNormalization}
+                  @en-change=${(event: Event) => {
+                    const host = event.currentTarget as HTMLElement & { checked?: boolean };
+                    const detail = (event as CustomEvent<{ readonly proposed?: boolean }>).detail;
+                    const nextVal =
+                      typeof detail?.proposed === 'boolean'
+                        ? detail.proposed
+                        : Boolean(host.checked);
+                    this.#store.setAutoProposeNormalization(nextVal);
+                    this.dispatchEvent(
+                      new CustomEvent('ideogram-prefs-changed', { bubbles: true, composed: true }),
+                    );
+                  }}
+                >
+                  <span slot="label">Proactively draft AI prompt sync proposals</span>
+                </en-switch>
+              </div>
+            `
+            : nothing
+        }
+
+        ${
+          pending
+            ? html`
+              <div
+                class="proposal-card"
+                role="region"
+                aria-label="Proposed AI prompt sync"
+                data-testid=${`${pfx}proactive-proposal-card`}
+              >
+                <div class="proposal-head">
+                  <span>Proposed AI Sync Ready (${pending.result.model})</span>
+                  <en-badge variant="accent">
+                    ${pending.result.changedFields.length} field${
+                      pending.result.changedFields.length === 1 ? '' : 's'
+                    }
+                  </en-badge>
+                </div>
+                <ul class="diff-list">
+                  ${pending.result.summaryOfChanges.map((item) => html`<li>${item}</li>`)}
+                </ul>
+                <div class="advisory-actions">
+                  <en-button
+                    id=${`${pfx}accept-proposal-button`}
+                    variant="primary"
+                    size="small"
+                    @click=${() => this.#store.acceptPendingNormalizationProposal()}
+                  >
+                    <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
+                    <span slot="label">Accept Changes</span>
+                  </en-button>
+                  <en-button
+                    id=${`${pfx}dismiss-proposal-button`}
+                    variant="ghost"
+                    size="small"
+                    @click=${() => this.#store.dismissPendingNormalizationProposal()}
+                  >
+                    Dismiss
+                  </en-button>
+                </div>
               </div>
             `
             : nothing

@@ -4,6 +4,7 @@ import { type WebGpuBackendStatus, WebGpuStageRenderer } from '../canvas/webgpu-
 import type { ElementFormDraft, IdeogramBBox } from '../schema/ideogram-types.js';
 import type { IdeogramCanvasStore } from '../state/ideogram-canvas-store.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
+import { buildTypographyPreviewCss } from '../state/typography-helpers.js';
 import { renderStudioIcon } from './studio-icons.js';
 
 export interface CanvasContextPointDetail {
@@ -1594,9 +1595,13 @@ export class IdeogramWebGpuCanvas extends LitElement {
                           : editBadge === 'edited'
                             ? 'Edited'
                             : 'Tinted';
-                    const visibleTagText = `#${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}${
+                    const hasVisibleTextPreview = el.type === 'text' && el.text.trim().length > 0;
+                    const tagTitleText = hasVisibleTextPreview
+                      ? `#${index + 1} Text`
+                      : `#${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}`;
+                    const accessibleHeading = `${tagTitleText}${
                       editBadgeText ? ` ${editBadgeText}` : ''
-                    }`;
+                    }${hasVisibleTextPreview ? ` · ${el.text.trim()}` : ''}`;
 
                     return html`
                       <div
@@ -1610,38 +1615,45 @@ export class IdeogramWebGpuCanvas extends LitElement {
                         data-near-top=${y0 < 65 ? 'true' : 'false'}
                         data-edit-delta=${showEditBadge ? editBadge : 'none'}
                         aria-pressed=${isSelected ? 'true' : 'false'}
-                        aria-label=${`${visibleTagText} — bounding box [${y0}, ${x0}, ${y1}, ${x1}]. Use arrow keys to move, Alt plus arrow keys to resize.`}
+                        aria-label=${`${accessibleHeading} [${y0}, ${x0}, ${y1}, ${x1}] — bounding box. Use arrow keys to move, Alt plus arrow keys to resize.`}
                         style=${`inset-block-start:${y0 / 10}%;inset-inline-start:${x0 / 10}%;block-size:${(y1 - y0) / 10}%;inline-size:${(x1 - x0) / 10}%;--bbox-accent:${accentHex};`}
                         @pointerdown=${(ev: PointerEvent) => this.#handleBBoxPointerDown(ev, el)}
                         @keydown=${(ev: KeyboardEvent) => this.#handleBBoxKeyDown(ev, el)}
                       >
-                        <span class="bbox-tag">
-                          <span
-                            class="bbox-swatch-dot"
-                            style=${`background:${accentHex}`}
-                          ></span>
-                          <span class="bbox-tag-title">
-                            #${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}
-                          </span>
-                          ${
-                            showEditBadge
-                              ? html`
+                        ${
+                          snap.showBBoxTags
+                            ? html`
+                              <span class="bbox-tag">
                                 <span
-                                  class="bbox-edit-badge"
-                                  style="flex:none;"
-                                  data-edit-kind=${editBadge}
-                                >${editBadgeText}</span>
-                              `
-                              : nothing
-                          }
-                        </span>
+                                  class="bbox-swatch-dot"
+                                  style=${`background:${accentHex}`}
+                                ></span>
+                                <span class="bbox-tag-title">
+                                  ${tagTitleText}
+                                </span>
+                                ${
+                                  showEditBadge
+                                    ? html`
+                                      <span
+                                        class="bbox-edit-badge"
+                                        style="flex:none;"
+                                        data-edit-kind=${editBadge}
+                                      >${editBadgeText}</span>
+                                    `
+                                    : nothing
+                                }
+                              </span>
+                            `
+                            : nothing
+                        }
 
                         ${
                           el.type === 'text' && el.text.trim()
                             ? html`
                               <div
                                 class="bbox-text-preview"
-                                style=${`color:${el.colorPalette[0] ?? 'currentColor'};font-size:${Math.max(11, Math.min(34, Math.round(((y1 - y0) / 1000) * displayHeight * 0.42)))}px;`}
+                                data-testid=${`bbox-text-preview-${el.id}`}
+                                style=${buildTypographyPreviewCss(el, displayHeight)}
                                 aria-hidden="true"
                               >
                                 ${el.text}

@@ -64,6 +64,7 @@ export class IdeogramJitInspector extends LitElement {
     resolvingIssues: { state: true },
     resolvingIssuePath: { state: true },
     resolveErrorNote: { state: true },
+    copiedEnvelope: { state: true },
   };
 
   static override styles = css`
@@ -507,12 +508,45 @@ export class IdeogramJitInspector extends LitElement {
       gap: 0.5rem;
       font-weight: 650;
     }
+
+    .compiled-card {
+      display: grid;
+      gap: 0.45rem;
+      padding: 0.725rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 42%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 8%,
+        var(--en-color-surface, Canvas)
+      );
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .compiled-meta {
+      margin: 0;
+      font-size: 0.72rem;
+      line-height: 1.4;
+      color: var(--en-color-text-muted, oklch(0.42 0 0));
+    }
+
+    .compiled-warn {
+      margin: 0;
+      padding: 0.35rem 0.5rem;
+      border-radius: 5px;
+      border: 1px solid oklch(0.68 0.14 68 / 0.42);
+      background: oklch(0.76 0.12 72 / 0.1);
+      font-size: 0.7rem;
+      line-height: 1.38;
+    }
   `;
 
   #store!: IdeogramCanvasStore;
   #observer?: SignalController<ReturnType<IdeogramCanvasStore['snapshot']['get']>>;
 
   declare copiedJson: boolean;
+  declare copiedEnvelope: boolean;
   declare editingRawJson: boolean;
   declare rawJsonDraft: string;
   declare rawJsonError: string | null;
@@ -523,6 +557,7 @@ export class IdeogramJitInspector extends LitElement {
   constructor() {
     super();
     this.copiedJson = false;
+    this.copiedEnvelope = false;
     this.editingRawJson = false;
     this.rawJsonDraft = '';
     this.rawJsonError = null;
@@ -557,6 +592,13 @@ export class IdeogramJitInspector extends LitElement {
     if (!this.#store) return;
     this.#observer?.dispose();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+  }
+
+  scrollToTop(): void {
+    const body = this.renderRoot.querySelector<HTMLElement>('.jit-scroll-body');
+    if (body) {
+      body.scrollTop = 0;
+    }
   }
 
   async #settleActiveControls(form: HTMLFormElement): Promise<void> {
@@ -1606,7 +1648,8 @@ export class IdeogramJitInspector extends LitElement {
 
         ${
           isText
-            ? keyed(
+            ? html`
+              ${keyed(
                 `${element.id}:text:${formRevision}`,
                 html`
                   <en-text-field
@@ -1629,7 +1672,14 @@ export class IdeogramJitInspector extends LitElement {
                       )}
                   ></en-text-field>
                 `,
-              )
+              )}
+
+              <ideogram-typography-controls
+                .element=${element}
+                .syncStatus=${snap.typographySyncStatus}
+                .formRevision=${formRevision}
+              ></ideogram-typography-controls>
+            `
             : nothing
         }
 
@@ -1949,12 +1999,117 @@ export class IdeogramJitInspector extends LitElement {
   #renderJsonPanel() {
     const snap = this.#store.snapshot.get();
     const { studio, deconstruction, placeholderFrames, placeholderOverride } = snap;
-    const { validation, latestResult } = studio;
+    const { validation, latestResult, lastCompiledEnvelope, runState } = studio;
     const activePrompt = validation.prettyPrompt;
     const promptUri = `data:application/json;charset=utf-8,${encodeURIComponent(`${activePrompt}\n`)}`;
+    const compiledPayloadJson = lastCompiledEnvelope
+      ? `${JSON.stringify(lastCompiledEnvelope, null, 2)}\n`
+      : '';
+    const compiledEnvelopeUri = lastCompiledEnvelope
+      ? `data:application/json;charset=utf-8,${encodeURIComponent(compiledPayloadJson)}`
+      : '';
+    const compiledAttachmentCount = lastCompiledEnvelope
+      ? lastCompiledEnvelope.attachments.referenceImages.length +
+        (lastCompiledEnvelope.attachments.maskImage ? 1 : 0) +
+        lastCompiledEnvelope.attachments.styleReferenceImages.length +
+        lastCompiledEnvelope.attachments.characterReferenceImages.length
+      : 0;
+    const compiledMatchesLive =
+      lastCompiledEnvelope !== null &&
+      lastCompiledEnvelope.compactPrompt === validation.compactPrompt &&
+      lastCompiledEnvelope.operation === studio.draft.operation;
 
     return html`
       <div class="panel-stack" data-testid="jit-panel-json">
+        ${
+          runState.phase === 'failed' && runState.errorMessage
+            ? html`
+              <en-alert variant="danger" announcement="assertive" data-testid="jit-run-error-alert">
+                ${runState.errorMessage}
+              </en-alert>
+            `
+            : nothing
+        }
+
+        ${
+          lastCompiledEnvelope
+            ? html`
+              <div
+                class="compiled-card"
+                data-testid="compiled-envelope-card"
+                role="status"
+                aria-live="polite"
+              >
+                <div class="similarity-top">
+                  <span>
+                    Compiled ${lastCompiledEnvelope.operation.toUpperCase()} API Envelope
+                  </span>
+                  <en-badge variant=${compiledMatchesLive ? 'success' : 'warning'}>
+                    ${
+                      compiledMatchesLive
+                        ? `HTTP ${lastCompiledEnvelope.httpStatus} · ${lastCompiledEnvelope.durationMs}ms`
+                        : 'Edited since compile'
+                    }
+                  </en-badge>
+                </div>
+                <p class="compiled-meta">
+                  Local DiffusionBear renders live pixels for <strong>Create</strong>
+                  (<code>generate</code>). Extended Ideogram operations
+                  (<code>${lastCompiledEnvelope.operation}</code>) compile and validate the API
+                  payload (${lastCompiledEnvelope.stats.compactChars.toLocaleString('en-US')}c ·
+                  ~${lastCompiledEnvelope.stats.estimatedTokens}t · ${compiledAttachmentCount}
+                  attachment${compiledAttachmentCount === 1 ? '' : 's'}).
+                </p>
+                ${
+                  lastCompiledEnvelope.hasSyntheticAttachments
+                    ? html`
+                      <p class="compiled-warn" data-testid="compiled-synthetic-warning">
+                        Reference attachment used 64-byte placeholder metadata from an archived frame.
+                        Upload the source PNG/JPG via the Reference Strip or Render tab for full binary bytes.
+                      </p>
+                    `
+                    : nothing
+                }
+                <div class="artifact-row">
+                  <en-button
+                    id="copy-compiled-envelope-button"
+                    variant="primary"
+                    size="small"
+                    @click=${async () => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        await navigator.clipboard.writeText(compiledPayloadJson);
+                        this.copiedEnvelope = true;
+                        setTimeout(() => {
+                          this.copiedEnvelope = false;
+                        }, 1600);
+                      }
+                    }}
+                  >
+                    ${this.copiedEnvelope ? 'Copied Envelope' : 'Copy Envelope JSON'}
+                  </en-button>
+                  <en-link
+                    href=${compiledEnvelopeUri}
+                    download=${`ideogram-${lastCompiledEnvelope.operation}.envelope.json`}
+                  >
+                    Download .envelope.json
+                  </en-link>
+                  <en-button
+                    id="compiled-switch-to-create-button"
+                    variant="secondary"
+                    size="small"
+                    @click=${() => {
+                      this.#store.studioStore.setOperation('generate');
+                      this.#store.studioStore.clearCompiledEnvelope();
+                    }}
+                  >
+                    Switch to Create (Live)
+                  </en-button>
+                </div>
+              </div>
+            `
+            : nothing
+        }
+
         <ideogram-budget-meter
           .compactChars=${validation.stats.compactChars}
           .estimatedTokens=${validation.stats.estimatedTokens}

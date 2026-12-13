@@ -86,12 +86,13 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
 - `GET /api/models` — Discovers installed models on the configured DiffusionBear endpoint.
 - `GET /api/ollama/status` — Checks Ollama reachability and installed `qwen4:latest` / `d1-omni:2b` models.
 - `POST /api/ollama/similarity` — Evaluates prompt equivalence between a previous generation and the current draft via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic structural fallback.
-- `POST /api/ollama/normalize` — Normalizes interrelated Ideogram 4.6 Dev JSON fields via Ollama `qwen4:latest` (`POST /api/chat`) and validates sequential grammar compliance.
+- `POST /api/ollama/normalize` — Normalizes interrelated Ideogram 4.6 Dev JSON fields via Ollama `qwen4:latest` (`POST /api/chat`) and validates sequential grammar compliance (also triggered proactively in the background for one-click Accept/Dismiss proposals).
 - `POST /api/ollama/resolve-issues` — Resolves one or all blocking Ideogram 4.6 Dev validation errors via Ollama `qwen4:latest` by expanding existing prompt context.
 - `POST /api/ollama/expand-prompt` — Expands a short natural-language idea (`Start from Prompt`) into a validated Ideogram 4.6 Dev structured JSON draft with positioned boxes.
 - `POST /api/ollama/magic-element` — Generates a Magic Item (`obj`) or Magic Text (`text`) element via Ollama `qwen4:latest`, deriving size/position on 1-click or honoring a dragged canvas `bbox`.
+- `POST /api/ollama/sync-typography` — Translates visual typography controls (font family, size, bold/italic/caps/underline, alignment, tracking, and surface finish) into natural-language Ideogram 4.6 Dev typography prompting in `element.desc` via Ollama `qwen4:latest`.
 - `POST /api/validate` — Validates a `multipart/form-data`, `application/x-www-form-urlencoded`, or JSON prompt submission against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
-- `POST /api/generate` — Accepts a form-based generation request (`multipart/form-data` or `application/x-www-form-urlencoded`), validates the structured caption, submits the compact JSON caption to DiffusionBear (`POST /api/generate`), handles `HTTP 429` queue retries, and returns either an immediate `202 Accepted` job handle (`wait=false`) or the completed Mandatory Introspection Package (`wait=true`, default).
+- `POST /api/generate` — Accepts a form-based generation request (`multipart/form-data` or `application/x-www-form-urlencoded`), validates the structured caption, submits the compact JSON caption to DiffusionBear (`POST /api/generate`) for `Create` (`generate`) or compiles a validated Ideogram API envelope (`status: "compiled"`) for extended operations (`edit`, `remix`, `reframe`, `upscale`, `describe`), handles `HTTP 429` queue retries, and returns either an immediate `202 Accepted` job handle (`wait=false`) or the completed Mandatory Introspection Package (`wait=true`, default).
 - `GET /api/jobs/:jobId` — Polls DiffusionBear job progress (`step`, `steps`, `etaSeconds`) and completion metadata (`imageId`, `seed`).
 - `GET /api/images/:imageId/file` — Streams generated PNG bytes from DiffusionBear.
 
