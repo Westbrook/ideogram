@@ -10,6 +10,7 @@ import type {
 } from '../schema/ideogram-types.js';
 import { ASPECT_RATIO_PRESETS, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
+import { CANVAS_BBOX_PLACEMENT_PRESETS } from '../state/canvas-workflow-helpers.js';
 import type {
   CanvasSelectionTarget,
   IdeogramCanvasStore,
@@ -847,6 +848,12 @@ export class IdeogramJitInspector extends LitElement {
 
   #renderScenePanel(draft: IdeogramFormDraft, formRevision: number, seedRevision: number) {
     const studioStore = this.#store.studioStore;
+    const snap = this.#store.snapshot.get();
+    const editRulesCount =
+      draft.instruction.contentChanges.length + draft.instruction.styleChanges.length;
+    const showEditCard =
+      draft.operation === 'edit' ||
+      (snap.editDelta.hasSourceBaseline && snap.editDelta.totalEdits > 0);
 
     return html`
       <div class="panel-stack" data-testid="jit-panel-scene">
@@ -855,6 +862,81 @@ export class IdeogramJitInspector extends LitElement {
           filter-location="high_level_description"
           compact
         ></ideogram-coherency-panel>
+
+        ${
+          showEditCard
+            ? html`
+              <div class="gpu-tools-box" data-testid="scene-edit-instructions-card">
+                <div class="similarity-top">
+                  <span class="gpu-tools-heading" style="margin:0;">
+                    ${
+                      draft.operation === 'edit'
+                        ? `Edit Instructions (${editRulesCount} rule${editRulesCount === 1 ? '' : 's'})`
+                        : `Canvas Edits Over Reference (${snap.editDelta.totalEdits})`
+                    }
+                  </span>
+                  <en-badge variant=${snap.editDelta.totalEdits > 0 ? 'warning' : 'accent'}>
+                    ${
+                      snap.editDelta.totalEdits > 0
+                        ? `${snap.editDelta.totalEdits} spatial delta${snap.editDelta.totalEdits === 1 ? '' : 's'}`
+                        : 'Edit Mode'
+                    }
+                  </en-badge>
+                </div>
+                <div style="font-size:0.75rem;line-height:1.38;color:var(--en-color-text-muted, CanvasText);">
+                  ${
+                    draft.operation === 'edit' && draft.instruction.highLevelInstruction.trim()
+                      ? draft.instruction.highLevelInstruction
+                      : snap.editDelta.summaryItems.length > 0
+                        ? snap.editDelta.summaryItems.slice(0, 3).join(' · ')
+                        : 'Move, add, edit, or delete boxes on the canvas, then sync them into instruction_caption rules.'
+                  }
+                </div>
+                <div class="artifact-row">
+                  <en-button
+                    id="scene-sync-edits-button"
+                    variant="primary"
+                    size="small"
+                    @click=${() =>
+                      this.#store.syncSpatialEditsToInstructionCaption({
+                        switchToEdit: draft.operation !== 'edit',
+                      })}
+                  >
+                    ${renderStudioIcon('wand', { slot: 'prefix' })}
+                    ${
+                      draft.operation === 'edit'
+                        ? 'Sync Canvas Edits → Instructions'
+                        : 'Switch to Edit & Sync Rules'
+                    }
+                  </en-button>
+                  <en-button
+                    id="scene-open-edit-rules-button"
+                    variant="secondary"
+                    size="small"
+                    @click=${() => this.#store.setInspectorTab('envelope')}
+                  >
+                    Edit Full Rules (${editRulesCount})
+                  </en-button>
+                </div>
+              </div>
+            `
+            : nothing
+        }
+
+        <div class="element-toolbar" role="group" aria-label="Scene narrative helpers">
+          <span style="font-size:0.75rem;font-weight:650;color:var(--en-color-text-muted, CanvasText);">
+            Scene Narrative
+          </span>
+          <en-button
+            id="compose-scene-from-boxes-button"
+            variant="secondary"
+            size="small"
+            @click=${() => this.#store.composeSceneFromBoxes()}
+          >
+            ${renderStudioIcon('wand', { slot: 'prefix' })}
+            Draft Scene from Boxes
+          </en-button>
+        </div>
 
         ${keyed(
           formRevision,
@@ -904,6 +986,47 @@ export class IdeogramJitInspector extends LitElement {
                 )}
                 <en-select-option value="custom">Custom (${draft.generation.width}×${draft.generation.height})</en-select-option>
               </en-select>
+
+              <en-segmented-control
+                id="field-scene-style-branch"
+                label="Visual Style"
+                value=${draft.caption.styleBranch}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => studioStore.setStyleBranch(val as StyleBranch),
+                  )}
+              >
+                <en-segmented-item value="photo">Photo</en-segmented-item>
+                <en-segmented-item value="art_style">Art</en-segmented-item>
+              </en-segmented-control>
+            `,
+          )}
+        </div>
+
+        <div class="field-row-2">
+          ${keyed(
+            formRevision,
+            html`
+              <en-number-field
+                id="field-scene-steps"
+                label="Sampling Steps"
+                min="1"
+                max="50"
+                step="1"
+                value=${draft.generation.steps}
+                decrement-label="Decrease sampling steps"
+                increment-label="Increase sampling steps"
+                @en-input=${(event: Event) =>
+                  observeLiveDraftInput(event, (val) => studioStore.setSteps(val))}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => studioStore.setSteps(val),
+                  )}
+              ></en-number-field>
             `,
           )}
 
@@ -1310,7 +1433,7 @@ export class IdeogramJitInspector extends LitElement {
               ?disabled=${index === 0}
               @click=${() => this.#store.promoteElementToHero(element.id)}
             >
-              Hero #1
+              ${index === 0 ? '#1 Hero' : 'Promote to #1 Hero'}
             </en-button>
             <en-button
               id=${`${baseId}-move-up`}
@@ -1450,6 +1573,26 @@ export class IdeogramJitInspector extends LitElement {
             </en-checkbox>
           `,
         )}
+
+        <div
+          class="chip-strip"
+          role="group"
+          aria-label="Quick spatial placement zones"
+          data-testid="element-spatial-presets"
+        >
+          ${CANVAS_BBOX_PLACEMENT_PRESETS.map(
+            (preset) => html`
+              <en-button
+                id=${`${baseId}-place-${preset.id}`}
+                variant="secondary"
+                size="small"
+                @click=${() => this.#store.applyElementSpatialPreset(element.id, preset.id)}
+              >
+                ${preset.label}
+              </en-button>
+            `,
+          )}
+        </div>
 
         ${
           element.bboxEnabled
@@ -1661,7 +1804,23 @@ export class IdeogramJitInspector extends LitElement {
 
         ${
           draft.operation === 'edit'
-            ? renderInstructionCaptionSection(
+            ? html`
+              <div class="element-toolbar" role="group" aria-label="Spatial edit sync">
+                <span style="font-size:0.75rem;font-weight:650;color:var(--en-color-text-muted, CanvasText);">
+                  Canvas → <code>instruction_caption</code>
+                </span>
+                <en-button
+                  id="envelope-sync-edits-button"
+                  variant="primary"
+                  size="small"
+                  @click=${() =>
+                    this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: false })}
+                >
+                  ${renderStudioIcon('wand', { slot: 'prefix' })}
+                  Sync Canvas Edits → Instructions
+                </en-button>
+              </div>
+              ${renderInstructionCaptionSection(
                 draft,
                 formRevision,
                 {
@@ -1675,7 +1834,8 @@ export class IdeogramJitInspector extends LitElement {
                   onMaskFileChange: (file) => studioStore.setMaskFile(file),
                 },
                 { bare: true },
-              )
+              )}
+            `
             : nothing
         }
       </div>
@@ -2099,6 +2259,14 @@ export class IdeogramJitInspector extends LitElement {
                         this.#store.studioStore.removeInstructionEntry(k, i),
                       onFilesChange: (slot, files) =>
                         this.#store.studioStore.setAttachmentFiles(slot, files),
+                      onRawFilesChange: (slot, files) =>
+                        this.dispatchEvent(
+                          new CustomEvent('ideogram-attachment-files-selected', {
+                            bubbles: true,
+                            composed: true,
+                            detail: { slot, files },
+                          }),
+                        ),
                       onMaskFileChange: (file) => this.#store.studioStore.setMaskFile(file),
                     },
                     { bare: true },

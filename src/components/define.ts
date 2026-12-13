@@ -8,6 +8,7 @@ import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
 import { IdeogramInspectorPanel } from './ideogram-inspector-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
 import { IdeogramPromptForm } from './ideogram-prompt-form.js';
+import { IdeogramReferenceStrip } from './ideogram-reference-strip.js';
 import { IdeogramStudioApp } from './ideogram-studio-app.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
 import { registerStudioIconComponent } from './studio-icons.js';
@@ -31,6 +32,9 @@ export function registerIdeogramComponents(): void {
   }
   if (!customElements.get('ideogram-webgpu-canvas')) {
     customElements.define('ideogram-webgpu-canvas', IdeogramWebGpuCanvas);
+  }
+  if (!customElements.get('ideogram-reference-strip')) {
+    customElements.define('ideogram-reference-strip', IdeogramReferenceStrip);
   }
   if (!customElements.get('ideogram-jit-inspector')) {
     customElements.define('ideogram-jit-inspector', IdeogramJitInspector);

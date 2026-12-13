@@ -31,6 +31,10 @@ export interface InstructionSectionCallbacks {
     slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
     files: readonly IdeogramUploadedFileMeta[],
   ) => void;
+  readonly onRawFilesChange?: (
+    slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
+    files: readonly File[],
+  ) => void;
   readonly onMaskFileChange: (file: IdeogramUploadedFileMeta | null) => void;
 }
 
@@ -194,6 +198,17 @@ export function renderMediaAttachmentsSection(
   const opSpec = IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation);
   if (!opSpec?.acceptsFiles) return nothing;
 
+  const handleSlotChange = (
+    slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages',
+    files: readonly File[],
+  ): void => {
+    if (callbacks.onRawFilesChange) {
+      callbacks.onRawFilesChange(slot, files);
+    } else {
+      callbacks.onFilesChange(slot, toUploadedMeta(files));
+    }
+  };
+
   const body = html`
     <div class="section-grid">
       <div class="field-row-2 prop-grid-auto">
@@ -207,7 +222,7 @@ export function renderMediaAttachmentsSection(
             observeAcceptedChange(
               event,
               (host: HTMLElement & { files: readonly File[] }) => host.files,
-              (files) => callbacks.onFilesChange('referenceImages', toUploadedMeta(files)),
+              (files) => handleSlotChange('referenceImages', files),
             )}
         >
           <span slot="label">Reference Images</span>
@@ -246,7 +261,7 @@ export function renderMediaAttachmentsSection(
                 observeAcceptedChange(
                   event,
                   (host: HTMLElement & { files: readonly File[] }) => host.files,
-                  (files) => callbacks.onFilesChange('styleReferenceImages', toUploadedMeta(files)),
+                  (files) => handleSlotChange('styleReferenceImages', files),
                 )}
             >
               <span slot="label">Style References</span>
@@ -263,8 +278,7 @@ export function renderMediaAttachmentsSection(
                 observeAcceptedChange(
                   event,
                   (host: HTMLElement & { files: readonly File[] }) => host.files,
-                  (files) =>
-                    callbacks.onFilesChange('characterReferenceImages', toUploadedMeta(files)),
+                  (files) => handleSlotChange('characterReferenceImages', files),
                 )}
             >
               <span slot="label">Character References</span>

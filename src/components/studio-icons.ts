@@ -29,7 +29,12 @@ export type StudioDomainIconName =
   | 'code-json'
   | 'bug'
   | 'minus'
-  | 'image';
+  | 'image'
+  | 'new-doc'
+  | 'compare'
+  | 'wand'
+  | 'upload'
+  | 'swatch';
 
 export type StudioIconName = StudioDomainIconName | 'plus';
 
@@ -158,6 +163,41 @@ function renderDomainSvg(name: StudioDomainIconName, label: string): TemplateRes
           <rect x="3.5" y="4.5" width="17" height="15" rx="2"></rect>
           <circle cx="8.5" cy="9.5" r="1.5"></circle>
           <path d="m20.5 15.5-4.8-4.5L7 19.5"></path>
+        </svg>
+      `;
+    case 'new-doc':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5L14 3.5Z"></path>
+          <path d="M14 3.5v5h5M12 11.5v5M9.5 14h5"></path>
+        </svg>
+      `;
+    case 'compare':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2"></rect>
+          <path d="M12 3v18M8.8 10l-2 2 2 2M15.2 10l2 2-2 2"></path>
+        </svg>
+      `;
+    case 'wand':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <path d="m4.5 19.5 10.8-10.8M14 6l4 4M18 3v2.5M16.75 4.25h2.5M7 4.5v2M6 5.5h2M18.5 14.5v2M17.5 15.5h2"></path>
+        </svg>
+      `;
+    case 'upload':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <path d="M12 15.5V4.5M7.8 8.7 12 4.5l4.2 4.2M4.5 16.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"></path>
+        </svg>
+      `;
+    case 'swatch':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="4" y="4" width="6.5" height="15.5" rx="2"></rect>
+          <path d="m10.5 7.5 4.3-2.5a2 2 0 0 1 2.7.7l1.8 3.2a2 2 0 0 1-.7 2.7L10.5 16.3"></path>
+          <path d="M12.5 17.5h6a1.5 1.5 0 0 1 1.5 1.5v.5H10.5"></path>
+          <circle cx="7.25" cy="16.25" r="0.9" fill="currentColor" stroke="none"></circle>
         </svg>
       `;
   }

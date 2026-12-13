@@ -5,6 +5,7 @@ import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
+import { IdeogramReferenceStrip } from './ideogram-reference-strip.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
 import { registerStudioIconComponent } from './studio-icons.js';
 
@@ -18,6 +19,9 @@ export function registerCanvasPageComponents(): void {
   }
   if (!customElements.get('ideogram-webgpu-canvas')) {
     customElements.define('ideogram-webgpu-canvas', IdeogramWebGpuCanvas);
+  }
+  if (!customElements.get('ideogram-reference-strip')) {
+    customElements.define('ideogram-reference-strip', IdeogramReferenceStrip);
   }
   if (!customElements.get('ideogram-jit-inspector')) {
     customElements.define('ideogram-jit-inspector', IdeogramJitInspector);

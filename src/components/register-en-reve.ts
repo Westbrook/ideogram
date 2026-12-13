@@ -13,6 +13,7 @@ import '@en-reve/elements/define/checkbox.js';
 import '@en-reve/elements/define/choice-option.js';
 import '@en-reve/elements/define/color-field.js';
 import '@en-reve/elements/define/context-menu.js';
+import '@en-reve/elements/define/dialog.js';
 import '@en-reve/elements/define/drawer.js';
 import '@en-reve/elements/define/file-upload.js';
 import '@en-reve/elements/define/icon.js';

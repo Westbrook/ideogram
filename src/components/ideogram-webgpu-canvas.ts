@@ -4,6 +4,7 @@ import { type WebGpuBackendStatus, WebGpuStageRenderer } from '../canvas/webgpu-
 import type { ElementFormDraft, IdeogramBBox } from '../schema/ideogram-types.js';
 import type { IdeogramCanvasStore } from '../state/ideogram-canvas-store.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
+import { renderStudioIcon } from './studio-icons.js';
 
 export interface CanvasContextPointDetail {
   readonly clientX: number;
@@ -43,6 +44,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
     stageHeight: { state: true },
     rubberBandBBox: { state: true },
     hoveredEyedropperHex: { state: true },
+    isFileDragOver: { state: true },
   };
 
   static override styles = css`
@@ -193,7 +195,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
-      max-inline-size: max(10rem, 100%);
+      max-inline-size: max(11.5rem, 100%);
       padding: 0.1rem 0.4rem;
       border-radius: 4px;
       background: var(--en-color-surface-raised, var(--en-color-surface, Canvas));
@@ -205,9 +207,14 @@ export class IdeogramWebGpuCanvas extends LitElement {
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
       pointer-events: auto;
       box-shadow: 0 2px 6px oklch(0 0 0 / 0.12);
+    }
+
+    .bbox-tag-title {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .bbox-item[data-near-top='true'] .bbox-tag {
@@ -373,6 +380,136 @@ export class IdeogramWebGpuCanvas extends LitElement {
       z-index: 22;
     }
 
+    .pasteboard[data-file-drag-over='true'] .artboard {
+      outline: 2.5px dashed var(--en-color-action, #2563eb);
+      outline-offset: 4px;
+    }
+
+    .bbox-edit-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.05rem 0.3rem;
+      border-radius: 3px;
+      font-size: 0.625rem;
+      font-weight: 700;
+      letter-spacing: 0.015em;
+      text-transform: uppercase;
+      background: #1e293b;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    .bbox-edit-badge[data-edit-kind='added'] {
+      background: #14532d;
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .bbox-edit-badge[data-edit-kind='moved'] {
+      background: #78350f;
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .bbox-item[data-selected='true'] .bbox-edit-badge {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .ab-compare-layer {
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .ab-compare-image {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    .ab-compare-hud {
+      position: absolute;
+      inset-block-start: 0.55rem;
+      inset-inline: 0.55rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      pointer-events: none;
+      z-index: 18;
+    }
+
+    .ab-compare-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      max-inline-size: 46%;
+      padding: 0.2rem 0.5rem;
+      border-radius: 5px;
+      background: oklch(0.14 0.01 255 / 0.84);
+      color: #f8fafc;
+      border: 1px solid oklch(1 0 0 / 0.16);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: auto;
+      box-shadow: 0 2px 8px oklch(0 0 0 / 0.28);
+    }
+
+    .empty-canvas-launchpad {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      inline-size: min(25.5rem, calc(100% - 2.5rem));
+      padding: 1rem 1.1rem;
+      border-radius: 8px;
+      background: color-mix(
+        in oklch,
+        var(--en-color-surface-raised, var(--en-color-surface, Canvas)) 94%,
+        transparent
+      );
+      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
+      box-shadow: 0 10px 28px oklch(0 0 0 / 0.12);
+      text-align: center;
+      pointer-events: auto;
+      z-index: 14;
+    }
+
+    .launchpad-title {
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--en-color-text, CanvasText);
+    }
+
+    .launchpad-sub {
+      margin: 0;
+      font-size: 0.75rem;
+      line-height: 1.4;
+      color: var(--en-color-text-muted, oklch(0.45 0 0));
+    }
+
+    .launchpad-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.375rem;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .bbox-item {
         transition: none;
@@ -392,6 +529,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
   declare stageHeight: number;
   declare rubberBandBBox: IdeogramBBox | null;
   declare hoveredEyedropperHex: string | null;
+  declare isFileDragOver: boolean;
 
   constructor() {
     super();
@@ -400,6 +538,7 @@ export class IdeogramWebGpuCanvas extends LitElement {
     this.stageHeight = 680;
     this.rubberBandBBox = null;
     this.hoveredEyedropperHex = null;
+    this.isFileDragOver = false;
   }
 
   get store(): IdeogramCanvasStore {
@@ -1016,17 +1155,102 @@ export class IdeogramWebGpuCanvas extends LitElement {
     this.#store.updateElementBBoxById(el.id, [y0, x0, y0 + h, x0 + w]);
   };
 
+  #handleDragOver = (event: DragEvent): void => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    if (!this.isFileDragOver) {
+      this.isFileDragOver = true;
+    }
+  };
+
+  #handleDragLeave = (event: DragEvent): void => {
+    const related = event.relatedTarget as Node | null;
+    if (related && (event.currentTarget as HTMLElement).contains(related)) return;
+    this.isFileDragOver = false;
+  };
+
+  #handleDrop = (event: DragEvent): void => {
+    this.isFileDragOver = false;
+    const rawFiles = event.dataTransfer?.files;
+    if (!rawFiles || rawFiles.length === 0) return;
+    const imageFiles = Array.from(rawFiles).filter(
+      (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name),
+    );
+    if (imageFiles.length === 0) return;
+    event.preventDefault();
+    this.dispatchEvent(
+      new CustomEvent<{ readonly files: readonly File[] }>('ideogram-drop-reference-files', {
+        bubbles: true,
+        composed: true,
+        detail: { files: imageFiles },
+      }),
+    );
+  };
+
+  #applyQuickLaunchScaffold(scaffold: 'single-hero' | 'poster-headline' | 'two-subject'): void {
+    const draft = this.#store.studioStore.draft.get();
+    const isArt = draft.caption.styleBranch === 'art_style';
+    if (scaffold === 'single-hero') {
+      this.#store.addElementAtBBox('obj', [180, 240, 840, 760], {
+        desc: isArt
+          ? 'Central hero subject rendered with bold geometric silhouette and crisp spot-color shading.'
+          : 'Central hero subject in sharp focus with tactile surface detail and directional rim light.',
+        colorPalette: draft.caption.colorPalette.slice(0, 2),
+      });
+    } else if (scaffold === 'poster-headline') {
+      this.#store.addElementAtBBox('text', [85, 120, 240, 880], {
+        text: 'STUDIO EDITION',
+        desc: 'Centered bold uppercase display typography with clean kerning and high contrast.',
+        colorPalette: draft.caption.colorPalette.slice(0, 1),
+      });
+      this.#store.addElementAtBBox('obj', [290, 180, 880, 820], {
+        desc: 'Hero visual centerpiece anchored cleanly beneath the display headline.',
+        colorPalette: draft.caption.colorPalette.slice(1, 3),
+      });
+    } else {
+      this.#store.addElementAtBBox('obj', [220, 90, 860, 460], {
+        desc: 'Primary left-side foreground subject angled toward center frame with crisp lighting separation.',
+        colorPalette: draft.caption.colorPalette.slice(0, 1),
+      });
+      this.#store.addElementAtBBox('obj', [240, 540, 860, 910], {
+        desc: 'Complementary right-side subject balanced on the opposite rule-of-thirds vertical.',
+        colorPalette: draft.caption.colorPalette.slice(1, 2),
+      });
+    }
+    if (!this.#store.studioStore.draft.get().caption.highLevelDescription.trim()) {
+      this.#store.composeSceneFromBoxes();
+    }
+  }
+
   protected override render() {
     if (!this.#store) return nothing;
     const snap = this.#store.snapshot.get();
     const elements = snap.studio.draft.caption.elements;
     const { displayWidth, displayHeight, rawWidth, rawHeight } = this.#computeArtboardDisplaySize();
     const hasVisiblePlaceholder = snap.deconstruction.placeholderVisible;
+    const operation = snap.studio.draft.operation;
+    const supportsSpatialBoxes =
+      operation === 'generate' ||
+      operation === 'edit' ||
+      operation === 'remix' ||
+      operation === 'reframe';
+    const isBlankCanvas =
+      elements.length === 0 ||
+      (elements.length === 1 &&
+        !elements[0]!.bboxEnabled &&
+        !elements[0]!.desc.trim() &&
+        !elements[0]!.text.trim());
+    const compareFrame = snap.compareFrame;
+    const showSplitSlider =
+      (hasVisiblePlaceholder && snap.deconstructionMode === 'split-compare') ||
+      compareFrame !== null;
 
     return html`
       <div
         class="pasteboard"
         data-tool=${snap.activeTool}
+        data-file-drag-over=${this.isFileDragOver ? 'true' : 'false'}
         @wheel=${this.#handleWheel}
         @pointerdown=${this.#handlePasteboardPointerDown}
         @pointermove=${this.#handlePointerMove}
@@ -1034,6 +1258,9 @@ export class IdeogramWebGpuCanvas extends LitElement {
         @pointercancel=${this.#handlePointerUp}
         @pointerleave=${() => this.#store.setCursorNormCoords(null)}
         @contextmenu=${this.#handleContextMenu}
+        @dragover=${this.#handleDragOver}
+        @dragleave=${this.#handleDragLeave}
+        @drop=${this.#handleDrop}
       >
         ${
           this.hoveredEyedropperHex
@@ -1089,7 +1316,45 @@ export class IdeogramWebGpuCanvas extends LitElement {
           ></canvas>
 
           ${
-            hasVisiblePlaceholder && snap.deconstruction.ghostPatches.length > 0
+            compareFrame
+              ? html`
+                <div class="ab-compare-layer" data-testid="ab-compare-overlay">
+                  <img
+                    class="ab-compare-image"
+                    src=${compareFrame.imageUrl}
+                    alt=""
+                    style=${`clip-path:inset(0 ${(100 - snap.splitPosition * 100).toFixed(2)}% 0 0)`}
+                  />
+                </div>
+                <div
+                  class="ab-compare-hud"
+                  data-testid="ab-compare-badges"
+                  @pointerdown=${(ev: PointerEvent) => ev.stopPropagation()}
+                >
+                  <span class="ab-compare-pill" title=${`Comparison A: ${compareFrame.label}`}>
+                    A · ${compareFrame.label}
+                  </span>
+                  <span
+                    class="ab-compare-pill"
+                    title=${`Active Canvas B: ${snap.deconstruction.frame?.label ?? 'Current Canvas'}`}
+                  >
+                    <span>B · ${snap.deconstruction.frame?.label ?? 'Current Canvas'}</span>
+                    <en-button
+                      id="exit-ab-compare-button"
+                      size="small"
+                      variant="secondary"
+                      @click=${() => this.#store.setCompareFrameId(null)}
+                    >
+                      Exit
+                    </en-button>
+                  </span>
+                </div>
+              `
+              : nothing
+          }
+
+          ${
+            hasVisiblePlaceholder && !compareFrame && snap.deconstruction.ghostPatches.length > 0
               ? html`
                 <svg
                   class="vector-tethers"
@@ -1150,13 +1415,17 @@ export class IdeogramWebGpuCanvas extends LitElement {
           }
 
           ${
-            hasVisiblePlaceholder && snap.deconstructionMode === 'split-compare'
+            showSplitSlider
               ? html`
                 <div
                   class="split-handle"
                   role="slider"
                   tabindex="0"
-                  aria-label="Before and after deconstruction comparison split"
+                  aria-label=${
+                    compareFrame
+                      ? 'A/B generation comparison split slider'
+                      : 'Before and after deconstruction comparison split'
+                  }
                   aria-valuemin="5"
                   aria-valuemax="95"
                   aria-valuenow=${Math.round(snap.splitPosition * 100)}
@@ -1176,9 +1445,71 @@ export class IdeogramWebGpuCanvas extends LitElement {
               : nothing
           }
 
+          ${
+            !hasVisiblePlaceholder && supportsSpatialBoxes && isBlankCanvas
+              ? html`
+                <div
+                  class="empty-canvas-launchpad"
+                  data-testid="empty-canvas-launchpad"
+                  @pointerdown=${(ev: PointerEvent) => ev.stopPropagation()}
+                >
+                  <p class="launchpad-title">Start Your Composition</p>
+                  <p class="launchpad-sub">
+                    Drop a reference image anywhere, drag on the canvas with + Object / + Text, or place a 1-click spatial scaffold:
+                  </p>
+                  <div class="launchpad-actions">
+                    <en-button
+                      id="launchpad-hero-button"
+                      size="small"
+                      variant="primary"
+                      @click=${() => this.#applyQuickLaunchScaffold('single-hero')}
+                    >
+                      ${renderStudioIcon('obj', { slot: 'prefix' })}
+                      + Hero Subject
+                    </en-button>
+                    <en-button
+                      id="launchpad-poster-button"
+                      size="small"
+                      variant="secondary"
+                      @click=${() => this.#applyQuickLaunchScaffold('poster-headline')}
+                    >
+                      ${renderStudioIcon('text', { slot: 'prefix' })}
+                      + Headline + Subject
+                    </en-button>
+                    <en-button
+                      id="launchpad-thirds-button"
+                      size="small"
+                      variant="secondary"
+                      @click=${() => this.#applyQuickLaunchScaffold('two-subject')}
+                    >
+                      ${renderStudioIcon('layers', { slot: 'prefix' })}
+                      + Rule-of-Thirds Pair
+                    </en-button>
+                    <en-button
+                      id="launchpad-start-image-button"
+                      size="small"
+                      variant="secondary"
+                      @click=${() =>
+                        this.dispatchEvent(
+                          new CustomEvent('ideogram-open-new-generation', {
+                            bubbles: true,
+                            composed: true,
+                            detail: { startMode: 'image' },
+                          }),
+                        )}
+                    >
+                      ${renderStudioIcon('image', { slot: 'prefix' })}
+                      Start from Image…
+                    </en-button>
+                  </div>
+                </div>
+              `
+              : nothing
+          }
+
           <div class="bbox-layer">
             ${
-              snap.studio.draft.operation === 'generate'
+              supportsSpatialBoxes
                 ? elements.map((el, index) => {
                     const bbox = parseElementBBox(el);
                     if (!bbox) return nothing;
@@ -1188,6 +1519,22 @@ export class IdeogramWebGpuCanvas extends LitElement {
                     const accentHex =
                       el.colorPalette[0] ?? (el.type === 'text' ? '#0ea5e9' : '#c87b2e');
                     const label = summarizeElementLabel(el, index);
+                    const editBadge = snap.editDelta.hasSourceBaseline
+                      ? snap.editDelta.elementBadges[el.id]
+                      : undefined;
+                    const showEditBadge = editBadge !== undefined && editBadge !== 'unchanged';
+                    const editBadgeText = !showEditBadge
+                      ? ''
+                      : editBadge === 'added'
+                        ? '+ Added'
+                        : editBadge === 'moved'
+                          ? 'Moved'
+                          : editBadge === 'edited'
+                            ? 'Edited'
+                            : 'Tinted';
+                    const visibleTagText = `#${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}${
+                      editBadgeText ? ` ${editBadgeText}` : ''
+                    }`;
 
                     return html`
                       <div
@@ -1199,8 +1546,9 @@ export class IdeogramWebGpuCanvas extends LitElement {
                         data-selected=${isSelected ? 'true' : 'false'}
                         data-has-placeholder=${hasVisiblePlaceholder ? 'true' : 'false'}
                         data-near-top=${y0 < 65 ? 'true' : 'false'}
+                        data-edit-delta=${showEditBadge ? editBadge : 'none'}
                         aria-pressed=${isSelected ? 'true' : 'false'}
-                        aria-label=${`#${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label} — bounding box [${y0}, ${x0}, ${y1}, ${x1}]. Use arrow keys to move, Alt plus arrow keys to resize.`}
+                        aria-label=${`${visibleTagText} — bounding box [${y0}, ${x0}, ${y1}, ${x1}]. Use arrow keys to move, Alt plus arrow keys to resize.`}
                         style=${`inset-block-start:${y0 / 10}%;inset-inline-start:${x0 / 10}%;block-size:${(y1 - y0) / 10}%;inline-size:${(x1 - x0) / 10}%;--bbox-accent:${accentHex};`}
                         @pointerdown=${(ev: PointerEvent) => this.#handleBBoxPointerDown(ev, el)}
                         @keydown=${(ev: KeyboardEvent) => this.#handleBBoxKeyDown(ev, el)}
@@ -1210,7 +1558,20 @@ export class IdeogramWebGpuCanvas extends LitElement {
                             class="bbox-swatch-dot"
                             style=${`background:${accentHex}`}
                           ></span>
-                          <span>#${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}</span>
+                          <span class="bbox-tag-title">
+                            #${index + 1} ${el.type === 'text' ? 'T' : 'Obj'} · ${label}
+                          </span>
+                          ${
+                            showEditBadge
+                              ? html`
+                                <span
+                                  class="bbox-edit-badge"
+                                  style="flex:none;"
+                                  data-edit-kind=${editBadge}
+                                >${editBadgeText}</span>
+                              `
+                              : nothing
+                          }
                         </span>
 
                         ${

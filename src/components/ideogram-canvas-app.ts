@@ -1,23 +1,34 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
-import type {
-  DiffusionBearModelsStatus,
-  GenerationJobStatusResponse,
-  IdeogramBBox,
-  IdeogramIntrospectionPackage,
+import { extractDominantHexPaletteFromImageUrl } from '../canvas/palette-extractor.js';
+import {
+  ASPECT_RATIO_PRESETS,
+  type AspectRatioPreset,
+  type DiffusionBearModelsStatus,
+  type GenerationJobStatusResponse,
+  IDEOGRAM_OPERATIONS,
+  type IdeogramBBox,
+  type IdeogramIntrospectionPackage,
+  type IdeogramOperation,
+  type IdeogramUploadedFileMeta,
+  type StyleBranch,
 } from '../schema/ideogram-types.js';
 import type {
   OllamaServiceStatus,
   PromptNormalizationResult,
   PromptSimilarityDecision,
 } from '../server/ollama-client.js';
+import type { BlankCanvasScaffoldId } from '../state/canvas-workflow-helpers.js';
 import {
   type CanvasDeconstructionMode,
+  type CanvasReferenceRole,
   type CanvasSelectionTarget,
   type CanvasToolId,
   type IdeogramCanvasInitialBootstrap,
   type IdeogramCanvasSnapshot,
   IdeogramCanvasStore,
+  type NewGenerationStartMode,
+  type StartFromImageIntent,
 } from '../state/ideogram-canvas-store.js';
 import { IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
@@ -33,11 +44,32 @@ import {
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
 import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
+import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
 import type { IdeogramJitInspector, SampleRegionRequestDetail } from './ideogram-jit-inspector.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
+import type { ExtractAssetPaletteEventDetail } from './ideogram-reference-strip.js';
 import type { CanvasContextPointDetail, IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
 import { renderStudioIcon, type StudioIconName } from './studio-icons.js';
+
+export interface AttachmentFilesSelectedDetail {
+  readonly slot: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages';
+  readonly files: readonly File[];
+}
+
+interface NewGenerationImageCandidate {
+  readonly id: string;
+  readonly label: string;
+  readonly fileName?: string;
+  readonly imageUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType?: string;
+  readonly sizeBytes?: number;
+  readonly sourceKind: 'upload' | 'generation' | 'sample';
+  readonly extractedPalette: readonly string[];
+  readonly draftAtCapture?: IdeogramCanvasSnapshot['studio']['draft'];
+}
 
 interface GenerateAsyncAcceptedResponse {
   readonly status: 'accepted' | 'done' | 'compiled';
@@ -54,9 +86,18 @@ type EnContextMenuElement = HTMLElement & {
   showFor: (target: HTMLElement, point?: { readonly x: number; readonly y: number }) => void;
 };
 
-type EnDrawerElement = HTMLElement & {
+type EnOverlayElement = HTMLElement & {
   open: boolean;
 };
+
+const WORKFLOW_OPERATION_LABELS: Readonly<Record<IdeogramOperation, string>> = Object.freeze({
+  generate: 'Create',
+  edit: 'Edit Image',
+  remix: 'Remix',
+  reframe: 'Reframe',
+  upscale: 'Upscale',
+  describe: 'Describe',
+});
 
 function handleExclusiveToggle(event: Event, isAlreadyActive: boolean, activate: () => void): void {
   if (isAlreadyActive) {
@@ -72,6 +113,17 @@ export class IdeogramCanvasApp extends LitElement {
     contextPoint: { state: true },
     gpuBackendLabel: { state: true },
     savePromptTitleDraft: { state: true },
+    newGenStartMode: { state: true },
+    newGenScaffold: { state: true },
+    newGenPresetId: { state: true },
+    newGenOperation: { state: true },
+    newGenAspect: { state: true },
+    newGenStyleBranch: { state: true },
+    newGenSteps: { state: true },
+    newGenSeed: { state: true },
+    newGenImageWeight: { state: true },
+    newGenImageIntent: { state: true },
+    newGenImageCandidate: { state: true },
   };
 
   static override styles = css`
@@ -91,7 +143,8 @@ export class IdeogramCanvasApp extends LitElement {
     }
 
     en-context-menu,
-    en-drawer {
+    en-drawer,
+    en-dialog {
       flex: none;
     }
 
@@ -134,24 +187,23 @@ export class IdeogramCanvasApp extends LitElement {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
+      gap: 0.375rem;
       min-block-size: 2.625rem;
-      padding: 0.25rem 0.625rem;
+      padding: 0.25rem 0.5rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface, Canvas);
       min-inline-size: 0;
-      --en-button-inline-padding: 0.5rem;
+      --en-button-inline-padding: 0.375rem;
+      --en-space-icon-label: 0.25rem;
+      --en-icon-size: 0.875rem;
     }
 
     .topbar-left,
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.3125rem;
+      gap: 0.25rem;
       min-inline-size: 0;
-    }
-
-    .topbar-right {
       flex-shrink: 0;
     }
 
@@ -176,25 +228,24 @@ export class IdeogramCanvasApp extends LitElement {
     .action-cluster {
       display: inline-flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: 0.2rem;
     }
 
     .bar-sep {
       flex: none;
       inline-size: 1px;
       block-size: 1.15rem;
-      margin-inline: 0.125rem;
+      margin-inline: 0.0625rem;
       background: var(--en-color-line, oklch(0.5 0 0 / 0.22));
     }
 
     .app-heading {
+      flex: none;
       margin: 0;
       font-size: 0.8125rem;
       font-weight: 700;
       letter-spacing: -0.02em;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     /* Full-height resizable workspace */
@@ -673,13 +724,19 @@ export class IdeogramCanvasApp extends LitElement {
     }
 
     /* Medium-wide desktop: collapse secondary view shortcuts before topbar crowds */
+    @media (max-width: 1580px) {
+      .ultra-wide-chrome {
+        display: none;
+      }
+    }
+
     @media (max-width: 1360px) {
       .wide-only-chrome {
         display: none;
       }
     }
 
-    @media (max-width: 1100px) {
+    @media (max-width: 1180px) {
       .medium-only-chrome {
         display: none;
       }
@@ -687,7 +744,8 @@ export class IdeogramCanvasApp extends LitElement {
 
     /* Tablet & Mobile (<= 900px): compact disclosure bar (zero horizontal scroll strip!) + vertical resizable stage/inspector */
     @media (max-width: 900px) {
-      .desktop-only-chrome {
+      .desktop-only-chrome,
+      .compare-studio-word {
         display: none;
       }
 
@@ -781,6 +839,161 @@ export class IdeogramCanvasApp extends LitElement {
       }
     }
 
+    .suggestion-banner {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.625rem;
+      padding: 0.35rem 0.625rem;
+      border-block-end: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 32%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 9%,
+        var(--en-color-surface, Canvas)
+      );
+      font-size: 0.75rem;
+      box-sizing: border-box;
+    }
+
+    .suggestion-banner-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      min-inline-size: 0;
+    }
+
+    .suggestion-banner-title {
+      margin: 0;
+      font-size: 0.75rem;
+      font-weight: 650;
+      color: var(--en-color-text, CanvasText);
+    }
+
+    .suggestion-banner-detail {
+      margin: 0;
+      font-size: 0.6875rem;
+      color: var(--en-color-text-muted, CanvasText);
+      line-height: 1.35;
+    }
+
+    .suggestion-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .workflow-popover-list {
+      display: grid;
+      gap: 0.375rem;
+      inline-size: min(21.5rem, 86vw);
+      padding: 0.25rem;
+    }
+
+    .workflow-option-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.55rem;
+      border-radius: var(--en-radius-control, 6px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .workflow-option-row[data-active='true'] {
+      border-color: var(--en-color-action, #2563eb);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 10%,
+        var(--en-color-surface, Canvas)
+      );
+    }
+
+    .workflow-option-copy {
+      display: grid;
+      gap: 0.1rem;
+      min-inline-size: 0;
+    }
+
+    .workflow-option-title {
+      margin: 0;
+      font-size: 0.75rem;
+      font-weight: 650;
+    }
+
+    .workflow-option-desc {
+      margin: 0;
+      font-size: 0.6875rem;
+      color: var(--en-color-text-muted, CanvasText);
+      line-height: 1.3;
+    }
+
+    #new-generation-dialog {
+      --en-overlay-max-inline-size: min(39rem, 94vw);
+    }
+
+    .new-gen-dialog-body {
+      display: grid;
+      gap: 0.875rem;
+      padding-block: 0.15rem;
+    }
+
+    .new-gen-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem;
+      align-items: start;
+    }
+
+    @media (max-width: 580px) {
+      .new-gen-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .new-gen-image-box {
+      display: grid;
+      gap: 0.625rem;
+      padding: 0.625rem;
+      border-radius: var(--en-radius-container, 8px);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.24));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+    }
+
+    .new-gen-image-preview {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-inline-size: 0;
+    }
+
+    .new-gen-thumb {
+      flex: none;
+      inline-size: 3.5rem;
+      block-size: 3.5rem;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid oklch(0.5 0 0 / 0.22);
+      background: var(--en-color-canvas, Canvas);
+    }
+
+    .new-gen-quick-sources {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .new-gen-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .skip-link {
         transition: none;
@@ -796,16 +1009,39 @@ export class IdeogramCanvasApp extends LitElement {
   #activeAbort?: AbortController;
   #similarityTimer?: ReturnType<typeof setTimeout>;
   #lastScoredKey = '';
+  readonly #attachmentFilesByName = new Map<string, File>();
 
   declare contextPoint: CanvasContextPointDetail | null;
   declare gpuBackendLabel: string;
   declare savePromptTitleDraft: string;
+  declare newGenStartMode: NewGenerationStartMode;
+  declare newGenScaffold: BlankCanvasScaffoldId;
+  declare newGenPresetId: string;
+  declare newGenOperation: IdeogramOperation;
+  declare newGenAspect: AspectRatioPreset;
+  declare newGenStyleBranch: StyleBranch;
+  declare newGenSteps: string;
+  declare newGenSeed: string;
+  declare newGenImageWeight: string;
+  declare newGenImageIntent: StartFromImageIntent;
+  declare newGenImageCandidate: NewGenerationImageCandidate | null;
 
   constructor() {
     super();
     this.contextPoint = null;
     this.gpuBackendLabel = 'WebGPU';
     this.savePromptTitleDraft = '';
+    this.newGenStartMode = 'blank';
+    this.newGenScaffold = 'single-hero';
+    this.newGenPresetId = 'ceramics-studio';
+    this.newGenOperation = 'generate';
+    this.newGenAspect = '1:1';
+    this.newGenStyleBranch = 'photo';
+    this.newGenSteps = '12';
+    this.newGenSeed = '';
+    this.newGenImageWeight = '65';
+    this.newGenImageIntent = 'edit-source';
+    this.newGenImageCandidate = null;
   }
 
   get store(): IdeogramCanvasStore {
@@ -1097,9 +1333,48 @@ export class IdeogramCanvasApp extends LitElement {
   }
 
   #closeDrawer(id: string): void {
-    const drawer = this.renderRoot.querySelector<EnDrawerElement>(`#${id}`);
-    if (drawer) {
-      drawer.open = false;
+    const overlay = this.renderRoot.querySelector<EnOverlayElement>(`#${id}`);
+    if (overlay) {
+      overlay.open = false;
+    }
+  }
+
+  #enrichFormDataWithRetainedFiles(
+    formData: FormData,
+    draft: IdeogramCanvasSnapshot['studio']['draft'],
+  ): void {
+    const slots: readonly {
+      readonly formField: string;
+      readonly metas: readonly IdeogramUploadedFileMeta[];
+    }[] = [
+      { formField: 'reference_images', metas: draft.attachments.referenceImages },
+      { formField: 'style_reference_images', metas: draft.attachments.styleReferenceImages },
+      {
+        formField: 'character_reference_images',
+        metas: draft.attachments.characterReferenceImages,
+      },
+    ];
+
+    for (const slot of slots) {
+      if (slot.metas.length === 0) continue;
+      const existingNonEmpty = formData
+        .getAll(slot.formField)
+        .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+      if (existingNonEmpty.length > 0) continue;
+
+      formData.delete(slot.formField);
+      for (const meta of slot.metas) {
+        const retained = this.#attachmentFilesByName.get(meta.name);
+        if (retained) {
+          formData.append(slot.formField, retained, retained.name);
+        } else {
+          // Synthesize lightweight placeholder File metadata when an archived/sample frame is tagged as a reference
+          const synthetic = new File([new Uint8Array(64)], meta.name, {
+            type: meta.mimeType || 'image/png',
+          });
+          formData.append(slot.formField, synthetic, meta.name);
+        }
+      }
     }
   }
 
@@ -1127,6 +1402,7 @@ export class IdeogramCanvasApp extends LitElement {
     formData.set('wait', 'false');
 
     const draftSnapshot = structuredClone(this.#store.studioStore.draft.get());
+    this.#enrichFormDataWithRetainedFiles(formData, draftSnapshot);
     const validationSnapshot = this.#store.studioStore.validation.get();
 
     this.#store.studioStore.setRunState(
@@ -1449,7 +1725,10 @@ export class IdeogramCanvasApp extends LitElement {
     this.#store.beginHistoryTransaction('Load ceramics sample plate');
     try {
       const snap = this.#store.snapshot.get();
-      if (snap.studio.presetId !== 'ceramics-studio') {
+      if (
+        snap.studio.presetId !== 'ceramics-studio' ||
+        snap.studio.draft.caption.elements.length === 0
+      ) {
         this.#store.loadPreset('ceramics-studio');
       }
       const baseDraft = this.#store.studioStore.draft.get();
@@ -1473,25 +1752,594 @@ export class IdeogramCanvasApp extends LitElement {
 
   readonly #handleUploadPlaceholderFile = (event: Event): void => {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const objectUrl = URL.createObjectURL(file);
-    const curDraft = this.#store.studioStore.draft.get();
-    this.#store.placeReferenceFrame(
-      {
-        id: `upload-${Date.now()}`,
-        label: file.name,
-        imageUrl: objectUrl,
-        width: Number.parseInt(curDraft.generation.width, 10) || 1024,
-        height: Number.parseInt(curDraft.generation.height, 10) || 1024,
-        draftAtCapture: curDraft,
-        introspection: null,
-        isSyntheticDemo: false,
-      },
-      `Import reference plate "${file.name}"`,
-    );
+    const files = input.files ? Array.from(input.files) : [];
+    if (files.length === 0) return;
+    void this.#importReferenceFiles(files, { makeActivePlate: true });
     input.value = '';
   };
+
+  async #readImageDimensions(
+    imageUrl: string,
+    fallbackWidth = 1024,
+    fallbackHeight = 1024,
+  ): Promise<{ readonly width: number; readonly height: number }> {
+    if (typeof Image === 'undefined') {
+      return { width: fallbackWidth, height: fallbackHeight };
+    }
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        resolve({
+          width: img.naturalWidth > 0 ? img.naturalWidth : fallbackWidth,
+          height: img.naturalHeight > 0 ? img.naturalHeight : fallbackHeight,
+        });
+      };
+      img.onerror = () => resolve({ width: fallbackWidth, height: fallbackHeight });
+      img.src = imageUrl;
+    });
+  }
+
+  async #importReferenceFiles(
+    files: readonly File[],
+    options: {
+      readonly makeActivePlate?: boolean;
+      readonly initialRoles?: readonly CanvasReferenceRole[];
+    } = {},
+  ): Promise<void> {
+    const curDraft = this.#store.studioStore.draft.get();
+    const fallbackW = Number.parseInt(curDraft.generation.width, 10) || 1024;
+    const fallbackH = Number.parseInt(curDraft.generation.height, 10) || 1024;
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i]!;
+      this.#attachmentFilesByName.set(file.name, file);
+      const objectUrl = URL.createObjectURL(file);
+      const [dims, palette] = await Promise.all([
+        this.#readImageDimensions(objectUrl, fallbackW, fallbackH),
+        extractDominantHexPaletteFromImageUrl(objectUrl, 6),
+      ]);
+      this.#store.upsertReferenceAsset(
+        {
+          id: `upload-${Date.now()}-${i}`,
+          label: file.name,
+          fileName: file.name,
+          imageUrl: objectUrl,
+          width: dims.width,
+          height: dims.height,
+          mimeType: file.type || 'image/png',
+          sizeBytes: file.size,
+          sourceKind: 'upload',
+          extractedPalette: palette,
+          draftAtCapture: curDraft,
+        },
+        {
+          makeActivePlate: i === 0 ? (options.makeActivePlate ?? true) : false,
+          initialRoles: options.initialRoles,
+        },
+      );
+    }
+  }
+
+  readonly #handleExtractAssetPalette = async (
+    event: CustomEvent<ExtractAssetPaletteEventDetail>,
+  ): Promise<void> => {
+    const { assetId, target } = event.detail;
+    const asset = this.#store.snapshot.get().referenceAssets.find((a) => a.id === assetId);
+    if (!asset) return;
+
+    const extracted = await extractDominantHexPaletteFromImageUrl(asset.imageUrl, 6);
+    if (extracted.length > 0) {
+      this.#store.setReferenceExtractedPalette(asset.id, extracted);
+    }
+    this.#store.applyExtractedPaletteFromAsset(asset.id, target);
+  };
+
+  readonly #handleAttachmentFilesSelected = async (
+    event: CustomEvent<AttachmentFilesSelectedDetail>,
+  ): Promise<void> => {
+    const { slot, files } = event.detail;
+    const items: {
+      readonly id: string;
+      readonly meta: IdeogramUploadedFileMeta;
+      readonly imageUrl: string;
+      readonly width: number;
+      readonly height: number;
+      readonly extractedPalette: readonly string[];
+    }[] = [];
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i]!;
+      this.#attachmentFilesByName.set(file.name, file);
+      const imageUrl = URL.createObjectURL(file);
+      const [dims, extractedPalette] = await Promise.all([
+        this.#readImageDimensions(imageUrl),
+        extractDominantHexPaletteFromImageUrl(imageUrl, 6),
+      ]);
+      items.push({
+        id: `attach-${slot}-${Date.now()}-${i}`,
+        meta: {
+          name: file.name,
+          mimeType: file.type || 'image/png',
+          sizeBytes: file.size,
+        },
+        imageUrl,
+        width: dims.width,
+        height: dims.height,
+        extractedPalette,
+      });
+    }
+
+    this.#store.ingestUploadedAttachmentFiles(slot, items);
+  };
+
+  #syncNewGenerationDefaultsFromDraft(startMode?: NewGenerationStartMode): void {
+    const snap = this.#store.snapshot.get();
+    const draft = snap.studio.draft;
+    const mode = startMode ?? this.newGenStartMode;
+    this.newGenStartMode = mode;
+    this.newGenPresetId = snap.studio.presetId || 'ceramics-studio';
+    this.newGenAspect =
+      draft.generation.aspectPreset === 'custom' ? '1:1' : draft.generation.aspectPreset;
+    this.newGenStyleBranch = draft.caption.styleBranch;
+    this.newGenSteps = draft.generation.steps || '12';
+    this.newGenSeed = draft.generation.seed;
+    this.newGenImageWeight = draft.generation.imageWeight || '65';
+
+    if (mode === 'image') {
+      this.newGenImageIntent = 'edit-source';
+      this.newGenOperation = 'edit';
+      if (!this.newGenImageCandidate) {
+        const activeAsset = snap.referenceAssets[0];
+        if (activeAsset) {
+          this.newGenImageCandidate = {
+            id: activeAsset.id,
+            label: activeAsset.label,
+            fileName: activeAsset.fileName,
+            imageUrl: activeAsset.imageUrl,
+            width: activeAsset.width,
+            height: activeAsset.height,
+            mimeType: activeAsset.mimeType,
+            sizeBytes: activeAsset.sizeBytes,
+            sourceKind: activeAsset.sourceKind,
+            extractedPalette: activeAsset.extractedPalette,
+          };
+        } else {
+          void this.#selectSampleForNewGen();
+        }
+      }
+    } else {
+      this.newGenOperation = 'generate';
+    }
+  }
+
+  #openNewGenerationDialog(startMode?: NewGenerationStartMode): void {
+    this.#syncNewGenerationDefaultsFromDraft(startMode);
+    const dialog = this.renderRoot.querySelector<EnOverlayElement>('#new-generation-dialog');
+    if (dialog) {
+      dialog.open = true;
+    }
+  }
+
+  async #selectSampleForNewGen(): Promise<void> {
+    const sampleUrl = '/samples/ceramics-studio-reference.jpg';
+    const palette = await extractDominantHexPaletteFromImageUrl(sampleUrl, 6);
+    const ceramicsPreset = IDEOGRAM_STARTER_PRESETS.find((p) => p.id === 'ceramics-studio');
+    this.newGenImageCandidate = {
+      id: 'sample-ceramics-workbench',
+      label: 'Ceramics Reference Generation (1024×1024)',
+      fileName: 'ceramics-studio-reference.jpg',
+      imageUrl: sampleUrl,
+      width: 1024,
+      height: 1024,
+      mimeType: 'image/jpeg',
+      sizeBytes: 262_144,
+      sourceKind: 'sample',
+      extractedPalette: palette.length > 0 ? palette : ['#1E1915', '#5C4738', '#C48F5A', '#D9CBB8'],
+      draftAtCapture: ceramicsPreset?.createDraft(),
+    };
+  }
+
+  readonly #handleNewGenFileChange = async (event: Event): Promise<void> => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.#attachmentFilesByName.set(file.name, file);
+    const objectUrl = URL.createObjectURL(file);
+    const [dims, palette] = await Promise.all([
+      this.#readImageDimensions(objectUrl),
+      extractDominantHexPaletteFromImageUrl(objectUrl, 6),
+    ]);
+    this.newGenImageCandidate = {
+      id: `newgen-upload-${Date.now()}`,
+      label: file.name,
+      fileName: file.name,
+      imageUrl: objectUrl,
+      width: dims.width,
+      height: dims.height,
+      mimeType: file.type || 'image/png',
+      sizeBytes: file.size,
+      sourceKind: 'upload',
+      extractedPalette: palette,
+    };
+    input.value = '';
+  };
+
+  #setNewGenImageIntent(intent: StartFromImageIntent): void {
+    this.newGenImageIntent = intent;
+    if (intent === 'edit-source') {
+      this.newGenOperation = 'edit';
+    } else if (intent === 'remix-source') {
+      this.newGenOperation = 'remix';
+    } else {
+      this.newGenOperation = 'generate';
+    }
+  }
+
+  #confirmNewGeneration(): void {
+    const model = this.#store.studioStore.draft.get().generation.model || 'ideogram-4.6-dev-fp8';
+    this.#store.startNewGeneration({
+      startMode: this.newGenStartMode,
+      presetId: this.newGenStartMode === 'preset' ? this.newGenPresetId : undefined,
+      blankScaffold: this.newGenStartMode === 'preset' ? undefined : this.newGenScaffold,
+      operation: this.newGenOperation,
+      aspectPreset: this.newGenAspect,
+      styleBranch: this.newGenStyleBranch,
+      model,
+      steps: this.newGenSteps || '12',
+      seed: this.newGenSeed.trim(),
+      imageWeight: this.newGenOperation === 'remix' ? this.newGenImageWeight || '65' : '',
+      imageAsset:
+        this.newGenStartMode === 'image' && this.newGenImageCandidate
+          ? {
+              ...this.newGenImageCandidate,
+              intent: this.newGenImageIntent,
+            }
+          : undefined,
+    });
+    this.#closeDrawer('new-generation-dialog');
+  }
+
+  #renderNewGenerationDialog(snap: IdeogramCanvasSnapshot) {
+    const candidate = this.newGenImageCandidate;
+    return html`
+      <en-dialog
+        id="new-generation-dialog"
+        for="new-generation-button"
+        label="New Generation"
+        presentation="responsive"
+        closed-by="any"
+        @en-change=${(ev: CustomEvent<{ readonly proposed: boolean }>) => {
+          if (ev.detail.proposed) {
+            this.#syncNewGenerationDefaultsFromDraft();
+          }
+        }}
+      >
+        <span slot="description">
+          Configure frame aspect, visual style, render steps, and starting source before composing on the canvas.
+        </span>
+
+        <div class="new-gen-dialog-body">
+          <en-segmented-control
+            id="new-gen-start-mode"
+            label="Starting Path"
+            value=${this.newGenStartMode}
+            @en-change=${(ev: Event) =>
+              observeAcceptedChange(
+                ev,
+                (host: HTMLElement & { value: string }) => host.value,
+                (val) => {
+                  const nextMode = val as NewGenerationStartMode;
+                  this.newGenStartMode = nextMode;
+                  if (nextMode === 'image') {
+                    this.#setNewGenImageIntent(this.newGenImageIntent);
+                    if (!this.newGenImageCandidate) {
+                      void this.#selectSampleForNewGen();
+                    }
+                  } else {
+                    this.newGenOperation = 'generate';
+                  }
+                },
+              )}
+          >
+            <en-segmented-item value="blank">Blank Canvas</en-segmented-item>
+            <en-segmented-item value="preset">Layout Preset</en-segmented-item>
+            <en-segmented-item value="image">Start from Image</en-segmented-item>
+          </en-segmented-control>
+
+          ${
+            this.newGenStartMode === 'blank'
+              ? html`
+                <en-segmented-control
+                  id="new-gen-blank-scaffold"
+                  label="Initial Spatial Scaffold"
+                  value=${this.newGenScaffold}
+                  @en-change=${(ev: Event) =>
+                    observeAcceptedChange(
+                      ev,
+                      (host: HTMLElement & { value: string }) => host.value,
+                      (val) => {
+                        this.newGenScaffold = val as BlankCanvasScaffoldId;
+                      },
+                    )}
+                >
+                  <en-segmented-item value="single-hero">Hero Subject</en-segmented-item>
+                  <en-segmented-item value="poster-headline">Headline + Subject</en-segmented-item>
+                  <en-segmented-item value="two-subject">Thirds Pair</en-segmented-item>
+                  <en-segmented-item value="empty">Empty Frame</en-segmented-item>
+                </en-segmented-control>
+              `
+              : this.newGenStartMode === 'preset'
+                ? html`
+                  <en-select
+                    id="new-gen-preset-select"
+                    label="Starter Composition Layout"
+                    value=${this.newGenPresetId}
+                    @en-change=${(ev: Event) =>
+                      observeAcceptedChange(
+                        ev,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => {
+                          this.newGenPresetId = val;
+                          const preset = IDEOGRAM_STARTER_PRESETS.find((p) => p.id === val);
+                          if (preset) {
+                            const sample = preset.createDraft();
+                            this.newGenStyleBranch = sample.caption.styleBranch;
+                            if (sample.generation.aspectPreset !== 'custom') {
+                              this.newGenAspect = sample.generation.aspectPreset;
+                            }
+                          }
+                        },
+                      )}
+                  >
+                    ${IDEOGRAM_STARTER_PRESETS.map(
+                      (preset) => html`
+                        <en-select-option value=${preset.id}>${preset.label}</en-select-option>
+                      `,
+                    )}
+                  </en-select>
+                `
+                : html`
+                  <div class="new-gen-image-box" data-testid="new-gen-image-section">
+                    <div class="new-gen-quick-sources">
+                      <en-button
+                        id="new-gen-upload-image-button"
+                        variant="primary"
+                        size="small"
+                        @click=${() =>
+                          this.renderRoot
+                            .querySelector<HTMLInputElement>('#new-gen-file-input')
+                            ?.click()}
+                      >
+                        ${renderStudioIcon('upload', { slot: 'prefix' })}
+                        Upload Image…
+                      </en-button>
+                      <input
+                        id="new-gen-file-input"
+                        class="hidden-file-input"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        aria-label="Upload starting reference image"
+                        @change=${this.#handleNewGenFileChange}
+                      />
+                      <en-button
+                        id="new-gen-use-sample-button"
+                        variant="secondary"
+                        size="small"
+                        @click=${() => void this.#selectSampleForNewGen()}
+                      >
+                        Use Sample Ceramics Plate
+                      </en-button>
+                      ${snap.referenceAssets.slice(0, 3).map(
+                        (asset) => html`
+                          <en-button
+                            variant="ghost"
+                            size="small"
+                            @click=${() => {
+                              this.newGenImageCandidate = {
+                                id: asset.id,
+                                label: asset.label,
+                                fileName: asset.fileName,
+                                imageUrl: asset.imageUrl,
+                                width: asset.width,
+                                height: asset.height,
+                                mimeType: asset.mimeType,
+                                sizeBytes: asset.sizeBytes,
+                                sourceKind: asset.sourceKind,
+                                extractedPalette: asset.extractedPalette,
+                              };
+                            }}
+                          >
+                            ${asset.label.length > 20 ? `${asset.label.slice(0, 19)}…` : asset.label}
+                          </en-button>
+                        `,
+                      )}
+                    </div>
+
+                    ${
+                      candidate
+                        ? html`
+                          <div class="new-gen-image-preview" data-testid="new-gen-image-preview">
+                            <img class="new-gen-thumb" src=${candidate.imageUrl} alt="" />
+                            <div style="display:grid;gap:0.2rem;min-inline-size:0;">
+                              <p class="library-item-title">${candidate.label}</p>
+                              <p class="library-item-meta">
+                                ${candidate.width}×${candidate.height} ·
+                                ${candidate.extractedPalette.length} colors ready for palette sync
+                              </p>
+                            </div>
+                          </div>
+                        `
+                        : nothing
+                    }
+
+                    <en-segmented-control
+                      id="new-gen-image-intent"
+                      label="How should this image guide your generation?"
+                      value=${this.newGenImageIntent}
+                      @en-change=${(ev: Event) =>
+                        observeAcceptedChange(
+                          ev,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => this.#setNewGenImageIntent(val as StartFromImageIntent),
+                        )}
+                    >
+                      <en-segmented-item value="edit-source">Edit Source</en-segmented-item>
+                      <en-segmented-item value="remix-source">Remix</en-segmented-item>
+                      <en-segmented-item value="style-ref">Style &amp; Palette</en-segmented-item>
+                      <en-segmented-item value="plate">Canvas Plate</en-segmented-item>
+                    </en-segmented-control>
+                  </div>
+                `
+          }
+
+          <div class="new-gen-grid">
+            <en-select
+              id="new-gen-aspect-select"
+              label="Frame Aspect Ratio"
+              value=${this.newGenAspect}
+              @en-change=${(ev: Event) =>
+                observeAcceptedChange(
+                  ev,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    this.newGenAspect = val as AspectRatioPreset;
+                  },
+                )}
+            >
+              ${ASPECT_RATIO_PRESETS.map(
+                (preset) => html`
+                  <en-select-option value=${preset.preset}>${preset.label}</en-select-option>
+                `,
+              )}
+            </en-select>
+
+            <en-segmented-control
+              id="new-gen-style-branch"
+              label="Visual Style Branch"
+              value=${this.newGenStyleBranch}
+              @en-change=${(ev: Event) =>
+                observeAcceptedChange(
+                  ev,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    this.newGenStyleBranch = val as StyleBranch;
+                  },
+                )}
+            >
+              <en-segmented-item value="photo">Photograph</en-segmented-item>
+              <en-segmented-item value="art_style">Art &amp; Design</en-segmented-item>
+            </en-segmented-control>
+
+            <en-select
+              id="new-gen-operation-select"
+              label="Workflow Mode"
+              value=${this.newGenOperation}
+              @en-change=${(ev: Event) =>
+                observeAcceptedChange(
+                  ev,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    this.newGenOperation = val as IdeogramOperation;
+                  },
+                )}
+            >
+              ${IDEOGRAM_OPERATIONS.map(
+                (op) => html`
+                  <en-select-option value=${op.id}>${op.label}</en-select-option>
+                `,
+              )}
+            </en-select>
+
+            <en-number-field
+              id="new-gen-steps-input"
+              label="Sampling Steps (1–50)"
+              min="1"
+              max="50"
+              step="1"
+              value=${this.newGenSteps}
+              @en-input=${(ev: Event) =>
+                observeLiveDraftInput(ev, (val) => {
+                  this.newGenSteps = val;
+                })}
+              @en-change=${(ev: Event) =>
+                observeAcceptedChange(
+                  ev,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    this.newGenSteps = val;
+                  },
+                )}
+            ></en-number-field>
+
+            <en-text-field
+              id="new-gen-seed-input"
+              label="Fixed Seed (optional)"
+              placeholder="Random"
+              value=${this.newGenSeed}
+              @en-input=${(ev: Event) =>
+                observeLiveDraftInput(ev, (val) => {
+                  this.newGenSeed = val;
+                })}
+              @en-change=${(ev: Event) =>
+                observeAcceptedChange(
+                  ev,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    this.newGenSeed = val;
+                  },
+                )}
+            ></en-text-field>
+
+            ${
+              this.newGenOperation === 'remix'
+                ? html`
+                  <en-number-field
+                    id="new-gen-weight-input"
+                    label="Remix Image Weight (1–100)"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value=${this.newGenImageWeight}
+                    @en-input=${(ev: Event) =>
+                      observeLiveDraftInput(ev, (val) => {
+                        this.newGenImageWeight = val;
+                      })}
+                    @en-change=${(ev: Event) =>
+                      observeAcceptedChange(
+                        ev,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => {
+                          this.newGenImageWeight = val;
+                        },
+                      )}
+                  ></en-number-field>
+                `
+                : nothing
+            }
+          </div>
+        </div>
+
+        <div slot="footer" class="new-gen-footer">
+          <en-button
+            id="cancel-new-generation-button"
+            variant="secondary"
+            size="small"
+            @click=${() => this.#closeDrawer('new-generation-dialog')}
+          >
+            Cancel
+          </en-button>
+          <en-button
+            id="confirm-new-generation-button"
+            variant="primary"
+            size="small"
+            @click=${() => this.#confirmNewGeneration()}
+          >
+            Start Canvas
+          </en-button>
+        </div>
+      </en-dialog>
+    `;
+  }
 
   #describeActiveSelection(snap: IdeogramCanvasSnapshot): string {
     const { selection, inspectorTab, selectedElement, selectedElementIndex } = snap;
@@ -2087,6 +2935,18 @@ export class IdeogramCanvasApp extends LitElement {
         label="Prompt Layers &amp; Inspector Views"
       >
         <div class="drawer-stack">
+          <en-button
+            id="mobile-new-generation-button"
+            variant="secondary"
+            size="small"
+            @click=${() => {
+              this.#closeDrawer('mobile-layers-drawer');
+              this.#openNewGenerationDialog('blank');
+            }}
+          >
+            ${renderStudioIcon('new-doc', { slot: 'prefix' })}
+            <span slot="label">+ New Generation…</span>
+          </en-button>
           <div>
             <h3 class="drawer-section-title">Composition Layers</h3>
             <div class="disclosure-stack">
@@ -2342,16 +3202,25 @@ export class IdeogramCanvasApp extends LitElement {
       key: string;
       icon: StudioIconName;
     }[] = [
-      { id: 'draw-obj', label: '+ Box', key: 'O', icon: 'obj' },
+      { id: 'draw-obj', label: '+ Obj', key: 'O', icon: 'obj' },
       { id: 'draw-text', label: '+ Text', key: 'T', icon: 'text' },
     ];
 
     const modes: readonly { id: CanvasDeconstructionMode; label: string }[] = [
-      { id: 'ghost-deconstruct', label: 'Deconstruct' },
+      { id: 'ghost-deconstruct', label: 'Preview' },
       { id: 'split-compare', label: 'Split' },
-      { id: 'raw-placeholder', label: 'Actual' },
-      { id: 'wireframe-only', label: 'Wireframe' },
+      { id: 'raw-placeholder', label: 'Original' },
+      { id: 'wireframe-only', label: 'Boxes' },
     ];
+
+    const activeOperation = studio.draft.operation;
+    const workflowModeLabel = WORKFLOW_OPERATION_LABELS[activeOperation];
+    const generateCtaLabel = isBusy
+      ? 'Generating…'
+      : activeOperation === 'generate'
+        ? 'Generate'
+        : 'Compile';
+    const topSuggestion = snap.operationSuggestions[0] ?? null;
 
     const gpuLabel = this.gpuBackendLabel;
     const inspectorSplitValue =
@@ -2376,11 +3245,26 @@ export class IdeogramCanvasApp extends LitElement {
           <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
 
           <div
-            class="action-cluster desktop-only-chrome"
+            class="action-cluster"
             role="group"
-            aria-label="Prompt presets and saved library"
+            aria-label="New generation, prompt presets, and saved library"
           >
-            <en-button id="prompts-drawer-trigger" variant="secondary" size="small">
+            <en-button
+              id="new-generation-button"
+              class="mobile-hide-chrome"
+              variant="secondary"
+              size="small"
+            >
+              ${renderStudioIcon('new-doc', { slot: 'prefix' })}
+              <span slot="label">+ New</span>
+            </en-button>
+
+            <en-button
+              id="prompts-drawer-trigger"
+              class="desktop-only-chrome"
+              variant="secondary"
+              size="small"
+            >
               <en-icon slot="prefix" name="file" size="inherit"></en-icon>
               <span slot="label">
                 ${savedPrompts.length > 0 ? `Prompts (${savedPrompts.length})` : 'Prompts'}
@@ -2389,7 +3273,7 @@ export class IdeogramCanvasApp extends LitElement {
 
             <en-button
               id="quick-save-prompt-button"
-              class="wide-only-chrome"
+              class="ultra-wide-chrome"
               variant="ghost"
               size="small"
               @click=${() => void this.#handleQuickSavePrompt()}
@@ -2436,6 +3320,7 @@ export class IdeogramCanvasApp extends LitElement {
         <div class="topbar-right">
           <en-button
             id="coherency-popover-trigger"
+            class="mobile-hide-chrome"
             variant=${coherencyAdvisories.length > 0 ? 'secondary' : 'ghost'}
             size="small"
           >
@@ -2476,7 +3361,7 @@ export class IdeogramCanvasApp extends LitElement {
             </span>
           </en-button>
 
-          <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
+          <span class="bar-sep medium-only-chrome" aria-hidden="true"></span>
 
           <div
             class="action-cluster desktop-only-chrome"
@@ -2485,6 +3370,7 @@ export class IdeogramCanvasApp extends LitElement {
           >
             <en-toggle-button
               id="toggle-debug-ui-button"
+              class="medium-only-chrome"
               variant="ghost"
               size="small"
               .pressed=${debugUiEnabled}
@@ -2502,6 +3388,7 @@ export class IdeogramCanvasApp extends LitElement {
               class="wide-only-chrome"
               variant="ghost"
               size="small"
+              icon-only
               @click=${() => {
                 this.#store.toggleInspectorDock();
                 this.#persistPrefs();
@@ -2510,8 +3397,15 @@ export class IdeogramCanvasApp extends LitElement {
               ${renderStudioIcon(inspectorDock === 'bottom' ? 'dock-bottom' : 'dock-right', {
                 slot: 'prefix',
               })}
-              Dock: ${inspectorDock === 'bottom' ? 'Bottom' : 'Right'}
+              <span slot="label">
+                ${inspectorDock === 'bottom' ? 'Dock: Bottom' : 'Dock: Right'}
+              </span>
             </en-button>
+            <en-tooltip for="toggle-inspector-dock-button">
+              <span slot="content">
+                ${inspectorDock === 'bottom' ? 'Inspector Dock: Bottom' : 'Inspector Dock: Right'}
+              </span>
+            </en-tooltip>
 
             <en-toggle-button
               id="toggle-inspector-button"
@@ -2529,7 +3423,7 @@ export class IdeogramCanvasApp extends LitElement {
 
             <en-button
               id="toggle-appearance-button"
-              class="wide-only-chrome"
+              class="ultra-wide-chrome"
               variant="ghost"
               size="small"
               @click=${() => {
@@ -2537,9 +3431,59 @@ export class IdeogramCanvasApp extends LitElement {
                 this.#persistPrefs();
               }}
             >
-              Theme: ${appearance === 'auto' ? 'Auto' : appearance === 'dark' ? 'Dark' : 'Light'}
+              ${appearance === 'auto' ? 'Auto' : appearance === 'dark' ? 'Dark' : 'Light'}
             </en-button>
           </div>
+
+          <en-button
+            id="workflow-mode-trigger"
+            class="mobile-hide-chrome"
+            variant="secondary"
+            size="small"
+          >
+            ${renderStudioIcon('sliders', { slot: 'prefix' })}
+            <span slot="label"><span class="desktop-only-chrome">Mode: </span>${workflowModeLabel}</span>
+            <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
+          </en-button>
+
+          <en-popover
+            id="workflow-mode-popover"
+            for="workflow-mode-trigger"
+            label="Workflow &amp; Operation Mode"
+            arrow
+          >
+            <div class="workflow-popover-list" data-testid="workflow-mode-popover-list">
+              ${IDEOGRAM_OPERATIONS.map((op) => {
+                const isActiveOp = activeOperation === op.id;
+                return html`
+                  <div class="workflow-option-row" data-active=${isActiveOp ? 'true' : 'false'}>
+                    <div class="workflow-option-copy">
+                      <p class="workflow-option-title">
+                        ${WORKFLOW_OPERATION_LABELS[op.id]} ·
+                        ${op.localDiffusionBearSupport === 'full' ? 'Local Live' : 'API Envelope'}
+                      </p>
+                      <p class="workflow-option-desc">${op.summary}</p>
+                    </div>
+                    <en-button
+                      id=${`workflow-switch-${op.id}`}
+                      size="small"
+                      variant=${isActiveOp ? 'primary' : 'secondary'}
+                      @click=${() => {
+                        if (op.id === 'edit' && snap.editDelta.totalEdits > 0) {
+                          this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
+                        } else {
+                          this.#store.studioStore.setOperation(op.id);
+                        }
+                        this.#closeDrawer('workflow-mode-popover');
+                      }}
+                    >
+                      ${isActiveOp ? 'Active' : 'Use'}
+                    </en-button>
+                  </div>
+                `;
+              })}
+            </div>
+          </en-popover>
 
           <en-button
             id="canvas-generate-button"
@@ -2553,7 +3497,7 @@ export class IdeogramCanvasApp extends LitElement {
             }}
           >
             <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-            <span slot="label">${isBusy ? 'Generating…' : 'Generate'}</span>
+            <span slot="label">${generateCtaLabel}</span>
           </en-button>
         </div>
       </header>
@@ -2712,6 +3656,7 @@ export class IdeogramCanvasApp extends LitElement {
                     id="tool-eyedropper"
                     variant="ghost"
                     size="small"
+                    icon-only
                     .pressed=${activeTool === 'eyedropper'}
                     @en-change=${(e: Event) =>
                       handleExclusiveToggle(e, activeTool === 'eyedropper', () =>
@@ -2719,7 +3664,7 @@ export class IdeogramCanvasApp extends LitElement {
                       )}
                   >
                     ${renderStudioIcon('eyedropper', { slot: 'prefix' })}
-                    Sample
+                    <span slot="label">Eyedropper (I)</span>
                   </en-toggle-button>
 
                   <en-button
@@ -2796,38 +3741,7 @@ export class IdeogramCanvasApp extends LitElement {
                         }
                       </en-toolbar>
                     `
-                    : html`
-                      <div class="action-cluster" role="group" aria-label="Reference plate actions">
-                        <en-button
-                          id="load-sample-generation-button"
-                          variant="secondary"
-                          size="small"
-                          @click=${this.#handleLoadSamplePlaceholder}
-                        >
-                          ${renderStudioIcon('image', { slot: 'prefix' })}
-                          Sample Plate
-                        </en-button>
-                        <en-button
-                          id="upload-reference-plate-button"
-                          variant="ghost"
-                          size="small"
-                          @click=${() =>
-                            this.renderRoot
-                              .querySelector<HTMLInputElement>('#placeholder-upload-input')
-                              ?.click()}
-                        >
-                          Import…
-                        </en-button>
-                        <input
-                          id="placeholder-upload-input"
-                          class="hidden-file-input"
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          aria-label="Import reference image as canvas placeholder"
-                          @change=${this.#handleUploadPlaceholderFile}
-                        />
-                      </div>
-                    `
+                    : nothing
                 }
 
                 <en-toolbar class="tool-group" label="Zoom controls">
@@ -2861,6 +3775,49 @@ export class IdeogramCanvasApp extends LitElement {
             </div>
 
             ${
+              topSuggestion
+                ? html`
+                  <div
+                    class="suggestion-banner"
+                    data-testid="operation-suggestion-banner"
+                    role="region"
+                    aria-label="Suggested workflow operation"
+                  >
+                    <div class="suggestion-banner-copy">
+                      <p class="suggestion-banner-title">${topSuggestion.title}</p>
+                      <p class="suggestion-banner-detail">${topSuggestion.detail}</p>
+                    </div>
+                    <div class="suggestion-banner-actions">
+                      ${topSuggestion.actions.map(
+                        (act) => html`
+                          <en-button
+                            id=${`suggestion-action-${act.id}`}
+                            size="small"
+                            variant=${act.primary ? 'primary' : 'secondary'}
+                            @click=${() =>
+                              this.#store.applyOperationSuggestionAction(topSuggestion.id, act)}
+                          >
+                            ${act.label}
+                          </en-button>
+                        `,
+                      )}
+                      <en-button
+                        id="dismiss-operation-suggestion-button"
+                        size="small"
+                        variant="ghost"
+                        icon-only
+                        @click=${() => this.#store.dismissOperationSuggestion(topSuggestion.id)}
+                      >
+                        <en-icon slot="prefix" name="close" size="inherit"></en-icon>
+                        <span slot="label">Dismiss suggestion</span>
+                      </en-button>
+                    </div>
+                  </div>
+                `
+                : nothing
+            }
+
+            ${
               isBusy
                 ? html`
                   <div class="run-toast" role="status" aria-live="polite">
@@ -2886,10 +3843,36 @@ export class IdeogramCanvasApp extends LitElement {
             <ideogram-webgpu-canvas
               .store=${this.#store}
               @ideogram-canvas-context=${this.#handleCanvasContext}
+              @ideogram-open-new-generation=${(
+                ev: CustomEvent<{ readonly startMode?: NewGenerationStartMode }>,
+              ) => this.#openNewGenerationDialog(ev.detail?.startMode)}
+              @ideogram-drop-reference-files=${(
+                ev: CustomEvent<{ readonly files: readonly File[] }>,
+              ) => void this.#importReferenceFiles(ev.detail.files, { makeActivePlate: true })}
               @ideogram-gpu-status=${(ev: CustomEvent<{ readonly backend: string }>) => {
                 this.gpuBackendLabel = ev.detail.backend === 'webgpu' ? 'WebGPU' : 'Canvas 2D';
               }}
             ></ideogram-webgpu-canvas>
+
+            <ideogram-reference-strip
+              .store=${this.#store}
+              @ideogram-request-reference-upload=${() =>
+                this.renderRoot
+                  .querySelector<HTMLInputElement>('#reference-strip-file-input')
+                  ?.click()}
+              @ideogram-request-sample-reference=${this.#handleLoadSamplePlaceholder}
+              @ideogram-extract-asset-palette=${this.#handleExtractAssetPalette}
+            ></ideogram-reference-strip>
+
+            <input
+              id="reference-strip-file-input"
+              class="hidden-file-input"
+              type="file"
+              multiple
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Import reference images into Reference Strip"
+              @change=${this.#handleUploadPlaceholderFile}
+            />
 
             ${
               debugUiEnabled
@@ -2989,6 +3972,7 @@ export class IdeogramCanvasApp extends LitElement {
             <ideogram-jit-inspector
               .store=${this.#store}
               @ideogram-form-submit=${this.#handleFormSubmit}
+              @ideogram-attachment-files-selected=${this.#handleAttachmentFilesSelected}
               @ideogram-inspector-dock-toggle=${() => {
                 this.#store.toggleInspectorDock();
                 this.#persistPrefs();
@@ -3011,6 +3995,7 @@ export class IdeogramCanvasApp extends LitElement {
         ${this.#renderContextMenuItems()}
       </en-context-menu>
 
+      ${this.#renderNewGenerationDialog(snap)}
       ${this.#renderPromptsDrawer(snap)}
       ${this.#renderGenerationsDrawer(snap)}
       ${this.#renderMobileLayersDrawer(snap)}
