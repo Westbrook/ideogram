@@ -7,9 +7,11 @@ import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
 import { IdeogramInspectorPanel } from './ideogram-inspector-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
+import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
 import { IdeogramPromptForm } from './ideogram-prompt-form.js';
 import { IdeogramReferenceStrip } from './ideogram-reference-strip.js';
 import { IdeogramStudioApp } from './ideogram-studio-app.js';
+import { IdeogramValidationPanel } from './ideogram-validation-panel.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
 import { registerStudioIconComponent } from './studio-icons.js';
 
@@ -17,6 +19,12 @@ export function registerIdeogramComponents(): void {
   registerStudioIconComponent();
   if (!customElements.get('ideogram-budget-meter')) {
     customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
+  }
+  if (!customElements.get('ideogram-validation-panel')) {
+    customElements.define('ideogram-validation-panel', IdeogramValidationPanel);
+  }
+  if (!customElements.get('ideogram-palette-extractor')) {
+    customElements.define('ideogram-palette-extractor', IdeogramPaletteExtractor);
   }
   if (!customElements.get('ideogram-prompt-form')) {
     customElements.define('ideogram-prompt-form', IdeogramPromptForm);

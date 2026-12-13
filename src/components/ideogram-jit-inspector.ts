@@ -10,6 +10,7 @@ import type {
 } from '../schema/ideogram-types.js';
 import { ASPECT_RATIO_PRESETS, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
+import type { ValidationIssueResolutionResult } from '../server/ollama-client.js';
 import { CANVAS_BBOX_PLACEMENT_PRESETS } from '../state/canvas-workflow-helpers.js';
 import type {
   CanvasSelectionTarget,
@@ -18,7 +19,16 @@ import type {
 } from '../state/ideogram-canvas-store.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
+import type {
+  PaletteExtractorApplyDetail,
+  PaletteExtractorSource,
+} from './ideogram-palette-extractor.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
+import type {
+  IdeogramValidationPanel,
+  ValidationFocusRequestDetail,
+  ValidationResolveRequestDetail,
+} from './ideogram-validation-panel.js';
 import { renderGenerationSection } from './sections/generation-section.js';
 import {
   renderInstructionCaptionSection,
@@ -51,6 +61,9 @@ export class IdeogramJitInspector extends LitElement {
     editingRawJson: { state: true },
     rawJsonDraft: { state: true },
     rawJsonError: { state: true },
+    resolvingIssues: { state: true },
+    resolvingIssuePath: { state: true },
+    resolveErrorNote: { state: true },
   };
 
   static override styles = css`
@@ -503,6 +516,9 @@ export class IdeogramJitInspector extends LitElement {
   declare editingRawJson: boolean;
   declare rawJsonDraft: string;
   declare rawJsonError: string | null;
+  declare resolvingIssues: boolean;
+  declare resolvingIssuePath: string | null;
+  declare resolveErrorNote: string | null;
 
   constructor() {
     super();
@@ -510,6 +526,9 @@ export class IdeogramJitInspector extends LitElement {
     this.editingRawJson = false;
     this.rawJsonDraft = '';
     this.rawJsonError = null;
+    this.resolvingIssues = false;
+    this.resolvingIssuePath = null;
+    this.resolveErrorNote = null;
   }
 
   get store(): IdeogramCanvasStore {
@@ -561,7 +580,9 @@ export class IdeogramJitInspector extends LitElement {
       this.#store.studioStore.revealValidationSummary(true);
       this.#jumpToFirstValidationError(validation.errors[0]?.fieldId ?? '');
       await this.updateComplete;
-      this.renderRoot.querySelector<HTMLElement>('#canvas-validation-summary')?.focus();
+      this.renderRoot
+        .querySelector<IdeogramValidationPanel>('ideogram-validation-panel')
+        ?.focusSummary();
       return;
     }
 
@@ -589,6 +610,91 @@ export class IdeogramJitInspector extends LitElement {
       this.#store.select({ kind: 'scene' });
     }
   }
+
+  async #focusValidationTarget(fieldId: string): Promise<void> {
+    this.#jumpToFirstValidationError(fieldId);
+    await this.updateComplete;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    const escaped = `#${CSS.escape(fieldId)}`;
+    let target = this.renderRoot.querySelector<HTMLElement>(escaped);
+
+    // Handle fallback targets (e.g. style palette wrapper or element palette slot)
+    if (!target && fieldId.startsWith('field-style-palette')) {
+      target =
+        this.renderRoot.querySelector<HTMLElement>('#field-style-palette-add') ??
+        this.renderRoot.querySelector<HTMLElement>('#field-style-enabled');
+    } else if (!target && fieldId.startsWith('field-element-')) {
+      const idxStr = fieldId.slice('field-element-'.length).split('-')[0] ?? '0';
+      target = this.renderRoot.querySelector<HTMLElement>(`#field-element-${idxStr}-desc`);
+    }
+
+    if (target) {
+      const closedAccordionItem = target.closest<HTMLElement & { open?: boolean }>(
+        'en-accordion-item',
+      );
+      if (closedAccordionItem && !closedAccordionItem.open) {
+        closedAccordionItem.open = true;
+        await this.updateComplete;
+      }
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus();
+    }
+  }
+
+  readonly #handleValidationFocus = (event: CustomEvent<ValidationFocusRequestDetail>): void => {
+    void this.#focusValidationTarget(event.detail.fieldId);
+  };
+
+  readonly #handleValidationResolve = async (
+    event: CustomEvent<ValidationResolveRequestDetail>,
+  ): Promise<void> => {
+    if (this.resolvingIssues) return;
+    this.resolvingIssues = true;
+    this.resolvingIssuePath =
+      event.detail.mode === 'batch' ? 'batch' : (event.detail.issuePaths[0] ?? null);
+    this.resolveErrorNote = null;
+
+    try {
+      const response = await fetch('/api/ollama/resolve-issues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft: this.#store.studioStore.draft.get(),
+          issuePaths: event.detail.issuePaths,
+          allowFallback: true,
+        }),
+      });
+      if (!response.ok) {
+        const err = (await response.json().catch(() => ({}))) as { error?: string };
+        this.resolveErrorNote = err.error ?? `Auto-resolve returned HTTP ${response.status}.`;
+        return;
+      }
+      const data = (await response.json()) as ValidationIssueResolutionResult;
+      this.#store.applyResolvedDraft(data.resolvedDraft, {
+        label:
+          event.detail.mode === 'batch'
+            ? 'Auto-resolve all prompt issues via AI'
+            : `Auto-resolve ${event.detail.issuePaths[0] ?? 'prompt issue'} via AI`,
+        announcement: data.summaryOfChanges[0],
+        clearValidationSummary: true,
+      });
+    } catch (error) {
+      this.resolveErrorNote =
+        error instanceof Error ? error.message : 'Unable to auto-resolve prompt issues.';
+    } finally {
+      this.resolvingIssues = false;
+      this.resolvingIssuePath = null;
+    }
+  };
+
+  readonly #handlePaletteApply = (event: CustomEvent<PaletteExtractorApplyDetail>): void => {
+    this.#store.applyPaletteColors(event.detail.colors, {
+      mode: event.detail.mode,
+      target: event.detail.target,
+      sourceLabel: event.detail.sourceLabel,
+    });
+  };
 
   readonly #handleFormSubmit = (event: SubmitEvent): void => {
     event.preventDefault();
@@ -923,20 +1029,60 @@ export class IdeogramJitInspector extends LitElement {
             : nothing
         }
 
-        <div class="element-toolbar" role="group" aria-label="Scene narrative helpers">
-          <span style="font-size:0.75rem;font-weight:650;color:var(--en-color-text-muted, CanvasText);">
-            Scene Narrative
-          </span>
-          <en-button
-            id="compose-scene-from-boxes-button"
-            variant="secondary"
-            size="small"
-            @click=${() => this.#store.composeSceneFromBoxes()}
-          >
-            ${renderStudioIcon('wand', { slot: 'prefix' })}
-            Draft Scene from Boxes
-          </en-button>
-        </div>
+        ${
+          draft.caption.elements.length === 0
+            ? html`
+              <div class="element-toolbar" role="group" aria-label="Add first scene element">
+                <en-button
+                  id="field-add-obj-element"
+                  variant="primary"
+                  size="small"
+                  @click=${() =>
+                    this.#store.addElementAtBBox('obj', [220, 260, 820, 740], {
+                      desc: draft.caption.highLevelDescription.trim()
+                        ? `Primary subject for: ${draft.caption.highLevelDescription.trim().slice(0, 96)}`
+                        : 'Primary foreground subject with distinct silhouette and tactile detail.',
+                    })}
+                >
+                  ${renderStudioIcon('obj', { slot: 'prefix' })}
+                  + Add Element
+                </en-button>
+                <en-button
+                  id="scene-magic-element-button"
+                  variant="secondary"
+                  size="small"
+                  ?disabled=${snap.magicElementBusy}
+                  @click=${() =>
+                    this.dispatchEvent(
+                      new CustomEvent('ideogram-magic-element-request', {
+                        bubbles: true,
+                        composed: true,
+                        detail: { kind: 'obj' },
+                      }),
+                    )}
+                >
+                  ${renderStudioIcon('wand', { slot: 'prefix' })}
+                  ${snap.magicElementBusy ? 'Generating…' : 'Magic Item'}
+                </en-button>
+              </div>
+            `
+            : html`
+              <div class="element-toolbar" role="group" aria-label="Scene narrative helpers">
+                <span style="font-size:0.75rem;font-weight:650;color:var(--en-color-text-muted, CanvasText);">
+                  Scene Narrative
+                </span>
+                <en-button
+                  id="compose-scene-from-boxes-button"
+                  variant="secondary"
+                  size="small"
+                  @click=${() => this.#store.composeSceneFromBoxes()}
+                >
+                  ${renderStudioIcon('wand', { slot: 'prefix' })}
+                  Draft Scene from Boxes
+                </en-button>
+              </div>
+            `
+        }
 
         ${keyed(
           formRevision,
@@ -1013,7 +1159,7 @@ export class IdeogramJitInspector extends LitElement {
                 id="field-scene-steps"
                 label="Sampling Steps"
                 min="1"
-                max="50"
+                max="48"
                 step="1"
                 value=${draft.generation.steps}
                 decrement-label="Decrease sampling steps"
@@ -1053,47 +1199,6 @@ export class IdeogramJitInspector extends LitElement {
               ></en-number-field>
             `,
           )}
-        </div>
-
-        <div class="quick-nav-grid" role="group" aria-label="Jump to prompt section">
-          <en-button
-            variant="secondary"
-            size="small"
-            @click=${() => this.#store.select({ kind: 'style' })}
-          >
-            ${renderStudioIcon('style', { slot: 'prefix' })}
-            Style (${draft.caption.colorPalette.length} hex)
-          </en-button>
-
-          <en-button
-            variant="secondary"
-            size="small"
-            @click=${() => this.#store.select({ kind: 'background' })}
-          >
-            ${renderStudioIcon('background', { slot: 'prefix' })}
-            Background
-          </en-button>
-
-          <en-button
-            variant="secondary"
-            size="small"
-            @click=${() => {
-              const first = draft.caption.elements[0];
-              if (first) this.#store.select({ kind: 'element', elementId: first.id });
-            }}
-          >
-            ${renderStudioIcon('obj', { slot: 'prefix' })}
-            Elements (${draft.caption.elements.length})
-          </en-button>
-
-          <en-button
-            variant="secondary"
-            size="small"
-            @click=${() => this.#store.setInspectorTab('envelope')}
-          >
-            ${renderStudioIcon('sliders', { slot: 'prefix' })}
-            Render (${draft.generation.steps} steps)
-          </en-button>
         </div>
       </div>
     `;
@@ -1192,7 +1297,6 @@ export class IdeogramJitInspector extends LitElement {
                 )}
             >
               <span slot="label">Include <code>style_description</code></span>
-              <span slot="description">Optics/art branch, lighting constraints, and global palette.</span>
             </en-checkbox>
           `,
         )}
@@ -1344,20 +1448,6 @@ export class IdeogramJitInspector extends LitElement {
                   ? html`
                     <div class="gpu-tools-box">
                       <p class="gpu-tools-heading">GPU Style &amp; Optics Preview</p>
-                      <en-button
-                        variant="secondary"
-                        size="small"
-                        @click=${() =>
-                          this.dispatchEvent(
-                            new CustomEvent<SampleRegionRequestDetail>('ideogram-sample-region', {
-                              bubbles: true,
-                              composed: true,
-                              detail: { target: 'global' },
-                            }),
-                          )}
-                      >
-                        Extract Global Palette from Canvas Image
-                      </en-button>
                       <en-switch
                         ?checked=${snap.showColorGradePreview}
                         @en-change=${(event: Event) =>
@@ -1384,6 +1474,20 @@ export class IdeogramJitInspector extends LitElement {
                   `
                   : nothing
               }
+
+              <ideogram-palette-extractor
+                .sources=${snap.referenceAssets.map(
+                  (a): PaletteExtractorSource => ({
+                    id: a.id,
+                    label: a.label,
+                    imageUrl: a.imageUrl,
+                    extractedPalette: a.extractedPalette,
+                  }),
+                )}
+                .selectedSourceId=${snap.selectedReferenceId}
+                ?allow-attach-as-style-ref=${true}
+                @ideogram-palette-apply=${this.#handlePaletteApply}
+              ></ideogram-palette-extractor>
 
               ${renderPaletteControls({
                 idPrefix: 'field-style-palette',
@@ -2090,14 +2194,6 @@ export class IdeogramJitInspector extends LitElement {
     );
     const opSpec = IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation);
 
-    const summaryItems =
-      studio.showValidationSummary && validation.errors.length > 0
-        ? validation.errors.map((err) => ({
-            target: err.fieldId,
-            message: err.message,
-          }))
-        : [];
-
     return html`
       <form
         id="ideogram-canvas-form"
@@ -2216,12 +2312,16 @@ export class IdeogramJitInspector extends LitElement {
         </div>
 
         <div class="jit-scroll-body" data-testid="jit-scroll-body">
-          <en-validation-summary
-            id="canvas-validation-summary"
+          <ideogram-validation-panel
+            summary-id="canvas-validation-summary"
             heading="Resolve Prompt Issues Before Generating"
-            description="Select an issue to focus its control."
-            .items=${summaryItems}
-          ></en-validation-summary>
+            .errors=${studio.showValidationSummary ? validation.errors : []}
+            .resolving=${this.resolvingIssues}
+            .resolvingPath=${this.resolvingIssuePath}
+            .errorNote=${this.resolveErrorNote}
+            @ideogram-validation-focus=${this.#handleValidationFocus}
+            @ideogram-validation-resolve=${this.#handleValidationResolve}
+          ></ideogram-validation-panel>
 
           ${
             inspectorTab === 'envelope'

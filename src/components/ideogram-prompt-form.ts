@@ -1,7 +1,15 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
 import { DEFAULT_IDEOGRAM_OPERATION, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
+import { normalizeHexColor } from '../schema/ideogram-validator.js';
+import type { ValidationIssueResolutionResult } from '../server/ollama-client.js';
 import { IdeogramStudioStore } from '../state/ideogram-store.js';
+import type { PaletteExtractorApplyDetail } from './ideogram-palette-extractor.js';
+import type {
+  IdeogramValidationPanel,
+  ValidationFocusRequestDetail,
+  ValidationResolveRequestDetail,
+} from './ideogram-validation-panel.js';
 import { renderCompositionalSection } from './sections/elements-section.js';
 import { renderGenerationSection } from './sections/generation-section.js';
 import {
@@ -21,6 +29,9 @@ type UpdatableFieldElement = HTMLElement & {
 export class IdeogramPromptForm extends LitElement {
   static override properties = {
     store: { attribute: false },
+    resolvingIssues: { state: true },
+    resolvingIssuePath: { state: true },
+    resolveErrorNote: { state: true },
   };
 
   static override styles = css`
@@ -353,6 +364,16 @@ export class IdeogramPromptForm extends LitElement {
 
   #store: IdeogramStudioStore = new IdeogramStudioStore();
   #observer?: SignalController<ReturnType<IdeogramStudioStore['snapshot']['get']>>;
+  declare resolvingIssues: boolean;
+  declare resolvingIssuePath: string | null;
+  declare resolveErrorNote: string | null;
+
+  constructor() {
+    super();
+    this.resolvingIssues = false;
+    this.resolvingIssuePath = null;
+    this.resolveErrorNote = null;
+  }
 
   get store(): IdeogramStudioStore {
     return this.#store;
@@ -383,8 +404,91 @@ export class IdeogramPromptForm extends LitElement {
 
   async #focusTargetAfterUpdate(targetId: string): Promise<void> {
     await this.updateComplete;
-    const target = this.renderRoot.querySelector<HTMLElement>(`#${CSS.escape(targetId)}`);
-    target?.focus();
+    const escaped = `#${CSS.escape(targetId)}`;
+    const target = this.renderRoot.querySelector<HTMLElement>(escaped);
+    if (target) {
+      const closedAccordionItem = target.closest<HTMLElement & { open?: boolean }>(
+        'en-accordion-item',
+      );
+      if (closedAccordionItem && !closedAccordionItem.open) {
+        closedAccordionItem.open = true;
+        await this.updateComplete;
+      }
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus();
+      return;
+    }
+    if (targetId.startsWith('field-style-palette')) {
+      const addBtn = this.renderRoot.querySelector<HTMLElement>('#field-style-palette-add');
+      addBtn?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      addBtn?.focus();
+    }
+  }
+
+  readonly #handleValidationFocus = (event: CustomEvent<ValidationFocusRequestDetail>): void => {
+    void this.#focusTargetAfterUpdate(event.detail.fieldId);
+  };
+
+  readonly #handleValidationResolve = async (
+    event: CustomEvent<ValidationResolveRequestDetail>,
+  ): Promise<void> => {
+    if (this.resolvingIssues) return;
+    this.resolvingIssues = true;
+    this.resolvingIssuePath =
+      event.detail.mode === 'batch' ? 'batch' : (event.detail.issuePaths[0] ?? null);
+    this.resolveErrorNote = null;
+
+    try {
+      const response = await fetch('/api/ollama/resolve-issues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft: this.#store.draft.get(),
+          issuePaths: event.detail.issuePaths,
+          allowFallback: true,
+        }),
+      });
+      if (!response.ok) {
+        const err = (await response.json().catch(() => ({}))) as { error?: string };
+        this.resolveErrorNote = err.error ?? `Auto-resolve returned HTTP ${response.status}.`;
+        return;
+      }
+      const data = (await response.json()) as ValidationIssueResolutionResult;
+      this.#store.replaceDraft(
+        data.resolvedDraft,
+        data.summaryOfChanges[0] ?? 'Auto-resolved prompt validation issues.',
+      );
+      if (this.#store.validation.get().valid) {
+        this.#store.revealValidationSummary(false);
+      }
+    } catch (error) {
+      this.resolveErrorNote =
+        error instanceof Error ? error.message : 'Unable to auto-resolve prompt issues.';
+    } finally {
+      this.resolvingIssues = false;
+      this.resolvingIssuePath = null;
+    }
+  };
+
+  readonly #handleApplyExtractedPalette = (detail: PaletteExtractorApplyDetail): void => {
+    const cleaned = detail.colors.map(normalizeHexColor);
+    const existing = this.#store.draft.get().caption.colorPalette.map(normalizeHexColor);
+    const next =
+      detail.mode === 'append'
+        ? Array.from(new Set([...existing, ...cleaned])).slice(0, 16)
+        : cleaned.slice(0, 16);
+    this.#store.setStyleEnabled(true);
+    this.#store.replaceStylePalette(
+      next,
+      `Applied ${next.length} extracted colors from "${detail.sourceLabel}" to Style Palette.`,
+    );
+  };
+
+  #focusValidationSummary(): void {
+    const panel = this.renderRoot.querySelector<IdeogramValidationPanel>(
+      'ideogram-validation-panel',
+    );
+    panel?.focusSummary();
   }
 
   async #settleFormControls(form: HTMLFormElement): Promise<void> {
@@ -407,9 +511,7 @@ export class IdeogramPromptForm extends LitElement {
     if (!validation.valid) {
       this.#store.revealValidationSummary(true);
       await this.updateComplete;
-      const summary = this.renderRoot.querySelector<HTMLElement>('#prompt-validation-summary');
-      await (summary as UpdatableFieldElement | null)?.updateComplete;
-      summary?.focus();
+      this.#focusValidationSummary();
       return;
     }
 
@@ -424,7 +526,7 @@ export class IdeogramPromptForm extends LitElement {
     if (!validation.valid) {
       this.#store.revealValidationSummary(true);
       void this.updateComplete.then(() => {
-        this.renderRoot.querySelector<HTMLElement>('#prompt-validation-summary')?.focus();
+        this.#focusValidationSummary();
       });
       return;
     }
@@ -452,7 +554,7 @@ export class IdeogramPromptForm extends LitElement {
     if (!validation.valid) {
       this.#store.revealValidationSummary(true);
       await this.updateComplete;
-      this.renderRoot.querySelector<HTMLElement>('#prompt-validation-summary')?.focus();
+      this.#focusValidationSummary();
       return;
     }
     this.#store.revealValidationSummary(false);
@@ -476,14 +578,6 @@ export class IdeogramPromptForm extends LitElement {
         ? 'Generate Image'
         : 'Compile & Validate API Form Payload';
 
-    const summaryItems =
-      snap.showValidationSummary && validation.errors.length > 0
-        ? validation.errors.map((err) => ({
-            target: err.fieldId,
-            message: err.message,
-          }))
-        : [];
-
     return html`
       <form
         id="ideogram-generation-form"
@@ -494,12 +588,16 @@ export class IdeogramPromptForm extends LitElement {
         aria-label="Ideogram structured image generation form"
         @submit=${this.#handleFormSubmit}
       >
-        <en-validation-summary
-          id="prompt-validation-summary"
+        <ideogram-validation-panel
+          summary-id="prompt-validation-summary"
           heading="Resolve Prompt & Envelope Issues Before Submitting"
-          description="Select an issue below to jump directly to its form control."
-          .items=${summaryItems}
-        ></en-validation-summary>
+          .errors=${snap.showValidationSummary ? validation.errors : []}
+          .resolving=${this.resolvingIssues}
+          .resolvingPath=${this.resolvingIssuePath}
+          .errorNote=${this.resolveErrorNote}
+          @ideogram-validation-focus=${this.#handleValidationFocus}
+          @ideogram-validation-resolve=${this.#handleValidationResolve}
+        ></ideogram-validation-panel>
 
         ${renderGenerationSection(draft, modelsStatus, formRevision, seedRevision, {
           onOperationChange: (op) => this.#store.setOperation(op),
@@ -550,6 +648,7 @@ export class IdeogramPromptForm extends LitElement {
                   this.#store.removeStyleColor(idx);
                   void this.#focusTargetAfterUpdate(fallbackId);
                 },
+                onApplyExtractedPalette: this.#handleApplyExtractedPalette,
               })}
 
               ${renderCompositionalSection(draft, formRevision, {

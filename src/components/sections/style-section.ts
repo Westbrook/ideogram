@@ -2,6 +2,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import type { IdeogramFormDraft, StyleBranch } from '../../schema/ideogram-types.js';
 import { observeAcceptedChange, observeLiveDraftInput } from '../change-events.js';
+import type { PaletteExtractorApplyDetail } from '../ideogram-palette-extractor.js';
 import { renderPaletteControls } from './palette-controls.js';
 
 export interface StyleSectionCallbacks {
@@ -14,6 +15,7 @@ export interface StyleSectionCallbacks {
   readonly onStyleColorChange: (index: number, hex: string) => void;
   readonly onAddStyleColor: () => void;
   readonly onRemoveStyleColor: (index: number, focusFallbackId: string) => void;
+  readonly onApplyExtractedPalette?: (detail: PaletteExtractorApplyDetail) => void;
 }
 
 export function renderNarrativeAndStyleSection(
@@ -249,6 +251,17 @@ export function renderNarrativeAndStyleSection(
                       ></en-text-field>
                     `,
                     )
+              }
+
+              ${
+                callbacks.onApplyExtractedPalette
+                  ? html`
+                    <ideogram-palette-extractor
+                      @ideogram-palette-apply=${(ev: CustomEvent<PaletteExtractorApplyDetail>) =>
+                        callbacks.onApplyExtractedPalette?.(ev.detail)}
+                    ></ideogram-palette-extractor>
+                  `
+                  : nothing
               }
 
               ${renderPaletteControls({

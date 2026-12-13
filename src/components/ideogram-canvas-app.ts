@@ -14,11 +14,16 @@ import {
   type StyleBranch,
 } from '../schema/ideogram-types.js';
 import type {
+  MagicElementResult,
   OllamaServiceStatus,
+  PromptExpansionResult,
   PromptNormalizationResult,
   PromptSimilarityDecision,
 } from '../server/ollama-client.js';
-import type { BlankCanvasScaffoldId } from '../state/canvas-workflow-helpers.js';
+import {
+  type BlankCanvasScaffoldId,
+  formatHumanGenerationLabel,
+} from '../state/canvas-workflow-helpers.js';
 import {
   type CanvasDeconstructionMode,
   type CanvasReferenceRole,
@@ -47,9 +52,14 @@ import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
 import type { IdeogramJitInspector, SampleRegionRequestDetail } from './ideogram-jit-inspector.js';
+import type { PaletteExtractorUploadDetail } from './ideogram-palette-extractor.js';
 import type { IdeogramFormSubmitDetail } from './ideogram-prompt-form.js';
 import type { ExtractAssetPaletteEventDetail } from './ideogram-reference-strip.js';
-import type { CanvasContextPointDetail, IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+import type {
+  CanvasContextPointDetail,
+  IdeogramWebGpuCanvas,
+  MagicElementRequestDetail,
+} from './ideogram-webgpu-canvas.js';
 import { renderStudioIcon, type StudioIconName } from './studio-icons.js';
 
 export interface AttachmentFilesSelectedDetail {
@@ -124,6 +134,9 @@ export class IdeogramCanvasApp extends LitElement {
     newGenImageWeight: { state: true },
     newGenImageIntent: { state: true },
     newGenImageCandidate: { state: true },
+    newGenPromptText: { state: true },
+    newGenExpanding: { state: true },
+    newGenError: { state: true },
   };
 
   static override styles = css`
@@ -842,10 +855,11 @@ export class IdeogramCanvasApp extends LitElement {
     .suggestion-banner {
       flex: none;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.625rem;
-      padding: 0.35rem 0.625rem;
+      gap: 0.45rem 0.75rem;
+      padding: 0.4rem 0.65rem;
       border-block-end: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 32%, transparent);
       background: color-mix(
         in oklch,
@@ -854,12 +868,14 @@ export class IdeogramCanvasApp extends LitElement {
       );
       font-size: 0.75rem;
       box-sizing: border-box;
+      min-inline-size: 0;
     }
 
     .suggestion-banner-copy {
+      flex: 1 1 16rem;
       display: flex;
       flex-direction: column;
-      gap: 0.1rem;
+      gap: 0.12rem;
       min-inline-size: 0;
     }
 
@@ -868,6 +884,7 @@ export class IdeogramCanvasApp extends LitElement {
       font-size: 0.75rem;
       font-weight: 650;
       color: var(--en-color-text, CanvasText);
+      overflow-wrap: anywhere;
     }
 
     .suggestion-banner-detail {
@@ -882,7 +899,52 @@ export class IdeogramCanvasApp extends LitElement {
       align-items: center;
       gap: 0.3rem;
       flex-wrap: wrap;
-      flex-shrink: 0;
+      flex: 0 1 auto;
+    }
+
+    .suggestion-banner-actions en-button,
+    .magic-element-bar en-button {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .magic-element-bar {
+      flex: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.625rem;
+      border-block-end: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 28%, transparent);
+      background: color-mix(
+        in oklch,
+        var(--en-color-action, #2563eb) 7%,
+        var(--en-color-surface, Canvas)
+      );
+      font-size: 0.75rem;
+      box-sizing: border-box;
+    }
+
+    .magic-idea-field {
+      flex: 1 1 12rem;
+      min-inline-size: 9rem;
+    }
+
+    .magic-hint {
+      margin: 0;
+      font-size: 0.6875rem;
+      color: var(--en-color-text-muted, CanvasText);
+    }
+
+    .strip-resize-splitter {
+      flex: none;
+      block-size: 6px;
+      inline-size: 100%;
+      position: relative;
+      z-index: 12;
+      background: var(--en-color-surface, Canvas);
+      --en-splitter-track-thickness: 1px;
+      --en-splitter-track-color: var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
     }
 
     .workflow-popover-list {
@@ -1025,6 +1087,9 @@ export class IdeogramCanvasApp extends LitElement {
   declare newGenImageWeight: string;
   declare newGenImageIntent: StartFromImageIntent;
   declare newGenImageCandidate: NewGenerationImageCandidate | null;
+  declare newGenPromptText: string;
+  declare newGenExpanding: boolean;
+  declare newGenError: string | null;
 
   constructor() {
     super();
@@ -1042,6 +1107,9 @@ export class IdeogramCanvasApp extends LitElement {
     this.newGenImageWeight = '65';
     this.newGenImageIntent = 'edit-source';
     this.newGenImageCandidate = null;
+    this.newGenPromptText = '';
+    this.newGenExpanding = false;
+    this.newGenError = null;
   }
 
   get store(): IdeogramCanvasStore {
@@ -1238,6 +1306,7 @@ export class IdeogramCanvasApp extends LitElement {
     if (key === 'v') this.#store.setActiveTool('select');
     else if (key === 'o') this.#store.setActiveTool('draw-obj');
     else if (key === 't') this.#store.setActiveTool('draw-text');
+    else if (key === 'm') this.#store.setActiveTool('magic-element');
     else if (key === 'i') this.#store.setActiveTool('eyedropper');
     else if (key === 'h') this.#store.setActiveTool('pan');
     else if (event.key === '[') {
@@ -1975,8 +2044,122 @@ export class IdeogramCanvasApp extends LitElement {
     }
   }
 
-  #confirmNewGeneration(): void {
+  readonly #handlePaletteImageUploaded = async (
+    event: CustomEvent<PaletteExtractorUploadDetail>,
+  ): Promise<void> => {
+    const { file, imageUrl, extractedPalette, attachAsStyleRef } = event.detail;
+    this.#attachmentFilesByName.set(file.name, file);
+    if (!attachAsStyleRef) return;
+    const dims = await this.#readImageDimensions(imageUrl);
+    this.#store.upsertReferenceAsset(
+      {
+        id: `palette-upload-${Date.now()}`,
+        label: file.name.replace(/\.(png|jpe?g|webp)$/i, ''),
+        fileName: file.name,
+        imageUrl,
+        width: dims.width,
+        height: dims.height,
+        mimeType: file.type || 'image/png',
+        sizeBytes: file.size,
+        sourceKind: 'upload',
+        extractedPalette,
+        draftAtCapture: this.#store.studioStore.draft.get(),
+      },
+      {
+        makeActivePlate: false,
+        initialRoles: ['style-ref'],
+      },
+    );
+  };
+
+  readonly #handleMagicElementRequest = async (
+    event: CustomEvent<MagicElementRequestDetail>,
+  ): Promise<void> => {
+    const snap = this.#store.snapshot.get();
+    if (snap.magicElementBusy) return;
+    const kind = event.detail?.kind ?? snap.magicElementKind;
+    const idea = (event.detail?.idea ?? snap.magicElementIdea).trim();
+    const bbox = event.detail?.bbox;
+    const existingElementId = event.detail?.existingElementId ?? null;
+
+    this.#store.setMagicElementBusy(true);
+    try {
+      const response = await fetch('/api/ollama/magic-element', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft: this.#store.studioStore.draft.get(),
+          kind,
+          idea: idea || undefined,
+          bbox,
+          allowFallback: true,
+        }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as MagicElementResult;
+      this.#store.applyMagicElementResult(
+        data.element,
+        existingElementId,
+        bbox
+          ? `Magic fill ${kind === 'text' ? 'text' : 'item'} at region`
+          : `Add AI Magic ${kind === 'text' ? 'Text' : 'Item'}`,
+      );
+      if (idea) {
+        this.#store.setMagicElementIdea('');
+      }
+    } finally {
+      this.#store.setMagicElementBusy(false);
+    }
+  };
+
+  async #confirmNewGeneration(): Promise<void> {
     const model = this.#store.studioStore.draft.get().generation.model || 'ideogram-4.6-dev-fp8';
+
+    if (this.newGenStartMode === 'prompt') {
+      const rawPrompt = this.newGenPromptText.trim();
+      if (!rawPrompt) {
+        this.newGenError = 'Enter a brief description of what you want to create.';
+        return;
+      }
+      this.newGenExpanding = true;
+      this.newGenError = null;
+      try {
+        const response = await fetch('/api/ollama/expand-prompt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            prompt: rawPrompt,
+            aspectPreset: this.newGenAspect,
+            styleBranch: this.newGenStyleBranch,
+            model,
+            steps: this.newGenSteps || '12',
+            seed: this.newGenSeed.trim(),
+            allowFallback: true,
+          }),
+        });
+        if (!response.ok) {
+          const err = (await response.json().catch(() => ({}))) as { error?: string };
+          this.newGenError = err.error ?? `Prompt expansion returned HTTP ${response.status}.`;
+          return;
+        }
+        const data = (await response.json()) as PromptExpansionResult;
+        this.#store.applyResolvedDraft(data.expandedDraft, {
+          label: 'Start from Prompt (AI)',
+          announcement: data.summaryOfChanges[0],
+          resetActivePlate: true,
+          clearValidationSummary: true,
+        });
+        this.newGenPromptText = '';
+        this.#closeDrawer('new-generation-dialog');
+      } catch (error) {
+        this.newGenError =
+          error instanceof Error ? error.message : 'Unable to expand prompt right now.';
+      } finally {
+        this.newGenExpanding = false;
+      }
+      return;
+    }
+
     this.#store.startNewGeneration({
       startMode: this.newGenStartMode,
       presetId: this.newGenStartMode === 'preset' ? this.newGenPresetId : undefined,
@@ -2008,14 +2191,14 @@ export class IdeogramCanvasApp extends LitElement {
         label="New Generation"
         presentation="responsive"
         closed-by="any"
-        @en-change=${(ev: CustomEvent<{ readonly proposed: boolean }>) => {
-          if (ev.detail.proposed) {
+        @en-change=${(ev: CustomEvent<{ readonly proposed?: unknown }>) => {
+          if (ev.target === ev.currentTarget && ev.detail?.proposed === true) {
             this.#syncNewGenerationDefaultsFromDraft();
           }
         }}
       >
         <span slot="description">
-          Configure frame aspect, visual style, render steps, and starting source before composing on the canvas.
+          Start from a natural-language prompt, blank spatial canvas, layout preset, or reference image.
         </span>
 
         <div class="new-gen-dialog-body">
@@ -2030,6 +2213,7 @@ export class IdeogramCanvasApp extends LitElement {
                 (val) => {
                   const nextMode = val as NewGenerationStartMode;
                   this.newGenStartMode = nextMode;
+                  this.newGenError = null;
                   if (nextMode === 'image') {
                     this.#setNewGenImageIntent(this.newGenImageIntent);
                     if (!this.newGenImageCandidate) {
@@ -2041,64 +2225,95 @@ export class IdeogramCanvasApp extends LitElement {
                 },
               )}
           >
+            <en-segmented-item value="prompt">Start from Prompt</en-segmented-item>
             <en-segmented-item value="blank">Blank Canvas</en-segmented-item>
             <en-segmented-item value="preset">Layout Preset</en-segmented-item>
             <en-segmented-item value="image">Start from Image</en-segmented-item>
           </en-segmented-control>
 
           ${
-            this.newGenStartMode === 'blank'
+            this.newGenStartMode === 'prompt'
               ? html`
-                <en-segmented-control
-                  id="new-gen-blank-scaffold"
-                  label="Initial Spatial Scaffold"
-                  value=${this.newGenScaffold}
-                  @en-change=${(ev: Event) =>
-                    observeAcceptedChange(
-                      ev,
-                      (host: HTMLElement & { value: string }) => host.value,
-                      (val) => {
-                        this.newGenScaffold = val as BlankCanvasScaffoldId;
-                      },
-                    )}
-                >
-                  <en-segmented-item value="single-hero">Hero Subject</en-segmented-item>
-                  <en-segmented-item value="poster-headline">Headline + Subject</en-segmented-item>
-                  <en-segmented-item value="two-subject">Thirds Pair</en-segmented-item>
-                  <en-segmented-item value="empty">Empty Frame</en-segmented-item>
-                </en-segmented-control>
-              `
-              : this.newGenStartMode === 'preset'
-                ? html`
-                  <en-select
-                    id="new-gen-preset-select"
-                    label="Starter Composition Layout"
-                    value=${this.newGenPresetId}
+                <div class="new-gen-image-box" data-testid="new-gen-prompt-section">
+                  <en-textarea
+                    id="new-gen-prompt-input"
+                    label="Describe What You Want to Create"
+                    placeholder="e.g. A family of tiny elephants grazing under the shade of a magic mushroom forest at golden hour…"
+                    description="Expanded via Ollama (qwen4:latest) into a validated Ideogram 4.6 Dev JSON layout with positioned boxes, background, and hex palette."
+                    value=${this.newGenPromptText}
+                    @en-input=${(ev: Event) =>
+                      observeLiveDraftInput(ev, (val) => {
+                        this.newGenPromptText = val;
+                        if (this.newGenError) this.newGenError = null;
+                      })}
                     @en-change=${(ev: Event) =>
                       observeAcceptedChange(
                         ev,
                         (host: HTMLElement & { value: string }) => host.value,
                         (val) => {
-                          this.newGenPresetId = val;
-                          const preset = IDEOGRAM_STARTER_PRESETS.find((p) => p.id === val);
-                          if (preset) {
-                            const sample = preset.createDraft();
-                            this.newGenStyleBranch = sample.caption.styleBranch;
-                            if (sample.generation.aspectPreset !== 'custom') {
-                              this.newGenAspect = sample.generation.aspectPreset;
-                            }
-                          }
+                          this.newGenPromptText = val;
+                        },
+                      )}
+                  ></en-textarea>
+                  ${
+                    this.newGenError
+                      ? html`<p style="margin:0;font-size:0.75rem;color:var(--en-color-danger, #dc2626);" role="alert">${this.newGenError}</p>`
+                      : nothing
+                  }
+                </div>
+              `
+              : this.newGenStartMode === 'blank'
+                ? html`
+                  <en-segmented-control
+                    id="new-gen-blank-scaffold"
+                    label="Initial Spatial Scaffold"
+                    value=${this.newGenScaffold}
+                    @en-change=${(ev: Event) =>
+                      observeAcceptedChange(
+                        ev,
+                        (host: HTMLElement & { value: string }) => host.value,
+                        (val) => {
+                          this.newGenScaffold = val as BlankCanvasScaffoldId;
                         },
                       )}
                   >
-                    ${IDEOGRAM_STARTER_PRESETS.map(
-                      (preset) => html`
-                        <en-select-option value=${preset.id}>${preset.label}</en-select-option>
-                      `,
-                    )}
-                  </en-select>
+                    <en-segmented-item value="single-hero">Hero Subject</en-segmented-item>
+                    <en-segmented-item value="poster-headline">Headline + Subject</en-segmented-item>
+                    <en-segmented-item value="two-subject">Thirds Pair</en-segmented-item>
+                    <en-segmented-item value="empty">Empty Frame</en-segmented-item>
+                  </en-segmented-control>
                 `
-                : html`
+                : this.newGenStartMode === 'preset'
+                  ? html`
+                    <en-select
+                      id="new-gen-preset-select"
+                      label="Starter Composition Layout"
+                      value=${this.newGenPresetId}
+                      @en-change=${(ev: Event) =>
+                        observeAcceptedChange(
+                          ev,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => {
+                            this.newGenPresetId = val;
+                            const preset = IDEOGRAM_STARTER_PRESETS.find((p) => p.id === val);
+                            if (preset) {
+                              const sample = preset.createDraft();
+                              this.newGenStyleBranch = sample.caption.styleBranch;
+                              if (sample.generation.aspectPreset !== 'custom') {
+                                this.newGenAspect = sample.generation.aspectPreset;
+                              }
+                            }
+                          },
+                        )}
+                    >
+                      ${IDEOGRAM_STARTER_PRESETS.map(
+                        (preset) => html`
+                          <en-select-option value=${preset.id}>${preset.label}</en-select-option>
+                        `,
+                      )}
+                    </en-select>
+                  `
+                  : html`
                   <div class="new-gen-image-box" data-testid="new-gen-image-section">
                     <div class="new-gen-quick-sources">
                       <en-button
@@ -2332,9 +2547,16 @@ export class IdeogramCanvasApp extends LitElement {
             id="confirm-new-generation-button"
             variant="primary"
             size="small"
-            @click=${() => this.#confirmNewGeneration()}
+            ?disabled=${this.newGenExpanding}
+            @click=${() => void this.#confirmNewGeneration()}
           >
-            Start Canvas
+            ${
+              this.newGenStartMode === 'prompt'
+                ? this.newGenExpanding
+                  ? 'Expanding Prompt…'
+                  : 'Expand Prompt & Start'
+                : 'Start Canvas'
+            }
           </en-button>
         </div>
       </en-dialog>
@@ -2573,7 +2795,8 @@ export class IdeogramCanvasApp extends LitElement {
             multiple
             size="small"
             .value=${leftOpenSections}
-            @en-change=${(ev: CustomEvent<{ readonly proposed: readonly string[] }>) => {
+            @en-change=${(ev: CustomEvent<{ readonly proposed?: unknown }>) => {
+              if (ev.target !== ev.currentTarget || !Array.isArray(ev.detail?.proposed)) return;
               this.#store.setLeftOpenSections(ev.detail.proposed);
               this.#persistPrefs();
             }}
@@ -2860,7 +3083,12 @@ export class IdeogramCanvasApp extends LitElement {
                         />
                         <div style="display:grid;gap:0.35rem;min-inline-size:0;">
                           <div class="library-item-head">
-                            <p class="library-item-title">${rec.introspection.imageId}</p>
+                            <p class="library-item-title">
+                              ${formatHumanGenerationLabel(rec.draftAtSubmission, {
+                                fallbackLabel: rec.introspection.imageId,
+                                seed: rec.introspection.seed,
+                              })}
+                            </p>
                             <en-badge variant=${rec.sourceSurface === 'canvas' ? 'accent' : 'neutral'}>
                               ${rec.sourceSurface === 'canvas' ? 'Canvas' : 'Form'}
                             </en-badge>
@@ -3204,6 +3432,7 @@ export class IdeogramCanvasApp extends LitElement {
     }[] = [
       { id: 'draw-obj', label: '+ Obj', key: 'O', icon: 'obj' },
       { id: 'draw-text', label: '+ Text', key: 'T', icon: 'text' },
+      { id: 'magic-element', label: 'Magic', key: 'M', icon: 'wand' },
     ];
 
     const modes: readonly { id: CanvasDeconstructionMode; label: string }[] = [
@@ -3510,6 +3739,7 @@ export class IdeogramCanvasApp extends LitElement {
         tabindex="-1"
         @ideogram-normalize-request=${this.#handleNormalizeRequest}
         @ideogram-sample-region=${this.#handleSampleRegionEvent}
+        @ideogram-magic-element-request=${this.#handleMagicElementRequest}
       >
         <div class="mobile-layer-bar" role="region" aria-label="Compact layer and workspace bar">
           <div class="mobile-layer-bar-start">
@@ -3775,6 +4005,82 @@ export class IdeogramCanvasApp extends LitElement {
             </div>
 
             ${
+              activeTool === 'magic-element'
+                ? html`
+                  <div
+                    class="magic-element-bar"
+                    data-testid="magic-element-bar"
+                    role="region"
+                    aria-label="AI Magic Item and Text creation controls"
+                  >
+                    <en-segmented-control
+                      id="magic-kind-control"
+                      label="Magic element kind"
+                      size="small"
+                      value=${snap.magicElementKind}
+                      @en-change=${(ev: Event) =>
+                        observeAcceptedChange(
+                          ev,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => this.#store.setMagicElementKind(val === 'text' ? 'text' : 'obj'),
+                        )}
+                    >
+                      <en-segmented-item value="obj">Magic Item</en-segmented-item>
+                      <en-segmented-item value="text">Magic Text</en-segmented-item>
+                    </en-segmented-control>
+
+                    <en-text-field
+                      id="magic-idea-input"
+                      class="magic-idea-field"
+                      label="Optional idea"
+                      size="small"
+                      placeholder=${
+                        snap.magicElementKind === 'text'
+                          ? 'Headline idea (optional)…'
+                          : 'Subject idea (optional, e.g. brass lantern)…'
+                      }
+                      value=${snap.magicElementIdea}
+                      @en-input=${(ev: Event) =>
+                        observeLiveDraftInput(ev, (val) => this.#store.setMagicElementIdea(val))}
+                      @en-change=${(ev: Event) =>
+                        observeAcceptedChange(
+                          ev,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => this.#store.setMagicElementIdea(val),
+                        )}
+                    ></en-text-field>
+
+                    <en-button
+                      id="magic-auto-place-button"
+                      variant="primary"
+                      size="small"
+                      ?disabled=${snap.magicElementBusy}
+                      @click=${() =>
+                        void this.#handleMagicElementRequest(
+                          new CustomEvent<MagicElementRequestDetail>(
+                            'ideogram-magic-element-request',
+                            {
+                              detail: {
+                                kind: snap.magicElementKind,
+                                idea: snap.magicElementIdea,
+                              },
+                            },
+                          ),
+                        )}
+                    >
+                      ${renderStudioIcon('wand', { slot: 'prefix' })}
+                      ${snap.magicElementBusy ? 'Generating…' : 'Auto-Place Now'}
+                    </en-button>
+
+                    <p class="magic-hint">
+                      Or drag anywhere on the canvas to lock size &amp; position with AI.
+                    </p>
+                  </div>
+                `
+                : nothing
+            }
+
+            ${
               topSuggestion
                 ? html`
                   <div
@@ -3854,7 +4160,36 @@ export class IdeogramCanvasApp extends LitElement {
               }}
             ></ideogram-webgpu-canvas>
 
+            ${
+              snap.referenceStripExpanded
+                ? html`
+                  <en-splitter
+                    id="reference-strip-splitter"
+                    class="strip-resize-splitter"
+                    orientation="horizontal"
+                    aria-controls="canvas-reference-strip"
+                    label="Resize References and Generations tray height"
+                    .min=${128}
+                    .max=${360}
+                    .step=${12}
+                    .value=${488 - snap.referenceStripHeightPx}
+                    @en-change=${(ev: CustomEvent<{ readonly proposed?: number }>) => {
+                      if (
+                        ev.target !== ev.currentTarget ||
+                        typeof ev.detail?.proposed !== 'number'
+                      ) {
+                        return;
+                      }
+                      this.#store.setReferenceStripHeightPx(488 - ev.detail.proposed);
+                      this.#persistPrefs();
+                    }}
+                  ></en-splitter>
+                `
+                : nothing
+            }
+
             <ideogram-reference-strip
+              id="canvas-reference-strip"
               .store=${this.#store}
               @ideogram-request-reference-upload=${() =>
                 this.renderRoot
@@ -3973,6 +4308,7 @@ export class IdeogramCanvasApp extends LitElement {
               .store=${this.#store}
               @ideogram-form-submit=${this.#handleFormSubmit}
               @ideogram-attachment-files-selected=${this.#handleAttachmentFilesSelected}
+              @ideogram-palette-image-uploaded=${this.#handlePaletteImageUploaded}
               @ideogram-inspector-dock-toggle=${() => {
                 this.#store.toggleInspectorDock();
                 this.#persistPrefs();

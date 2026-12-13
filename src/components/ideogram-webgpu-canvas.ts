@@ -18,6 +18,13 @@ export interface CanvasContextPointDetail {
   readonly sampledHex: string | null;
 }
 
+export interface MagicElementRequestDetail {
+  readonly kind: 'obj' | 'text';
+  readonly idea?: string;
+  readonly bbox?: IdeogramBBox;
+  readonly existingElementId?: string;
+}
+
 type ResizeHandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 interface ActivePointerDrag {
@@ -26,6 +33,7 @@ interface ActivePointerDrag {
   readonly elementId?: string;
   readonly handle?: ResizeHandleDir;
   readonly drawType?: 'obj' | 'text';
+  readonly isMagic?: boolean;
   readonly startClientX: number;
   readonly startClientY: number;
   readonly startNormY: number;
@@ -74,7 +82,8 @@ export class IdeogramWebGpuCanvas extends LitElement {
     }
 
     .pasteboard[data-tool='draw-obj'],
-    .pasteboard[data-tool='draw-text'] {
+    .pasteboard[data-tool='draw-text'],
+    .pasteboard[data-tool='magic-element'] {
       cursor: crosshair;
     }
 
@@ -787,15 +796,25 @@ export class IdeogramWebGpuCanvas extends LitElement {
       return;
     }
 
-    // Draw Object or Draw Text tool starts rubber-band creation
-    if (snap.activeTool === 'draw-obj' || snap.activeTool === 'draw-text') {
+    // Draw Object, Draw Text, or Magic Element tool starts rubber-band creation
+    if (
+      snap.activeTool === 'draw-obj' ||
+      snap.activeTool === 'draw-text' ||
+      snap.activeTool === 'magic-element'
+    ) {
       event.preventDefault();
       pasteboard.setPointerCapture(event.pointerId);
-      const drawType = snap.activeTool === 'draw-text' ? 'text' : 'obj';
+      const isMagic = snap.activeTool === 'magic-element';
+      const drawType: 'obj' | 'text' = isMagic
+        ? snap.magicElementKind
+        : snap.activeTool === 'draw-text'
+          ? 'text'
+          : 'obj';
       this.#activeDrag = {
         pointerId: event.pointerId,
         mode: 'draw-box',
         drawType,
+        isMagic,
         startClientX: event.clientX,
         startClientY: event.clientY,
         startNormY: norm.y,
@@ -831,7 +850,11 @@ export class IdeogramWebGpuCanvas extends LitElement {
       return;
     }
 
-    if (snap.activeTool === 'draw-obj' || snap.activeTool === 'draw-text') {
+    if (
+      snap.activeTool === 'draw-obj' ||
+      snap.activeTool === 'draw-text' ||
+      snap.activeTool === 'magic-element'
+    ) {
       return;
     }
 
@@ -989,13 +1012,34 @@ export class IdeogramWebGpuCanvas extends LitElement {
         Math.min(1000, Math.max(x0 + 120, x1)),
       ];
       const drawType = drag.drawType ?? 'obj';
-      this.#store.addElementAtBBox(
-        drawType,
-        finalBBox,
-        drawType === 'text'
-          ? { text: 'NEW COPY', desc: 'Bold display typography aligned inside bounding box.' }
-          : { desc: 'New foreground scene object placed directly on canvas.' },
-      );
+      if (drag.isMagic) {
+        const createdId = this.#store.addElementAtBBox(
+          drawType,
+          finalBBox,
+          drawType === 'text'
+            ? { text: 'GENERATING…', desc: 'Generating typography details with AI…' }
+            : { desc: 'Generating element description and palette with AI…' },
+        );
+        this.dispatchEvent(
+          new CustomEvent<MagicElementRequestDetail>('ideogram-magic-element-request', {
+            bubbles: true,
+            composed: true,
+            detail: {
+              kind: drawType,
+              bbox: finalBBox,
+              existingElementId: createdId,
+            },
+          }),
+        );
+      } else {
+        this.#store.addElementAtBBox(
+          drawType,
+          finalBBox,
+          drawType === 'text'
+            ? { text: 'NEW COPY', desc: 'Bold display typography aligned inside bounding box.' }
+            : { desc: 'New foreground scene object placed directly on canvas.' },
+        );
+      }
       this.rubberBandBBox = null;
     }
 
@@ -1455,17 +1499,44 @@ export class IdeogramWebGpuCanvas extends LitElement {
                 >
                   <p class="launchpad-title">Start Your Composition</p>
                   <p class="launchpad-sub">
-                    Drop a reference image anywhere, drag on the canvas with + Object / + Text, or place a 1-click spatial scaffold:
+                    Describe an idea to expand with AI, drop a reference image, or add a spatial box directly:
                   </p>
                   <div class="launchpad-actions">
                     <en-button
-                      id="launchpad-hero-button"
+                      id="launchpad-start-prompt-button"
                       size="small"
                       variant="primary"
-                      @click=${() => this.#applyQuickLaunchScaffold('single-hero')}
+                      @click=${() =>
+                        this.dispatchEvent(
+                          new CustomEvent('ideogram-open-new-generation', {
+                            bubbles: true,
+                            composed: true,
+                            detail: { startMode: 'prompt' },
+                          }),
+                        )}
                     >
-                      ${renderStudioIcon('obj', { slot: 'prefix' })}
-                      + Hero Subject
+                      ${renderStudioIcon('wand', { slot: 'prefix' })}
+                      Start from Prompt…
+                    </en-button>
+                    <en-button
+                      id="launchpad-magic-item-button"
+                      size="small"
+                      variant="secondary"
+                      ?disabled=${snap.magicElementBusy}
+                      @click=${() =>
+                        this.dispatchEvent(
+                          new CustomEvent<MagicElementRequestDetail>(
+                            'ideogram-magic-element-request',
+                            {
+                              bubbles: true,
+                              composed: true,
+                              detail: { kind: 'obj' },
+                            },
+                          ),
+                        )}
+                    >
+                      ${renderStudioIcon('wand', { slot: 'prefix' })}
+                      + Magic Item
                     </en-button>
                     <en-button
                       id="launchpad-poster-button"
@@ -1475,15 +1546,6 @@ export class IdeogramWebGpuCanvas extends LitElement {
                     >
                       ${renderStudioIcon('text', { slot: 'prefix' })}
                       + Headline + Subject
-                    </en-button>
-                    <en-button
-                      id="launchpad-thirds-button"
-                      size="small"
-                      variant="secondary"
-                      @click=${() => this.#applyQuickLaunchScaffold('two-subject')}
-                    >
-                      ${renderStudioIcon('layers', { slot: 'prefix' })}
-                      + Rule-of-Thirds Pair
                     </en-button>
                     <en-button
                       id="launchpad-start-image-button"
