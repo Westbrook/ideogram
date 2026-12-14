@@ -23,6 +23,12 @@ import {
   DiffusionBearClient,
   type DiffusionBearClientConfig,
 } from './diffusionbear-client.js';
+import {
+  type IdeogramApiAttachmentFiles,
+  IdeogramApiClient,
+  type IdeogramApiClientConfig,
+  IdeogramCloudApiError,
+} from './ideogram-api-client.js';
 import { OllamaApiError, OllamaClient, type OllamaClientConfig } from './ollama-client.js';
 import {
   type RenderCanvasDocumentOptions,
@@ -33,6 +39,7 @@ import {
 
 export interface IdeogramServerOptions {
   readonly diffusionBear?: DiffusionBearClientConfig;
+  readonly ideogramApi?: IdeogramApiClientConfig;
   readonly ollama?: OllamaClientConfig;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
@@ -99,13 +106,36 @@ function matchPathParam(pathname: string, prefix: string, suffix = ''): string |
   return decodeURIComponent(raw);
 }
 
+function extractAttachmentFiles(formData: FormData): IdeogramApiAttachmentFiles {
+  const readFiles = (field: string): File[] =>
+    formData
+      .getAll(field)
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+  const rawMask = formData.get('mask_image');
+  return {
+    referenceImages: readFiles('reference_images'),
+    maskImage: rawMask instanceof File && rawMask.size > 0 ? rawMask : null,
+    styleReferenceImages: readFiles('style_reference_images'),
+    characterReferenceImages: readFiles('character_reference_images'),
+  };
+}
+
 /**
  * Creates a standard Web Fetch `(request: Request) => Promise<Response>` handler
  * compatible with Netlify Functions v2, Vite dev/preview middleware, and Node HTTP.
  */
 export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
   const client = new DiffusionBearClient(options?.diffusionBear);
+  const ideogramApiClient = new IdeogramApiClient(options?.ideogramApi);
   const ollamaClient = new OllamaClient(options?.ollama);
+
+  const listModelsWithCapabilities = async (timeoutMs: number) => {
+    const status = await client.listModels(timeoutMs);
+    return {
+      ...status,
+      ideogramApiConfigured: ideogramApiClient.isConfigured,
+    };
+  };
 
   const renderDoc = (docOpts?: RenderDocumentOptions): Promise<string> =>
     renderStudioHtmlDocument({
@@ -128,7 +158,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
 
     // 1. SSR Form Studio Root (`GET /`)
     if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-      const modelsStatus = await client.listModels(800);
+      const modelsStatus = await listModelsWithCapabilities(800);
       const html = await renderDoc({
         bootstrap: {
           modelsStatus,
@@ -143,7 +173,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       (pathname === '/canvas' || pathname === '/canvas/' || pathname === '/canvas.html')
     ) {
       const [modelsStatus, ollamaStatus] = await Promise.all([
-        client.listModels(800),
+        listModelsWithCapabilities(800),
         ollamaClient.getStatus(800),
       ]);
       const html = await renderCanvasDoc({
@@ -155,9 +185,9 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return htmlResponse(html, 200);
     }
 
-    // 2. Local DiffusionBear Model Discovery (`GET /api/models`)
+    // 2. Local DiffusionBear + Hosted Ideogram API Capability Discovery (`GET /api/models`)
     if (method === 'GET' && pathname === '/api/models') {
-      const status = await client.listModels(3500);
+      const status = await listModelsWithCapabilities(3500);
       return jsonResponse(status, 200);
     }
 
@@ -505,10 +535,98 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         );
       }
 
-      // Non-text-to-image operations compile and validate the full Ideogram API form & file envelope
+      // Non-text-to-image operations execute live against Ideogram API when IDEOGRAM_API_KEY
+      // is configured (unless dry_run=true), or validate & return a ready export payload otherwise.
       if (submission.draft.operation !== 'generate') {
+        const isDryRun = String(formData.get('dry_run') ?? '').toLowerCase() === 'true';
+        if (ideogramApiClient.isConfigured && !isDryRun) {
+          try {
+            const files = extractAttachmentFiles(formData);
+            const execResult = await ideogramApiClient.executeOperation({
+              operation: submission.draft.operation,
+              generation: validation.generation,
+              caption: validation.caption,
+              prettyPrompt: validation.prettyPrompt,
+              compactPrompt: validation.compactPrompt,
+              stats: validation.stats,
+              warnings: validation.warnings,
+              styleBranch: submission.draft.caption.styleBranch,
+              files,
+            });
+
+            if (execResult.kind === 'describe') {
+              if (wantsHtml) {
+                const modelsStatus = await listModelsWithCapabilities(800);
+                const html = await renderTargetHtml({
+                  bootstrap: {
+                    draft: submission.draft,
+                    modelsStatus,
+                  },
+                });
+                return htmlResponse(html, 200);
+              }
+              return jsonResponse(
+                {
+                  status: 'described',
+                  describe: execResult.describe,
+                  stats: validation.stats,
+                  warnings: validation.warnings,
+                },
+                200,
+              );
+            }
+
+            if (wantsHtml) {
+              const modelsStatus = await listModelsWithCapabilities(800);
+              const html = await renderTargetHtml({
+                bootstrap: {
+                  draft: submission.draft,
+                  modelsStatus,
+                  latestResult: execResult.result,
+                },
+              });
+              return htmlResponse(html, 200);
+            }
+
+            return jsonResponse(
+              {
+                status: 'done',
+                result: execResult.result,
+              },
+              200,
+            );
+          } catch (error) {
+            const statusCode = error instanceof IdeogramCloudApiError ? error.statusCode : 502;
+            const message =
+              error instanceof Error
+                ? error.message
+                : `Failed to execute ${submission.draft.operation} via Ideogram API.`;
+            if (wantsHtml) {
+              const modelsStatus = await listModelsWithCapabilities(800);
+              const html = await renderTargetHtml({
+                bootstrap: {
+                  draft: submission.draft,
+                  modelsStatus,
+                  runError: message,
+                },
+              });
+              return htmlResponse(html, statusCode);
+            }
+            return jsonResponse(
+              {
+                status: 'error',
+                error: message,
+                stats: validation.stats,
+                prettyPrompt: validation.prettyPrompt,
+                compactPrompt: validation.compactPrompt,
+              },
+              statusCode,
+            );
+          }
+        }
+
         if (wantsHtml) {
-          const modelsStatus = await client.listModels(800);
+          const modelsStatus = await listModelsWithCapabilities(800);
           const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
@@ -582,7 +700,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         });
 
         if (wantsHtml) {
-          const modelsStatus = await client.listModels(800);
+          const modelsStatus = await listModelsWithCapabilities(800);
           const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
@@ -608,7 +726,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             : 'Unexpected error communicating with local DiffusionBear API.';
 
         if (wantsHtml) {
-          const modelsStatus = await client.listModels(800);
+          const modelsStatus = await listModelsWithCapabilities(800);
           const html = await renderTargetHtml({
             bootstrap: {
               draft: submission.draft,
@@ -657,6 +775,16 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     if (method === 'GET') {
       const imageId = matchPathParam(pathname, '/api/images/', '/file');
       if (imageId) {
+        const cachedCloud = ideogramApiClient.getCachedImage(imageId);
+        if (cachedCloud) {
+          return new Response(new Uint8Array(cachedCloud.bytes), {
+            status: 200,
+            headers: {
+              'Content-Type': cachedCloud.contentType,
+              'Cache-Control': 'public, max-age=31536000, immutable',
+            },
+          });
+        }
         try {
           const file = await client.fetchImageFile(imageId);
           return new Response(new Uint8Array(file.bytes), {

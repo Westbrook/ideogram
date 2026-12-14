@@ -15,9 +15,9 @@ export interface IdeogramOperationSpec {
 
 export const DEFAULT_IDEOGRAM_OPERATION: IdeogramOperationSpec = Object.freeze({
   id: 'generate',
-  label: 'Text-to-Image (Structured JSON)',
+  label: 'Create New Image',
   summary:
-    'Sequential Ideogram 4.6 Dev JSON caption with camera, style branch, hex palettes, and [y, x] bounding boxes.',
+    'Generate a new image from your scene description, visual style, colors, and canvas boxes.',
   localDiffusionBearSupport: 'full',
   acceptsFiles: false,
 });
@@ -26,37 +26,36 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
   DEFAULT_IDEOGRAM_OPERATION,
   {
     id: 'edit',
-    label: 'Reference Edit (Instruction JSON)',
-    summary:
-      'Ideogram 4.6 Dev instruction_caption schema for targeted content/style changes with reference images.',
+    label: 'Edit Existing Image',
+    summary: 'Make targeted changes to a reference image while preserving everything else.',
     localDiffusionBearSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
     id: 'remix',
-    label: 'Image Remix',
-    summary: 'Ideogram API image-weighted remix envelope paired with structured JSON captioning.',
+    label: 'Remix Image',
+    summary: 'Reimagine an existing image with a new look or layout while keeping its structure.',
     localDiffusionBearSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
     id: 'reframe',
-    label: 'Canvas Reframe',
-    summary: 'Ideogram API outpainting envelope expanding source imagery to target resolution.',
+    label: 'Reframe / Expand Canvas',
+    summary: 'Expand an existing image smoothly into a new width, height, or aspect ratio.',
     localDiffusionBearSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
     id: 'upscale',
-    label: 'Upscale & Detail',
-    summary: 'Ideogram API high-resolution upscaling with structured prompt guidance.',
+    label: 'Upscale & Sharpen',
+    summary: 'Increase image resolution and refine fine details while preserving composition.',
     localDiffusionBearSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
     id: 'describe',
     label: 'Describe Image',
-    summary: 'Ideogram API vision caption inspection from uploaded reference media.',
+    summary: 'Analyze an uploaded image to draft a matching scene description.',
     localDiffusionBearSupport: 'caption-compile',
     acceptsFiles: true,
   },
@@ -371,6 +370,7 @@ export interface DiffusionBearModelsStatus {
   readonly baseUrl: string;
   readonly recommendedModel: string;
   readonly models: readonly DiffusionBearModelInfo[];
+  readonly ideogramApiConfigured?: boolean;
   readonly error?: string;
 }
 
@@ -401,6 +401,7 @@ export interface IdeogramIntrospectionPackage {
   readonly height: number;
   readonly steps: number;
   readonly operation: IdeogramOperation;
+  readonly sourceProvider?: 'diffusionbear' | 'ideogram-api';
   readonly styleBranch?: StyleBranch;
   readonly stats: PromptBudgetStats;
   readonly prettyPrompt: string;
