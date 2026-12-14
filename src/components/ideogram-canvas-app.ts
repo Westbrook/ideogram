@@ -3430,45 +3430,114 @@ export class IdeogramCanvasApp extends LitElement {
               )}
             </en-select>
 
-            <en-number-field
-              id="new-gen-steps-input"
-              label="Sampling Steps (1–50)"
-              min="1"
-              max="50"
-              step="1"
-              value=${this.newGenSteps}
-              @en-input=${(ev: Event) =>
-                observeLiveDraftInput(ev, (val) => {
-                  this.newGenSteps = val;
-                })}
-              @en-change=${(ev: Event) =>
-                observeAcceptedChange(
-                  ev,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => {
-                    this.newGenSteps = val;
-                  },
-                )}
-            ></en-number-field>
+            ${(() => {
+              const parsedNewSteps = Number.parseInt(this.newGenSteps, 10);
+              const newQualityPreset =
+                parsedNewSteps === 8
+                  ? '8'
+                  : parsedNewSteps === 12
+                    ? '12'
+                    : parsedNewSteps === 24
+                      ? '24'
+                      : '';
+              const newHasLockedComp = this.newGenSeed.trim().length > 0;
+              return html`
+                <en-segmented-control
+                  id="new-gen-quality-preset"
+                  label="Image Quality"
+                  size="small"
+                  .value=${newQualityPreset}
+                  @en-change=${(ev: Event) =>
+                    observeAcceptedChange(
+                      ev,
+                      (host: HTMLElement & { value: string }) => host.value,
+                      (val) => {
+                        if (val) this.newGenSteps = val;
+                      },
+                    )}
+                >
+                  <en-segmented-item value="8">Fast Draft (8)</en-segmented-item>
+                  <en-segmented-item value="12">Balanced (12)</en-segmented-item>
+                  <en-segmented-item value="24">High Detail (24)</en-segmented-item>
+                </en-segmented-control>
 
-            <en-text-field
-              id="new-gen-seed-input"
-              label="Fixed Seed (optional)"
-              placeholder="Random"
-              value=${this.newGenSeed}
-              @en-input=${(ev: Event) =>
-                observeLiveDraftInput(ev, (val) => {
-                  this.newGenSeed = val;
-                })}
-              @en-change=${(ev: Event) =>
-                observeAcceptedChange(
-                  ev,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => {
-                    this.newGenSeed = val;
-                  },
-                )}
-            ></en-text-field>
+                <en-switch
+                  id="new-gen-keep-composition"
+                  size="small"
+                  ?checked=${newHasLockedComp}
+                  @en-change=${(ev: Event) =>
+                    observeAcceptedChange(
+                      ev,
+                      (host: HTMLElement & { checked: boolean }) => host.checked,
+                      (checked) => {
+                        if (checked) {
+                          this.newGenSeed =
+                            this.newGenSeed.trim() ||
+                            String(Math.floor(100000 + Math.random() * 900000));
+                        } else {
+                          this.newGenSeed = '';
+                        }
+                      },
+                    )}
+                >
+                  <span slot="label">Keep same composition</span>
+                  <span slot="description">
+                    ${
+                      newHasLockedComp
+                        ? `Reusing composition #${this.newGenSeed.trim()}.`
+                        : 'New variation each time.'
+                    }
+                  </span>
+                </en-switch>
+
+                <en-accordion id="new-gen-advanced-accordion">
+                  <en-accordion-item value="new-gen-advanced">
+                    <span slot="label">Advanced (Steps &amp; Seed)</span>
+                    <div class="new-gen-grid" style="padding-block-start:0.5rem;">
+                      <en-number-field
+                        id="new-gen-steps-input"
+                        label="Custom Steps (1–48)"
+                        min="1"
+                        max="48"
+                        step="1"
+                        value=${this.newGenSteps}
+                        @en-input=${(ev: Event) =>
+                          observeLiveDraftInput(ev, (val) => {
+                            this.newGenSteps = val;
+                          })}
+                        @en-change=${(ev: Event) =>
+                          observeAcceptedChange(
+                            ev,
+                            (host: HTMLElement & { value: string }) => host.value,
+                            (val) => {
+                              this.newGenSteps = val;
+                            },
+                          )}
+                      ></en-number-field>
+
+                      <en-text-field
+                        id="new-gen-seed-input"
+                        label="Seed (optional)"
+                        placeholder="Random"
+                        value=${this.newGenSeed}
+                        @en-input=${(ev: Event) =>
+                          observeLiveDraftInput(ev, (val) => {
+                            this.newGenSeed = val;
+                          })}
+                        @en-change=${(ev: Event) =>
+                          observeAcceptedChange(
+                            ev,
+                            (host: HTMLElement & { value: string }) => host.value,
+                            (val) => {
+                              this.newGenSeed = val;
+                            },
+                          )}
+                      ></en-text-field>
+                    </div>
+                  </en-accordion-item>
+                </en-accordion>
+              `;
+            })()}
 
             ${
               this.newGenOperation === 'remix'
@@ -4805,7 +4874,12 @@ export class IdeogramCanvasApp extends LitElement {
                   >
                     <span class="workflow-option-copy">
                       <span class="workflow-option-title">
-                        ${WORKFLOW_OPERATION_LABELS[op.id]}${runsLive ? '' : ' · Export Only'}
+                        ${WORKFLOW_OPERATION_LABELS[op.id]}
+                        ${
+                          runsLive
+                            ? nothing
+                            : html`<en-badge variant="neutral" style="margin-inline-start:0.35rem;">Export only</en-badge>`
+                        }
                       </span>
                       <span class="workflow-option-desc">
                         ${WORKFLOW_OPERATION_OUTCOMES[op.id]}
@@ -4817,6 +4891,19 @@ export class IdeogramCanvasApp extends LitElement {
                   </button>
                 `;
               })}
+              ${
+                !ideogramApiConfigured
+                  ? html`
+                    <p
+                      class="workflow-option-desc"
+                      style="margin:0.35rem 0.25rem 0.1rem;font-size:0.7rem;"
+                      data-testid="workflow-export-only-hint"
+                    >
+                      Connect an Ideogram account key in settings to run Export only modes directly.
+                    </p>
+                  `
+                  : nothing
+              }
             </div>
           </en-popover>
 

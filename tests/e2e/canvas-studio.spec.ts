@@ -525,9 +525,16 @@ test('toggles debug telemetry, keeps inspector steppers free of overflow/overlap
   await page.locator('#toggle-debug-ui-button').locator('button').click();
   await expect(page.getByTestId('debug-telemetry-bar')).toHaveCount(0);
 
-  // 2. Envelope inspector has no nested en-card and keeps all en-number-field steppers inside their frame without overlap
+  // 2. Envelope inspector has no nested en-card, surfaces Quality presets & Keep same composition, and keeps all en-number-field steppers inside their frame without overlap
   await page.locator('#layer-btn-envelope').locator('button').click();
   await expect(page.getByTestId('jit-panel-envelope')).toBeVisible();
+  await expect(page.locator('#field-quality-preset')).toBeVisible();
+  await expect(page.locator('#field-keep-composition-switch')).toBeVisible();
+  await page
+    .locator('#advanced-quality-accordion')
+    .getByRole('button', { name: 'Advanced (Steps & Seed)' })
+    .click();
+  await expect(page.locator('#field-generation-steps')).toBeVisible();
 
   const envelopeGeometry = await page.evaluate(() => {
     const app = document.querySelector('ideogram-canvas-app');
@@ -988,9 +995,14 @@ test('supports New Generation workflow across Blank Canvas launchpad, Draft Scen
   const dialogAxe = await new AxeBuilder({ page }).analyze();
   expect(dialogAxe.violations).toEqual([]);
 
-  // 2. Choose Empty Frame + Art & Design + 16 steps -> verify empty-canvas launchpad appears
+  // 2. Choose Empty Frame + Art & Design + Quality preset -> expand Advanced for custom 16 steps -> verify empty-canvas launchpad appears
   await page.locator('#new-gen-blank-scaffold').getByText('Empty Frame').click();
   await page.locator('#new-gen-style-branch').getByText('Art & Design').click();
+  await page.locator('#new-gen-quality-preset').getByText('High Detail (24)').click();
+  await page
+    .locator('#new-gen-advanced-accordion')
+    .getByRole('button', { name: 'Advanced (Steps & Seed)' })
+    .click();
   await page.locator('#new-gen-steps-input').locator('input').fill('16');
   await page.locator('#confirm-new-generation-button').locator('button').click();
 

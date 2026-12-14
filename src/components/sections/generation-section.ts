@@ -67,9 +67,14 @@ export function renderGenerationSection(
 
   const statusBadge = html`
     <en-badge variant=${runsLive ? 'success' : 'accent'}>
-      ${runsLive ? 'Ready to Render' : 'Export Request'}
+      ${runsLive ? 'Direct generation' : 'Export only'}
     </en-badge>
   `;
+
+  const parsedSteps = Number.parseInt(draft.generation.steps, 10);
+  const qualityPresetValue =
+    parsedSteps === 8 ? '8' : parsedSteps === 12 ? '12' : parsedSteps === 24 ? '24' : '';
+  const hasLockedComposition = draft.generation.seed.trim().length > 0;
 
   const body = html`
     <div class="section-grid">
@@ -137,6 +142,15 @@ export function renderGenerationSection(
             `,
           )}
         </div>
+        ${
+          !runsLive
+            ? html`
+              <p class="helper-note" data-testid="export-only-mode-hint">
+                Export only — connect an Ideogram account key in settings to run this directly.
+              </p>
+            `
+            : nothing
+        }
       </section>
 
       <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Output size">
@@ -216,60 +230,131 @@ export function renderGenerationSection(
       </section>
 
       <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Quality and repeatability">
-        ${bare ? html`<h3 class="prop-group-title">Quality &amp; Repeatability</h3>` : nothing}
-        <div class="field-row-2 prop-grid-numbers">
-          ${keyed(
-            formRevision,
-            html`
-              <en-number-field
-                id="field-generation-steps"
-                name="steps"
-                label="Detail Steps"
-                min="1"
-                max="48"
-                step="1"
-                required
-                value=${draft.generation.steps}
-                description="12 steps gives fast, clean results; higher values refine fine textures."
-                decrement-label="Decrease detail steps"
-                increment-label="Increase detail steps"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) => callbacks.onStepsChange(val))}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => callbacks.onStepsChange(val),
-                  )}
-              ></en-number-field>
-            `,
-          )}
+        ${bare ? html`<h3 class="prop-group-title">Quality &amp; Consistency</h3>` : nothing}
+        ${keyed(
+          `${formRevision}:${qualityPresetValue}`,
+          html`
+            <en-segmented-control
+              id="field-quality-preset"
+              label="Image Quality"
+              size="small"
+              .value=${qualityPresetValue}
+              @en-change=${(event: Event) =>
+                observeAcceptedChange(
+                  event,
+                  (host: HTMLElement & { value: string }) => host.value,
+                  (val) => {
+                    if (val) callbacks.onStepsChange(val);
+                  },
+                )}
+            >
+              <en-segmented-item value="8">Fast Draft (8)</en-segmented-item>
+              <en-segmented-item value="12">Balanced (12)</en-segmented-item>
+              <en-segmented-item value="24">High Detail (24)</en-segmented-item>
+            </en-segmented-control>
+          `,
+        )}
+        ${
+          !qualityPresetValue && draft.generation.steps
+            ? html`<p class="helper-note">Custom quality: ${draft.generation.steps} steps (adjust in Advanced below).</p>`
+            : nothing
+        }
 
-          ${keyed(
-            `${formRevision}:${seedRevision}`,
-            html`
-              <en-number-field
-                id="field-generation-seed"
-                name="seed"
-                label="Seed (Optional)"
-                min="0"
-                step="1"
-                value=${draft.generation.seed}
-                description="Leave blank for fresh variation, or lock a seed to keep composition stable while tweaking details."
-                decrement-label="Decrease seed"
-                increment-label="Increase seed"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) => callbacks.onSeedChange(val))}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => callbacks.onSeedChange(val),
-                  )}
-              ></en-number-field>
-            `,
-          )}
-        </div>
+        ${keyed(
+          `${formRevision}:${seedRevision}:${hasLockedComposition}`,
+          html`
+            <en-switch
+              id="field-keep-composition-switch"
+              size="small"
+              ?checked=${hasLockedComposition}
+              @en-change=${(event: Event) =>
+                observeAcceptedChange(
+                  event,
+                  (host: HTMLElement & { checked: boolean }) => host.checked,
+                  (checked) => {
+                    if (checked) {
+                      const nextSeed =
+                        draft.generation.seed.trim() ||
+                        String(Math.floor(100000 + Math.random() * 900000));
+                      callbacks.onSeedChange(nextSeed);
+                    } else {
+                      callbacks.onSeedChange('');
+                    }
+                  },
+                )}
+            >
+              <span slot="label">Keep same composition</span>
+              <span slot="description">
+                ${
+                  hasLockedComposition
+                    ? `Keeping layout consistent (#${draft.generation.seed.trim()}) while you tweak details.`
+                    : 'New variation each time you generate.'
+                }
+              </span>
+            </en-switch>
+          `,
+        )}
+
+        <en-accordion id="advanced-quality-accordion">
+          <en-accordion-item value="advanced-quality-seed">
+            <span slot="label">Advanced (Steps &amp; Seed)</span>
+            <div class="accordion-body">
+              <div class="field-row-2 prop-grid-numbers">
+                ${keyed(
+                  formRevision,
+                  html`
+                    <en-number-field
+                      id="field-generation-steps"
+                      name="steps"
+                      label="Custom Steps (1–48)"
+                      min="1"
+                      max="48"
+                      step="1"
+                      required
+                      value=${draft.generation.steps}
+                      description="Fine-tune detail steps between 1 and 48."
+                      decrement-label="Decrease detail steps"
+                      increment-label="Increase detail steps"
+                      @en-input=${(event: Event) =>
+                        observeLiveDraftInput(event, (val) => callbacks.onStepsChange(val))}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => callbacks.onStepsChange(val),
+                        )}
+                    ></en-number-field>
+                  `,
+                )}
+
+                ${keyed(
+                  `${formRevision}:${seedRevision}`,
+                  html`
+                    <en-number-field
+                      id="field-generation-seed"
+                      name="seed"
+                      label="Seed (Optional)"
+                      min="0"
+                      step="1"
+                      value=${draft.generation.seed}
+                      description="Leave blank for a new variation each time, or enter a number to reproduce a composition."
+                      decrement-label="Decrease seed"
+                      increment-label="Increase seed"
+                      @en-input=${(event: Event) =>
+                        observeLiveDraftInput(event, (val) => callbacks.onSeedChange(val))}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => callbacks.onSeedChange(val),
+                        )}
+                    ></en-number-field>
+                  `,
+                )}
+              </div>
+            </div>
+          </en-accordion-item>
+        </en-accordion>
 
         <input type="hidden" name="magic_prompt_present" value="1" />
         ${keyed(

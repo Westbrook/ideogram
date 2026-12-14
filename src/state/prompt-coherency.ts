@@ -674,8 +674,8 @@ export function analyzePromptCoherency(
         id,
         kind: 'removed-element-lingering-reference',
         severity: 'warning',
-        title: `Removed element (${removed.label}) is still referenced elsewhere`,
-        detail: `You removed "${removed.label}" from compositional_deconstruction.elements, but ${targets
+        title: `Remove "${removed.label}" from other descriptions`,
+        detail: `You removed "${removed.label}" from the canvas, but ${targets
           .map(formatLocationName)
           .join(
             ', ',
@@ -749,12 +749,12 @@ export function analyzePromptCoherency(
           id: spatialId,
           kind: 'spatial-bbox-narrative-drift',
           severity: 'warning',
-          title: `Moved bbox [${currentBBox.join(', ')}] contradicts spatial wording`,
-          detail: `Element #${index + 1} (${label}) now sits in the ${vZone}-${hZone} canvas region, while ${targets
+          title: `Update position wording for "${label}"`,
+          detail: `Element #${index + 1} (${label}) now sits in the ${vZone}-${hZone} area of the canvas, while ${targets
             .map(formatLocationName)
             .join(
               ', ',
-            )} still describes the prior position (${contradictingWords.join(', ') || 'previous side'}).`,
+            )} still describes its previous spot (${contradictingWords.join(', ') || 'previous side'}).`,
           sourceLocation: elLocation,
           targetLocations: targets,
           matchedTerms: contradictingWords,
@@ -780,8 +780,8 @@ export function analyzePromptCoherency(
             id: textId,
             kind: 'verbatim-text-mismatch',
             severity: 'warning',
-            title: `Typography changed to "${currentText}", but "${oldText}" remains in prose`,
-            detail: `Element #${index + 1} verbatim text is now "${currentText}", while ${staleTargets
+            title: `Update text wording to "${currentText}"`,
+            detail: `Element #${index + 1} now displays "${currentText}", while ${staleTargets
               .map(formatLocationName)
               .join(', ')} still mentions "${oldText}".`,
             sourceLocation: elLocation,
@@ -794,7 +794,7 @@ export function analyzePromptCoherency(
     }
   });
 
-  // 3. Added Hero Element Not Anchored in high_level_description
+  // 3. Added Hero Element Not Anchored in Scene Description
   if (hld.length > 0) {
     elements.slice(0, 4).forEach((el, index) => {
       if (ledger.baselineElementsById[el.id] !== undefined) return;
@@ -813,8 +813,8 @@ export function analyzePromptCoherency(
           id: addedId,
           kind: 'added-hero-element-unmentioned',
           severity: 'info',
-          title: `New hero element (${label}) is not mentioned in high_level_description`,
-          detail: `Ideogram 4.6 Dev adheres best when primary foreground elements and exact counts in elements[] are also summarized in high_level_description.`,
+          title: `Add ${label} to your Scene Description`,
+          detail: `Describe key foreground items and their counts in your Scene Description as well as on the canvas so they appear reliably in the generated image.`,
           sourceLocation: `element:${el.id}`,
           targetLocations: ['high_level_description'],
           matchedTerms: keywords.slice(0, 3),
@@ -872,8 +872,8 @@ export function analyzePromptCoherency(
           id: dupId,
           kind: 'single-ownership-prop-duplicate',
           severity: 'warning',
-          title: `Single-ownership conflict on "${propNoun}" (risks ghost duplicate)`,
-          detail: `Element #${owner.index + 1} already boxes "${propNoun}" as its own obj, while Element #${index + 1} also describes holding "${propNoun}". Describe hands/posture relative to the surface without re-claiming the boxed prop.`,
+          title: `Avoid duplicating "${propNoun}" across two elements`,
+          detail: `Element #${owner.index + 1} already places "${propNoun}" as its own item, while Element #${index + 1} also describes holding "${propNoun}". Describe hands or posture without re-mentioning the separate item so an extra copy isn't generated.`,
           sourceLocation: `element:${owner.element.id}`,
           targetLocations: [`element:${el.id}`],
           matchedTerms: [propNoun],
@@ -893,8 +893,8 @@ export function analyzePromptCoherency(
           id: branchId,
           kind: 'style-branch-narrative-conflict',
           severity: 'warning',
-          title: 'Art & Design style branch conflicts with photographic narrative terms',
-          detail: `style_description uses the non-photographic art_style branch (${draft.caption.medium || 'illustration'}), while high_level_description still says "${foundPhotoTerms.join(', ')}".`,
+          title: 'Scene Description uses camera terms with Art & Design style',
+          detail: `Your visual medium is set to Art & Design (${draft.caption.medium || 'illustration'}), while your Scene Description still mentions "${foundPhotoTerms.join(', ')}".`,
           sourceLocation: 'style_branch',
           targetLocations: ['high_level_description', 'style_medium'],
           matchedTerms: [...foundPhotoTerms],
@@ -909,8 +909,8 @@ export function analyzePromptCoherency(
           id: branchId,
           kind: 'style-branch-narrative-conflict',
           severity: 'warning',
-          title: 'Photograph style branch conflicts with illustration/print terms',
-          detail: `style_description uses the photographic branch, while high_level_description mentions "${foundArtTerms.join(', ')}".`,
+          title: 'Scene Description uses illustration terms with Photo style',
+          detail: `Your visual medium is set to Photo, while your Scene Description still mentions "${foundArtTerms.join(', ')}".`,
           sourceLocation: 'style_branch',
           targetLocations: ['high_level_description', 'style_photo'],
           matchedTerms: [...foundArtTerms],
@@ -954,15 +954,15 @@ export function analyzePromptCoherency(
             id: bokehId,
             kind: 'bokeh-boxed-background-conflict',
             severity: 'info',
-            title: `Boxed background element #${index + 1} overrides shallow f-stop bokeh`,
-            detail: `Assigning a bbox to a distant element biases Ideogram 4.6 Dev toward sharp focus unless shallow bokeh is repeated inside that element's own description.`,
+            title: `Keep distant Element #${index + 1} softly blurred`,
+            detail: `Pinning a distant background item to a box can make it render sharp even with shallow depth of field. Mention soft blur in its description to keep the background look natural.`,
             sourceLocation: 'style_photo',
             targetLocations: [`element:${el.id}`],
             matchedTerms: ['shallow bokeh', 'bbox'],
             llmPromptHint: `Add an explicit shallow depth-of-field blur/bokeh phrase to Element #${index + 1}'s description so it harmonizes with style_description.photo.`,
             quickFix: {
               kind: 'append-bokeh-cue',
-              label: 'Add Bokeh Cue to Element',
+              label: 'Add Soft Blur Cue',
               elementId: el.id,
             },
           });
@@ -989,15 +989,15 @@ export function analyzePromptCoherency(
         id: spanId,
         kind: 'spanning-surface-boxed',
         severity: 'warning',
-        title: `Element #${index + 1} boxes a spanning surface (risks material bleed)`,
-        detail: `Base walls, wainscoting, floors, and sky belong unboxed inside compositional_deconstruction.background so adjacent furniture/subject colors do not bleed across shared box edges.`,
+        title: `Move spanning surface (Element #${index + 1}) into Background`,
+        detail: `Walls, floors, and sky work best unboxed in your Background description so nearby subject colors don't bleed across box edges.`,
         sourceLocation: `element:${el.id}`,
         targetLocations: ['background', `element:${el.id}`],
         matchedTerms: firstSix.filter((w) => SPANNING_HEAD_NOUNS.has(w)),
         llmPromptHint: `Fold spanning surface details from Element #${index + 1} into compositional_deconstruction.background and remove or unbox the spanning wall/floor element.`,
         quickFix: {
           kind: 'unbox-spanning-surface',
-          label: 'Disable BBox on Surface',
+          label: 'Unbox Surface',
           elementId: el.id,
         },
       });
@@ -1025,10 +1025,9 @@ export function analyzePromptCoherency(
           id: shadowId,
           kind: 'lighting-palette-drift',
           severity: 'warning',
-          title:
-            'Low-key lighting lacks a dark shadow-floor hex in style_description.color_palette',
+          title: 'Add a deep shadow color for moody lighting',
           detail:
-            'Dim/moody scenes drift toward bright commercial fill light unless global color_palette includes a deep shadow anchor (luminance < 40, e.g. #0E0907).',
+            'Dim or low-key scenes can brighten unexpectedly unless your Scene Palette includes at least one deep shadow color (such as #0E0907).',
           sourceLocation: 'style_lighting',
           targetLocations: ['style_color_palette'],
           matchedTerms: ['low-key', '#0E0907'],
@@ -1036,7 +1035,7 @@ export function analyzePromptCoherency(
             'Add deep shadow-floor hex anchors (such as #0E0907 or #1C110C) to style_description.color_palette to match the low-key lighting.',
           quickFix: {
             kind: 'add-shadow-floor-hex',
-            label: 'Add #0E0907 Shadow Anchor',
+            label: 'Add #0E0907 Shadow Color',
             hexToAdd: '#0E0907',
           },
         });
@@ -1063,15 +1062,15 @@ export function analyzePromptCoherency(
               id: colorSyncId,
               kind: 'lighting-palette-drift',
               severity: 'info',
-              title: `Element #${index + 1} accent ${normalizeHexColor(elHex)} is absent from global palette`,
-              detail: `Anchoring key hero element accents in style_description.color_palette reinforces global color harmony and lighting reflections.`,
+              title: `Include Element #${index + 1}'s accent color (${normalizeHexColor(elHex)}) in Scene Palette`,
+              detail: `Adding key element accent colors to your overall Scene Palette keeps lighting and color reflections consistent across the image.`,
               sourceLocation: `element:${el.id}`,
               targetLocations: ['style_color_palette'],
               matchedTerms: [normalizeHexColor(elHex)],
               llmPromptHint: `Synchronize style_description.color_palette and lighting reflections with Element #${index + 1}'s ${normalizeHexColor(elHex)} color accent.`,
               quickFix: {
                 kind: 'sync-element-colors-to-global',
-                label: `Add ${normalizeHexColor(elHex)} to Global Palette`,
+                label: `Add ${normalizeHexColor(elHex)} to Scene Palette`,
                 hexToAdd: normalizeHexColor(elHex),
               },
             });

@@ -1193,55 +1193,72 @@ export class IdeogramJitInspector extends LitElement {
           )}
         </div>
 
-        <div class="field-row-2">
-          ${keyed(
-            formRevision,
-            html`
-              <en-number-field
-                id="field-scene-steps"
-                label="Sampling Steps"
-                min="1"
-                max="48"
-                step="1"
-                value=${draft.generation.steps}
-                decrement-label="Decrease sampling steps"
-                increment-label="Increase sampling steps"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) => studioStore.setSteps(val))}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => studioStore.setSteps(val),
-                  )}
-              ></en-number-field>
-            `,
-          )}
+        ${(() => {
+          const parsedSteps = Number.parseInt(draft.generation.steps, 10);
+          const qualityPreset =
+            parsedSteps === 8 ? '8' : parsedSteps === 12 ? '12' : parsedSteps === 24 ? '24' : '';
+          const hasLockedComposition = draft.generation.seed.trim().length > 0;
+          return html`
+            ${keyed(
+              `${formRevision}:${qualityPreset}`,
+              html`
+                <en-segmented-control
+                  id="field-scene-quality-preset"
+                  label="Image Quality"
+                  size="small"
+                  .value=${qualityPreset}
+                  @en-change=${(event: Event) =>
+                    observeAcceptedChange(
+                      event,
+                      (host: HTMLElement & { value: string }) => host.value,
+                      (val) => {
+                        if (val) studioStore.setSteps(val);
+                      },
+                    )}
+                >
+                  <en-segmented-item value="8">Fast Draft</en-segmented-item>
+                  <en-segmented-item value="12">Balanced</en-segmented-item>
+                  <en-segmented-item value="24">High Detail</en-segmented-item>
+                </en-segmented-control>
+              `,
+            )}
 
-          ${keyed(
-            `${formRevision}:${seedRevision}`,
-            html`
-              <en-number-field
-                id="field-generation-seed"
-                name="seed"
-                label="Seed Lock"
-                min="0"
-                step="1"
-                value=${draft.generation.seed}
-                decrement-label="Decrease seed"
-                increment-label="Increase seed"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) => studioStore.setSeed(val))}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => studioStore.setSeed(val),
-                  )}
-              ></en-number-field>
-            `,
-          )}
-        </div>
+            ${keyed(
+              `${formRevision}:${seedRevision}:${hasLockedComposition}`,
+              html`
+                <en-switch
+                  id="field-scene-keep-composition"
+                  size="small"
+                  ?checked=${hasLockedComposition}
+                  @en-change=${(event: Event) =>
+                    observeAcceptedChange(
+                      event,
+                      (host: HTMLElement & { checked: boolean }) => host.checked,
+                      (checked) => {
+                        if (checked) {
+                          const nextSeed =
+                            draft.generation.seed.trim() ||
+                            String(Math.floor(100000 + Math.random() * 900000));
+                          studioStore.setSeed(nextSeed);
+                        } else {
+                          studioStore.setSeed('');
+                        }
+                      },
+                    )}
+                >
+                  <span slot="label">Keep same composition</span>
+                  <span slot="description">
+                    ${
+                      hasLockedComposition
+                        ? `Keeping layout consistent (#${draft.generation.seed.trim()}). Adjust in Render → Advanced.`
+                        : 'New variation each time you generate.'
+                    }
+                  </span>
+                </en-switch>
+              `,
+            )}
+          `;
+        })()}
       </div>
     `;
   }
@@ -2048,14 +2065,14 @@ export class IdeogramJitInspector extends LitElement {
                     Prepared ${lastCompiledEnvelope.operation.toUpperCase()} Request
                   </span>
                   <en-badge variant=${compiledMatchesLive ? 'success' : 'warning'}>
-                    ${compiledMatchesLive ? 'Ready to Export' : 'Edited since prepared'}
+                    ${compiledMatchesLive ? 'Export only' : 'Edited since prepared'}
                   </en-badge>
                 </div>
                 <p class="compiled-meta">
                   Your prompt (${lastCompiledEnvelope.stats.compactChars.toLocaleString('en-US')}
                   chars, ${compiledAttachmentCount} attached image${compiledAttachmentCount === 1 ? '' : 's'})
-                  is validated and ready. Add an Ideogram API key on the server to render
-                  <strong>${lastCompiledEnvelope.operation}</strong> directly in the canvas, or copy/download the request below.
+                  is ready to export. Connect an Ideogram account key in settings to run
+                  <strong>${lastCompiledEnvelope.operation}</strong> directly, or copy/download the request below.
                 </p>
                 ${
                   lastCompiledEnvelope.hasSyntheticAttachments
@@ -2217,7 +2234,7 @@ export class IdeogramJitInspector extends LitElement {
                           @click=${() =>
                             this.#store.studioStore.setSeed(String(latestResult.seed), true)}
                         >
-                          Lock Seed ${latestResult.seed}
+                          Keep This Composition
                         </en-button>
                       `
                       : nothing
@@ -2260,7 +2277,7 @@ export class IdeogramJitInspector extends LitElement {
               this.rawJsonError = null;
             }}
           >
-            ${this.editingRawJson ? 'Close Raw Editor' : 'Edit Raw JSON'}
+            ${this.editingRawJson ? 'Close JSON Editor' : 'Edit JSON'}
           </en-button>
         </div>
 
@@ -2270,7 +2287,7 @@ export class IdeogramJitInspector extends LitElement {
               <div class="panel-stack">
                 <en-textarea
                   id="raw-json-editor-textarea"
-                  label="Direct JSON Caption Hydration"
+                  label="Edit Prompt JSON"
                   value=${this.rawJsonDraft}
                   @en-input=${(event: Event) =>
                     observeLiveDraftInput(event, (val) => {
