@@ -128,8 +128,10 @@ export function installIdeogramStudioThemeInBrowser(
     styleEl = document.createElement('style');
     styleEl.id = styleId;
     styleEl.textContent = getIdeogramStudioThemeCss();
-    document.head.append(styleEl);
   }
+  // Always keep the studio theme stylesheet after any default token stylesheet in <head>
+  // so equal-specificity :where() rules in @layer en.tokens never revert to En Reve defaults.
+  document.head.append(styleEl);
   document.documentElement.dataset.enTheme = IDEOGRAM_STUDIO_THEME_NAME;
   applyStudioAppearanceInBrowser(appearance);
 }

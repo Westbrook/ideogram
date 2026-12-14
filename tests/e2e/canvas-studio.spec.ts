@@ -1465,7 +1465,7 @@ test('hydrates cleanly with persisted preferences and supports mouse pointer dra
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${studioServer.url}/canvas`);
 
-  // 1. Mutate client preferences (hide bbox tags, dark theme) and move Element #1 so persisted state differs from SSR defaults
+  // 1. Mutate client preferences (hide bbox tags, explicit dark appearance) and move Element #1 so persisted state differs from SSR defaults
   await page.locator('#toggle-bbox-tags-button').locator('button').click();
   await page.locator('#canvas-bbox-el-1').click();
   const xMinInput = page.locator('#field-element-0-bbox-xmin').locator('input');
@@ -1475,9 +1475,35 @@ test('hydrates cleanly with persisted preferences and supports mouse pointer dra
   await xMinInput.fill('80');
   await xMinInput.press('Enter');
   await page.waitForTimeout(350);
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('ideogram:canvas-ui-prefs:v1');
+    const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      'ideogram:canvas-ui-prefs:v1',
+      JSON.stringify({ ...prefs, appearance: 'dark' }),
+    );
+  });
 
-  // 2. Reload with persisted prefs + session -> zero hydration errors, single bbox node, 8 resize handles visible
+  // 2. Reload with persisted prefs + session -> zero hydration errors, studio theme wins cascade order, single bbox node, 8 resize handles visible
   await page.reload();
+  const themeCascadeState = await page.evaluate(() => {
+    const headNodes = Array.from(document.head.querySelectorAll('style, link[rel="stylesheet"]'));
+    const defaultTokensIdx = headNodes.findIndex((n) => n.id === 'en-reve-default-tokens');
+    const studioThemeIdx = headNodes.findIndex((n) => n.id === 'en-reve-ideogram-studio-theme');
+    return {
+      appearance: document.documentElement.dataset.enAppearance,
+      theme: document.documentElement.dataset.enTheme,
+      defaultTokensIdx,
+      studioThemeIdx,
+      totalStyleNodes: headNodes.length,
+    };
+  });
+  expect(themeCascadeState.appearance).toBe('dark');
+  expect(themeCascadeState.theme).toBe('ideogram-studio');
+  expect(themeCascadeState.defaultTokensIdx).toBeGreaterThanOrEqual(0);
+  expect(themeCascadeState.studioThemeIdx).toBe(themeCascadeState.totalStyleNodes - 1);
+  expect(themeCascadeState.studioThemeIdx).toBeGreaterThan(themeCascadeState.defaultTokensIdx);
+
   const bbox1 = page.locator('#canvas-bbox-el-1');
   await expect(bbox1).toHaveCount(1);
   await expect(xMinInput).toHaveValue('80');

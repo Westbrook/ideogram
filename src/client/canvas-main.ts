@@ -1,5 +1,4 @@
 import '@lit-labs/ssr-client/lit-element-hydrate-support.js';
-import '@en-reve/tokens/default.css';
 import { hydrate } from '@lit-labs/ssr-client';
 import { render } from 'lit';
 import { canvasRootTemplate } from '../components/define-canvas.js';
@@ -19,7 +18,13 @@ function readCanvasBootstrap(): IdeogramCanvasInitialBootstrap | undefined {
 }
 
 function mountCanvasStudio(): void {
-  installIdeogramStudioThemeInBrowser(loadCanvasUiPreferences().appearance);
+  const appearance = loadCanvasUiPreferences().appearance;
+  if (!document.getElementById('en-reve-default-tokens')) {
+    void import('@en-reve/tokens/default.css').then(() => {
+      installIdeogramStudioThemeInBrowser(appearance);
+    });
+  }
+  installIdeogramStudioThemeInBrowser(appearance);
   const container = document.getElementById('app');
   if (!container) return;
 

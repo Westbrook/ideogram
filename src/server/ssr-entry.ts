@@ -156,6 +156,18 @@ export async function renderCanvasStudioHtmlDocument(
       content="WebGPU canvas-based Ideogram 4.6 Dev structured JSON design application with just-in-time paneling, GPU placeholder deconstruction, and Ollama prompt coherency."
     />
     <title>Ideogram 4.6 Dev Canvas Design Studio</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('ideogram:canvas-ui-prefs:v1');
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          if (parsed && (parsed.appearance === 'light' || parsed.appearance === 'dark')) {
+            document.documentElement.dataset.enAppearance = parsed.appearance;
+          }
+        } catch (_) {}
+      })();
+    </script>
     <style id="en-reve-default-tokens">${tokensCss}</style>
     <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
     <style>

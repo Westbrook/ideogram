@@ -1,5 +1,4 @@
 import '@lit-labs/ssr-client/lit-element-hydrate-support.js';
-import '@en-reve/tokens/default.css';
 import { hydrate } from '@lit-labs/ssr-client';
 import { render } from 'lit';
 import { studioRootTemplate } from '../components/define-studio.js';
@@ -17,6 +16,9 @@ function readInitialBootstrap(): IdeogramStudioInitialBootstrap | undefined {
 }
 
 function mountStudio(): void {
+  if (!document.getElementById('en-reve-default-tokens')) {
+    void import('@en-reve/tokens/default.css');
+  }
   const container = document.getElementById('app');
   if (!container) return;
 
