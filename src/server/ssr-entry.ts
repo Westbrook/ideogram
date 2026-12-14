@@ -162,9 +162,27 @@ export async function renderCanvasStudioHtmlDocument(
           var raw = localStorage.getItem('ideogram:canvas-ui-prefs:v1');
           if (!raw) return;
           var parsed = JSON.parse(raw);
-          if (parsed && (parsed.appearance === 'light' || parsed.appearance === 'dark')) {
-            document.documentElement.dataset.enAppearance = parsed.appearance;
+          if (!parsed || typeof parsed !== 'object') return;
+          var root = document.documentElement;
+          if (parsed.appearance === 'light' || parsed.appearance === 'dark') {
+            root.dataset.enAppearance = parsed.appearance;
           }
+          var clamp = function (v, lo, hi) {
+            return typeof v === 'number' && Number.isFinite(v)
+              ? Math.max(lo, Math.min(hi, Math.round(v)))
+              : null;
+          };
+          var leftPct = clamp(parsed.leftSplitPct, 12, 34);
+          if (leftPct !== null) root.style.setProperty('--studio-prepaint-left-pct', leftPct + '%');
+          var inspRight = clamp(parsed.inspectorRightSplitPct, 42, 80);
+          if (inspRight !== null)
+            root.style.setProperty('--studio-prepaint-inspector-right-pct', inspRight + '%');
+          var inspBottom = clamp(parsed.inspectorBottomSplitPct, 30, 78);
+          if (inspBottom !== null)
+            root.style.setProperty('--studio-prepaint-inspector-bottom-pct', inspBottom + '%');
+          var stripH = clamp(parsed.referenceStripHeightPx, 128, 380);
+          if (stripH !== null)
+            root.style.setProperty('--studio-prepaint-strip-height', stripH + 'px');
         } catch (_) {}
       })();
     </script>

@@ -101,11 +101,14 @@ export class IdeogramJitInspector extends LitElement {
 
     .jit-tab-bar {
       flex: none;
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.25rem;
-      padding: 0.3125rem 0.5rem;
+      block-size: var(--studio-panel-header-height, 2.75rem);
+      min-block-size: var(--studio-panel-header-height, 2.75rem);
+      padding: 0 0.5rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
     }

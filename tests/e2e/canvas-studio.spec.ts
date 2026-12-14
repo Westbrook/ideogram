@@ -1569,3 +1569,107 @@ test('hydrates cleanly with persisted preferences and supports mouse pointer dra
     .toBeGreaterThan(beforeYMax + 25);
   expect(pageErrors).toEqual([]);
 });
+
+test('aligns panel headers and closed footer to equal height, restores cached panel sizes pre-paint, and confirms before generating while LLM updates are active', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Aligned panel headers (Left Layers header, Center Canvas toolbar, Right Inspector tab bar) & closed Reference Strip footer share the exact same height
+  const barHeights = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const sr = app?.shadowRoot;
+    const leftHeader =
+      sr?.querySelector('.layer-panel-header')?.getBoundingClientRect().height ?? 0;
+    const centerBar = sr?.querySelector('.canvas-subbar')?.getBoundingClientRect().height ?? 0;
+    const inspector = sr?.querySelector('ideogram-jit-inspector');
+    const inspectorBar =
+      inspector?.shadowRoot?.querySelector('.jit-tab-bar')?.getBoundingClientRect().height ?? 0;
+    const strip = sr?.querySelector('ideogram-reference-strip');
+    const stripHostHeight = strip?.getBoundingClientRect().height ?? 0;
+    const stripHeader =
+      strip?.shadowRoot?.querySelector('.strip-header')?.getBoundingClientRect().height ?? 0;
+    return { leftHeader, centerBar, inspectorBar, stripHostHeight, stripHeader };
+  });
+  expect(barHeights.leftHeader).toBeGreaterThanOrEqual(42);
+  expect(Math.abs(barHeights.leftHeader - barHeights.centerBar)).toBeLessThanOrEqual(1);
+  expect(Math.abs(barHeights.leftHeader - barHeights.inspectorBar)).toBeLessThanOrEqual(1);
+  expect(Math.abs(barHeights.leftHeader - barHeights.stripHeader)).toBeLessThanOrEqual(1);
+  expect(Math.abs(barHeights.leftHeader - barHeights.stripHostHeight)).toBeLessThanOrEqual(1);
+
+  // 2. Cached resizable panel dimensions hydrate as --studio-prepaint-* CSS custom properties on reload
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('ideogram:canvas-ui-prefs:v1');
+    const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      'ideogram:canvas-ui-prefs:v1',
+      JSON.stringify({
+        ...prefs,
+        leftSplitPct: 24,
+        inspectorRightSplitPct: 62,
+        inspectorBottomSplitPct: 54,
+        referenceStripHeightPx: 240,
+      }),
+    );
+  });
+  await page.reload();
+  const prepaintVars = await page.evaluate(() => {
+    const s = document.documentElement.style;
+    return {
+      left: s.getPropertyValue('--studio-prepaint-left-pct'),
+      inspRight: s.getPropertyValue('--studio-prepaint-inspector-right-pct'),
+      inspBottom: s.getPropertyValue('--studio-prepaint-inspector-bottom-pct'),
+      stripH: s.getPropertyValue('--studio-prepaint-strip-height'),
+    };
+  });
+  expect(prepaintVars).toEqual({
+    left: '24%',
+    inspRight: '62%',
+    inspBottom: '54%',
+    stripH: '240px',
+  });
+
+  // 3. When LLM-based updates are active, clicking Generate asks for confirmation before submitting
+  let generateRequests = 0;
+  await page.route('**/api/generate', async (route) => {
+    generateRequests += 1;
+    await route.continue();
+  });
+
+  await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: { setProactiveNormalizationBusy: (busy: boolean) => void };
+    };
+    app.store.setProactiveNormalizationBusy(true);
+  });
+
+  await page.locator('#canvas-generate-button').locator('button').click();
+  const confirmDialog = page.locator('#llm-active-confirm-dialog');
+  await expect(confirmDialog.locator('dialog')).toBeVisible();
+  expect(generateRequests).toBe(0);
+
+  // Cancel & Wait keeps generation unstarted
+  await page.locator('#llm-confirm-cancel-button').locator('button').click();
+  await expect(confirmDialog.locator('dialog')).toBeHidden();
+  expect(generateRequests).toBe(0);
+
+  // Clicking Generate again and choosing "Generate Anyway" proceeds with generation
+  await page.locator('#canvas-generate-button').locator('button').click();
+  await expect(confirmDialog.locator('dialog')).toBeVisible();
+  await page.locator('#llm-confirm-generate-anyway-button').locator('button').click();
+  await expect(confirmDialog.locator('dialog')).toBeHidden();
+  await expect.poll(() => generateRequests, { timeout: 5000 }).toBe(1);
+
+  await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: { setProactiveNormalizationBusy: (busy: boolean) => void };
+    };
+    app.store.setProactiveNormalizationBusy(false);
+  });
+  await page.unroute('**/api/generate');
+  expect(pageErrors).toEqual([]);
+});

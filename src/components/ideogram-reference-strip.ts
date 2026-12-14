@@ -71,8 +71,12 @@ export class IdeogramReferenceStrip extends LitElement {
       overflow: hidden;
     }
 
+    :host(:not([data-expanded='true'])) {
+      block-size: var(--studio-panel-header-height, 2.75rem);
+    }
+
     :host([data-expanded='true']) {
-      block-size: var(--reference-strip-height, 184px);
+      block-size: var(--reference-strip-height, var(--studio-prepaint-strip-height, 184px));
     }
 
     .strip-root {
@@ -104,8 +108,9 @@ export class IdeogramReferenceStrip extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 0.45rem;
-      min-block-size: 2.25rem;
-      padding: 0.25rem 0.55rem;
+      block-size: var(--studio-panel-header-height, 2.75rem);
+      min-block-size: var(--studio-panel-header-height, 2.75rem);
+      padding: 0 0.55rem;
       box-sizing: border-box;
       min-inline-size: 0;
       overflow-x: auto;

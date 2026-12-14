@@ -215,10 +215,13 @@ export class IdeogramCanvasApp extends LitElement {
     newGenError: { state: true },
     runFeedbackBanner: { state: true },
     copiedDebugDump: { state: true },
+    llmConfirmItems: { state: true },
+    llmConfirmHasProposal: { state: true },
   };
 
   static override styles = css`
     :host {
+      --studio-panel-header-height: 2.75rem;
       position: fixed;
       inset: 0;
       display: flex;
@@ -350,7 +353,7 @@ export class IdeogramCanvasApp extends LitElement {
       display: grid;
       grid-template-rows: minmax(0, 1fr);
       grid-template-columns:
-        minmax(11.5rem, calc(var(--left-split-pct, 16%) - 3px))
+        minmax(11.5rem, calc(var(--left-split-pct, var(--studio-prepaint-left-pct, 16%)) - 3px))
         6px
         minmax(0, 1fr);
     }
@@ -452,12 +455,14 @@ export class IdeogramCanvasApp extends LitElement {
 
     .layer-panel-header {
       flex: none;
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.25rem;
-      min-block-size: 2.375rem;
-      padding: 0.25rem 0.5rem;
+      block-size: var(--studio-panel-header-height, 2.75rem);
+      min-block-size: var(--studio-panel-header-height, 2.75rem);
+      padding: 0 0.5rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
     }
@@ -550,7 +555,7 @@ export class IdeogramCanvasApp extends LitElement {
       overflow: hidden;
       grid-template-rows: minmax(0, 1fr);
       grid-template-columns:
-        minmax(15rem, calc(var(--inspector-right-pct, 70%) - 3px))
+        minmax(15rem, calc(var(--inspector-right-pct, var(--studio-prepaint-inspector-right-pct, 70%)) - 3px))
         6px
         minmax(19.25rem, 1fr);
     }
@@ -558,7 +563,7 @@ export class IdeogramCanvasApp extends LitElement {
     .stage-and-inspector[data-dock='bottom'] {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows:
-        minmax(10rem, calc(var(--inspector-bottom-pct, 60%) - 3px))
+        minmax(10rem, calc(var(--inspector-bottom-pct, var(--studio-prepaint-inspector-bottom-pct, 60%)) - 3px))
         6px
         minmax(9.5rem, 1fr);
     }
@@ -583,12 +588,14 @@ export class IdeogramCanvasApp extends LitElement {
 
     .canvas-subbar {
       flex: none;
+      box-sizing: border-box;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.3125rem;
-      min-block-size: 2.375rem;
-      padding: 0.25rem 0.45rem;
+      block-size: var(--studio-panel-header-height, 2.75rem);
+      min-block-size: var(--studio-panel-header-height, 2.75rem);
+      padding: 0 0.45rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface, Canvas);
       overflow-x: auto;
@@ -1310,8 +1317,11 @@ export class IdeogramCanvasApp extends LitElement {
   #typoSyncAbort?: AbortController;
   #sessionSaveTimer?: ReturnType<typeof setTimeout>;
   #sessionHydrated = false;
+  #prefsHydrated = false;
   #hydrationSeq = 0;
   #lastSavedSessionKey = '';
+  #pendingSubmitFormData: FormData | null = null;
+  #bypassLlmConfirmOnce = false;
   readonly #attachmentFilesByName = new Map<string, File>();
 
   declare contextPoint: CanvasContextPointDetail | null;
@@ -1333,6 +1343,8 @@ export class IdeogramCanvasApp extends LitElement {
   declare newGenError: string | null;
   declare runFeedbackBanner: RunFeedbackBannerState | null;
   declare copiedDebugDump: boolean;
+  declare llmConfirmItems: readonly string[];
+  declare llmConfirmHasProposal: boolean;
 
   constructor() {
     super();
@@ -1355,6 +1367,8 @@ export class IdeogramCanvasApp extends LitElement {
     this.newGenError = null;
     this.runFeedbackBanner = null;
     this.copiedDebugDump = false;
+    this.llmConfirmItems = [];
+    this.llmConfirmHasProposal = false;
   }
 
   get store(): IdeogramCanvasStore {
@@ -1449,8 +1463,25 @@ export class IdeogramCanvasApp extends LitElement {
     // before mutating shared store signals with persisted client preferences or session state.
     await this.#waitForChildHydration();
     if (!this.isConnected) return;
+    this.#prefsHydrated = true;
     this.#store.hydrateUiPreferences(prefs);
+    this.#syncPrepaintPanelVars(prefs);
     await this.#refreshWorkspaceStorage(true);
+  }
+
+  #syncPrepaintPanelVars(prefs: ReturnType<IdeogramCanvasStore['getUiPreferences']>): void {
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--studio-prepaint-left-pct', `${prefs.leftSplitPct}%`);
+    rootStyle.setProperty(
+      '--studio-prepaint-inspector-right-pct',
+      `${prefs.inspectorRightSplitPct}%`,
+    );
+    rootStyle.setProperty(
+      '--studio-prepaint-inspector-bottom-pct',
+      `${prefs.inspectorBottomSplitPct}%`,
+    );
+    rootStyle.setProperty('--studio-prepaint-strip-height', `${prefs.referenceStripHeightPx}px`);
   }
 
   override disconnectedCallback(): void {
@@ -1490,6 +1521,7 @@ export class IdeogramCanvasApp extends LitElement {
     const prefs = this.#store.getUiPreferences();
     saveCanvasUiPreferences(prefs);
     applyStudioAppearanceInBrowser(prefs.appearance);
+    this.#syncPrepaintPanelVars(prefs);
   }
 
   readonly #flushPendingSessionOnPageHide = (): void => {
@@ -1992,9 +2024,66 @@ export class IdeogramCanvasApp extends LitElement {
     }
   }
 
+  #getActiveLlmChangesSummary(): {
+    readonly items: readonly string[];
+    readonly hasReadyProposal: boolean;
+  } {
+    const snap = this.#store.snapshot.get();
+    const items: string[] = [];
+    if (snap.normalization.phase === 'normalizing' || snap.normalization.proactiveBusy) {
+      items.push('Automatic prompt consistency update is currently running.');
+    }
+    if (snap.normalization.pendingProposal) {
+      items.push('A suggested AI prompt update is waiting for your approval.');
+    }
+    if (snap.magicElementBusy) {
+      items.push('Magic Item / Text placement is still generating element details.');
+    }
+    if (snap.typographySyncStatus?.phase === 'syncing' || this.#typoSyncTimer !== undefined) {
+      items.push('Typography changes are still being synced into the prompt.');
+    }
+    if (this.newGenExpanding) {
+      items.push('Prompt expansion is still in progress.');
+    }
+    return {
+      items,
+      hasReadyProposal: snap.normalization.pendingProposal !== null,
+    };
+  }
+
+  #openLlmConfirmDialog(items: readonly string[], hasReadyProposal: boolean): void {
+    this.llmConfirmItems = items;
+    this.llmConfirmHasProposal = hasReadyProposal;
+    void this.updateComplete.then(() => {
+      const dialog = this.renderRoot.querySelector<HTMLElement & { show?: () => void }>(
+        '#llm-active-confirm-dialog',
+      );
+      dialog?.show?.();
+    });
+  }
+
+  #closeLlmConfirmDialog(): void {
+    const dialog = this.renderRoot.querySelector<HTMLElement & { hide?: () => void }>(
+      '#llm-active-confirm-dialog',
+    );
+    dialog?.hide?.();
+  }
+
   readonly #handleFormSubmit = async (
     event: CustomEvent<IdeogramFormSubmitDetail>,
   ): Promise<void> => {
+    if (this.#bypassLlmConfirmOnce) {
+      this.#bypassLlmConfirmOnce = false;
+    } else {
+      const activeLlm = this.#getActiveLlmChangesSummary();
+      if (activeLlm.items.length > 0) {
+        this.#pendingSubmitFormData = event.detail.formData;
+        this.#openLlmConfirmDialog(activeLlm.items, activeLlm.hasReadyProposal);
+        return;
+      }
+    }
+
+    this.#pendingSubmitFormData = null;
     this.#cancelActiveRun(false);
     const runToken = ++this.#activeRunToken;
     const abortController = new AbortController();
@@ -4928,7 +5017,11 @@ export class IdeogramCanvasApp extends LitElement {
         id="canvas-stage-main"
         class="workspace"
         data-left-mode=${leftPanelMode}
-        style=${`--left-split-pct:${leftSplitPct}%;--inspector-right-pct:${inspectorRightSplitPct}%;--inspector-bottom-pct:${inspectorBottomSplitPct}%;`}
+        style=${
+          this.#prefsHydrated
+            ? `--left-split-pct:${leftSplitPct}%;--inspector-right-pct:${inspectorRightSplitPct}%;--inspector-bottom-pct:${inspectorBottomSplitPct}%;`
+            : ''
+        }
         tabindex="-1"
         @ideogram-normalize-request=${this.#handleNormalizeRequest}
         @ideogram-sample-region=${this.#handleSampleRegionEvent}
@@ -5786,6 +5879,7 @@ export class IdeogramCanvasApp extends LitElement {
       </en-context-menu>
 
       ${this.#renderNewGenerationDialog(snap)}
+      ${this.#renderLlmActiveConfirmDialog()}
       ${this.#renderPromptsDrawer(snap)}
       ${this.#renderGenerationsDrawer(snap)}
       ${this.#renderMobileLayersDrawer(snap)}
@@ -5794,6 +5888,91 @@ export class IdeogramCanvasApp extends LitElement {
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
         ${studio.announcement}
       </p>
+    `;
+  }
+
+  #renderLlmActiveConfirmDialog() {
+    return html`
+      <en-dialog
+        id="llm-active-confirm-dialog"
+        label="AI Prompt Updates Still Active"
+        data-testid="llm-active-confirm-dialog"
+      >
+        <div style="display:grid;gap:0.75rem;padding-block:0.25rem;">
+          <p style="margin:0;font-size:0.8125rem;line-height:1.45;color:var(--en-color-text);">
+            AI-assisted updates to your prompt are still active or waiting for review:
+          </p>
+          <ul
+            style="margin:0;padding-inline-start:1.25rem;display:grid;gap:0.3rem;font-size:0.78rem;color:var(--en-color-text-muted);"
+          >
+            ${this.llmConfirmItems.map((item) => html`<li>${item}</li>`)}
+          </ul>
+          <p style="margin:0;font-size:0.75rem;color:var(--en-color-text-muted);">
+            Generating now will use your current prompt as-is without waiting for pending AI edits.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0.45rem;padding-top:0.25rem;">
+            <en-button
+              id="llm-confirm-cancel-button"
+              variant="ghost"
+              size="small"
+              @click=${() => {
+                this.#pendingSubmitFormData = null;
+                this.#closeLlmConfirmDialog();
+              }}
+            >
+              Cancel &amp; Wait
+            </en-button>
+            ${
+              this.llmConfirmHasProposal
+                ? html`
+                  <en-button
+                    id="llm-confirm-apply-and-generate-button"
+                    variant="primary"
+                    size="small"
+                    @click=${() => {
+                      this.#store.acceptPendingNormalizationProposal();
+                      this.#pendingSubmitFormData = null;
+                      this.#closeLlmConfirmDialog();
+                      this.#bypassLlmConfirmOnce = true;
+                      const inspector =
+                        this.renderRoot.querySelector<IdeogramJitInspector>(
+                          'ideogram-jit-inspector',
+                        );
+                      void inspector?.requestFormSubmit();
+                    }}
+                  >
+                    Apply AI Update &amp; Generate
+                  </en-button>
+                `
+                : nothing
+            }
+            <en-button
+              id="llm-confirm-generate-anyway-button"
+              variant=${this.llmConfirmHasProposal ? 'secondary' : 'primary'}
+              size="small"
+              @click=${() => {
+                const pendingForm = this.#pendingSubmitFormData;
+                this.#pendingSubmitFormData = null;
+                this.#closeLlmConfirmDialog();
+                this.#bypassLlmConfirmOnce = true;
+                if (pendingForm) {
+                  void this.#handleFormSubmit(
+                    new CustomEvent<IdeogramFormSubmitDetail>('ideogram-form-submit', {
+                      detail: { formData: pendingForm },
+                    }),
+                  );
+                } else {
+                  const inspector =
+                    this.renderRoot.querySelector<IdeogramJitInspector>('ideogram-jit-inspector');
+                  void inspector?.requestFormSubmit();
+                }
+              }}
+            >
+              Generate Anyway
+            </en-button>
+          </div>
+        </div>
+      </en-dialog>
     `;
   }
 }
