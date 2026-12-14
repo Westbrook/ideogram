@@ -87,25 +87,39 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
     loadEnReveDefaultTokensCss(),
     renderStudioComponentMarkup(options?.bootstrap),
   ]);
+  const studioThemeCss = getIdeogramStudioThemeCss();
 
   const scriptSrc = options?.clientScriptSrc ?? '/src/client/main.ts';
   const extraHead = options?.extraHeadTags ?? '';
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141413" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
     <meta
       name="description"
       content="Form-based Ideogram 4.6 Dev structured JSON prompt builder and local DiffusionBear image generation server."
     />
     <title>Ideogram 4.6 Dev Prompt &amp; Generation Studio</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('ideogram:canvas-ui-prefs:v1');
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          if (parsed && (parsed.appearance === 'light' || parsed.appearance === 'dark')) {
+            document.documentElement.dataset.enAppearance = parsed.appearance;
+          }
+        } catch (_) {}
+      })();
+    </script>
     <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
     <style>
       html, body {
         margin: 0;

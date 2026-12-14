@@ -126,6 +126,20 @@ test('hydrates SSR document cleanly, passes axe accessibility audit, and renders
     page.getByRole('heading', { name: 'Ideogram 4.6 Dev Prompt & Generation Studio' }),
   ).toBeVisible();
 
+  const themeState = await page.evaluate(() => {
+    const headNodes = Array.from(document.head.querySelectorAll('style, link[rel="stylesheet"]'));
+    return {
+      theme: document.documentElement.dataset.enTheme,
+      defaultTokensIdx: headNodes.findIndex((n) => n.id === 'en-reve-default-tokens'),
+      studioThemeIdx: headNodes.findIndex((n) => n.id === 'en-reve-ideogram-studio-theme'),
+      totalStyleNodes: headNodes.length,
+    };
+  });
+  expect(themeState.theme).toBe('ideogram-studio');
+  expect(themeState.defaultTokensIdx).toBeGreaterThanOrEqual(0);
+  expect(themeState.studioThemeIdx).toBe(themeState.totalStyleNodes - 1);
+  expect(themeState.studioThemeIdx).toBeGreaterThan(themeState.defaultTokensIdx);
+
   const jsonPre = page.getByTestId('pretty-json-output');
   await expect(jsonPre).toBeVisible();
   const parsed = JSON.parse((await jsonPre.textContent()) ?? '{}') as Record<string, unknown>;

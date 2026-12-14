@@ -4,6 +4,8 @@ import { render } from 'lit';
 import { studioRootTemplate } from '../components/define-studio.js';
 import type { IdeogramStudioApp } from '../components/ideogram-studio-app.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
+import { loadCanvasUiPreferences } from '../state/workspace-storage.js';
+import { installIdeogramStudioThemeInBrowser } from '../theme/studio-theme.js';
 
 function readInitialBootstrap(): IdeogramStudioInitialBootstrap | undefined {
   const script = document.getElementById('ideogram-bootstrap');
@@ -16,9 +18,13 @@ function readInitialBootstrap(): IdeogramStudioInitialBootstrap | undefined {
 }
 
 function mountStudio(): void {
+  const appearance = loadCanvasUiPreferences().appearance;
   if (!document.getElementById('en-reve-default-tokens')) {
-    void import('@en-reve/tokens/default.css');
+    void import('@en-reve/tokens/default.css').then(() => {
+      installIdeogramStudioThemeInBrowser(appearance);
+    });
   }
+  installIdeogramStudioThemeInBrowser(appearance);
   const container = document.getElementById('app');
   if (!container) return;
 
