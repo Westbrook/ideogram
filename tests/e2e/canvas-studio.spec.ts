@@ -1671,5 +1671,12 @@ test('aligns panel headers and closed footer to equal height, restores cached pa
     app.store.setProactiveNormalizationBusy(false);
   });
   await page.unroute('**/api/generate');
+
+  // 4. Background server-side validation runs automatically and marks JSON tab as Verified
+  await page.locator('#layer-btn-json').locator('button').click();
+  await expect(page.getByTestId('canvas-server-validation-badge')).toContainText('Verified', {
+    timeout: 8000,
+  });
+
   expect(pageErrors).toEqual([]);
 });

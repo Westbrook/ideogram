@@ -1316,6 +1316,9 @@ export class IdeogramCanvasApp extends LitElement {
   #typoSyncTimer?: ReturnType<typeof setTimeout>;
   #typoSyncAbort?: AbortController;
   #sessionSaveTimer?: ReturnType<typeof setTimeout>;
+  #serverValidateTimer?: ReturnType<typeof setTimeout>;
+  #serverValidateAbort?: AbortController;
+  #lastServerValidatedKey = '';
   #sessionHydrated = false;
   #prefsHydrated = false;
   #hydrationSeq = 0;
@@ -1499,6 +1502,8 @@ export class IdeogramCanvasApp extends LitElement {
     if (this.#typoSyncTimer) clearTimeout(this.#typoSyncTimer);
     this.#typoSyncAbort?.abort();
     if (this.#sessionSaveTimer) clearTimeout(this.#sessionSaveTimer);
+    if (this.#serverValidateTimer) clearTimeout(this.#serverValidateTimer);
+    this.#serverValidateAbort?.abort();
     this.#cancelActiveRun(false);
     this.#observer?.dispose();
     this.#observer = undefined;
@@ -1605,6 +1610,79 @@ export class IdeogramCanvasApp extends LitElement {
     this.#scheduleSystemOneSimilarityCheck();
     this.#scheduleProactiveNormalizationCheck();
     this.#scheduleSaveActiveSession();
+    this.#scheduleBackgroundServerValidation();
+  }
+
+  #scheduleBackgroundServerValidation(): void {
+    if (typeof fetch === 'undefined') return;
+    const snap = this.#store.snapshot.get();
+    const compactPrompt = snap.studio.validation.compactPrompt;
+    const operation = snap.studio.draft.operation;
+    const key = `${operation}:${compactPrompt}`;
+    if (!compactPrompt || key === this.#lastServerValidatedKey) return;
+
+    if (this.#serverValidateTimer) clearTimeout(this.#serverValidateTimer);
+    this.#serverValidateTimer = setTimeout(() => {
+      this.#serverValidateTimer = undefined;
+      void this.#runBackgroundServerValidation(key, compactPrompt, operation);
+    }, 650);
+  }
+
+  async #runBackgroundServerValidation(
+    key: string,
+    compactPrompt: string,
+    operation: IdeogramOperation,
+  ): Promise<void> {
+    this.#serverValidateAbort?.abort();
+    const abortController = new AbortController();
+    this.#serverValidateAbort = abortController;
+    this.#store.setServerValidationState({
+      phase: 'validating',
+      errorCount: 0,
+      warningCount: 0,
+      lastCheckedAt: this.#store.snapshot.get().serverValidation.lastCheckedAt,
+    });
+    try {
+      const formData = new FormData();
+      const draft = this.#store.studioStore.draft.get();
+      formData.set('operation', operation);
+      formData.set('model', draft.generation.model);
+      formData.set('width', draft.generation.width);
+      formData.set('height', draft.generation.height);
+      formData.set('steps', draft.generation.steps);
+      formData.set('prompt_json', compactPrompt);
+
+      const res = await fetch('/api/validate', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: formData,
+        signal: abortController.signal,
+      });
+      if (abortController.signal.aborted) return;
+      const payload = (await res.json()) as {
+        readonly valid?: boolean;
+        readonly errors?: readonly unknown[];
+        readonly warnings?: readonly unknown[];
+      };
+      if (abortController.signal.aborted) return;
+      this.#lastServerValidatedKey = key;
+      const errorCount = Array.isArray(payload.errors) ? payload.errors.length : 0;
+      const warningCount = Array.isArray(payload.warnings) ? payload.warnings.length : 0;
+      this.#store.setServerValidationState({
+        phase: payload.valid ? 'valid' : 'invalid',
+        errorCount,
+        warningCount,
+        lastCheckedAt: new Date().toISOString(),
+      });
+    } catch {
+      if (abortController.signal.aborted) return;
+      this.#store.setServerValidationState({
+        phase: 'offline',
+        errorCount: 0,
+        warningCount: 0,
+        lastCheckedAt: this.#store.snapshot.get().serverValidation.lastCheckedAt,
+      });
+    }
   }
 
   async refreshServiceStatuses(): Promise<void> {

@@ -289,3 +289,41 @@ test('expands form to Reference Edit operation with instruction_caption and mult
   ) as Record<string, unknown>;
   expect(Object.keys(editJson)).toEqual(['instruction_caption']);
 });
+
+test('supports Direct Raw JSON editing, canvas-free Typography controls, AI Expansion & Magic Element insertion, and Coherency advisories in Form Studio', async ({
+  page,
+}) => {
+  await page.goto(studioServer.url);
+
+  // 1. Direct Raw JSON Editing & Re-Hydration in Inspector Panel
+  await page.locator('#toggle-edit-raw-json-button').locator('button').click();
+  const rawArea = page.locator('#raw-json-editor-textarea').locator('textarea');
+  await expect(rawArea).toBeVisible();
+  const currentRaw = await rawArea.inputValue();
+  const parsed = JSON.parse(currentRaw) as { high_level_description: string };
+  parsed.high_level_description =
+    'Sunlit artisan bakery with crusty sourdough loaves on oak counter.';
+  await rawArea.fill(JSON.stringify(parsed, null, 2));
+  await page.locator('#apply-raw-json-button').locator('button').click();
+  await expect(page.locator('#field-high-level-description').locator('textarea')).toHaveValue(
+    'Sunlit artisan bakery with crusty sourdough loaves on oak counter.',
+  );
+
+  // 2. Typography Styling Controls appear on text elements without canvas-only preview toggle
+  await page.locator('#field-add-text-element').locator('button').click();
+  const typoControls = page.locator('ideogram-typography-controls').first();
+  await expect(typoControls).toBeVisible();
+  await expect(typoControls.locator('#typo-toggle-text-preview')).toHaveCount(0);
+
+  // 3. AI Prompt Expansion card & canvas-free Magic Element bar are present and functional
+  await expect(page.locator('#form-expand-prompt-input')).toBeVisible();
+  await expect(page.getByTestId('form-magic-element-bar')).toBeVisible();
+  const beforeCount = await page.locator('.element-card').count();
+  await page.locator('#form-magic-idea-input').locator('input').fill('copper watering can');
+  await page.locator('#form-magic-add-obj-button').locator('button').click();
+  await expect(page.locator('.element-card')).toHaveCount(beforeCount + 1, { timeout: 8000 });
+
+  // 4. Removing an element referenced in the narrative surfaces the Coherency panel
+  await page.locator('#field-element-0-remove').locator('button').click();
+  await expect(page.getByTestId('form-coherency-panel')).toBeVisible();
+});

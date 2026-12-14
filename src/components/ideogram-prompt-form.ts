@@ -1,10 +1,40 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
-import { DEFAULT_IDEOGRAM_OPERATION, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
+import {
+  DEFAULT_IDEOGRAM_OPERATION,
+  IDEOGRAM_OPERATIONS,
+  type IdeogramElementType,
+  type IdeogramFormDraft,
+} from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
-import type { ValidationIssueResolutionResult } from '../server/ollama-client.js';
+import type {
+  MagicElementResult,
+  PromptExpansionResult,
+  PromptNormalizationResult,
+  TypographyPromptSyncResult,
+  ValidationIssueResolutionResult,
+} from '../server/ollama-client.js';
+import type { TypographySyncStatus } from '../state/ideogram-canvas-store.js';
 import { IdeogramStudioStore } from '../state/ideogram-store.js';
+import {
+  analyzePromptCoherency,
+  buildRemovedElementRecord,
+  type CoherencyTargetLocation,
+  createLedgerFromDraft,
+  formatLocationName,
+  type PromptCoherencyAdvisory,
+  type PromptMutationLedger,
+} from '../state/prompt-coherency.js';
+import {
+  computeTypographyBBoxUpdate,
+  resolveElementTypography,
+} from '../state/typography-helpers.js';
+import { observeLiveDraftInput } from './change-events.js';
 import type { PaletteExtractorApplyDetail } from './ideogram-palette-extractor.js';
+import type {
+  TypographyChangeEventDetail,
+  TypographyResyncEventDetail,
+} from './ideogram-typography-controls.js';
 import type {
   IdeogramValidationPanel,
   ValidationFocusRequestDetail,
@@ -32,6 +62,18 @@ export class IdeogramPromptForm extends LitElement {
     resolvingIssues: { state: true },
     resolvingIssuePath: { state: true },
     resolveErrorNote: { state: true },
+    expandPromptText: { state: true },
+    expandingPrompt: { state: true },
+    expandPromptError: { state: true },
+    magicIdeaText: { state: true },
+    magicElementBusy: { state: true },
+    typographySyncStatus: { state: true },
+    coherencyLedger: { state: true },
+    normalizingCoherency: { state: true },
+    proactiveBusy: { state: true },
+    pendingProposal: { state: true },
+    previousNormalizedDraft: { state: true },
+    coherencyStatusNote: { state: true },
   };
 
   static override styles = css`
@@ -364,15 +406,44 @@ export class IdeogramPromptForm extends LitElement {
 
   #store: IdeogramStudioStore = new IdeogramStudioStore();
   #observer?: SignalController<ReturnType<IdeogramStudioStore['snapshot']['get']>>;
+  #typoSyncTimer?: ReturnType<typeof setTimeout>;
+  #typoSyncAbort?: AbortController;
+  #proactiveTimer?: ReturnType<typeof setTimeout>;
+  #proactiveAbort?: AbortController;
+  #lastProactiveSignature = '';
   declare resolvingIssues: boolean;
   declare resolvingIssuePath: string | null;
   declare resolveErrorNote: string | null;
+  declare expandPromptText: string;
+  declare expandingPrompt: boolean;
+  declare expandPromptError: string | null;
+  declare magicIdeaText: string;
+  declare magicElementBusy: boolean;
+  declare typographySyncStatus: TypographySyncStatus | null;
+  declare coherencyLedger: PromptMutationLedger;
+  declare normalizingCoherency: boolean;
+  declare proactiveBusy: boolean;
+  declare pendingProposal: PromptNormalizationResult | null;
+  declare previousNormalizedDraft: IdeogramFormDraft | null;
+  declare coherencyStatusNote: string | null;
 
   constructor() {
     super();
     this.resolvingIssues = false;
     this.resolvingIssuePath = null;
     this.resolveErrorNote = null;
+    this.expandPromptText = '';
+    this.expandingPrompt = false;
+    this.expandPromptError = null;
+    this.magicIdeaText = '';
+    this.magicElementBusy = false;
+    this.typographySyncStatus = null;
+    this.coherencyLedger = createLedgerFromDraft(this.#store.draft.get());
+    this.normalizingCoherency = false;
+    this.proactiveBusy = false;
+    this.pendingProposal = null;
+    this.previousNormalizedDraft = null;
+    this.coherencyStatusNote = null;
   }
 
   get store(): IdeogramStudioStore {
@@ -382,6 +453,8 @@ export class IdeogramPromptForm extends LitElement {
   set store(next: IdeogramStudioStore) {
     if (this.#store === next) return;
     this.#store = next;
+    this.coherencyLedger = createLedgerFromDraft(this.#store.draft.get());
+    this.pendingProposal = null;
     this.#attachObserver();
     this.requestUpdate();
   }
@@ -392,6 +465,10 @@ export class IdeogramPromptForm extends LitElement {
   }
 
   override disconnectedCallback(): void {
+    if (this.#typoSyncTimer) clearTimeout(this.#typoSyncTimer);
+    this.#typoSyncAbort?.abort();
+    if (this.#proactiveTimer) clearTimeout(this.#proactiveTimer);
+    this.#proactiveAbort?.abort();
     this.#observer?.dispose();
     this.#observer = undefined;
     super.disconnectedCallback();
@@ -400,6 +477,339 @@ export class IdeogramPromptForm extends LitElement {
   #attachObserver(): void {
     this.#observer?.dispose();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+  }
+
+  #scheduleProactiveCoherencyCheck(): void {
+    if (typeof window === 'undefined') return;
+    const draft = this.#store.draft.get();
+    const advisories = analyzePromptCoherency(draft, this.coherencyLedger);
+    if (advisories.length === 0) {
+      if (this.#proactiveTimer) {
+        clearTimeout(this.#proactiveTimer);
+        this.#proactiveTimer = undefined;
+      }
+      this.#proactiveAbort?.abort();
+      this.proactiveBusy = false;
+      this.pendingProposal = null;
+      return;
+    }
+    const sig = `${draft.operation}:${advisories.map((a) => a.id).join('|')}:${draft.caption.highLevelDescription.length}:${draft.caption.elements.length}`;
+    if (sig === this.#lastProactiveSignature) return;
+    if (this.#proactiveTimer) clearTimeout(this.#proactiveTimer);
+    this.#proactiveTimer = setTimeout(() => {
+      this.#proactiveTimer = undefined;
+      void this.#runCoherencyNormalization(advisories, true, sig);
+    }, 850);
+  }
+
+  async #runCoherencyNormalization(
+    advisories: readonly PromptCoherencyAdvisory[],
+    proactive: boolean,
+    signature?: string,
+  ): Promise<void> {
+    if (advisories.length === 0) return;
+    const draft = this.#store.draft.get();
+    this.#proactiveAbort?.abort();
+    const abortController = new AbortController();
+    this.#proactiveAbort = abortController;
+    if (proactive) {
+      this.proactiveBusy = true;
+    } else {
+      this.normalizingCoherency = true;
+      this.coherencyStatusNote = null;
+    }
+    try {
+      const response = await fetch('/api/ollama/normalize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft,
+          advisories,
+          model: 'qwen4:latest',
+          allowFallback: true,
+        }),
+        signal: abortController.signal,
+      });
+      if (abortController.signal.aborted) return;
+      if (!response.ok) {
+        if (!proactive) {
+          this.coherencyStatusNote = `Could not normalize prompt (HTTP ${response.status}).`;
+        }
+        return;
+      }
+      const result = (await response.json()) as PromptNormalizationResult;
+      if (abortController.signal.aborted) return;
+      if (signature) this.#lastProactiveSignature = signature;
+      if (proactive) {
+        if (result.changedFields.length > 0) {
+          this.pendingProposal = result;
+        }
+      } else {
+        this.#applyNormalizationResult(result);
+      }
+    } catch {
+      if (!proactive && !abortController.signal.aborted) {
+        this.coherencyStatusNote = 'AI consistency service is currently unreachable.';
+      }
+    } finally {
+      if (this.#proactiveAbort === abortController) {
+        this.proactiveBusy = false;
+        this.normalizingCoherency = false;
+      }
+    }
+  }
+
+  #applyNormalizationResult(result: PromptNormalizationResult): void {
+    this.previousNormalizedDraft = structuredClone(this.#store.draft.get());
+    const summaryText =
+      result.summaryOfChanges.join(' ') || 'Applied AI consistency update to form prompt.';
+    this.#store.replaceDraft(structuredClone(result.normalizedDraft), summaryText);
+    this.coherencyLedger = createLedgerFromDraft(result.normalizedDraft);
+    this.pendingProposal = null;
+    this.coherencyStatusNote = summaryText;
+  }
+
+  #applyCoherencyQuickFix(advisory: PromptCoherencyAdvisory): void {
+    const qf = advisory.quickFix;
+    if (!qf) return;
+    const draft = this.#store.draft.get();
+    if (qf.kind === 'add-shadow-floor-hex' || qf.kind === 'sync-element-colors-to-global') {
+      const hex = qf.hexToAdd ? normalizeHexColor(qf.hexToAdd) : '#0E0907';
+      const existing = draft.caption.colorPalette.map(normalizeHexColor);
+      if (!existing.includes(hex) && existing.length < 16) {
+        this.#store.setStyleEnabled(true);
+        this.#store.replaceStylePalette([...existing, hex], `Added ${hex} to Scene Palette.`);
+      }
+    } else if (qf.kind === 'unbox-spanning-surface' && qf.elementId) {
+      const idx = draft.caption.elements.findIndex((el) => el.id === qf.elementId);
+      if (idx >= 0) {
+        this.#store.updateElement(idx, { bboxEnabled: false });
+      }
+    } else if (qf.kind === 'append-bokeh-cue' && qf.elementId) {
+      const idx = draft.caption.elements.findIndex((el) => el.id === qf.elementId);
+      if (idx >= 0) {
+        const el = draft.caption.elements[idx];
+        if (el && !el.desc.toLowerCase().includes('bokeh')) {
+          this.#store.updateElement(idx, {
+            desc: `${el.desc.trim().replace(/\.$/, '')}, softly blurred with shallow depth-of-field bokeh.`,
+          });
+        }
+      }
+    }
+  }
+
+  #focusCoherencyTarget(location: CoherencyTargetLocation): void {
+    if (location === 'high_level_description') {
+      void this.#focusTargetAfterUpdate('field-high-level-description');
+    } else if (location === 'background') {
+      void this.#focusTargetAfterUpdate('field-background');
+    } else if (location === 'style_color_palette') {
+      void this.#focusTargetAfterUpdate('field-style-palette-add');
+    } else if (location === 'style_lighting') {
+      void this.#focusTargetAfterUpdate('field-style-lighting');
+    } else if (location === 'style_photo') {
+      void this.#focusTargetAfterUpdate('field-style-photo');
+    } else if (location === 'style_medium') {
+      void this.#focusTargetAfterUpdate('field-style-medium');
+    } else if (location === 'instruction_caption') {
+      void this.#focusTargetAfterUpdate('field-high-level-instruction');
+    } else if (location.startsWith('element:')) {
+      const elId = location.slice('element:'.length);
+      const idx = this.#store.draft.get().caption.elements.findIndex((e) => e.id === elId);
+      if (idx >= 0) {
+        void this.#focusTargetAfterUpdate(`field-element-${idx}-desc`);
+      }
+    }
+  }
+
+  readonly #handleExpandShortPrompt = async (): Promise<void> => {
+    const idea = this.expandPromptText.trim();
+    if (!idea || this.expandingPrompt) return;
+    this.expandingPrompt = true;
+    this.expandPromptError = null;
+    try {
+      const draft = this.#store.draft.get();
+      const response = await fetch('/api/ollama/expand-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          shortPrompt: idea,
+          styleBranch: draft.caption.styleBranch,
+          aspectPreset: draft.generation.aspectPreset,
+          width: Number.parseInt(draft.generation.width, 10) || 1024,
+          height: Number.parseInt(draft.generation.height, 10) || 1024,
+          allowFallback: true,
+        }),
+      });
+      const payload = (await response.json()) as PromptExpansionResult & {
+        readonly error?: string;
+      };
+      if (!response.ok || !payload.expandedDraft) {
+        this.expandPromptError = payload.error ?? `Expansion failed (HTTP ${response.status}).`;
+        return;
+      }
+      this.#store.replaceDraft(
+        structuredClone(payload.expandedDraft),
+        payload.summaryOfChanges.join(' ') ||
+          'Expanded short prompt into structured Ideogram JSON.',
+      );
+      this.coherencyLedger = createLedgerFromDraft(payload.expandedDraft);
+      this.pendingProposal = null;
+      this.expandPromptText = '';
+    } catch (error) {
+      this.expandPromptError =
+        error instanceof Error ? error.message : 'Unable to reach AI expansion endpoint.';
+    } finally {
+      this.expandingPrompt = false;
+    }
+  };
+
+  readonly #handleMagicAddElement = async (kind: IdeogramElementType): Promise<void> => {
+    if (this.magicElementBusy) return;
+    this.magicElementBusy = true;
+    const idea = this.magicIdeaText.trim();
+    const draft = this.#store.draft.get();
+    try {
+      const response = await fetch('/api/ollama/magic-element', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft,
+          kind,
+          userIdea: idea || undefined,
+          allowFallback: true,
+        }),
+      });
+      let generated: MagicElementResult['element'] | null = null;
+      if (response.ok) {
+        const payload = (await response.json()) as MagicElementResult;
+        generated = payload.element ?? null;
+      }
+      const nextIndex = this.#store.draft.get().caption.elements.length;
+      this.#store.addElement(kind);
+      if (generated) {
+        this.#store.updateElement(nextIndex, {
+          type: generated.type,
+          text: generated.text,
+          desc: generated.desc,
+          bboxEnabled: true,
+          yMin: String(generated.bbox[0]),
+          xMin: String(generated.bbox[1]),
+          yMax: String(generated.bbox[2]),
+          xMax: String(generated.bbox[3]),
+          colorPalette: [...generated.colorPalette],
+        });
+      } else {
+        this.#store.updateElement(nextIndex, {
+          text: kind === 'text' ? (idea || 'FEATURED EDITION').toUpperCase().slice(0, 48) : '',
+          desc:
+            kind === 'text'
+              ? `Bold display typography reading "${(idea || 'FEATURED EDITION').toUpperCase()}" integrated cleanly into the composition.`
+              : idea
+                ? `${idea} rendered with cohesive lighting and material detail matching the scene.`
+                : 'Complementary foreground subject placed to balance the composition.',
+        });
+      }
+      this.magicIdeaText = '';
+      this.#scheduleProactiveCoherencyCheck();
+      void this.#focusTargetAfterUpdate(
+        kind === 'text' ? `field-element-${nextIndex}-text` : `field-element-${nextIndex}-desc`,
+      );
+    } catch {
+      const nextIndex = this.#store.draft.get().caption.elements.length;
+      this.#store.addElement(kind);
+      this.#store.updateElement(nextIndex, {
+        text: kind === 'text' ? (idea || 'FEATURED EDITION').toUpperCase().slice(0, 48) : '',
+        desc:
+          kind === 'text'
+            ? `Bold display typography reading "${(idea || 'FEATURED EDITION').toUpperCase()}" integrated cleanly into the composition.`
+            : idea
+              ? `${idea} rendered with cohesive lighting and material detail matching the scene.`
+              : 'Complementary foreground subject placed to balance the composition.',
+      });
+      this.magicIdeaText = '';
+      this.#scheduleProactiveCoherencyCheck();
+    } finally {
+      this.magicElementBusy = false;
+    }
+  };
+
+  readonly #handleTypographyChange = (event: CustomEvent<TypographyChangeEventDetail>): void => {
+    const { elementId, patch, syncBBox } = event.detail;
+    const draft = this.#store.draft.get();
+    const index = draft.caption.elements.findIndex((el) => el.id === elementId);
+    if (index < 0) return;
+    const current = draft.caption.elements[index];
+    if (!current || current.type !== 'text') return;
+    const prevStyle = resolveElementTypography(current);
+    const nextStyle = {
+      ...prevStyle,
+      ...patch,
+    };
+    const elementPatch: Partial<typeof current> = { typography: nextStyle };
+    if (syncBBox && current.bboxEnabled) {
+      const nextBBox = computeTypographyBBoxUpdate(current, prevStyle, nextStyle);
+      if (nextBBox) {
+        Object.assign(elementPatch, nextBBox);
+      }
+    }
+    this.#store.updateElement(index, elementPatch);
+
+    if (this.#typoSyncTimer) clearTimeout(this.#typoSyncTimer);
+    this.#typoSyncAbort?.abort();
+    this.#typoSyncTimer = setTimeout(() => {
+      this.#typoSyncTimer = undefined;
+      void this.#runTypographyPromptSync(elementId);
+    }, 380);
+  };
+
+  readonly #handleTypographyResync = (event: CustomEvent<TypographyResyncEventDetail>): void => {
+    if (this.#typoSyncTimer) {
+      clearTimeout(this.#typoSyncTimer);
+      this.#typoSyncTimer = undefined;
+    }
+    this.#typoSyncAbort?.abort();
+    void this.#runTypographyPromptSync(event.detail.elementId);
+  };
+
+  async #runTypographyPromptSync(elementId: string): Promise<void> {
+    const draft = this.#store.draft.get();
+    const index = draft.caption.elements.findIndex((e) => e.id === elementId);
+    if (index < 0) return;
+    const element = draft.caption.elements[index];
+    if (!element || element.type !== 'text') return;
+    const abortController = new AbortController();
+    this.#typoSyncAbort = abortController;
+    this.typographySyncStatus = { elementId, phase: 'syncing' };
+    try {
+      const response = await fetch('/api/ollama/sync-typography', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          draft,
+          elementId,
+          typography: element.typography,
+          allowFallback: true,
+        }),
+        signal: abortController.signal,
+      });
+      if (abortController.signal.aborted || !response.ok) return;
+      const payload = (await response.json()) as TypographyPromptSyncResult;
+      if (abortController.signal.aborted) return;
+      if (payload.desc) {
+        this.#store.updateElement(index, { desc: payload.desc });
+        this.typographySyncStatus = {
+          elementId,
+          phase: 'synced',
+          provider: payload.provider,
+          summary: payload.summary,
+        };
+      }
+    } catch {
+      if (!abortController.signal.aborted) {
+        this.typographySyncStatus = { elementId, phase: 'failed' };
+      }
+    }
   }
 
   async #focusTargetAfterUpdate(targetId: string): Promise<void> {
@@ -578,6 +988,8 @@ export class IdeogramPromptForm extends LitElement {
         ? 'Generate Image'
         : 'Compile & Validate API Form Payload';
 
+    const advisories = analyzePromptCoherency(draft, this.coherencyLedger);
+
     return html`
       <form
         id="ideogram-generation-form"
@@ -587,6 +999,8 @@ export class IdeogramPromptForm extends LitElement {
         novalidate
         aria-label="Ideogram structured image generation form"
         @submit=${this.#handleFormSubmit}
+        @ideogram-typography-change=${this.#handleTypographyChange}
+        @ideogram-typography-resync=${this.#handleTypographyResync}
       >
         <ideogram-validation-panel
           summary-id="prompt-validation-summary"
@@ -598,6 +1012,232 @@ export class IdeogramPromptForm extends LitElement {
           @ideogram-validation-focus=${this.#handleValidationFocus}
           @ideogram-validation-resolve=${this.#handleValidationResolve}
         ></ideogram-validation-panel>
+
+        <en-card id="form-ai-expand-card" class="form-section-card">
+          <div slot="header" class="section-card-header">
+            <div>
+              <h2 class="section-title">Start or Expand from a Short Idea</h2>
+              <p class="section-subtitle">
+                Describe what you want in plain words and expand it into a complete structured Ideogram prompt.
+              </p>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.65rem;align-items:flex-end;">
+            <div style="flex:1 1 18rem;min-inline-size:0;">
+              <en-text-field
+                id="form-expand-prompt-input"
+                label="Short Scene Idea"
+                placeholder="e.g. Sunlit ceramic workshop with hand-thrown stoneware on oak bench…"
+                value=${this.expandPromptText}
+                @en-input=${(event: Event) =>
+                  observeLiveDraftInput(event, (val) => {
+                    this.expandPromptText = val;
+                  })}
+              ></en-text-field>
+            </div>
+            <en-button
+              id="form-expand-prompt-button"
+              variant="secondary"
+              size="small"
+              ?loading=${this.expandingPrompt}
+              ?disabled=${this.expandingPrompt || !this.expandPromptText.trim()}
+              @click=${this.#handleExpandShortPrompt}
+            >
+              <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
+              ${this.expandingPrompt ? 'Expanding…' : 'Expand with AI'}
+            </en-button>
+          </div>
+          ${
+            this.expandPromptError
+              ? html`<en-alert variant="danger" style="margin-block-start:0.65rem;">${this.expandPromptError}</en-alert>`
+              : nothing
+          }
+        </en-card>
+
+        ${
+          advisories.length > 0 ||
+          this.pendingProposal !== null ||
+          this.proactiveBusy ||
+          this.previousNormalizedDraft !== null
+            ? html`
+              <en-card
+                id="form-coherency-card"
+                class="form-section-card"
+                data-testid="form-coherency-panel"
+              >
+                <div slot="header" class="section-card-header">
+                  <div>
+                    <h2 class="section-title">
+                      Prompt Consistency ${advisories.length > 0 ? `(${advisories.length})` : ''}
+                    </h2>
+                    <p class="section-subtitle">
+                      Keeps your scene description, style, palettes, and elements aligned automatically.
+                    </p>
+                  </div>
+                  <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                    ${
+                      this.proactiveBusy
+                        ? html`<en-badge variant="accent">Checking updates…</en-badge>`
+                        : nothing
+                    }
+                    ${
+                      this.previousNormalizedDraft
+                        ? html`
+                          <en-button
+                            id="form-coherency-undo-button"
+                            variant="ghost"
+                            size="small"
+                            @click=${() => {
+                              if (!this.previousNormalizedDraft) return;
+                              this.#store.replaceDraft(
+                                structuredClone(this.previousNormalizedDraft),
+                                'Reverted last AI consistency update.',
+                              );
+                              this.coherencyLedger = createLedgerFromDraft(
+                                this.previousNormalizedDraft,
+                              );
+                              this.previousNormalizedDraft = null;
+                              this.coherencyStatusNote = 'Reverted last AI update.';
+                            }}
+                          >
+                            Undo Last AI Update
+                          </en-button>
+                        `
+                        : nothing
+                    }
+                    ${
+                      advisories.length > 0
+                        ? html`
+                          <en-button
+                            id="form-coherency-fix-all-button"
+                            variant="primary"
+                            size="small"
+                            ?loading=${this.normalizingCoherency}
+                            ?disabled=${this.normalizingCoherency}
+                            @click=${() => void this.#runCoherencyNormalization(advisories, false)}
+                          >
+                            Fix All Automatically
+                          </en-button>
+                        `
+                        : nothing
+                    }
+                  </div>
+                </div>
+
+                <div style="display:grid;gap:0.65rem;">
+                  ${
+                    this.pendingProposal
+                      ? html`
+                        <en-alert variant="info" data-testid="form-proactive-proposal-banner">
+                          <div style="display:grid;gap:0.45rem;">
+                            <strong>Suggested AI Consistency Update Ready</strong>
+                            <span>${this.pendingProposal.summaryOfChanges.join(' ')}</span>
+                            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                              <en-button
+                                id="form-accept-proposal-button"
+                                variant="primary"
+                                size="small"
+                                @click=${() => {
+                                  if (this.pendingProposal) {
+                                    this.#applyNormalizationResult(this.pendingProposal);
+                                  }
+                                }}
+                              >
+                                Accept AI Update
+                              </en-button>
+                              <en-button
+                                id="form-dismiss-proposal-button"
+                                variant="ghost"
+                                size="small"
+                                @click=${() => {
+                                  this.pendingProposal = null;
+                                }}
+                              >
+                                Dismiss
+                              </en-button>
+                            </div>
+                          </div>
+                        </en-alert>
+                      `
+                      : nothing
+                  }
+
+                  ${
+                    this.coherencyStatusNote
+                      ? html`<p class="helper-note" style="margin:0;">${this.coherencyStatusNote}</p>`
+                      : nothing
+                  }
+
+                  ${advisories.map(
+                    (adv) => html`
+                      <div
+                        style="display:grid;gap:0.4rem;padding:0.65rem 0.75rem;border-radius:8px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));"
+                        data-advisory-id=${adv.id}
+                      >
+                        <div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:flex-start;">
+                          <strong style="font-size:0.84rem;">${adv.title}</strong>
+                          <en-button
+                            variant="ghost"
+                            size="small"
+                            @click=${() => {
+                              this.coherencyLedger = {
+                                ...this.coherencyLedger,
+                                dismissedAdvisoryIds: [
+                                  ...this.coherencyLedger.dismissedAdvisoryIds,
+                                  adv.id,
+                                ],
+                              };
+                            }}
+                          >
+                            Dismiss
+                          </en-button>
+                        </div>
+                        <p class="helper-note" style="margin:0;">${adv.detail}</p>
+                        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                          ${
+                            adv.targetLocations[0]
+                              ? html`
+                                <en-button
+                                  variant="secondary"
+                                  size="small"
+                                  @click=${() =>
+                                    this.#focusCoherencyTarget(adv.targetLocations[0]!)}
+                                >
+                                  Edit ${formatLocationName(adv.targetLocations[0])} →
+                                </en-button>
+                              `
+                              : nothing
+                          }
+                          ${
+                            adv.quickFix
+                              ? html`
+                                <en-button
+                                  variant="secondary"
+                                  size="small"
+                                  @click=${() => this.#applyCoherencyQuickFix(adv)}
+                                >
+                                  ${adv.quickFix.label}
+                                </en-button>
+                              `
+                              : nothing
+                          }
+                          <en-button
+                            variant="secondary"
+                            size="small"
+                            ?disabled=${this.normalizingCoherency}
+                            @click=${() => void this.#runCoherencyNormalization([adv], false)}
+                          >
+                            Fix Automatically
+                          </en-button>
+                        </div>
+                      </div>
+                    `,
+                  )}
+                </div>
+              </en-card>
+            `
+            : nothing
+        }
 
         ${renderGenerationSection(draft, modelsStatus, formRevision, seedRevision, {
           onOperationChange: (op) => this.#store.setOperation(op),
@@ -639,9 +1279,18 @@ export class IdeogramPromptForm extends LitElement {
               })
             : html`
               ${renderNarrativeAndStyleSection(draft, formRevision, {
-                onCaptionFieldChange: (field, val) => this.#store.setCaptionField(field, val),
-                onStyleEnabledChange: (enabled) => this.#store.setStyleEnabled(enabled),
-                onStyleBranchChange: (branch) => this.#store.setStyleBranch(branch),
+                onCaptionFieldChange: (field, val) => {
+                  this.#store.setCaptionField(field, val);
+                  this.#scheduleProactiveCoherencyCheck();
+                },
+                onStyleEnabledChange: (enabled) => {
+                  this.#store.setStyleEnabled(enabled);
+                  this.#scheduleProactiveCoherencyCheck();
+                },
+                onStyleBranchChange: (branch) => {
+                  this.#store.setStyleBranch(branch);
+                  this.#scheduleProactiveCoherencyCheck();
+                },
                 onStyleColorChange: (idx, hex) => this.#store.setStyleColor(idx, hex),
                 onAddStyleColor: () => this.#store.addStyleColor(),
                 onRemoveStyleColor: (idx, fallbackId) => {
@@ -652,7 +1301,10 @@ export class IdeogramPromptForm extends LitElement {
               })}
 
               ${renderCompositionalSection(draft, formRevision, {
-                onBackgroundChange: (val) => this.#store.setCaptionField('background', val),
+                onBackgroundChange: (val) => {
+                  this.#store.setCaptionField('background', val);
+                  this.#scheduleProactiveCoherencyCheck();
+                },
                 onAddElement: (type) => {
                   const nextIndex = this.#store.draft.get().caption.elements.length;
                   this.#store.addElement(type);
@@ -660,17 +1312,30 @@ export class IdeogramPromptForm extends LitElement {
                     type === 'text'
                       ? `field-element-${nextIndex}-text`
                       : `field-element-${nextIndex}-desc`;
+                  this.#scheduleProactiveCoherencyCheck();
                   void this.#focusTargetAfterUpdate(targetField);
                 },
                 onRemoveElement: (idx, fallbackId) => {
+                  const removed = this.#store.draft.get().caption.elements[idx];
+                  if (removed) {
+                    const rec = buildRemovedElementRecord(removed, idx);
+                    this.coherencyLedger = {
+                      ...this.coherencyLedger,
+                      removedElements: [...this.coherencyLedger.removedElements, rec],
+                    };
+                  }
                   this.#store.removeElement(idx);
+                  this.#scheduleProactiveCoherencyCheck();
                   void this.#focusTargetAfterUpdate(fallbackId);
                 },
                 onMoveElement: (idx, dir, focusTargetId) => {
                   this.#store.moveElement(idx, dir);
                   void this.#focusTargetAfterUpdate(focusTargetId);
                 },
-                onUpdateElement: (idx, patch) => this.#store.updateElement(idx, patch),
+                onUpdateElement: (idx, patch) => {
+                  this.#store.updateElement(idx, patch);
+                  this.#scheduleProactiveCoherencyCheck();
+                },
                 onAddElementColor: (elIdx) => this.#store.addElementColor(elIdx),
                 onElementColorChange: (elIdx, cIdx, hex) =>
                   this.#store.setElementColor(elIdx, cIdx, hex),
@@ -678,6 +1343,13 @@ export class IdeogramPromptForm extends LitElement {
                   this.#store.removeElementColor(elIdx, cIdx);
                   void this.#focusTargetAfterUpdate(fallbackId);
                 },
+                typographySyncStatus: this.typographySyncStatus,
+                magicElementBusy: this.magicElementBusy,
+                magicIdea: this.magicIdeaText,
+                onMagicIdeaChange: (val) => {
+                  this.magicIdeaText = val;
+                },
+                onMagicAddElement: (kind) => void this.#handleMagicAddElement(kind),
               })}
             `
         }

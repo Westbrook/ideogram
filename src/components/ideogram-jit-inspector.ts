@@ -2137,6 +2137,37 @@ export class IdeogramJitInspector extends LitElement {
           .errorCount=${validation.errors.length}
         ></ideogram-budget-meter>
 
+        <div
+          class="similarity-top"
+          style="padding:0.35rem 0.55rem;border-radius:6px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));font-size:0.75rem;"
+          data-testid="canvas-server-validation-badge"
+        >
+          <span>Server Validation (Background)</span>
+          <en-badge
+            variant=${
+              snap.serverValidation.phase === 'valid'
+                ? 'success'
+                : snap.serverValidation.phase === 'invalid'
+                  ? 'danger'
+                  : snap.serverValidation.phase === 'validating'
+                    ? 'accent'
+                    : 'neutral'
+            }
+          >
+            ${
+              snap.serverValidation.phase === 'valid'
+                ? 'Verified'
+                : snap.serverValidation.phase === 'invalid'
+                  ? `${snap.serverValidation.errorCount} issue${snap.serverValidation.errorCount === 1 ? '' : 's'}`
+                  : snap.serverValidation.phase === 'validating'
+                    ? 'Checking…'
+                    : snap.serverValidation.phase === 'offline'
+                      ? 'Offline'
+                      : 'Pending'
+            }
+          </en-badge>
+        </div>
+
         ${
           deconstruction.similarity
             ? html`

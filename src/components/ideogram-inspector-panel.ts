@@ -1,12 +1,17 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
+import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type { IdeogramIntrospectionPackage } from '../schema/ideogram-types.js';
 import { IdeogramStudioStore } from '../state/ideogram-store.js';
+import { observeLiveDraftInput } from './change-events.js';
 
 export class IdeogramInspectorPanel extends LitElement {
   static override properties = {
     store: { attribute: false },
     copiedState: { state: true },
+    editingRawJson: { state: true },
+    rawJsonDraft: { state: true },
+    rawJsonError: { state: true },
   };
 
   static override styles = css`
@@ -232,10 +237,16 @@ export class IdeogramInspectorPanel extends LitElement {
   #store: IdeogramStudioStore = new IdeogramStudioStore();
   #observer?: SignalController<ReturnType<IdeogramStudioStore['snapshot']['get']>>;
   declare copiedState: boolean;
+  declare editingRawJson: boolean;
+  declare rawJsonDraft: string;
+  declare rawJsonError: string | null;
 
   constructor() {
     super();
     this.copiedState = false;
+    this.editingRawJson = false;
+    this.rawJsonDraft = '';
+    this.rawJsonError = null;
   }
 
   get store(): IdeogramStudioStore {
@@ -526,8 +537,77 @@ export class IdeogramInspectorPanel extends LitElement {
               >
                 Save .prompt.json
               </a>
+              <en-button
+                id="toggle-edit-raw-json-button"
+                variant="ghost"
+                size="small"
+                @click=${() => {
+                  this.editingRawJson = !this.editingRawJson;
+                  this.rawJsonDraft = activePrompt;
+                  this.rawJsonError = null;
+                }}
+              >
+                ${this.editingRawJson ? 'Close JSON Editor' : 'Edit JSON'}
+              </en-button>
             </div>
           </div>
+
+          ${
+            this.editingRawJson
+              ? html`
+                <div style="display:grid;gap:0.65rem;margin-block-end:0.85rem;">
+                  <en-textarea
+                    id="raw-json-editor-textarea"
+                    label="Edit Prompt JSON"
+                    value=${this.rawJsonDraft}
+                    @en-input=${(event: Event) =>
+                      observeLiveDraftInput(event, (val) => {
+                        this.rawJsonDraft = val;
+                      })}
+                  ></en-textarea>
+                  ${
+                    this.rawJsonError
+                      ? html`<en-alert variant="danger">${this.rawJsonError}</en-alert>`
+                      : nothing
+                  }
+                  <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+                    <en-button
+                      id="apply-raw-json-button"
+                      variant="primary"
+                      size="small"
+                      @click=${() => {
+                        const draft = this.#store.draft.get();
+                        const synthetic = new FormData();
+                        const g = draft.generation;
+                        synthetic.set('model', g.model);
+                        synthetic.set('aspect_preset', g.aspectPreset);
+                        synthetic.set('width', g.width);
+                        synthetic.set('height', g.height);
+                        synthetic.set('steps', g.steps);
+                        synthetic.set('seed', g.seed);
+                        synthetic.set('prompt_json', this.rawJsonDraft);
+                        try {
+                          JSON.parse(this.rawJsonDraft);
+                          const hydrated = parseIdeogramFormData(synthetic);
+                          this.#store.replaceDraft(
+                            hydrated.draft,
+                            'Hydrated form from edited JSON caption.',
+                          );
+                          this.editingRawJson = false;
+                          this.rawJsonError = null;
+                        } catch (err) {
+                          this.rawJsonError =
+                            err instanceof Error ? err.message : 'Invalid JSON syntax.';
+                        }
+                      }}
+                    >
+                      Apply JSON to Form
+                    </en-button>
+                  </div>
+                </div>
+              `
+              : nothing
+          }
 
           <pre
             class="json-pre"

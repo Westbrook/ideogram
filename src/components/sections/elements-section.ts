@@ -6,6 +6,7 @@ import type {
   IdeogramElementType,
   IdeogramFormDraft,
 } from '../../schema/ideogram-types.js';
+import type { TypographySyncStatus } from '../../state/ideogram-canvas-store.js';
 import { observeAcceptedChange, observeLiveDraftInput } from '../change-events.js';
 import { renderPaletteControls } from './palette-controls.js';
 
@@ -22,6 +23,11 @@ export interface ElementsSectionCallbacks {
     colorIndex: number,
     focusFallbackId: string,
   ) => void;
+  readonly typographySyncStatus?: TypographySyncStatus | null;
+  readonly magicElementBusy?: boolean;
+  readonly magicIdea?: string;
+  readonly onMagicIdeaChange?: (value: string) => void;
+  readonly onMagicAddElement?: (type: IdeogramElementType) => void;
 }
 
 function renderSingleElementCard(
@@ -138,6 +144,12 @@ function renderSingleElementCard(
                       (val) => callbacks.onUpdateElement(index, { text: val }),
                     )}
                 ></en-text-field>
+                <ideogram-typography-controls
+                  .element=${element}
+                  .syncStatus=${callbacks.typographySyncStatus ?? null}
+                  .formRevision=${formRevision}
+                  .hideCanvasPreviewToggle=${true}
+                ></ideogram-typography-controls>
               `,
               )
             : nothing
@@ -393,6 +405,53 @@ export function renderCompositionalSection(
             </en-button>
           </div>
         </div>
+
+        ${
+          callbacks.onMagicAddElement
+            ? html`
+              <div
+                class="elements-toolbar"
+                style="padding:0.65rem 0.75rem;border-radius:8px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));"
+                data-testid="form-magic-element-bar"
+              >
+                <div style="flex:1 1 14rem;min-inline-size:0;">
+                  <en-text-field
+                    id="form-magic-idea-input"
+                    label="AI Magic Element Idea (Optional)"
+                    placeholder="e.g. brass lantern on the left, or vintage headline…"
+                    value=${callbacks.magicIdea ?? ''}
+                    @en-input=${(event: Event) =>
+                      observeLiveDraftInput(event, (val) => callbacks.onMagicIdeaChange?.(val))}
+                  ></en-text-field>
+                </div>
+                <div class="elements-toolbar-actions" style="align-self:flex-end;">
+                  <en-button
+                    id="form-magic-add-obj-button"
+                    variant="secondary"
+                    size="small"
+                    ?loading=${Boolean(callbacks.magicElementBusy)}
+                    ?disabled=${Boolean(callbacks.magicElementBusy)}
+                    @click=${() => callbacks.onMagicAddElement?.('obj')}
+                  >
+                    <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
+                    + Magic Item
+                  </en-button>
+                  <en-button
+                    id="form-magic-add-text-button"
+                    variant="secondary"
+                    size="small"
+                    ?loading=${Boolean(callbacks.magicElementBusy)}
+                    ?disabled=${Boolean(callbacks.magicElementBusy)}
+                    @click=${() => callbacks.onMagicAddElement?.('text')}
+                  >
+                    <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
+                    + Magic Text
+                  </en-button>
+                </div>
+              </div>
+            `
+            : nothing
+        }
 
         <div class="elements-list" role="list" aria-label="Ordered scene elements">
           ${repeat(

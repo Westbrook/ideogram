@@ -311,6 +311,14 @@ export interface IdeogramCanvasSnapshot {
   readonly magicElementBusy: boolean;
   readonly editDelta: CanvasEditDeltaSummary;
   readonly operationSuggestions: readonly OperationSuggestion[];
+  readonly serverValidation: ServerValidationBackgroundState;
+}
+
+export interface ServerValidationBackgroundState {
+  readonly phase: 'idle' | 'validating' | 'valid' | 'invalid' | 'offline';
+  readonly errorCount: number;
+  readonly warningCount: number;
+  readonly lastCheckedAt: string | null;
 }
 
 const DEFAULT_OLLAMA_STATUS: OllamaServiceStatus = Object.freeze({
@@ -469,6 +477,12 @@ export class IdeogramCanvasStore {
   readonly #magicElementIdea = new Signal.State<string>('');
   readonly #magicElementBusy = new Signal.State<boolean>(false);
   readonly #dismissedSuggestionIds = new Signal.State<readonly string[]>([]);
+  readonly #serverValidation = new Signal.State<ServerValidationBackgroundState>({
+    phase: 'idle',
+    errorCount: 0,
+    warningCount: 0,
+    lastCheckedAt: null,
+  });
 
   readonly coherencyAdvisories: Signal.Computed<readonly PromptCoherencyAdvisory[]>;
   readonly deconstruction: Signal.Computed<CanvasDeconstructionPlan>;
@@ -1004,8 +1018,13 @@ export class IdeogramCanvasStore {
         magicElementBusy: this.#magicElementBusy.get(),
         editDelta: this.editDelta.get(),
         operationSuggestions: this.operationSuggestions.get(),
+        serverValidation: this.#serverValidation.get(),
       });
     });
+  }
+
+  setServerValidationState(next: ServerValidationBackgroundState): void {
+    this.#serverValidation.set(next);
   }
 
   #createCurrentCheckpoint(actionKey: string, label: string): CanvasHistoryCheckpoint {

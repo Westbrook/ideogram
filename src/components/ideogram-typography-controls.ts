@@ -41,6 +41,7 @@ export class IdeogramTypographyControls extends LitElement {
     formRevision: { type: Number },
     showTextPreview: { type: Boolean },
     hasRenderedImage: { type: Boolean },
+    hideCanvasPreviewToggle: { type: Boolean },
   };
 
   static override styles = css`
@@ -168,6 +169,7 @@ export class IdeogramTypographyControls extends LitElement {
   declare formRevision: number;
   declare showTextPreview: boolean;
   declare hasRenderedImage: boolean;
+  declare hideCanvasPreviewToggle: boolean;
 
   constructor() {
     super();
@@ -176,6 +178,7 @@ export class IdeogramTypographyControls extends LitElement {
     this.formRevision = 1;
     this.showTextPreview = true;
     this.hasRenderedImage = false;
+    this.hideCanvasPreviewToggle = false;
   }
 
   #emitToggleTextPreview(show: boolean): void {
@@ -515,32 +518,40 @@ export class IdeogramTypographyControls extends LitElement {
           )}
         </div>
 
-        <en-switch
-          id="typo-toggle-text-preview"
-          ?checked=${this.showTextPreview}
-          @en-change=${(event: Event) =>
-            observeAcceptedChange(
-              event,
-              (host: HTMLElement & { checked: boolean }) => host.checked,
-              (checked) => this.#emitToggleTextPreview(checked),
-            )}
-        >
-          <span slot="label">
-            ${
-              this.hasRenderedImage
-                ? 'Show preview text over rendered image'
-                : 'Show preview text on canvas'
-            }
-          </span>
-        </en-switch>
+        ${
+          this.hideCanvasPreviewToggle
+            ? nothing
+            : html`
+              <en-switch
+                id="typo-toggle-text-preview"
+                ?checked=${this.showTextPreview}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { checked: boolean }) => host.checked,
+                    (checked) => this.#emitToggleTextPreview(checked),
+                  )}
+              >
+                <span slot="label">
+                  ${
+                    this.hasRenderedImage
+                      ? 'Show preview text over rendered image'
+                      : 'Show preview text on canvas'
+                  }
+                </span>
+              </en-switch>
+            `
+        }
 
         <p class="typo-hint">
           ${
             activeSync?.phase === 'synced' && activeSync.summary
               ? activeSync.summary
-              : this.hasRenderedImage && this.showTextPreview
-                ? 'Turn off preview text to inspect rendered lettering without overlapping ghost text.'
-                : 'Adjusting style resizes the box and automatically updates the text description.'
+              : this.hideCanvasPreviewToggle
+                ? 'Adjusting style automatically updates the text description for this element.'
+                : this.hasRenderedImage && this.showTextPreview
+                  ? 'Turn off preview text to inspect rendered lettering without overlapping ghost text.'
+                  : 'Adjusting style resizes the box and automatically updates the text description.'
           }
         </p>
       </div>
