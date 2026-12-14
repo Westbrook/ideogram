@@ -246,7 +246,7 @@ export class IdeogramValidationPanel extends LitElement {
         >
           <div slot="description" class="summary-desc-row">
             <p class="summary-desc-copy">
-              Select an issue to jump to its control, or let AI expand your prompt to satisfy Ideogram 4.6 Dev requirements.
+              Jump directly to any missing detail, or fill in the missing pieces automatically from what you already have.
             </p>
             ${
               errors.length > 1
@@ -277,7 +277,7 @@ export class IdeogramValidationPanel extends LitElement {
 
         <div class="resolve-actions-box" data-testid="validation-auto-resolve-list">
           <div class="resolve-actions-head">
-            <p class="resolve-actions-title">AI Auto-Resolve (Expands Existing Prompt)</p>
+            <p class="resolve-actions-title">Fill Missing Details Automatically</p>
           </div>
           ${errors.map((err, idx) => {
             const isThisBusy = this.resolving && this.resolvingPath === err.path;

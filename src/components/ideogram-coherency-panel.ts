@@ -256,7 +256,7 @@ export class IdeogramCoherencyPanel extends LitElement {
   protected override render() {
     if (!this.#store) return nothing;
     const snap = this.#store.snapshot.get();
-    const { coherencyAdvisories, normalization, ollamaStatus, autoProposeNormalization } = snap;
+    const { coherencyAdvisories, normalization, autoProposeNormalization } = snap;
     const visibleAdvisories = coherencyAdvisories.filter((a) => this.#matchesFilter(a));
     const isBusy = normalization.phase === 'normalizing';
     const pending = normalization.pendingProposal;
@@ -275,15 +275,15 @@ export class IdeogramCoherencyPanel extends LitElement {
               <div class="overview-bar">
                 <div class="overview-meta">
                   <p class="overview-title">
-                    Interrelated JSON Prompt Coherency (${coherencyAdvisories.length})
+                    Keep Prompt Consistent (${coherencyAdvisories.length})
                   </p>
                   <p class="overview-sub">
                     ${
                       normalization.proactiveBusy
-                        ? `Preparing background sync via ${ollamaStatus.normalizeModel}…`
-                        : ollamaStatus.reachable
-                          ? `Ollama online · ${ollamaStatus.normalizeModel}`
-                          : `Ollama (${ollamaStatus.normalizeModel}) · ${ollamaStatus.baseUrl}`
+                        ? 'Drafting suggested updates to keep your prompt aligned…'
+                        : coherencyAdvisories.length > 0
+                          ? 'Keep your scene description, style, and canvas boxes aligned.'
+                          : 'Your scene description, style, and elements all agree.'
                     }
                   </p>
                 </div>
@@ -297,7 +297,7 @@ export class IdeogramCoherencyPanel extends LitElement {
                 >
                   <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
                   <span slot="label">
-                    ${pending ? 'Apply Prepared Sync' : 'Normalize via qwen4:latest'}
+                    ${pending ? 'Apply Suggested Updates' : 'Fix All Automatically'}
                   </span>
                 </en-button>
               </div>
@@ -319,7 +319,7 @@ export class IdeogramCoherencyPanel extends LitElement {
                     );
                   }}
                 >
-                  <span slot="label">Proactively draft AI prompt sync proposals</span>
+                  <span slot="label">Suggest consistency updates automatically as I edit</span>
                 </en-switch>
               </div>
             `
@@ -332,11 +332,11 @@ export class IdeogramCoherencyPanel extends LitElement {
               <div
                 class="proposal-card"
                 role="region"
-                aria-label="Proposed AI prompt sync"
+                aria-label="Suggested prompt updates"
                 data-testid=${`${pfx}proactive-proposal-card`}
               >
                 <div class="proposal-head">
-                  <span>Proposed AI Sync Ready (${pending.result.model})</span>
+                  <span>Suggested Updates Ready</span>
                   <en-badge variant="accent">
                     ${pending.result.changedFields.length} field${
                       pending.result.changedFields.length === 1 ? '' : 's'
@@ -354,7 +354,7 @@ export class IdeogramCoherencyPanel extends LitElement {
                     @click=${() => this.#store.acceptPendingNormalizationProposal()}
                   >
                     <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-                    <span slot="label">Accept Changes</span>
+                    <span slot="label">Apply Updates</span>
                   </en-button>
                   <en-button
                     id=${`${pfx}dismiss-proposal-button`}
@@ -391,10 +391,9 @@ export class IdeogramCoherencyPanel extends LitElement {
               >
                 <div class="diff-header">
                   <span>
-                    Normalized via ${normalization.lastResult.model}
-                    (${normalization.lastResult.changedFields.length} field${
+                    Updated ${normalization.lastResult.changedFields.length} linked field${
                       normalization.lastResult.changedFields.length === 1 ? '' : 's'
-                    } updated)
+                    }
                   </span>
                   ${
                     normalization.previousDraftForUndo
@@ -424,7 +423,7 @@ export class IdeogramCoherencyPanel extends LitElement {
           visibleAdvisories.length === 0
             ? !this.compact
               ? html`<p class="all-clear">
-                  All interrelated JSON fields (narrative, style branch, bounding boxes, and palettes) are synchronized.
+                  Everything matches — your scene description, style, canvas boxes, and colors are in sync.
                 </p>`
               : nothing
             : visibleAdvisories.map(
@@ -445,12 +444,12 @@ export class IdeogramCoherencyPanel extends LitElement {
                         @click=${() => this.#store.dismissAdvisory(adv.id)}
                       >
                         <en-icon slot="prefix" name="close" size="inherit"></en-icon>
-                        <span slot="label">Dismiss advisory</span>
+                        <span slot="label">Dismiss suggestion</span>
                       </en-button>
                     </div>
                     <p class="advisory-detail">${adv.detail}</p>
 
-                    <div class="target-chips" role="group" aria-label="Affected prompt locations">
+                    <div class="target-chips" role="group" aria-label="Affected prompt areas">
                       ${adv.targetLocations.map(
                         (loc) => html`
                           <en-button
@@ -473,7 +472,7 @@ export class IdeogramCoherencyPanel extends LitElement {
                         @click=${() => this.#requestNormalize(adv.id)}
                       >
                         <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-                        <span slot="label">Normalize with qwen4:latest</span>
+                        <span slot="label">Fix Automatically</span>
                       </en-button>
 
                       ${

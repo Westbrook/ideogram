@@ -957,39 +957,39 @@ export class IdeogramJitInspector extends LitElement {
   ): { readonly title: string; readonly subtitle: string } {
     if (inspectorTab === 'envelope') {
       return {
-        title: 'Render & Operation Settings',
-        subtitle: 'Model, dimensions, steps, seed & attachments',
+        title: 'Render & Mode Settings',
+        subtitle: 'Output size, quality, seed, and references',
       };
     }
     if (inspectorTab === 'json') {
       return {
-        title: 'JSON Prompt & Introspection',
-        subtitle: 'Sequential schema · d1-omni:2b · qwen4:latest',
+        title: 'Structured Prompt & Export',
+        subtitle: 'Live prompt JSON, length check, and consistency',
       };
     }
 
     switch (selection.kind) {
       case 'style':
         return {
-          title: 'Style & Global Palette',
-          subtitle: 'style_description',
+          title: 'Style & Color Palette',
+          subtitle: 'Look, lighting, medium, and scene colors',
         };
       case 'background':
         return {
-          title: 'Background Surface',
-          subtitle: 'compositional_deconstruction.background',
+          title: 'Background & Setting',
+          subtitle: 'Environment, walls, floor, sky, and distant details',
         };
       case 'element':
         return {
           title: selectedElement
             ? `Element #${selectedElementIndex + 1} · ${summarizeElementLabel(selectedElement, selectedElementIndex)}`
             : 'Element Properties',
-          subtitle: `compositional_deconstruction.elements[${Math.max(0, selectedElementIndex)}]`,
+          subtitle: 'Position, wording, appearance, and colors',
         };
       default:
         return {
           title: 'Scene & Camera',
-          subtitle: 'high_level_description',
+          subtitle: 'Framing, camera angle, and overall story',
         };
     }
   }
@@ -1019,14 +1019,14 @@ export class IdeogramJitInspector extends LitElement {
                   <span class="gpu-tools-heading" style="margin:0;">
                     ${
                       draft.operation === 'edit'
-                        ? `Edit Instructions (${editRulesCount} rule${editRulesCount === 1 ? '' : 's'})`
-                        : `Canvas Edits Over Reference (${snap.editDelta.totalEdits})`
+                        ? `Edit Instructions (${editRulesCount} change${editRulesCount === 1 ? '' : 's'})`
+                        : `Changes Since Source Image (${snap.editDelta.totalEdits})`
                     }
                   </span>
                   <en-badge variant=${snap.editDelta.totalEdits > 0 ? 'warning' : 'accent'}>
                     ${
                       snap.editDelta.totalEdits > 0
-                        ? `${snap.editDelta.totalEdits} spatial delta${snap.editDelta.totalEdits === 1 ? '' : 's'}`
+                        ? `${snap.editDelta.totalEdits} change${snap.editDelta.totalEdits === 1 ? '' : 's'}`
                         : 'Edit Mode'
                     }
                   </en-badge>
@@ -1037,7 +1037,7 @@ export class IdeogramJitInspector extends LitElement {
                       ? draft.instruction.highLevelInstruction
                       : snap.editDelta.summaryItems.length > 0
                         ? snap.editDelta.summaryItems.slice(0, 3).join(' · ')
-                        : 'Move, add, edit, or delete boxes on the canvas, then sync them into instruction_caption rules.'
+                        : 'Move, add, edit, or remove boxes on the canvas, then apply those changes to your edit instructions.'
                   }
                 </div>
                 <div class="artifact-row">
@@ -1053,8 +1053,8 @@ export class IdeogramJitInspector extends LitElement {
                     ${renderStudioIcon('wand', { slot: 'prefix' })}
                     ${
                       draft.operation === 'edit'
-                        ? 'Sync Canvas Edits → Instructions'
-                        : 'Switch to Edit & Sync Rules'
+                        ? 'Apply Canvas Changes to Instructions'
+                        : 'Switch to Edit & Apply Changes'
                     }
                   </en-button>
                   <en-button
@@ -1063,7 +1063,7 @@ export class IdeogramJitInspector extends LitElement {
                     size="small"
                     @click=${() => this.#store.setInspectorTab('envelope')}
                   >
-                    Edit Full Rules (${editRulesCount})
+                    Review Instructions (${editRulesCount})
                   </en-button>
                 </div>
               </div>
@@ -1338,7 +1338,7 @@ export class IdeogramJitInspector extends LitElement {
                   (checked) => studioStore.setStyleEnabled(checked),
                 )}
             >
-              <span slot="label">Include <code>style_description</code></span>
+              <span slot="label">Include Style, Lighting &amp; Color Direction</span>
             </en-checkbox>
           `,
         )}
@@ -1352,7 +1352,7 @@ export class IdeogramJitInspector extends LitElement {
                   <en-segmented-control
                     id="field-style-branch"
                     name="style_branch"
-                    label="Style Grammar Branch"
+                    label="Visual Medium"
                     value=${draft.caption.styleBranch}
                     @en-change=${(event: Event) =>
                       observeAcceptedChange(
@@ -1368,7 +1368,7 @@ export class IdeogramJitInspector extends LitElement {
                   <en-text-field
                     id="field-style-aesthetics"
                     name="style_aesthetics"
-                    label="Aesthetics"
+                    label="Aesthetics &amp; Mood"
                     autocomplete="off"
                     value=${draft.caption.aesthetics}
                     @en-input=${(event: Event) =>
@@ -1388,7 +1388,7 @@ export class IdeogramJitInspector extends LitElement {
                     name="style_lighting"
                     label="Lighting"
                     value=${draft.caption.lighting}
-                    description="Explicitly forbid unwanted commercial studio fill for dim/low-key scenes."
+                    description="For dim or moody scenes, state clearly if you want to avoid bright studio fill."
                     @en-input=${(event: Event) =>
                       observeLiveDraftInput(event, (val) =>
                         studioStore.setCaptionField('lighting', val),
@@ -1411,7 +1411,7 @@ export class IdeogramJitInspector extends LitElement {
                         <en-text-field
                           id="field-style-medium"
                           name="style_medium"
-                          label="Medium (Before art_style)"
+                          label="Medium"
                           autocomplete="off"
                           value=${draft.caption.medium}
                           @en-input=${(event: Event) =>
@@ -1450,7 +1450,7 @@ export class IdeogramJitInspector extends LitElement {
                         <en-textarea
                           id="field-style-photo"
                           name="style_photo"
-                          label="Photo Optics &amp; Film Stock"
+                          label="Camera, Lens &amp; Film Look"
                           value=${draft.caption.photo}
                           @en-input=${(event: Event) =>
                             observeLiveDraftInput(event, (val) =>
@@ -1467,7 +1467,7 @@ export class IdeogramJitInspector extends LitElement {
                         <en-text-field
                           id="field-style-medium"
                           name="style_medium"
-                          label="Medium (After photo)"
+                          label="Medium"
                           autocomplete="off"
                           value=${draft.caption.medium}
                           @en-input=${(event: Event) =>
@@ -1489,7 +1489,7 @@ export class IdeogramJitInspector extends LitElement {
                 snap.deconstruction.hasPlaceholderImage
                   ? html`
                     <div class="gpu-tools-box">
-                      <p class="gpu-tools-heading">GPU Style &amp; Optics Preview</p>
+                      <p class="gpu-tools-heading">Live Canvas Preview Effects</p>
                       <en-switch
                         ?checked=${snap.showColorGradePreview}
                         @en-change=${(event: Event) =>
@@ -1499,7 +1499,7 @@ export class IdeogramJitInspector extends LitElement {
                             (checked) => this.#store.setShowColorGradePreview(checked),
                           )}
                       >
-                        <span slot="label">Live GPU Lighting &amp; Palette Grade</span>
+                        <span slot="label">Preview Lighting &amp; Color Tone</span>
                       </en-switch>
                       <en-switch
                         ?checked=${snap.showBokehPreview}
@@ -1510,7 +1510,7 @@ export class IdeogramJitInspector extends LitElement {
                             (checked) => this.#store.setShowBokehPreview(checked),
                           )}
                       >
-                        <span slot="label">Live Shallow-DOF Bokeh Blur</span>
+                        <span slot="label">Preview Background Blur (Depth of Field)</span>
                       </en-switch>
                     </div>
                   `
@@ -1534,8 +1534,9 @@ export class IdeogramJitInspector extends LitElement {
               ${renderPaletteControls({
                 idPrefix: 'field-style-palette',
                 fieldNamePrefix: 'style_color_palette',
-                legend: 'Global Palette (1–16 #RRGGBB)',
-                description: 'Anchor shadow-floor, midtones, light sources, and hero accents.',
+                legend: 'Scene Color Palette (up to 16 colors)',
+                description:
+                  'Guide shadows, midtones, light sources, and accent colors across the image.',
                 colors: draft.caption.colorPalette,
                 maxColors: 16,
                 onColorChange: (idx, hex) => studioStore.setStyleColor(idx, hex),
@@ -1579,7 +1580,7 @@ export class IdeogramJitInspector extends LitElement {
               ?disabled=${index === 0}
               @click=${() => this.#store.promoteElementToHero(element.id)}
             >
-              ${index === 0 ? '#1 Hero' : 'Promote to #1 Hero'}
+              ${index === 0 ? '#1 Hero' : 'Make #1 Hero'}
             </en-button>
             <en-button
               id=${`${baseId}-move-up`}
@@ -1628,7 +1629,7 @@ export class IdeogramJitInspector extends LitElement {
             <en-segmented-control
               id=${`${baseId}-type`}
               name=${`${formPrefix}.type`}
-              label="Element Grammar Kind"
+              label="Element Type"
               value=${element.type}
               @en-change=${(event: Event) =>
                 observeAcceptedChange(
@@ -1640,8 +1641,8 @@ export class IdeogramJitInspector extends LitElement {
                     }),
                 )}
             >
-              <en-segmented-item value="obj">Object (obj)</en-segmented-item>
-              <en-segmented-item value="text">Typography (text)</en-segmented-item>
+              <en-segmented-item value="obj">Object</en-segmented-item>
+              <en-segmented-item value="text">Text</en-segmented-item>
             </en-segmented-control>
           `,
         )}
@@ -1655,11 +1656,11 @@ export class IdeogramJitInspector extends LitElement {
                   <en-text-field
                     id=${`${baseId}-text`}
                     name=${`${formPrefix}.text`}
-                    label="Verbatim Text Copy"
+                    label="Exact Text to Render"
                     required
                     autocomplete="off"
                     value=${element.text}
-                    description="Exact characters rendered inside the bounding box."
+                    description="Exact characters shown inside this box."
                     @en-input=${(event: Event) =>
                       observeLiveDraftInput(event, (val) =>
                         studioStore.updateElement(index, { text: val }),
@@ -1678,6 +1679,8 @@ export class IdeogramJitInspector extends LitElement {
                 .element=${element}
                 .syncStatus=${snap.typographySyncStatus}
                 .formRevision=${formRevision}
+                .showTextPreview=${snap.showTextPreview}
+                .hasRenderedImage=${snap.deconstruction.placeholderVisible}
               ></ideogram-typography-controls>
             `
             : nothing
@@ -1689,10 +1692,10 @@ export class IdeogramJitInspector extends LitElement {
             <en-textarea
               id=${`${baseId}-desc`}
               name=${`${formPrefix}.desc`}
-              label="Material, Posture &amp; Focus Description"
+              label="Appearance, Material &amp; Pose"
               required
               value=${element.desc}
-              description="Single-ownership rule: give countable props their own element box."
+              description="Give each important countable item its own box so counts and placement stay accurate."
               @en-input=${(event: Event) =>
                 observeLiveDraftInput(event, (val) =>
                   studioStore.updateElement(index, { desc: val }),
@@ -1723,7 +1726,7 @@ export class IdeogramJitInspector extends LitElement {
                   (checked) => studioStore.updateElement(index, { bboxEnabled: checked }),
                 )}
             >
-              <span slot="label">Bounding Box <code>[y_min, x_min, y_max, x_max]</code></span>
+              <span slot="label">Pin Position &amp; Size on Canvas</span>
             </en-checkbox>
           `,
         )}
@@ -1731,7 +1734,7 @@ export class IdeogramJitInspector extends LitElement {
         <div
           class="chip-strip"
           role="group"
-          aria-label="Quick spatial placement zones"
+          aria-label="Quick placement zones"
           data-testid="element-spatial-presets"
         >
           ${CANVAS_BBOX_PLACEMENT_PRESETS.map(
@@ -1751,18 +1754,18 @@ export class IdeogramJitInspector extends LitElement {
         ${
           element.bboxEnabled
             ? html`
-              <div class="bbox-compact-grid" role="group" aria-label="Bounding box coordinates">
+              <div class="bbox-compact-grid" role="group" aria-label="Canvas box edges (0 to 1000)">
                 <en-number-field
                   id=${`${baseId}-bbox-ymin`}
                   name=${`${formPrefix}.y_min`}
-                  label="y_min (Top)"
+                  label="Top"
                   min="0"
                   max="999"
                   step="5"
                   required
                   value=${element.yMin}
-                  decrement-label="Decrease y_min"
-                  increment-label="Increase y_min"
+                  decrement-label="Move top edge up"
+                  increment-label="Move top edge down"
                   @en-input=${(event: Event) =>
                     observeLiveDraftInput(event, (val) =>
                       studioStore.updateElement(index, { yMin: val }),
@@ -1778,14 +1781,14 @@ export class IdeogramJitInspector extends LitElement {
                 <en-number-field
                   id=${`${baseId}-bbox-xmin`}
                   name=${`${formPrefix}.x_min`}
-                  label="x_min (Left)"
+                  label="Left"
                   min="0"
                   max="999"
                   step="5"
                   required
                   value=${element.xMin}
-                  decrement-label="Decrease x_min"
-                  increment-label="Increase x_min"
+                  decrement-label="Move left edge left"
+                  increment-label="Move left edge right"
                   @en-input=${(event: Event) =>
                     observeLiveDraftInput(event, (val) =>
                       studioStore.updateElement(index, { xMin: val }),
@@ -1801,14 +1804,14 @@ export class IdeogramJitInspector extends LitElement {
                 <en-number-field
                   id=${`${baseId}-bbox-ymax`}
                   name=${`${formPrefix}.y_max`}
-                  label="y_max (Bottom)"
+                  label="Bottom"
                   min="1"
                   max="1000"
                   step="5"
                   required
                   value=${element.yMax}
-                  decrement-label="Decrease y_max"
-                  increment-label="Increase y_max"
+                  decrement-label="Move bottom edge up"
+                  increment-label="Move bottom edge down"
                   @en-input=${(event: Event) =>
                     observeLiveDraftInput(event, (val) =>
                       studioStore.updateElement(index, { yMax: val }),
@@ -1824,14 +1827,14 @@ export class IdeogramJitInspector extends LitElement {
                 <en-number-field
                   id=${`${baseId}-bbox-xmax`}
                   name=${`${formPrefix}.x_max`}
-                  label="x_max (Right)"
+                  label="Right"
                   min="1"
                   max="1000"
                   step="5"
                   required
                   value=${element.xMax}
-                  decrement-label="Decrease x_max"
-                  increment-label="Increase x_max"
+                  decrement-label="Move right edge left"
+                  increment-label="Move right edge right"
                   @en-input=${(event: Event) =>
                     observeLiveDraftInput(event, (val) =>
                       studioStore.updateElement(index, { xMax: val }),
@@ -1852,10 +1855,10 @@ export class IdeogramJitInspector extends LitElement {
           snap.deconstruction.placeholderVisible
             ? html`
               <div class="gpu-tools-box" data-testid="element-gpu-deconstruct-controls">
-                <p class="gpu-tools-heading">GPU Cutout &amp; Region Manipulation</p>
+                <p class="gpu-tools-heading">Moved Region Preview</p>
                 <en-slider
                   id="ghost-opacity-range"
-                  label="Ghost Cutout Opacity"
+                  label="Moved Preview Opacity"
                   min="25"
                   max="100"
                   step="1"
@@ -1871,7 +1874,7 @@ export class IdeogramJitInspector extends LitElement {
                 ></en-slider>
                 <en-slider
                   id="ghost-feather-range"
-                  label="Edge Matte Feathering"
+                  label="Edge Softness"
                   min="2"
                   max="38"
                   step="1"
@@ -1914,8 +1917,8 @@ export class IdeogramJitInspector extends LitElement {
         ${renderPaletteControls({
           idPrefix: `${baseId}-palette`,
           fieldNamePrefix: `${formPrefix}.color_palette`,
-          legend: 'Element Palette (0–5 #RRGGBB)',
-          description: 'Changing hexes tints the GPU ghost preview live.',
+          legend: 'Element Colors (up to 5)',
+          description: 'Changing colors previews the tint directly on the canvas.',
           colors: element.colorPalette,
           maxColors: 5,
           onColorChange: (cIdx, hex) => studioStore.setElementColor(index, cIdx, hex),
@@ -1959,9 +1962,9 @@ export class IdeogramJitInspector extends LitElement {
         ${
           draft.operation === 'edit'
             ? html`
-              <div class="element-toolbar" role="group" aria-label="Spatial edit sync">
+              <div class="element-toolbar" role="group" aria-label="Apply canvas edits to instructions">
                 <span style="font-size:0.75rem;font-weight:650;color:var(--en-color-text-muted, CanvasText);">
-                  Canvas → <code>instruction_caption</code>
+                  Canvas Changes
                 </span>
                 <en-button
                   id="envelope-sync-edits-button"
@@ -1971,7 +1974,7 @@ export class IdeogramJitInspector extends LitElement {
                     this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: false })}
                 >
                   ${renderStudioIcon('wand', { slot: 'prefix' })}
-                  Sync Canvas Edits → Instructions
+                  Apply Canvas Changes to Instructions
                 </en-button>
               </div>
               ${renderInstructionCaptionSection(
@@ -2042,30 +2045,24 @@ export class IdeogramJitInspector extends LitElement {
               >
                 <div class="similarity-top">
                   <span>
-                    Compiled ${lastCompiledEnvelope.operation.toUpperCase()} API Envelope
+                    Prepared ${lastCompiledEnvelope.operation.toUpperCase()} Request
                   </span>
                   <en-badge variant=${compiledMatchesLive ? 'success' : 'warning'}>
-                    ${
-                      compiledMatchesLive
-                        ? `HTTP ${lastCompiledEnvelope.httpStatus} · ${lastCompiledEnvelope.durationMs}ms`
-                        : 'Edited since compile'
-                    }
+                    ${compiledMatchesLive ? 'Ready to Export' : 'Edited since prepared'}
                   </en-badge>
                 </div>
                 <p class="compiled-meta">
-                  Local DiffusionBear renders live pixels for <strong>Create</strong>
-                  (<code>generate</code>). Extended Ideogram operations
-                  (<code>${lastCompiledEnvelope.operation}</code>) compile and validate the API
-                  payload (${lastCompiledEnvelope.stats.compactChars.toLocaleString('en-US')}c ·
-                  ~${lastCompiledEnvelope.stats.estimatedTokens}t · ${compiledAttachmentCount}
-                  attachment${compiledAttachmentCount === 1 ? '' : 's'}).
+                  Your prompt (${lastCompiledEnvelope.stats.compactChars.toLocaleString('en-US')}
+                  chars, ${compiledAttachmentCount} attached image${compiledAttachmentCount === 1 ? '' : 's'})
+                  is validated and ready. Add an Ideogram API key on the server to render
+                  <strong>${lastCompiledEnvelope.operation}</strong> directly in the canvas, or copy/download the request below.
                 </p>
                 ${
                   lastCompiledEnvelope.hasSyntheticAttachments
                     ? html`
                       <p class="compiled-warn" data-testid="compiled-synthetic-warning">
-                        Reference attachment used 64-byte placeholder metadata from an archived frame.
-                        Upload the source PNG/JPG via the Reference Strip or Render tab for full binary bytes.
+                        One or more attached images could not be fetched as binary files and used placeholder metadata.
+                        Re-upload the original PNG/JPG via References &amp; Generations to include full image bytes.
                       </p>
                     `
                     : nothing
@@ -2085,13 +2082,13 @@ export class IdeogramJitInspector extends LitElement {
                       }
                     }}
                   >
-                    ${this.copiedEnvelope ? 'Copied Envelope' : 'Copy Envelope JSON'}
+                    ${this.copiedEnvelope ? 'Copied Request' : 'Copy Request JSON'}
                   </en-button>
                   <en-link
                     href=${compiledEnvelopeUri}
-                    download=${`ideogram-${lastCompiledEnvelope.operation}.envelope.json`}
+                    download=${`ideogram-${lastCompiledEnvelope.operation}.request.json`}
                   >
-                    Download .envelope.json
+                    Download Request
                   </en-link>
                   <en-button
                     id="compiled-switch-to-create-button"
@@ -2102,7 +2099,7 @@ export class IdeogramJitInspector extends LitElement {
                       this.#store.studioStore.clearCompiledEnvelope();
                     }}
                   >
-                    Switch to Create (Live)
+                    Switch to Create
                   </en-button>
                 </div>
               </div>
@@ -2125,7 +2122,7 @@ export class IdeogramJitInspector extends LitElement {
             ? html`
               <div class="similarity-card" data-testid="systemone-similarity-card">
                 <div class="similarity-top">
-                  <span>Placeholder Equivalence (${deconstruction.similarity.model})</span>
+                  <span>Canvas Reference Match</span>
                   <en-badge
                     variant=${deconstruction.similarity.keepPlaceholder ? 'success' : 'warning'}
                   >
@@ -2133,8 +2130,11 @@ export class IdeogramJitInspector extends LitElement {
                   </en-badge>
                 </div>
                 <div>
-                  Classification: <code>${deconstruction.similarity.classification}</code> ·
-                  Provider: <code>${deconstruction.similarity.provider}</code>
+                  ${
+                    deconstruction.similarity.keepPlaceholder
+                      ? 'Your edits still match this image, so it stays visible behind the canvas as a live preview.'
+                      : 'Your prompt describes a different scene, so the previous image is hidden by default.'
+                  }
                 </div>
                 <div class="artifact-row">
                   <en-button
@@ -2142,21 +2142,21 @@ export class IdeogramJitInspector extends LitElement {
                     size="small"
                     @click=${() => this.#store.setPlaceholderOverride('auto')}
                   >
-                    Auto (System 1)
+                    Auto-Match
                   </en-button>
                   <en-button
                     variant=${placeholderOverride === 'force-show' ? 'primary' : 'secondary'}
                     size="small"
                     @click=${() => this.#store.setPlaceholderOverride('force-show')}
                   >
-                    Pin Placeholder
+                    Keep Visible
                   </en-button>
                   <en-button
                     variant=${placeholderOverride === 'force-hide' ? 'primary' : 'secondary'}
                     size="small"
                     @click=${() => this.#store.setPlaceholderOverride('force-hide')}
                   >
-                    Detach
+                    Hide Image
                   </en-button>
                 </div>
               </div>
@@ -2169,7 +2169,7 @@ export class IdeogramJitInspector extends LitElement {
             ? html`
               <en-select
                 id="field-placeholder-history"
-                label="Generation Placeholder Frame"
+                label="Background Canvas Image"
                 value=${snap.activeFrameId ?? placeholderFrames[0]?.id ?? ''}
                 @en-change=${(event: Event) =>
                   observeAcceptedChange(

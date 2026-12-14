@@ -1139,10 +1139,10 @@ export function analyzePromptCoherency(
         id: editSyncId,
         kind: 'instruction-edit-desync',
         severity: 'warning',
-        title: 'Canvas spatial edits are not yet synced into instruction_caption',
-        detail: `Operation is Edit Image, and ${desyncedLabels.slice(0, 3).join(', ')}${
+        title: 'Canvas changes are not yet reflected in your Edit Instructions',
+        detail: `You modified ${desyncedLabels.slice(0, 3).join(', ')}${
           desyncedLabels.length > 3 ? ` (+${desyncedLabels.length - 3} more)` : ''
-        } on the canvas has not been compiled into instruction_caption rules yet.`,
+        } on the canvas, but your Edit Instructions have not been updated yet.`,
         sourceLocation: 'background',
         targetLocations: ['instruction_caption'],
         matchedTerms: desyncedLabels,
@@ -1150,7 +1150,7 @@ export function analyzePromptCoherency(
           'Update instruction_caption (high_level_instruction, content_change_instructions, content_that_stay_the_same) to reflect all canvas spatial edits.',
         quickFix: {
           kind: 'compile-edits-to-instruction',
-          label: 'Sync Spatial Edits to instruction_caption',
+          label: 'Apply Canvas Changes to Instructions',
         },
       });
     }
@@ -1162,28 +1162,28 @@ export function analyzePromptCoherency(
 export function formatLocationName(location: CoherencyTargetLocation): string {
   switch (location) {
     case 'high_level_description':
-      return 'high_level_description';
+      return 'Scene Description';
     case 'style_branch':
-      return 'style_description branch';
+      return 'Visual Medium';
     case 'style_aesthetics':
-      return 'style_description.aesthetics';
+      return 'Aesthetics & Mood';
     case 'style_lighting':
-      return 'style_description.lighting';
+      return 'Lighting';
     case 'style_photo':
-      return 'style_description.photo';
+      return 'Camera & Film Look';
     case 'style_medium':
-      return 'style_description.medium';
+      return 'Medium';
     case 'style_art_style':
-      return 'style_description.art_style';
+      return 'Art Style';
     case 'style_color_palette':
-      return 'style_description.color_palette';
+      return 'Scene Palette';
     case 'background':
-      return 'compositional_deconstruction.background';
+      return 'Background';
     case 'instruction_caption':
-      return 'instruction_caption';
+      return 'Edit Instructions';
     default:
       if (location.startsWith('element:')) {
-        return `element (${location.slice('element:'.length)})`;
+        return `Element (${location.slice('element:'.length)})`;
       }
       return location;
   }

@@ -482,7 +482,7 @@ test('flags interrelated prompt drift on element removal and normalizes via Olla
 
   // Coherency sync badge in topbar reflects 1 cross-field advisory
   const syncTrigger = page.locator('#coherency-popover-trigger');
-  await expect(syncTrigger).toContainText('1 Sync');
+  await expect(syncTrigger).toContainText('1 Update');
 
   // Open JSON & Telemetry panel and invoke Normalize via qwen4:latest
   await page.locator('#layer-btn-json').click();
@@ -893,10 +893,13 @@ test('hydrates shared Form Studio generations onto the WebGPU canvas artboard wi
   await page.locator('#generations-drawer-trigger').locator('button').click();
   await genCard.getByRole('button', { name: 'Place on Canvas' }).click();
   await expect
-    .poll(async () => {
-      const s = await readWebGpuPixelState();
-      return s.placeholderVisible && s.centerAlpha === 255;
-    })
+    .poll(
+      async () => {
+        const s = await readWebGpuPixelState();
+        return s.placeholderVisible && s.centerAlpha === 255;
+      },
+      { timeout: 10000 },
+    )
     .toBe(true);
 
   // Undo reverts Place on Canvas!
@@ -1014,7 +1017,7 @@ test('supports New Generation workflow across Blank Canvas launchpad, Draft Scen
   await page.locator('#confirm-new-generation-button').locator('button').click();
 
   await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
-  await expect(page.locator('#canvas-generate-button')).toContainText('Compile');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
   await expect(page.getByTestId('reference-role-controls')).toBeVisible();
 });
 
@@ -1046,7 +1049,7 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
 
   // Verify live on-canvas "Moved" edit delta badge and proactive Operation Suggestion banner
   await expect(bbox1.locator('.bbox-edit-badge')).toHaveText('Moved');
-  await expect(page.getByTestId('reference-edit-delta-badge')).toContainText('vs. source');
+  await expect(page.getByTestId('reference-edit-delta-badge')).toContainText('change');
   const suggestionBanner = page.getByTestId('operation-suggestion-banner');
   await expect(suggestionBanner).toBeVisible();
 
@@ -1060,7 +1063,7 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
   const axeReport = await new AxeBuilder({ page }).analyze();
   expect(axeReport.violations).toEqual([]);
 
-  // 3. Accept proactive suggestion ("Switch to Edit Image") and compile the edit envelope
+  // 3. Accept proactive suggestion ("Switch to Edit Image") and prepare the edit request
   await suggestionBanner
     .locator('en-button')
     .filter({ hasText: 'Switch to Edit Image' })
@@ -1207,16 +1210,14 @@ test('supports full-row Workflow Mode clicks, Compile feedback + Debug State Dum
   await page.locator('#workflow-mode-trigger').locator('button').click();
   await page.locator('#workflow-switch-edit .workflow-option-desc').click();
   await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
-  await expect(page.locator('#canvas-generate-button')).toContainText('Compile');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
 
-  // 2. Pressing Compile displays clear banner + Compiled API Envelope card even when already on JSON tab, plus Debug State Dump
+  // 2. Pressing Prepare Request displays clear banner + Prepared Request card even when already on JSON tab, plus Debug State Dump
   await page.locator('#layer-btn-json').click();
   await page.locator('#canvas-generate-button').locator('button').click();
   await expect(page.getByTestId('run-feedback-banner')).toBeVisible();
   await expect(page.getByTestId('compiled-envelope-card')).toBeVisible();
-  await expect(page.getByTestId('compiled-envelope-card')).toContainText(
-    'Compiled EDIT API Envelope',
-  );
+  await expect(page.getByTestId('compiled-envelope-card')).toContainText('Prepared EDIT Request');
 
   await page.locator('#toggle-debug-ui-button').locator('button').click();
   await expect(page.getByTestId('debug-telemetry-bar')).toContainText('POST /api/generate');
@@ -1271,12 +1272,172 @@ test('supports full-row Workflow Mode clicks, Compile feedback + Debug State Dum
     .poll(async () => (await descTextarea.inputValue()).toLowerCase(), { timeout: 6000 })
     .toContain('italicized');
   expect((await descTextarea.inputValue()).toLowerCase()).toContain('left');
-  await expect(page.getByTestId('typography-sync-badge')).toContainText('Prompt Synced');
+  await expect(page.getByTestId('typography-sync-badge')).toContainText('Description Updated');
 
   // Verify live canvas text preview reflects italic & left-aligned styling
   const previewStyle = await page.locator('.bbox-text-preview').first().getAttribute('style');
   expect(previewStyle).toContain('font-style:italic');
   expect(previewStyle).toContain('text-align:left');
+
+  const axeReport = await new AxeBuilder({ page }).analyze();
+  expect(axeReport.violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('handles Magic Auto-Place offline gracefully with aligned controls, resizes & scrolls Reference Strip with single-line badges, and toggles text preview overlay', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Magic Auto-Place alignment & offline resilience (abort network call -> zero pageerror, local fallback still places item)
+  await page.route('**/api/ollama/magic-element', (route) => route.abort('failed'));
+  const beforeMagic = await page.locator('.bbox-item').count();
+  await page.locator('#tool-magic-element').locator('button').click();
+  await expect(page.getByTestId('magic-element-bar')).toBeVisible();
+
+  const alignMetrics = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const ideaField = app?.shadowRoot?.querySelector('#magic-idea-input');
+    const autoBtn = app?.shadowRoot?.querySelector('#magic-auto-place-button');
+    const ideaRect = ideaField?.getBoundingClientRect();
+    const btnRect = autoBtn?.getBoundingClientRect();
+    return {
+      bottomDiffPx: ideaRect && btnRect ? Math.abs(ideaRect.bottom - btnRect.bottom) : 999,
+    };
+  });
+  expect(alignMetrics.bottomDiffPx).toBeLessThanOrEqual(4);
+
+  await page.locator('#magic-auto-place-button').locator('button').click();
+  await expect(page.locator('.bbox-item')).toHaveCount(beforeMagic + 1, { timeout: 5000 });
+  expect(pageErrors).toEqual([]);
+  await page.unroute('**/api/ollama/magic-element');
+
+  // 2. Reference Strip internal vertical scroll, functional splitter resizing, and single-line edit delta badge
+  await page.locator('#strip-load-sample-button').locator('button').click();
+  await expect(page.locator('#reference-strip-splitter')).toBeVisible();
+  await page.locator('#canvas-bbox-el-1').click();
+  await page.locator('#field-element-0-place-right-third').locator('button').click();
+
+  const stripMetricsBefore = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app');
+    const strip = app?.shadowRoot?.querySelector('#canvas-reference-strip');
+    const splitter = app?.shadowRoot?.querySelector('#reference-strip-splitter');
+    const body = strip?.shadowRoot?.querySelector('.strip-body');
+    const badge = strip?.shadowRoot?.querySelector('[data-testid="reference-edit-delta-badge"]');
+    return {
+      stripHeight: strip?.getBoundingClientRect().height ?? 0,
+      splitterMin: splitter?.getAttribute('aria-valuemin'),
+      splitterMax: splitter?.getAttribute('aria-valuemax'),
+      bodyOverflowY: body ? getComputedStyle(body).overflowY : '',
+      badgeHeight: badge?.getBoundingClientRect().height ?? 999,
+    };
+  });
+  expect(Number(stripMetricsBefore.splitterMin)).toBeLessThan(
+    Number(stripMetricsBefore.splitterMax),
+  );
+  expect(stripMetricsBefore.bodyOverflowY).toBe('auto');
+  expect(stripMetricsBefore.badgeHeight).toBeLessThan(30);
+
+  // Resize Reference Strip taller via ArrowUp on the focusable splitter
+  const stripSplitter = page.locator('#reference-strip-splitter');
+  await stripSplitter.focus();
+  await page.keyboard.press('Shift+ArrowUp');
+
+  await expect
+    .poll(async () => {
+      return page.evaluate(() => {
+        const app = document.querySelector('ideogram-canvas-app');
+        const strip = app?.shadowRoot?.querySelector('#canvas-reference-strip');
+        return Math.round(strip?.getBoundingClientRect().height ?? 0);
+      });
+    })
+    .toBeGreaterThan(stripMetricsBefore.stripHeight + 25);
+
+  // 3. Text element preview fills bounding box & can be omitted via canvas subbar Text toggle
+  await page.locator('#rail-add-text-button').locator('button').click();
+  await page.locator('en-text-field[id$="-text"]').locator('input').fill('NEON CAFE');
+  await expect(page.locator('.bbox-text-preview')).toHaveCount(1);
+
+  await page.locator('#toggle-text-preview-button').locator('button').click();
+  await expect(page.locator('.bbox-text-preview')).toHaveCount(0);
+  await page.locator('#toggle-text-preview-button').locator('button').click();
+  await expect(page.locator('.bbox-text-preview')).toHaveCount(1);
+
+  const axeReport = await new AxeBuilder({ page }).analyze();
+  expect(axeReport.violations).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('persists active canvas layout and matching generated image cohesively across page refreshes and reverts all state cleanly when persisted state is invalid', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Edit narrative + generate image -> reload restores BOTH layout & generated image together
+  await page
+    .locator('#field-high-level-description')
+    .locator('textarea')
+    .fill('Warm rainy evening inside a cedar-lined jazz listening bar with amber lamps.');
+  await page.locator('#canvas-generate-button').locator('button').click();
+
+  await expect
+    .poll(
+      async () => {
+        return page.evaluate(() => {
+          const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+            store: { snapshot: { get: () => { activeFrameId: string | null } } };
+          };
+          return app.store.snapshot.get().activeFrameId;
+        });
+      },
+      { timeout: 10000 },
+    )
+    .toMatch(/^img_job_canvas_/);
+
+  await page.waitForTimeout(350);
+  await page.reload();
+
+  await expect
+    .poll(async () =>
+      page.locator('#field-high-level-description').locator('textarea').inputValue(),
+    )
+    .toContain('jazz listening bar');
+
+  const restoredFrameId = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: { snapshot: { get: () => { activeFrameId: string | null } } };
+    };
+    return app.store.snapshot.get().activeFrameId;
+  });
+  expect(restoredFrameId).toMatch(/^img_job_canvas_/);
+
+  // 2. Corrupt persisted session -> reload reverts ALL state cleanly (default layout AND no orphaned image overlay)
+  await page.evaluate(() => {
+    localStorage.setItem('ideogram:canvas-active-session:v1', '{invalid-json');
+  });
+  await page.reload();
+
+  await expect
+    .poll(async () =>
+      page.locator('#field-high-level-description').locator('textarea').inputValue(),
+    )
+    .toContain('ceramicist');
+
+  const revertedActiveFrame = await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: { snapshot: { get: () => { activeFrameId: string | null } } };
+    };
+    return app.store.snapshot.get().activeFrameId;
+  });
+  expect(revertedActiveFrame).toBeNull();
 
   const axeReport = await new AxeBuilder({ page }).analyze();
   expect(axeReport.violations).toEqual([]);

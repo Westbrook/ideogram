@@ -62,24 +62,23 @@ export function renderGenerationSection(
 
   const hasCurrentModel = modelChoices.some((m) => m.id === draft.generation.model);
 
+  const runsLive =
+    currentOp.localDiffusionBearSupport === 'full' || Boolean(modelsStatus.ideogramApiConfigured);
+
   const statusBadge = html`
-    <en-badge variant=${currentOp.localDiffusionBearSupport === 'full' ? 'success' : 'accent'}>
-      ${
-        currentOp.localDiffusionBearSupport === 'full'
-          ? 'Local DiffusionBear Ready'
-          : 'Envelope Ready'
-      }
+    <en-badge variant=${runsLive ? 'success' : 'accent'}>
+      ${runsLive ? 'Ready to Render' : 'Export Request'}
     </en-badge>
   `;
 
   const body = html`
     <div class="section-grid">
-      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Target operation and model">
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Target mode and model">
         ${
           bare
             ? html`
               <div class="prop-group-header">
-                <h3 class="prop-group-title">Target &amp; Model</h3>
+                <h3 class="prop-group-title">Mode &amp; Model</h3>
                 ${statusBadge}
               </div>
             `
@@ -92,7 +91,7 @@ export function renderGenerationSection(
               <en-select
                 id="field-operation"
                 name="operation"
-                label="Ideogram API Operation"
+                label="What to Do"
                 value=${draft.operation}
                 description=${currentOp.summary}
                 @en-change=${(event: Event) =>
@@ -110,9 +109,9 @@ export function renderGenerationSection(
               <en-select
                 id="field-generation-model"
                 name="model"
-                label="Local DiffusionBear Model"
+                label="Image Model"
                 value=${draft.generation.model}
-                description="Sent as 'model' (never 'base_model') to POST /api/generate."
+                description="Choose which installed model renders your image."
                 @en-change=${(event: Event) =>
                   observeAcceptedChange(
                     event,
@@ -140,8 +139,8 @@ export function renderGenerationSection(
         </div>
       </section>
 
-      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Frame dimensions">
-        ${bare ? html`<h3 class="prop-group-title">Frame Geometry</h3>` : nothing}
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Output size">
+        ${bare ? html`<h3 class="prop-group-title">Output Size</h3>` : nothing}
         ${keyed(
           formRevision,
           html`
@@ -149,7 +148,7 @@ export function renderGenerationSection(
               <en-select
                 id="field-aspect-preset"
                 name="aspect_preset"
-                label="Aspect Ratio Preset"
+                label="Aspect Ratio"
                 value=${draft.generation.aspectPreset}
                 @en-change=${(event: Event) =>
                   observeAcceptedChange(
@@ -216,8 +215,8 @@ export function renderGenerationSection(
         )}
       </section>
 
-      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Sampling and seed">
-        ${bare ? html`<h3 class="prop-group-title">Sampling &amp; Determinism</h3>` : nothing}
+      <section class=${bare ? 'prop-group' : 'section-Plain'} aria-label="Quality and repeatability">
+        ${bare ? html`<h3 class="prop-group-title">Quality &amp; Repeatability</h3>` : nothing}
         <div class="field-row-2 prop-grid-numbers">
           ${keyed(
             formRevision,
@@ -225,15 +224,15 @@ export function renderGenerationSection(
               <en-number-field
                 id="field-generation-steps"
                 name="steps"
-                label="Sampling Steps"
+                label="Detail Steps"
                 min="1"
                 max="48"
                 step="1"
                 required
                 value=${draft.generation.steps}
-                description="Ideogram 4.6 Dev natively converges in 12 steps."
-                decrement-label="Decrease sampling steps"
-                increment-label="Increase sampling steps"
+                description="12 steps gives fast, clean results; higher values refine fine textures."
+                decrement-label="Decrease detail steps"
+                increment-label="Increase detail steps"
                 @en-input=${(event: Event) =>
                   observeLiveDraftInput(event, (val) => callbacks.onStepsChange(val))}
                 @en-change=${(event: Event) =>
@@ -256,7 +255,7 @@ export function renderGenerationSection(
                 min="0"
                 step="1"
                 value=${draft.generation.seed}
-                description="Leave blank for random seed, or lock a seed across bbox and palette iterations."
+                description="Leave blank for fresh variation, or lock a seed to keep composition stable while tweaking details."
                 decrement-label="Decrease seed"
                 increment-label="Increase seed"
                 @en-input=${(event: Event) =>
@@ -288,9 +287,9 @@ export function renderGenerationSection(
                   (checked) => callbacks.onMagicPromptChange(checked),
                 )}
             >
-              <span slot="label">Enable Magic Prompt VLM Rewriter</span>
+              <span slot="label">Allow Automatic Prompt Rewriting (Magic Prompt)</span>
               <span slot="description">
-                Keep <strong>unchecked (off)</strong> for structured JSON captions; enabling invokes a VLM rewriter that alters explicit <code>[y_min, x_min, y_max, x_max]</code> coordinates and <code>#RRGGBB</code> palettes.
+                Keep <strong>unchecked</strong> so your exact canvas layout, text wording, and colors are followed faithfully.
               </span>
             </en-checkbox>
           `,
@@ -299,10 +298,10 @@ export function renderGenerationSection(
 
       <en-accordion id="extended-api-accordion">
         <en-accordion-item value="extended-ideogram-api">
-          <span slot="label">Extended Ideogram API Envelope Controls</span>
+          <span slot="label">Additional Render &amp; Remix Options</span>
           <div class="accordion-body">
             <p class="helper-note">
-              Serialized in the form transport payload for full Ideogram API expansion; automatically omitted from local DiffusionBear requests to prevent HTTP 422 unknown-field rejection.
+              Used for cloud Edit, Remix, Reframe, and Upscale renders or exported requests.
             </p>
             ${keyed(
               formRevision,
@@ -311,7 +310,7 @@ export function renderGenerationSection(
                   <en-select
                     id="field-rendering-speed"
                     name="rendering_speed"
-                    label="Rendering Speed"
+                    label="Render Speed"
                     value=${draft.generation.renderingSpeed}
                     @en-change=${(event: Event) =>
                       observeAcceptedChange(
@@ -320,15 +319,15 @@ export function renderGenerationSection(
                         (val) => callbacks.onExtendedFieldChange('renderingSpeed', val),
                       )}
                   >
-                    <en-select-option value="DEFAULT">Default</en-select-option>
-                    <en-select-option value="TURBO">Turbo</en-select-option>
-                    <en-select-option value="QUALITY">Quality</en-select-option>
+                    <en-select-option value="DEFAULT">Balanced</en-select-option>
+                    <en-select-option value="TURBO">Fast (Turbo)</en-select-option>
+                    <en-select-option value="QUALITY">Highest Quality</en-select-option>
                   </en-select>
 
                   <en-select
                     id="field-api-style-type"
                     name="style_type"
-                    label="Ideogram API Style Type"
+                    label="Style Preset"
                     value=${draft.generation.apiStyleType}
                     @en-change=${(event: Event) =>
                       observeAcceptedChange(
@@ -348,13 +347,13 @@ export function renderGenerationSection(
                   <en-number-field
                     id="field-generation-num-images"
                     name="num_images"
-                    label="Candidate Count"
+                    label="Variations"
                     min="1"
                     max="8"
                     step="1"
                     value=${draft.generation.numImages}
-                    decrement-label="Decrease candidate count"
-                    increment-label="Increase candidate count"
+                    decrement-label="Decrease variations"
+                    increment-label="Increase variations"
                     @en-change=${(event: Event) =>
                       observeAcceptedChange(
                         event,
@@ -368,11 +367,11 @@ export function renderGenerationSection(
                   <en-text-field
                     id="field-negative-prompt"
                     name="negative_prompt"
-                    label="Negative Prompt (Ideogram Cloud Envelope)"
+                    label="Things to Avoid (Optional)"
                     autocomplete="off"
-                    placeholder="Optional negative terms for cloud endpoints…"
+                    placeholder="Optional terms to exclude when supported…"
                     value=${draft.generation.negativePrompt}
-                    description="Ideogram 4.6 Dev local DiT has supports_negative=false; express exclusions directly inside lighting and background."
+                    description="For best results on all models, also describe exclusions directly in Lighting and Background."
                     @en-input=${(event: Event) =>
                       observeLiveDraftInput(event, (val) =>
                         callbacks.onExtendedFieldChange('negativePrompt', val),
@@ -388,14 +387,14 @@ export function renderGenerationSection(
                   <en-number-field
                     id="field-image-weight"
                     name="image_weight"
-                    label="Remix Image Weight (1–100)"
+                    label="Source Image Influence (1–100)"
                     min="1"
                     max="100"
                     step="1"
                     value=${draft.generation.imageWeight}
-                    description="Used when operation is Image Remix."
-                    decrement-label="Decrease image weight"
-                    increment-label="Increase image weight"
+                    description="Controls how closely Remix follows the original image."
+                    decrement-label="Decrease source influence"
+                    increment-label="Increase source influence"
                     @en-change=${(event: Event) =>
                       observeAcceptedChange(
                         event,
@@ -420,9 +419,9 @@ export function renderGenerationSection(
     <en-card class="form-section-card">
       <div slot="header" class="section-card-header">
         <div>
-          <h2 class="section-heading">Operation &amp; Generation Envelope</h2>
+          <h2 class="section-heading">Render &amp; Mode Settings</h2>
           <p class="section-subtitle">
-            Request parameters stay strictly in the form envelope outside the serialized JSON caption.
+            Choose what you want to create, output dimensions, quality, and seed.
           </p>
         </div>
         ${statusBadge}

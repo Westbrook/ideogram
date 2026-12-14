@@ -111,12 +111,12 @@ export class IdeogramBudgetMeter extends LitElement {
     const badgeVariant =
       !this.valid || isOverTokenCap ? 'danger' : isNearCap ? 'warning' : 'success';
     const badgeLabel = !this.valid
-      ? `${this.errorCount} Schema Issue${this.errorCount === 1 ? '' : 's'}`
+      ? `${this.errorCount} Issue${this.errorCount === 1 ? '' : 's'} to Fix`
       : isOverTokenCap
-        ? 'Exceeds 2,048 Token Cap'
+        ? 'Over Length Limit'
         : isNearCap
-          ? 'Near Token Ceiling'
-          : 'Valid Sequential Grammar';
+          ? 'Near Length Limit'
+          : 'Ready to Generate';
 
     const pct = Math.min(
       100,
@@ -124,9 +124,9 @@ export class IdeogramBudgetMeter extends LitElement {
     );
 
     return html`
-      <en-card aria-label="Prompt token and character budget">
+      <en-card aria-label="Prompt length and readiness">
         <div slot="header" class="meter-top">
-          <h2 class="meter-title">Encoder Budget &amp; Grammar Telemetry</h2>
+          <h2 class="meter-title">Prompt Length &amp; Readiness</h2>
           <en-badge variant=${badgeVariant}>${badgeLabel}</en-badge>
         </div>
 
@@ -134,12 +134,12 @@ export class IdeogramBudgetMeter extends LitElement {
           <en-progress-bar
             .value=${pct}
             .max=${100}
-            label=${`Encoder token budget: approximately ${this.estimatedTokens} of ${this.tokenLimit} tokens`}
+            label=${`Prompt length: approximately ${this.estimatedTokens} of ${this.tokenLimit} tokens`}
           ></en-progress-bar>
 
           <div class="stats-row">
             <div class="stat-cell">
-              <span class="stat-label">Compact Chars</span>
+              <span class="stat-label">Characters</span>
               <span class="stat-value">
                 ${this.compactChars.toLocaleString('en-US')} / ${this.safeCharLimit.toLocaleString('en-US')}
               </span>
