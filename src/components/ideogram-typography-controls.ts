@@ -39,6 +39,8 @@ export class IdeogramTypographyControls extends LitElement {
     element: { attribute: false },
     syncStatus: { attribute: false },
     formRevision: { type: Number },
+    showTextPreview: { type: Boolean },
+    hasRenderedImage: { type: Boolean },
   };
 
   static override styles = css`
@@ -164,12 +166,26 @@ export class IdeogramTypographyControls extends LitElement {
   declare element: ElementFormDraft | null;
   declare syncStatus: TypographySyncStatus | null;
   declare formRevision: number;
+  declare showTextPreview: boolean;
+  declare hasRenderedImage: boolean;
 
   constructor() {
     super();
     this.element = null;
     this.syncStatus = null;
     this.formRevision = 1;
+    this.showTextPreview = true;
+    this.hasRenderedImage = false;
+  }
+
+  #emitToggleTextPreview(show: boolean): void {
+    this.dispatchEvent(
+      new CustomEvent<{ readonly show: boolean }>('ideogram-toggle-text-preview', {
+        bubbles: true,
+        composed: true,
+        detail: { show },
+      }),
+    );
   }
 
   #emitChange(patch: Partial<ElementTypographyStyle>, syncBBox = true): void {
@@ -243,12 +259,12 @@ export class IdeogramTypographyControls extends LitElement {
             >
               ${
                 isSyncing
-                  ? 'Syncing…'
+                  ? 'Updating copy…'
                   : activeSync?.phase === 'synced'
-                    ? `Prompt Synced (${activeSync.provider === 'ollama-qwen4' ? 'AI' : 'Local'})`
+                    ? 'Description Updated'
                     : activeSync?.phase === 'failed'
-                      ? 'Sync retry'
-                      : 'Auto-sync'
+                      ? 'Retry update'
+                      : 'Auto-updates'
               }
             </en-badge>
             <en-button
@@ -259,7 +275,7 @@ export class IdeogramTypographyControls extends LitElement {
               @click=${() => this.#emitResync()}
             >
               <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-              <span slot="label">Sync</span>
+              <span slot="label">Update</span>
             </en-button>
           </div>
         </div>
@@ -499,11 +515,32 @@ export class IdeogramTypographyControls extends LitElement {
           )}
         </div>
 
+        <en-switch
+          id="typo-toggle-text-preview"
+          ?checked=${this.showTextPreview}
+          @en-change=${(event: Event) =>
+            observeAcceptedChange(
+              event,
+              (host: HTMLElement & { checked: boolean }) => host.checked,
+              (checked) => this.#emitToggleTextPreview(checked),
+            )}
+        >
+          <span slot="label">
+            ${
+              this.hasRenderedImage
+                ? 'Show preview text over rendered image'
+                : 'Show preview text on canvas'
+            }
+          </span>
+        </en-switch>
+
         <p class="typo-hint">
           ${
             activeSync?.phase === 'synced' && activeSync.summary
               ? activeSync.summary
-              : 'Changes resize the canvas preview and automatically rewrite this element’s Ideogram text description via Ollama.'
+              : this.hasRenderedImage && this.showTextPreview
+                ? 'Turn off preview text to inspect rendered lettering without overlapping ghost text.'
+                : 'Adjusting style resizes the box and automatically updates the text description.'
           }
         </p>
       </div>

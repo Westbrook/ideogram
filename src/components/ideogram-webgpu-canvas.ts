@@ -262,14 +262,15 @@ export class IdeogramWebGpuCanvas extends LitElement {
 
     .bbox-text-preview {
       position: absolute;
-      inset: 0.25rem;
+      inset: 0.125rem 0.2rem;
       display: grid;
       place-items: center;
       text-align: center;
       font-weight: 750;
       letter-spacing: 0.04em;
-      line-height: 1.1;
+      line-height: 1.04;
       overflow: hidden;
+      overflow-wrap: break-word;
       pointer-events: none;
       text-shadow: 0 1px 4px oklch(0 0 0 / 0.32);
     }
@@ -410,15 +411,15 @@ export class IdeogramWebGpuCanvas extends LitElement {
     }
 
     .bbox-edit-badge[data-edit-kind='added'] {
-      background: #14532d;
+      background: #052e16;
       color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.3);
+      border-color: rgba(255, 255, 255, 0.34);
     }
 
     .bbox-edit-badge[data-edit-kind='moved'] {
-      background: #78350f;
+      background: #451a03;
       color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.3);
+      border-color: rgba(255, 255, 255, 0.34);
     }
 
     .bbox-item[data-selected='true'] .bbox-edit-badge {
@@ -1648,12 +1649,15 @@ export class IdeogramWebGpuCanvas extends LitElement {
                         }
 
                         ${
-                          el.type === 'text' && el.text.trim()
+                          el.type === 'text' &&
+                          el.text.trim() &&
+                          snap.showTextPreview &&
+                          !(hasVisiblePlaceholder && snap.deconstructionMode === 'raw-placeholder')
                             ? html`
                               <div
                                 class="bbox-text-preview"
                                 data-testid=${`bbox-text-preview-${el.id}`}
-                                style=${buildTypographyPreviewCss(el, displayHeight)}
+                                style=${buildTypographyPreviewCss(el, displayHeight, displayWidth)}
                                 aria-hidden="true"
                               >
                                 ${el.text}

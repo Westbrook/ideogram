@@ -274,9 +274,15 @@ export function computeTypographyBBoxUpdate(
 }
 
 /**
- * Generates live WYSIWYG inline CSS for `.bbox-text-preview` on the canvas artboard.
+ * Generates live WYSIWYG inline CSS for `.bbox-text-preview` on the canvas artboard,
+ * sizing the preview text to fill its bounding box cleanly across both short headlines
+ * and multi-line callouts while respecting user font-size adjustments and preventing overflow.
  */
-export function buildTypographyPreviewCss(el: ElementFormDraft, displayHeightPx: number): string {
+export function buildTypographyPreviewCss(
+  el: ElementFormDraft,
+  displayHeightPx: number,
+  displayWidthPx?: number,
+): string {
   const typo = resolveElementTypography(el);
   const fontOpt =
     TYPOGRAPHY_FONT_OPTIONS.find((f) => f.id === typo.fontFamily) ?? TYPOGRAPHY_FONT_OPTIONS[0];
@@ -285,10 +291,62 @@ export function buildTypographyPreviewCss(el: ElementFormDraft, displayHeightPx:
     TYPOGRAPHY_SPACING_OPTIONS[1];
 
   const colorHex = el.colorPalette[0] ? normalizeHexColor(el.colorPalette[0]) : 'currentColor';
-  const scaledPx = Math.max(
-    10,
-    Math.min(72, Math.round((typo.fontSize / 1000) * Math.max(240, displayHeightPx))),
-  );
+  const safeDisplayH = Math.max(200, displayHeightPx);
+  const safeDisplayW = Math.max(200, displayWidthPx ?? displayHeightPx);
+  const bbox = parseElementBBox(el);
+
+  let scaledPx = Math.max(12, Math.min(96, Math.round((typo.fontSize / 1000) * safeDisplayH)));
+
+  if (bbox) {
+    const [y0, x0, y1, x1] = bbox;
+    const boxWpx = Math.max(28, ((x1 - x0) / 1000) * safeDisplayW - 8);
+    const boxHpx = Math.max(18, ((y1 - y0) / 1000) * safeDisplayH - 6);
+
+    const rawText = (el.text || '').trim();
+    const explicitLines = rawText.length > 0 ? rawText.split(/\n+/) : ['TEXT'];
+    const totalChars = Math.max(1, rawText.replace(/\s+/g, ' ').length);
+    const longestExplicitLine = Math.max(...explicitLines.map((l) => Math.max(1, l.trim().length)));
+
+    let charWidthFactor = 0.56;
+    if (typo.fontFamily === 'display-condensed') charWidthFactor = 0.44;
+    else if (typo.fontFamily === 'monospace') charWidthFactor = 0.62;
+    else if (typo.fontFamily === 'script-handwritten') charWidthFactor = 0.5;
+    if (typo.uppercase) charWidthFactor *= 1.08;
+    if (typo.letterSpacing === 'wide') charWidthFactor += 0.08;
+    else if (typo.letterSpacing === 'ultra-wide') charWidthFactor += 0.16;
+    else if (typo.letterSpacing === 'tight') charWidthFactor -= 0.04;
+
+    // Estimate optimal line wrapping inside the bounding box so text fills both height & width
+    let bestFillPx = 12;
+    const maxCandidateLines = Math.min(
+      6,
+      Math.max(explicitLines.length, Math.ceil(totalChars / 4)),
+    );
+    for (let lines = explicitLines.length; lines <= maxCandidateLines; lines += 1) {
+      const charsPerLine =
+        lines === explicitLines.length
+          ? longestExplicitLine
+          : Math.max(3, Math.ceil(totalChars / lines) + 1);
+      const maxByWidth = boxWpx / Math.max(1, charsPerLine * charWidthFactor);
+      const maxByHeight = (boxHpx * 0.92) / (lines * 1.06);
+      const candidate = Math.min(maxByWidth, maxByHeight);
+      if (candidate > bestFillPx) {
+        bestFillPx = candidate;
+      }
+    }
+
+    // Honor explicit user font-size customization gently relative to the box-fill baseline
+    const defaultSizeForBox = clampTypographyFontSize(Math.round(Math.max(24, y1 - y0) * 0.52));
+    const userRatio = el.typography
+      ? Math.max(0.65, Math.min(1.45, typo.fontSize / Math.max(16, defaultSizeForBox)))
+      : 1;
+    const heightCeiling = Math.max(12, boxHpx * 0.94);
+    scaledPx = Math.max(
+      11,
+      Math.min(160, Math.min(heightCeiling, Math.round(bestFillPx * userRatio))),
+    );
+  }
+
   const justifyItems = typo.align === 'left' ? 'start' : typo.align === 'right' ? 'end' : 'center';
   const alignItems =
     typo.verticalAlign === 'top' ? 'start' : typo.verticalAlign === 'bottom' ? 'end' : 'center';

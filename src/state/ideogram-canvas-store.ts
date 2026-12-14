@@ -47,10 +47,12 @@ import {
 } from './prompt-coherency.js';
 import { computeTypographyBBoxUpdate, resolveElementTypography } from './typography-helpers.js';
 import {
+  type ActiveCanvasSessionRecord,
   type CanvasUiPreferences,
   DEFAULT_CANVAS_UI_PREFERENCES,
   type InspectorDockOrientation,
   type LeftPanelDisclosureMode,
+  type PersistedReferenceAssetMeta,
   type SavedPromptRecord,
   type StoredGenerationRecord,
 } from './workspace-storage.js';
@@ -266,6 +268,7 @@ export interface IdeogramCanvasSnapshot {
   readonly showBokehPreview: boolean;
   readonly showColorGradePreview: boolean;
   readonly showBBoxTags: boolean;
+  readonly showTextPreview: boolean;
   readonly autoProposeNormalization: boolean;
   readonly appearance: StudioAppearancePreference;
   readonly leftPanelMode: LeftPanelDisclosureMode;
@@ -403,6 +406,9 @@ export class IdeogramCanvasStore {
     DEFAULT_CANVAS_UI_PREFERENCES.debugUiEnabled,
   );
   readonly #showBBoxTags = new Signal.State<boolean>(DEFAULT_CANVAS_UI_PREFERENCES.showBBoxTags);
+  readonly #showTextPreview = new Signal.State<boolean>(
+    DEFAULT_CANVAS_UI_PREFERENCES.showTextPreview,
+  );
   readonly #autoProposeNormalization = new Signal.State<boolean>(
     DEFAULT_CANVAS_UI_PREFERENCES.autoProposeNormalization,
   );
@@ -830,7 +836,7 @@ export class IdeogramCanvasStore {
               id: sugId,
               title: `Style Reference "${styleAsset.label}" has ${styleAsset.extractedPalette.length} extracted colors`,
               detail:
-                'Apply its extracted hex palette to style_description.color_palette so local and API generations share its color harmony.',
+                'Apply these extracted colors to your scene palette so the next image shares the same color harmony.',
               actions: [
                 {
                   id: 'act-apply-palette',
@@ -955,6 +961,7 @@ export class IdeogramCanvasStore {
         showBokehPreview: this.#showBokehPreview.get(),
         showColorGradePreview: this.#showColorGradePreview.get(),
         showBBoxTags: this.#showBBoxTags.get(),
+        showTextPreview: this.#showTextPreview.get(),
         autoProposeNormalization: this.#autoProposeNormalization.get(),
         appearance: this.#appearance.get(),
         leftPanelMode: this.#leftPanelMode.get(),
@@ -1166,6 +1173,7 @@ export class IdeogramCanvasStore {
       debugUiEnabled: this.#debugUiEnabled.get(),
       referenceStripHeightPx: this.#referenceStripHeightPx.get(),
       showBBoxTags: this.#showBBoxTags.get(),
+      showTextPreview: this.#showTextPreview.get(),
       autoProposeNormalization: this.#autoProposeNormalization.get(),
     });
   }
@@ -1189,15 +1197,189 @@ export class IdeogramCanvasStore {
       Number.isFinite(prefs.referenceStripHeightPx)
     ) {
       this.#referenceStripHeightPx.set(
-        Math.max(128, Math.min(360, Math.round(prefs.referenceStripHeightPx))),
+        Math.max(128, Math.min(380, Math.round(prefs.referenceStripHeightPx))),
       );
     }
     if (typeof prefs.showBBoxTags === 'boolean') {
       this.#showBBoxTags.set(prefs.showBBoxTags);
     }
+    if (typeof prefs.showTextPreview === 'boolean') {
+      this.#showTextPreview.set(prefs.showTextPreview);
+    }
     if (typeof prefs.autoProposeNormalization === 'boolean') {
       this.#autoProposeNormalization.set(prefs.autoProposeNormalization);
     }
+  }
+
+  exportActiveSession(): ActiveCanvasSessionRecord {
+    const snap = this.snapshot.get();
+    const sel = snap.selection;
+    const selectionKind =
+      sel.kind === 'style' || sel.kind === 'background' || sel.kind === 'element'
+        ? sel.kind
+        : 'scene';
+    const selectedElementId = sel.kind === 'element' ? sel.elementId : null;
+
+    const referenceAssets: PersistedReferenceAssetMeta[] = [...this.#referenceAssets].map((a) => ({
+      id: a.id,
+      label: a.label,
+      fileName: a.fileName ?? `${a.id}.png`,
+      imageUrl: a.imageUrl,
+      width: a.width,
+      height: a.height,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+      sourceKind: a.sourceKind,
+      roles: [...a.roles],
+      extractedPalette: [...a.extractedPalette],
+      ...(a.linkedFrameId ? { linkedFrameId: a.linkedFrameId } : {}),
+    }));
+
+    return {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      presetId: snap.studio.presetId,
+      draft: structuredClone(snap.studio.draft),
+      activeFrameId: snap.activeFrameId,
+      activeSavedPromptId: snap.activeSavedPromptId,
+      selectionKind,
+      selectedElementId,
+      inspectorTab: snap.inspectorTab,
+      placeholderOverride: snap.placeholderOverride,
+      deconstructionMode: snap.deconstructionMode,
+      referenceAssets,
+    };
+  }
+
+  /**
+   * Cohesively restores the most recent active working session alongside archived generations.
+   * - When `session` is valid: restores BOTH the saved layout/draft AND matching active image.
+   * - When `session` is null and `allowFormAutoActivate` is true (first-time Canvas visit with
+   *   no saved Canvas session): auto-activates a Form Studio generation only if it closely matches
+   *   the active default draft.
+   * - Otherwise (corrupted or explicitly cleared session): reverts ALL active canvas state cleanly
+   *   so no stale image is ever half-applied over an unrelated default layout.
+   */
+  hydrateActiveSession(
+    session: ActiveCanvasSessionRecord | null,
+    generations: readonly StoredGenerationRecord[],
+    options: { readonly allowFormAutoActivate?: boolean } = {},
+  ): boolean {
+    if (!session) {
+      if (options.allowFormAutoActivate) {
+        const formOnly = generations.filter((g) => g.sourceSurface === 'form');
+        this.hydrateStoredGenerations(generations, false);
+        if (formOnly.length > 0 && !this.#activeFrameId.get()) {
+          const currentDraft = this.studioStore.draft.get();
+          const matching = formOnly.find(
+            (rec) =>
+              evaluateDeterministicPromptSimilarity(rec.draftAtSubmission, currentDraft, 0.85)
+                .keepPlaceholder,
+          );
+          if (matching) {
+            this.#activeFrameId.set(matching.id);
+            this.#placeholderOverride.set('auto');
+            if (this.#deconstructionMode.get() === 'wireframe-only') {
+              this.#deconstructionMode.set('ghost-deconstruct');
+            }
+          }
+        }
+        return false;
+      }
+
+      this.hydrateStoredGenerations(generations, false);
+      // Revert active plate/compare state cleanly to match the fresh default layout
+      this.#activeFrameId.set(null);
+      this.#compareFrameId.set(null);
+      this.#placeholderOverride.set('auto');
+      this.#remoteSimilarity.set(null);
+      return false;
+    }
+
+    this.hydrateStoredGenerations(generations, false);
+
+    this.#suppressHistoryCapture = true;
+    try {
+      this.studioStore.restoreDraftSnapshot(structuredClone(session.draft), session.presetId);
+      this.#ledger.set(createLedgerFromDraft(session.draft));
+      this.#activeSavedPromptId.set(session.activeSavedPromptId);
+      this.#inspectorTab.set(session.inspectorTab);
+      if (
+        session.selectionKind === 'element' &&
+        session.selectedElementId &&
+        session.draft.caption.elements.some((el) => el.id === session.selectedElementId)
+      ) {
+        this.#selection.set({ kind: 'element', elementId: session.selectedElementId });
+      } else if (session.selectionKind === 'style' || session.selectionKind === 'background') {
+        this.#selection.set({ kind: session.selectionKind });
+      } else {
+        this.#selection.set({ kind: 'scene' });
+      }
+
+      // Restore non-ephemeral persisted reference assets (e.g. sample plates or role tags)
+      for (const persisted of session.referenceAssets) {
+        const existingIdx = this.#referenceAssets.findIndex((a) => a.id === persisted.id);
+        if (existingIdx >= 0) {
+          const existing = this.#referenceAssets[existingIdx]!;
+          this.#referenceAssets.splice(existingIdx, 1, {
+            ...existing,
+            roles: Object.freeze([...persisted.roles]),
+            extractedPalette:
+              persisted.extractedPalette.length > 0
+                ? Object.freeze([...persisted.extractedPalette])
+                : existing.extractedPalette,
+          });
+        } else if (persisted.imageUrl && !persisted.imageUrl.startsWith('blob:')) {
+          const restoredFrameId = persisted.linkedFrameId ?? persisted.id;
+          if (!this.#placeholderFrames.some((f) => f.id === restoredFrameId)) {
+            this.#placeholderFrames.push({
+              id: restoredFrameId,
+              label: persisted.label,
+              imageUrl: persisted.imageUrl,
+              width: persisted.width,
+              height: persisted.height,
+              draftAtCapture: structuredClone(session.draft),
+              introspection: null,
+              isSyntheticDemo: persisted.sourceKind === 'sample',
+            });
+          }
+          this.#referenceAssets.push({
+            id: persisted.id,
+            label: persisted.label,
+            fileName: persisted.fileName,
+            imageUrl: persisted.imageUrl,
+            width: persisted.width,
+            height: persisted.height,
+            mimeType: persisted.mimeType,
+            sizeBytes: persisted.sizeBytes,
+            sourceKind: persisted.sourceKind,
+            roles: Object.freeze([...persisted.roles]),
+            extractedPalette: Object.freeze([...persisted.extractedPalette]),
+            linkedFrameId: restoredFrameId,
+          });
+        }
+      }
+
+      // Only reactivate activeFrameId if that exact frame is actually available
+      const hasMatchingFrame =
+        session.activeFrameId !== null &&
+        this.#placeholderFrames.some((f) => f.id === session.activeFrameId);
+
+      if (hasMatchingFrame) {
+        this.#activeFrameId.set(session.activeFrameId);
+        this.#placeholderOverride.set(session.placeholderOverride);
+        this.#deconstructionMode.set(session.deconstructionMode);
+      } else {
+        this.#activeFrameId.set(null);
+        this.#placeholderOverride.set('auto');
+      }
+      this.#compareFrameId.set(null);
+      this.#remoteSimilarity.set(null);
+    } finally {
+      this.#suppressHistoryCapture = false;
+    }
+
+    return true;
   }
 
   setAppearance(appearance: StudioAppearancePreference): void {
@@ -1233,7 +1415,7 @@ export class IdeogramCanvasStore {
 
   setReferenceStripHeightPx(heightPx: number): void {
     if (!Number.isFinite(heightPx)) return;
-    this.#referenceStripHeightPx.set(Math.max(128, Math.min(360, Math.round(heightPx))));
+    this.#referenceStripHeightPx.set(Math.max(128, Math.min(380, Math.round(heightPx))));
   }
 
   setMagicElementKind(kind: 'obj' | 'text'): void {
@@ -1282,6 +1464,14 @@ export class IdeogramCanvasStore {
 
   toggleBBoxTags(): void {
     this.#showBBoxTags.set(!this.#showBBoxTags.get());
+  }
+
+  setShowTextPreview(show: boolean): void {
+    this.#showTextPreview.set(show);
+  }
+
+  toggleTextPreview(): void {
+    this.#showTextPreview.set(!this.#showTextPreview.get());
   }
 
   setAutoProposeNormalization(enabled: boolean): void {

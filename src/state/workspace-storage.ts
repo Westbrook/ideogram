@@ -56,6 +56,7 @@ export interface CanvasUiPreferences {
   readonly debugUiEnabled: boolean;
   readonly referenceStripHeightPx: number;
   readonly showBBoxTags: boolean;
+  readonly showTextPreview: boolean;
   readonly autoProposeNormalization: boolean;
 }
 
@@ -71,8 +72,43 @@ export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze(
   debugUiEnabled: false,
   referenceStripHeightPx: 184,
   showBBoxTags: true,
+  showTextPreview: true,
   autoProposeNormalization: true,
 });
+
+export interface PersistedReferenceAssetMeta {
+  readonly id: string;
+  readonly label: string;
+  readonly fileName: string;
+  readonly imageUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sourceKind: 'generation' | 'upload' | 'sample';
+  readonly roles: readonly ('plate' | 'edit-source' | 'style-ref' | 'character-ref')[];
+  readonly extractedPalette: readonly string[];
+  readonly linkedFrameId?: string;
+}
+
+export interface ActiveCanvasSessionRecord {
+  readonly version: 1;
+  readonly savedAt: string;
+  readonly presetId: string;
+  readonly draft: IdeogramFormDraft;
+  readonly activeFrameId: string | null;
+  readonly activeSavedPromptId: string | null;
+  readonly selectionKind: 'scene' | 'style' | 'background' | 'element';
+  readonly selectedElementId: string | null;
+  readonly inspectorTab: 'design' | 'envelope' | 'json';
+  readonly placeholderOverride: 'auto' | 'force-show' | 'force-hide';
+  readonly deconstructionMode:
+    | 'ghost-deconstruct'
+    | 'split-compare'
+    | 'raw-placeholder'
+    | 'wireframe-only';
+  readonly referenceAssets: readonly PersistedReferenceAssetMeta[];
+}
 
 const DB_NAME = 'ideogram-studio-workspace';
 const DB_VERSION = 1;
@@ -82,12 +118,13 @@ const STORE_GENERATIONS = 'generations';
 const LS_PROMPTS_KEY = 'ideogram:saved-prompts:v1';
 const LS_GENERATIONS_KEY = 'ideogram:generations:v1';
 const LS_UI_PREFS_KEY = 'ideogram:canvas-ui-prefs:v1';
+const LS_ACTIVE_SESSION_KEY = 'ideogram:canvas-active-session:v1';
 const SYNC_CHANNEL_NAME = 'ideogram-workspace-sync';
 
 const MAX_STORED_GENERATIONS = 36;
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 
-export type WorkspaceSyncTopic = 'prompts' | 'generations' | 'preferences';
+export type WorkspaceSyncTopic = 'prompts' | 'generations' | 'preferences' | 'session';
 
 let openDbPromise: Promise<IDBDatabase | null> | undefined;
 
@@ -440,12 +477,16 @@ export function loadCanvasUiPreferences(): CanvasUiPreferences {
       referenceStripHeightPx:
         typeof parsed.referenceStripHeightPx === 'number' &&
         Number.isFinite(parsed.referenceStripHeightPx)
-          ? Math.max(128, Math.min(360, Math.round(parsed.referenceStripHeightPx)))
+          ? Math.max(128, Math.min(380, Math.round(parsed.referenceStripHeightPx)))
           : DEFAULT_CANVAS_UI_PREFERENCES.referenceStripHeightPx,
       showBBoxTags:
         typeof parsed.showBBoxTags === 'boolean'
           ? parsed.showBBoxTags
           : DEFAULT_CANVAS_UI_PREFERENCES.showBBoxTags,
+      showTextPreview:
+        typeof parsed.showTextPreview === 'boolean'
+          ? parsed.showTextPreview
+          : DEFAULT_CANVAS_UI_PREFERENCES.showTextPreview,
       autoProposeNormalization:
         typeof parsed.autoProposeNormalization === 'boolean'
           ? parsed.autoProposeNormalization
@@ -462,5 +503,126 @@ export function saveCanvasUiPreferences(prefs: CanvasUiPreferences): void {
     localStorage.setItem(LS_UI_PREFS_KEY, JSON.stringify(prefs));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+function isValidPersistedDraft(raw: unknown): raw is IdeogramFormDraft {
+  if (!raw || typeof raw !== 'object') return false;
+  const candidate = raw as Record<string, unknown>;
+  if (typeof candidate.operation !== 'string') return false;
+  if (!candidate.generation || typeof candidate.generation !== 'object') return false;
+  if (!candidate.caption || typeof candidate.caption !== 'object') return false;
+  if (!candidate.instruction || typeof candidate.instruction !== 'object') return false;
+  if (!candidate.attachments || typeof candidate.attachments !== 'object') return false;
+  const cap = candidate.caption as Record<string, unknown>;
+  if (!Array.isArray(cap.elements)) return false;
+  return true;
+}
+
+export function saveActiveCanvasSession(session: ActiveCanvasSessionRecord): void {
+  if (!hasLocalStorage()) return;
+  try {
+    // Strip ephemeral blob: object URLs (which cannot survive a page refresh)
+    const sanitizedAssets = session.referenceAssets
+      .filter((a) => !a.imageUrl.startsWith('blob:'))
+      .map((a) => ({
+        ...a,
+        // Avoid storing huge inline data URLs inside localStorage when a generation frame ID exists
+        imageUrl: a.linkedFrameId && a.imageUrl.startsWith('data:') ? '' : a.imageUrl,
+      }));
+    const payload: ActiveCanvasSessionRecord = {
+      ...session,
+      version: 1,
+      savedAt: session.savedAt || new Date().toISOString(),
+      referenceAssets: sanitizedAssets,
+    };
+    localStorage.setItem(LS_ACTIVE_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export type ActiveCanvasSessionLoadResult =
+  | { readonly status: 'valid'; readonly session: ActiveCanvasSessionRecord }
+  | { readonly status: 'missing' }
+  | { readonly status: 'corrupted' };
+
+export function loadActiveCanvasSessionState(): ActiveCanvasSessionLoadResult {
+  if (!hasLocalStorage()) return { status: 'missing' };
+  try {
+    const raw = localStorage.getItem(LS_ACTIVE_SESSION_KEY);
+    if (!raw) return { status: 'missing' };
+    const parsed = JSON.parse(raw) as Partial<ActiveCanvasSessionRecord> | null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.version !== 1 ||
+      !isValidPersistedDraft(parsed.draft)
+    ) {
+      localStorage.removeItem(LS_ACTIVE_SESSION_KEY);
+      return { status: 'corrupted' };
+    }
+
+    const selectionKind =
+      parsed.selectionKind === 'style' ||
+      parsed.selectionKind === 'background' ||
+      parsed.selectionKind === 'element'
+        ? parsed.selectionKind
+        : 'scene';
+    const inspectorTab =
+      parsed.inspectorTab === 'envelope' || parsed.inspectorTab === 'json'
+        ? parsed.inspectorTab
+        : 'design';
+    const placeholderOverride =
+      parsed.placeholderOverride === 'force-show' || parsed.placeholderOverride === 'force-hide'
+        ? parsed.placeholderOverride
+        : 'auto';
+    const deconstructionMode =
+      parsed.deconstructionMode === 'split-compare' ||
+      parsed.deconstructionMode === 'raw-placeholder' ||
+      parsed.deconstructionMode === 'wireframe-only'
+        ? parsed.deconstructionMode
+        : 'ghost-deconstruct';
+
+    return {
+      status: 'valid',
+      session: {
+        version: 1,
+        savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
+        presetId: typeof parsed.presetId === 'string' ? parsed.presetId : 'ceramics-studio',
+        draft: parsed.draft,
+        activeFrameId: typeof parsed.activeFrameId === 'string' ? parsed.activeFrameId : null,
+        activeSavedPromptId:
+          typeof parsed.activeSavedPromptId === 'string' ? parsed.activeSavedPromptId : null,
+        selectionKind,
+        selectedElementId:
+          typeof parsed.selectedElementId === 'string' ? parsed.selectedElementId : null,
+        inspectorTab,
+        placeholderOverride,
+        deconstructionMode,
+        referenceAssets: Array.isArray(parsed.referenceAssets) ? parsed.referenceAssets : [],
+      },
+    };
+  } catch {
+    try {
+      localStorage.removeItem(LS_ACTIVE_SESSION_KEY);
+    } catch {
+      // Ignore cleanup errors
+    }
+    return { status: 'corrupted' };
+  }
+}
+
+export function loadActiveCanvasSession(): ActiveCanvasSessionRecord | null {
+  const result = loadActiveCanvasSessionState();
+  return result.status === 'valid' ? result.session : null;
+}
+
+export function clearActiveCanvasSession(): void {
+  if (!hasLocalStorage()) return;
+  try {
+    localStorage.removeItem(LS_ACTIVE_SESSION_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }

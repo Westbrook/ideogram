@@ -23,25 +23,25 @@ const ROLE_CHIPS: readonly {
     role: 'plate',
     label: 'Canvas Plate',
     shortLabel: 'Plate',
-    description: 'Show behind canvas boxes for visual editing & ghost cutouts',
+    description: 'Display behind the canvas to trace layout edits and preview moved regions',
   },
   {
     role: 'edit-source',
     label: 'Edit Source',
     shortLabel: 'Edit',
-    description: 'Attach as primary reference_images source for Edit / Remix / Reframe',
+    description: 'Use as the base image to edit, remix, or expand',
   },
   {
     role: 'style-ref',
     label: 'Style Ref',
     shortLabel: 'Style',
-    description: 'Attach as style_reference_images for aesthetic & palette transfer',
+    description: 'Match this image’s visual mood, lighting, and color treatment',
   },
   {
     role: 'character-ref',
     label: 'Character Ref',
     shortLabel: 'Char',
-    description: 'Attach as character_reference_images for subject identity continuity',
+    description: 'Keep this subject’s face, clothing, and identity consistent',
   },
 ];
 
@@ -75,14 +75,26 @@ export class IdeogramReferenceStrip extends LitElement {
       block-size: var(--reference-strip-height, 184px);
     }
 
+    .strip-root {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      block-size: 100%;
+      min-block-size: 0;
+      min-inline-size: 0;
+      overflow: hidden;
+    }
+
     en-button,
-    en-toggle-button {
+    en-toggle-button,
+    en-badge {
       flex: none;
       white-space: nowrap;
     }
 
     en-button::part(label),
-    en-toggle-button::part(label) {
+    en-toggle-button::part(label),
+    en-badge::part(base) {
       white-space: nowrap;
     }
 
@@ -106,7 +118,6 @@ export class IdeogramReferenceStrip extends LitElement {
       gap: 0.35rem;
       flex: 1 1 auto;
       min-inline-size: 0;
-      overflow: hidden;
       flex-wrap: nowrap;
     }
 
@@ -423,7 +434,7 @@ export class IdeogramReferenceStrip extends LitElement {
                 ? snap.editDelta.totalEdits > 0
                   ? html`
                     <en-badge variant="warning" data-testid="reference-edit-delta-badge">
-                      ${snap.editDelta.totalEdits} edit${snap.editDelta.totalEdits === 1 ? '' : 's'} vs. source
+                      ${snap.editDelta.totalEdits} change${snap.editDelta.totalEdits === 1 ? '' : 's'}
                     </en-badge>
                     <en-button
                       id="strip-sync-edits-button"
@@ -435,12 +446,12 @@ export class IdeogramReferenceStrip extends LitElement {
                         })}
                     >
                       ${renderStudioIcon('wand', { slot: 'prefix' })}
-                      Sync to Edit Rules
+                      Apply Edits
                     </en-button>
                   `
                   : html`
                     <en-badge variant="neutral" data-testid="reference-edit-delta-badge">
-                      In sync with plate
+                      Up to date
                     </en-badge>
                   `
                 : nothing
