@@ -346,12 +346,17 @@ export class IdeogramStudioApp extends LitElement {
     this.#attachObserver();
     super.connectedCallback();
     if (typeof window !== 'undefined') {
-      void this.#refreshWorkspaceArchive();
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'prompts' || topic === 'generations') {
           void this.#refreshWorkspaceArchive();
         }
       });
+    }
+  }
+
+  protected override firstUpdated(): void {
+    if (typeof window !== 'undefined') {
+      void this.#refreshWorkspaceArchive();
     }
   }
 

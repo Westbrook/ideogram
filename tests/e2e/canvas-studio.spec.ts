@@ -1443,3 +1443,91 @@ test('persists active canvas layout and matching generated image cohesively acro
   expect(axeReport.violations).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test('hydrates cleanly with persisted preferences and supports mouse pointer dragging, resizing, and Undo/Redo on canvas elements', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/canvas`);
+
+  // 1. Mutate client preferences (hide bbox tags, dark theme) and move Element #1 so persisted state differs from SSR defaults
+  await page.locator('#toggle-bbox-tags-button').locator('button').click();
+  await page.locator('#canvas-bbox-el-1').click();
+  const xMinInput = page.locator('#field-element-0-bbox-xmin').locator('input');
+  const yMinInput = page.locator('#field-element-0-bbox-ymin').locator('input');
+  const xMaxInput = page.locator('#field-element-0-bbox-xmax').locator('input');
+  const yMaxInput = page.locator('#field-element-0-bbox-ymax').locator('input');
+  await xMinInput.fill('80');
+  await xMinInput.press('Enter');
+  await page.waitForTimeout(350);
+
+  // 2. Reload with persisted prefs + session -> zero hydration errors, single bbox node, 8 resize handles visible
+  await page.reload();
+  const bbox1 = page.locator('#canvas-bbox-el-1');
+  await expect(bbox1).toHaveCount(1);
+  await expect(xMinInput).toHaveValue('80');
+  await expect(bbox1.locator('.resize-handle')).toHaveCount(8);
+
+  // 3. Mouse-drag Element #1 on the canvas and confirm both rendered box position and Inspector coordinates update
+  const beforeDragBox = await bbox1.boundingBox();
+  if (!beforeDragBox) throw new Error('Expected Element #1 bounding box before drag');
+  const beforeXMin = Number(await xMinInput.inputValue());
+  const beforeYMin = Number(await yMinInput.inputValue());
+
+  await page.mouse.move(
+    beforeDragBox.x + beforeDragBox.width / 2,
+    beforeDragBox.y + beforeDragBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    beforeDragBox.x + beforeDragBox.width / 2 + 90,
+    beforeDragBox.y + beforeDragBox.height / 2 + 45,
+    { steps: 8 },
+  );
+  await page.mouse.up();
+
+  await expect
+    .poll(async () => Number(await xMinInput.inputValue()))
+    .toBeGreaterThan(beforeXMin + 80);
+  await expect
+    .poll(async () => Number(await yMinInput.inputValue()))
+    .toBeGreaterThan(beforeYMin + 30);
+  const afterDragBox = await bbox1.boundingBox();
+  if (!afterDragBox) throw new Error('Expected Element #1 bounding box after drag');
+  expect(afterDragBox.x).toBeGreaterThan(beforeDragBox.x + 60);
+  expect(afterDragBox.y).toBeGreaterThan(beforeDragBox.y + 25);
+
+  // 4. Undo / Redo reverts and re-applies the pointer drag cleanly
+  const movedXMin = await xMinInput.inputValue();
+  await page.locator('#undo-button').locator('button').click();
+  await expect(xMinInput).toHaveValue(String(beforeXMin));
+  await page.locator('#redo-button').locator('button').click();
+  await expect(xMinInput).toHaveValue(movedXMin);
+
+  // 5. Mouse-resize via bottom-right handle (se) updates box dimensions & Inspector Bottom/Right coordinates
+  const beforeXMax = Number(await xMaxInput.inputValue());
+  const beforeYMax = Number(await yMaxInput.inputValue());
+  const seHandle = bbox1.locator('.resize-handle[data-dir="se"]');
+  const handleBox = await seHandle.boundingBox();
+  if (!handleBox) throw new Error('Expected SE resize handle bounding box');
+
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2 + 55,
+    handleBox.y + handleBox.height / 2 + 40,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+
+  await expect
+    .poll(async () => Number(await xMaxInput.inputValue()))
+    .toBeGreaterThan(beforeXMax + 40);
+  await expect
+    .poll(async () => Number(await yMaxInput.inputValue()))
+    .toBeGreaterThan(beforeYMax + 25);
+  expect(pageErrors).toEqual([]);
+});

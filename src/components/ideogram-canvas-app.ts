@@ -1372,7 +1372,7 @@ export class IdeogramCanvasApp extends LitElement {
     this.#store = new IdeogramCanvasStore(value);
     this.#attachObserver();
     if (this.isConnected && this.hasUpdated) {
-      this.#hydrateClientWorkspaceState();
+      void this.#hydrateClientWorkspaceState();
     }
     this.requestUpdate();
   }
@@ -1389,7 +1389,7 @@ export class IdeogramCanvasApp extends LitElement {
         }
       ).__IDEOGRAM_DEBUG_DUMP__ = () => this.#getDebugDumpPayload();
       if (this.hasUpdated) {
-        this.#hydrateClientWorkspaceState();
+        void this.#hydrateClientWorkspaceState();
       }
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'prompts' || topic === 'generations') {
@@ -1400,15 +1400,57 @@ export class IdeogramCanvasApp extends LitElement {
   }
 
   protected override firstUpdated(): void {
-    this.#hydrateClientWorkspaceState();
+    void this.#hydrateClientWorkspaceState();
   }
 
-  #hydrateClientWorkspaceState(): void {
+  async #waitForChildHydration(): Promise<void> {
+    const childSelector = [
+      'ideogram-webgpu-canvas',
+      'ideogram-jit-inspector',
+      'ideogram-reference-strip',
+      'ideogram-coherency-panel',
+      'ideogram-validation-panel',
+      'ideogram-budget-meter',
+    ].join(', ');
+    const children = Array.from(
+      this.renderRoot.querySelectorAll<HTMLElement & { updateComplete?: Promise<boolean> }>(
+        childSelector,
+      ),
+    );
+    await Promise.all(
+      children.map((child) =>
+        child.updateComplete ? child.updateComplete.catch(() => false) : Promise.resolve(false),
+      ),
+    );
+    const nested: Array<Promise<boolean>> = [];
+    for (const child of children) {
+      if (!child.shadowRoot) continue;
+      for (const grand of child.shadowRoot.querySelectorAll<
+        HTMLElement & { updateComplete?: Promise<boolean> }
+      >(
+        'ideogram-typography-controls, ideogram-palette-extractor, ideogram-validation-panel, ideogram-budget-meter',
+      )) {
+        if (grand.updateComplete) {
+          nested.push(grand.updateComplete.catch(() => false));
+        }
+      }
+    }
+    if (nested.length > 0) {
+      await Promise.all(nested);
+    }
+  }
+
+  async #hydrateClientWorkspaceState(): Promise<void> {
     if (typeof window === 'undefined') return;
     const prefs = loadCanvasUiPreferences();
-    this.#store.hydrateUiPreferences(prefs);
     applyStudioAppearanceInBrowser(prefs.appearance);
-    void this.#refreshWorkspaceStorage(true);
+    // Allow all SSR-rendered child components (especially <ideogram-webgpu-canvas> and
+    // <ideogram-jit-inspector>) to finish hydrating against the initial SSR store snapshot
+    // before mutating shared store signals with persisted client preferences or session state.
+    await this.#waitForChildHydration();
+    if (!this.isConnected) return;
+    this.#store.hydrateUiPreferences(prefs);
+    await this.#refreshWorkspaceStorage(true);
   }
 
   override disconnectedCallback(): void {
