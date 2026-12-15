@@ -28,14 +28,12 @@ import {
   type SharedPaletteItem,
   type StoredGenerationRecord,
   type StudioSurface,
-  saveCanvasUiPreferences,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
 import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
 } from '../theme/studio-theme.js';
-import { renderStudioIcon } from './studio-icons.js';
 
 export type ElementsSectionTab = 'generations' | 'elements' | 'colors' | 'styles' | 'backgrounds';
 type SurfaceFilter = 'all' | StudioSurface;
@@ -129,33 +127,25 @@ export class IdeogramGenerationsApp extends LitElement {
       position: sticky;
       inset-block-start: 0;
       z-index: 15;
+      flex: 0 0 2.75rem;
       block-size: 2.75rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0 0.875rem;
+      gap: 0.5rem;
+      padding: 0 0.65rem;
       border-block-end: 1px solid var(--en-color-line);
       background: var(--en-color-surface);
       box-sizing: border-box;
+      min-inline-size: 0;
     }
 
     .topbar-left,
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      min-inline-size: 0;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
       gap: 0.4rem;
-      font-size: 0.875rem;
-      font-weight: 700;
-      color: var(--en-color-text);
-      white-space: nowrap;
+      min-inline-size: 0;
     }
 
     .page-shell {
@@ -609,16 +599,6 @@ export class IdeogramGenerationsApp extends LitElement {
     this.records = records;
     this.paletteItems = paletteItems;
     this.canvases = canvases;
-  }
-
-  #cycleAppearance(): void {
-    const order: readonly StudioAppearancePreference[] = ['auto', 'dark', 'light'];
-    const idx = order.indexOf(this.appearance);
-    const next = order[(idx + 1) % order.length] ?? 'auto';
-    this.appearance = next;
-    applyStudioAppearanceInBrowser(next);
-    const prefs = loadCanvasUiPreferences();
-    saveCanvasUiPreferences({ ...prefs, appearance: next });
   }
 
   #surfaceLabel(surface: StudioSurface): string {
@@ -1606,22 +1586,10 @@ export class IdeogramGenerationsApp extends LitElement {
     return html`
       <header class="topbar">
         <div class="topbar-left">
-          <span class="brand">
-            ${renderStudioIcon('gallery')}
-            Ideogram Studio
-          </span>
           <ideogram-surface-nav active="elements"></ideogram-surface-nav>
         </div>
 
-        <div class="topbar-right">
-          <en-button
-            size="small"
-            variant="ghost"
-            @click=${() => this.#cycleAppearance()}
-          >
-            Theme: ${this.appearance}
-          </en-button>
-        </div>
+        <div class="topbar-right"></div>
       </header>
 
       <main class="page-shell">

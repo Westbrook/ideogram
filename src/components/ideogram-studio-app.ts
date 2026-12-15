@@ -73,101 +73,74 @@ export class IdeogramStudioApp extends LitElement {
       transform: translateY(0);
     }
 
-    .studio-header {
-      border-block-end: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
-      background: var(--en-color-surface, Canvas);
-    }
-
-    .studio-header-inner {
+    .topbar {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 15;
+      flex: 0 0 2.75rem;
+      block-size: 2.75rem;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
-      max-inline-size: 92rem;
-      margin-inline: auto;
-      padding: 1rem 1.5rem;
-    }
-
-    .title-block {
-      display: grid;
-      gap: 0.35rem;
-    }
-
-    .title-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .app-title {
-      margin: 0;
-      font-size: 1.3125rem;
-      font-weight: 650;
-      letter-spacing: -0.02em;
-      text-wrap: balance;
-    }
-
-    .app-subtitle {
-      margin: 0;
-      font-size: 0.875rem;
-      color: var(--en-color-text-muted, oklch(0.45 0 0));
-      text-wrap: pretty;
-    }
-
-    .header-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: 0.625rem;
-    }
-
-    .header-archive-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
       gap: 0.5rem;
+      padding: 0 0.65rem;
+      border-block-end: 1px solid var(--en-color-line);
+      background: var(--en-color-surface);
+      box-sizing: border-box;
+      min-inline-size: 0;
+    }
+
+    .topbar-left,
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      min-inline-size: 0;
     }
 
     .preset-picker {
-      min-inline-size: 17.5rem;
+      min-inline-size: 11rem;
+      max-inline-size: 16rem;
     }
 
-    .connection-pill {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding-block-end: 0.25rem;
-    }
-
-    .compare-canvas-link {
-      box-sizing: border-box;
+    .topbar en-select {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 0.35rem;
-      min-block-size: 2.375rem;
-      padding: 0.375rem 0.875rem;
-      border-radius: var(--en-radius-control, 8px);
-      border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.25));
-      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      color: var(--en-color-text, CanvasText);
-      font-size: 0.875rem;
-      font-weight: 600;
-      text-decoration: none;
-      transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+      margin: 0;
+      --en-field-gap: 0;
     }
 
-    @media (hover: hover) and (pointer: fine) {
-      .compare-canvas-link:hover {
-        background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.1));
+    .topbar en-select::part(field) {
+      gap: 0;
+      margin: 0;
+    }
+
+    .topbar en-select::part(label) {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      margin: 0;
+      padding: 0;
+    }
+
+    .sr-only {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      margin: 0;
+      padding: 0;
+    }
+
+    @media (max-width: 960px) {
+      .topbar-status-badge {
+        display: none;
       }
-    }
-
-    .compare-canvas-link:focus-visible {
-      outline: 2px solid var(--en-color-focus, Highlight);
-      outline-offset: 2px;
     }
 
     .workbench {
@@ -630,7 +603,7 @@ export class IdeogramStudioApp extends LitElement {
     const { modelsStatus, presetId } = snap;
 
     return html`
-      <header class="studio-header">
+      <header class="topbar">
         <button
           type="button"
           class="skip-link"
@@ -638,58 +611,53 @@ export class IdeogramStudioApp extends LitElement {
         >
           Skip to prompt builder
         </button>
-        <div class="studio-header-inner">
-          <div class="title-block">
-            <div class="title-row">
-              <h1 class="app-title">Ideogram 4.6 Dev Prompt &amp; Generation Studio</h1>
-              <en-badge variant=${modelsStatus.reachable ? 'success' : 'neutral'}>
-                ${
-                  modelsStatus.reachable
-                    ? `DiffusionBear Online · ${modelsStatus.baseUrl}`
-                    : `DiffusionBear Endpoint · ${modelsStatus.baseUrl}`
-                }
-              </en-badge>
-            </div>
-            <p class="app-subtitle">
-              Sequential JSON caption builder and form-based local DiffusionBear generation workbench.
-            </p>
-          </div>
 
-          <div class="header-controls">
-            <div class="header-archive-actions">
-              <en-button id="form-saved-prompts-trigger" variant="secondary" size="small">
-                <en-icon slot="prefix" name="file" size="inherit"></en-icon>
-                <span slot="label">
-                  Saved Prompts${this.savedPrompts.length > 0 ? ` (${this.savedPrompts.length})` : ''}
-                </span>
-              </en-button>
+        <div class="topbar-left">
+          <h1 class="sr-only">Ideogram 4.6 Dev Prompt &amp; Generation Studio</h1>
+          <ideogram-surface-nav active="form"></ideogram-surface-nav>
 
-              <en-button id="form-generations-archive-trigger" variant="secondary" size="small">
-                Generations${this.storedGenerations.length > 0 ? ` (${this.storedGenerations.length})` : ''}
-              </en-button>
+          <en-select
+            id="field-starter-preset"
+            class="preset-picker"
+            label="Load Scene Preset"
+            value=${presetId}
+            @en-change=${(event: Event) =>
+              observeAcceptedChange(
+                event,
+                (host: HTMLElement & { value: string }) => host.value,
+                (val) => this.#store.loadPreset(val),
+              )}
+          >
+            ${IDEOGRAM_STARTER_PRESETS.map(
+              (preset) => html`
+                <en-select-option value=${preset.id}>${preset.label}</en-select-option>
+              `,
+            )}
+          </en-select>
 
-              <ideogram-surface-nav active="form"></ideogram-surface-nav>
-            </div>
-            <div class="preset-picker">
-              <en-select
-                id="field-starter-preset"
-                label="Load Scene Preset"
-                value=${presetId}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => this.#store.loadPreset(val),
-                  )}
-              >
-                ${IDEOGRAM_STARTER_PRESETS.map(
-                  (preset) => html`
-                    <en-select-option value=${preset.id}>${preset.label}</en-select-option>
-                  `,
-                )}
-              </en-select>
-            </div>
-          </div>
+          <en-badge
+            class="topbar-status-badge"
+            variant=${modelsStatus.reachable ? 'success' : 'neutral'}
+          >
+            ${
+              modelsStatus.reachable
+                ? `DiffusionBear Online · ${modelsStatus.baseUrl}`
+                : `DiffusionBear Endpoint · ${modelsStatus.baseUrl}`
+            }
+          </en-badge>
+        </div>
+
+        <div class="topbar-right">
+          <en-button id="form-saved-prompts-trigger" variant="secondary" size="small">
+            <en-icon slot="prefix" name="file" size="inherit"></en-icon>
+            <span slot="label">
+              Saved Prompts${this.savedPrompts.length > 0 ? ` (${this.savedPrompts.length})` : ''}
+            </span>
+          </en-button>
+
+          <en-button id="form-generations-archive-trigger" variant="secondary" size="small">
+            Generations${this.storedGenerations.length > 0 ? ` (${this.storedGenerations.length})` : ''}
+          </en-button>
         </div>
       </header>
 

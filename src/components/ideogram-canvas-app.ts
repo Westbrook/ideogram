@@ -277,15 +277,16 @@ export class IdeogramCanvasApp extends LitElement {
 
     /* Top application bar: Document identity, history, coherency, view chrome, & primary Generate */
     .topbar {
-      flex: none;
+      flex: 0 0 var(--studio-panel-header-height);
+      block-size: var(--studio-panel-header-height);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.375rem;
-      min-block-size: 2.625rem;
-      padding: 0.25rem 0.5rem;
+      gap: 0.5rem;
+      padding: 0 0.65rem;
       border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface, Canvas);
+      box-sizing: border-box;
       min-inline-size: 0;
       --en-button-inline-padding: 0.375rem;
       --en-space-icon-label: 0.25rem;
@@ -296,7 +297,7 @@ export class IdeogramCanvasApp extends LitElement {
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: 0.4rem;
       min-inline-size: 0;
       flex-shrink: 0;
     }
@@ -809,6 +810,7 @@ export class IdeogramCanvasApp extends LitElement {
       font-size: 0.75rem;
     }
 
+    .sr-only,
     .sr-status {
       position: absolute;
       inline-size: 1px;
@@ -4817,10 +4819,8 @@ export class IdeogramCanvasApp extends LitElement {
         </button>
 
         <div class="topbar-left">
-          <h1 class="app-heading">Ideogram Canvas</h1>
+          <h1 class="sr-only">Ideogram Canvas</h1>
           <ideogram-surface-nav active="canvas"></ideogram-surface-nav>
-
-          <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
 
           <div
             class="action-cluster"
@@ -4860,13 +4860,11 @@ export class IdeogramCanvasApp extends LitElement {
             </en-button>
           </div>
 
-          <span class="bar-sep mobile-hide-chrome" aria-hidden="true"></span>
-
-          <div class="action-cluster mobile-hide-chrome" role="group" aria-label="Edit history">
+          <en-button-group class="mobile-hide-chrome" size="small" label="Edit history">
             <en-button
               id="undo-button"
-              variant="ghost"
-              size="small"
+              variant="secondary"
+              size="inherit"
               icon-only
               ?disabled=${!canUndo}
               @click=${() => this.#store.undo()}
@@ -4880,8 +4878,8 @@ export class IdeogramCanvasApp extends LitElement {
 
             <en-button
               id="redo-button"
-              variant="ghost"
-              size="small"
+              variant="secondary"
+              size="inherit"
               icon-only
               ?disabled=${!canRedo}
               @click=${() => this.#store.redo()}
@@ -4892,7 +4890,7 @@ export class IdeogramCanvasApp extends LitElement {
             <en-tooltip for="redo-button">
               <span slot="content">${redoLabel ? `Redo: ${redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}</span>
             </en-tooltip>
-          </div>
+          </en-button-group>
         </div>
 
         <div class="topbar-right">
