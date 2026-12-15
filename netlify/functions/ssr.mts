@@ -36,6 +36,8 @@ export const config: Config = {
     '/canvas.html',
     '/boards',
     '/boards.html',
+    '/elements',
+    '/elements.html',
     '/generations',
     '/generations.html',
   ],

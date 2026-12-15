@@ -88,6 +88,8 @@ export class IdeogramBoardCanvas extends LitElement {
     runStates: { attribute: false },
     validations: { attribute: false },
     advisories: { attribute: false },
+    highlightedArtboardIds: { attribute: false },
+    highlightedElementIds: { attribute: false },
     marqueeRect: { state: true },
     spaceHeld: { state: true },
   };
@@ -102,6 +104,8 @@ export class IdeogramBoardCanvas extends LitElement {
   declare runStates: Readonly<Record<string, ArtboardRunState>>;
   declare validations: Readonly<Record<string, PromptValidationResult>>;
   declare advisories: Readonly<Record<string, readonly PromptCoherencyAdvisory[]>>;
+  declare highlightedArtboardIds: readonly string[];
+  declare highlightedElementIds: readonly string[];
   declare marqueeRect: {
     readonly left: number;
     readonly top: number;
@@ -131,6 +135,8 @@ export class IdeogramBoardCanvas extends LitElement {
     this.runStates = {};
     this.validations = {};
     this.advisories = {};
+    this.highlightedArtboardIds = [];
+    this.highlightedElementIds = [];
     this.marqueeRect = null;
     this.spaceHeld = false;
   }
@@ -188,9 +194,27 @@ export class IdeogramBoardCanvas extends LitElement {
       transition: opacity 160ms ease, filter 160ms ease;
     }
 
-    .artboard[data-search-dimmed='true'] {
+    .artboard[data-search-dimmed='true'],
+    .artboard[data-usage-dimmed='true'] {
       opacity: 0.32;
       filter: saturate(0.35);
+    }
+
+    .artboard[data-usage-highlighted='true'] .artboard-frame {
+      box-shadow:
+        0 0 0 3px var(--en-color-action),
+        0 0 24px color-mix(in srgb, var(--en-color-action) 38%, transparent);
+    }
+
+    .bbox-item[data-usage-highlighted='true'] {
+      border-color: var(--en-color-action);
+      background: color-mix(in srgb, var(--en-color-action) 26%, transparent);
+      box-shadow: 0 0 0 2px var(--en-color-surface-raised), 0 0 0 4px var(--en-color-action);
+      z-index: 4;
+    }
+
+    .artboard-scene-hint ideogram-color-strip {
+      pointer-events: auto;
     }
 
     .artboard[data-search-matched='true'] .artboard-frame {
@@ -906,7 +930,10 @@ export class IdeogramBoardCanvas extends LitElement {
     const matchInfo = hasActiveSearch ? this.search.resultsByArtboardId[ab.id] : undefined;
     const isMatched = Boolean(matchInfo?.matched);
     const isDimmed = hasActiveSearch && !isMatched;
-    const palette = ab.draft.caption.colorPalette.slice(0, 6);
+    const hasUsageHighlight = this.highlightedArtboardIds.length > 0;
+    const isUsageHighlighted = this.highlightedArtboardIds.includes(ab.id);
+    const isUsageDimmed = hasUsageHighlight && !isUsageHighlighted;
+    const palette = ab.draft.caption.colorPalette.slice(0, 8);
 
     return html`
       <div
@@ -917,6 +944,8 @@ export class IdeogramBoardCanvas extends LitElement {
         data-selected=${isSelected ? 'true' : 'false'}
         data-search-matched=${isMatched ? 'true' : 'false'}
         data-search-dimmed=${isDimmed ? 'true' : 'false'}
+        data-usage-highlighted=${isUsageHighlighted ? 'true' : 'false'}
+        data-usage-dimmed=${isUsageDimmed ? 'true' : 'false'}
         aria-label=${`Artboard ${ab.title}, ${ab.draft.generation.width} by ${ab.draft.generation.height}, ${ab.draft.caption.elements.length} elements${isSelected ? ', selected' : ''}`}
         style="left:${ab.x}px;top:${ab.y}px;width:${dims.width}px;"
         @keydown=${(e: KeyboardEvent) => this.#onArtboardKeyDown(ab, e)}
@@ -989,6 +1018,9 @@ export class IdeogramBoardCanvas extends LitElement {
                     const elSelected =
                       this.selectedElementRef?.artboardId === ab.id &&
                       this.selectedElementRef?.elementId === el.id;
+                    const elUsageHighlighted = this.highlightedElementIds.includes(
+                      `${ab.id}:${el.id}`,
+                    );
                     const label = summarizeElementLabel(el, idx);
                     return html`
                       <div
@@ -997,6 +1029,7 @@ export class IdeogramBoardCanvas extends LitElement {
                         data-element-id=${el.id}
                         data-type=${el.type}
                         data-selected=${elSelected ? 'true' : 'false'}
+                        data-usage-highlighted=${elUsageHighlighted ? 'true' : 'false'}
                         data-has-image=${ab.latestImageUrl ? 'true' : 'false'}
                         style="top:${yMin / 10}%;left:${xMin / 10}%;width:${(xMax - xMin) / 10}%;height:${(yMax - yMin) / 10}%;"
                         @pointerdown=${(e: PointerEvent) =>
@@ -1040,9 +1073,11 @@ export class IdeogramBoardCanvas extends LitElement {
                   ${
                     palette.length > 0
                       ? html`
-                        <div class="palette-ribbon" aria-hidden="true">
-                          ${palette.map((hex) => html`<span style="background:${hex}"></span>`)}
-                        </div>
+                        <ideogram-color-strip
+                          size="thin"
+                          label=${`${ab.title} color palette`}
+                          .colors=${palette}
+                        ></ideogram-color-strip>
                       `
                       : nothing
                   }

@@ -282,22 +282,51 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
   await page.locator('[data-outline-artboard-id="ab_starter_ceramics"]').click();
   await page.locator('#save-colors-palette-btn').click();
 
-  // Open Shared Palette tab and apply saved colors to Artboard 2
+  // Verify icon-only Undo/Redo buttons & shared surface nav exist on Boards
+  await expect(page.locator('ideogram-surface-nav a[data-surface="boards"]')).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.locator('#boards-undo-btn')).toBeVisible();
+  await expect(page.locator('#boards-redo-btn')).toBeVisible();
+
+  // Open Shared Palette tab, verify Highlight Usage toggle, and apply saved colors to Artboard 2
   await page.locator('#left-tab-palette').click();
   await page.locator('[data-outline-artboard-id="ab_starter_poster"]').waitFor({ state: 'hidden' });
-  await page.locator('[data-artboard-header="ab_starter_poster"]').click();
   const savedColorCard = page
     .locator('ideogram-asset-palette [data-palette-kind="color-palette"]')
     .first();
   await expect(savedColorCard).toBeVisible();
+  await expect(savedColorCard.locator('[data-highlight-usage]')).toBeVisible();
+  await savedColorCard.locator('[data-highlight-usage]').click();
+  await expect(page.locator('[data-testid="palette-usage-banner"]')).toBeVisible();
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_ceramics"]')).toHaveAttribute(
+    'data-usage-highlighted',
+    'true',
+  );
+  await savedColorCard.locator('[data-highlight-usage]').click();
+  await expect(page.locator('[data-testid="palette-usage-banner"]')).toBeHidden();
+
+  await page.locator('[data-artboard-header="ab_starter_poster"]').click();
   await savedColorCard.locator('[data-primary-apply]').click();
 
+  // Verify Add Artboard dialog creates a Blank Artboard cleanly
+  await page.locator('#stage-add-artboard-btn').click();
+  await expect(page.locator('#add-artboard-dialog')).toHaveAttribute('open', '');
+  await page.locator('#add-artboard-title-input input').fill('Blank Concept Board');
+  await page.locator('#confirm-add-artboard-btn').click();
+  await expect(page.locator('.artboard')).toHaveCount(4);
+  // Undo adding the blank artboard via icon Undo button
+  await page.locator('#boards-undo-btn').click();
+  await expect(page.locator('.artboard')).toHaveCount(3);
+
   // 2. AI Remix creates a new artboard via Ollama qwen4:latest
+  await page.locator('[data-artboard-header="ab_starter_poster"]').click();
   await page.locator('#jit-remix-artboard-btn').click();
   await expect(page.locator('.artboard')).toHaveCount(4);
   expect(ollamaChatRequests.length).toBeGreaterThanOrEqual(1);
 
-  // 3. System 1 Semantic Search highlights and filters matching artboards
+  // 3. System 1 Semantic Search highlights, labels Select N Matches clearly, and filters matching artboards
   const searchInput = page.locator('#board-search-input input');
   await searchInput.fill('neon');
   await searchInput.press('Enter');
@@ -310,6 +339,7 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
     'data-search-dimmed',
     'true',
   );
+  await expect(page.locator('#board-search-select-matches')).toContainText('Select 1 Match');
   expect(ollamaSystemOneRequests.length).toBeGreaterThanOrEqual(1);
 
   // Toggle Filter mode -> hides non-matching artboards
@@ -369,39 +399,47 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
   await page.locator('#left-tab-palette').click();
   await expect(page.locator('ideogram-asset-palette [data-palette-item-id]').first()).toBeVisible();
 
-  // 6. Navigate to Standalone Generations Gallery (/generations) and verify provenance & initially hidden metadata
-  await page.goto(`${studioServer.url}/generations`, { waitUntil: 'networkidle' });
+  // 6. Navigate to Standalone Elements Hub (/elements) and verify 5 tabs + <en-drawer> provenance & reverse provenance
+  await page.goto(`${studioServer.url}/elements`, { waitUntil: 'networkidle' });
   await expect(page.locator('ideogram-generations-app')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Elements' })).toBeVisible();
 
   const cards = page.locator('article.gen-card');
   await expect(cards).toHaveCount(2);
 
-  // Metadata accordion MUST be initially hidden/closed
-  const firstAccordionItem = cards.first().locator('en-accordion-item');
-  await expect(firstAccordionItem).not.toHaveAttribute('open', '');
-  await expect(cards.first().locator('.metadata-panel')).not.toBeVisible();
+  // Provenance drawer MUST be initially closed
+  const drawer = page.locator('#element-provenance-drawer');
+  await expect(drawer).not.toHaveAttribute('open', '');
 
-  // Expand metadata disclosure on the Risograph Jazz Poster generation (which used Shared Palette colors)
+  // Open <en-drawer> provenance on Risograph Jazz Poster generation
   const posterCard = page.locator('article.gen-card', { hasText: 'Risograph Jazz Poster' });
   await expect(posterCard).toBeVisible();
-  await posterCard.getByText('Details, Provenance & Palette').click();
+  await posterCard.locator('[data-open-provenance]').click();
 
-  await expect(posterCard.locator('.metadata-panel')).toBeVisible();
-  await expect(posterCard.locator('.metadata-panel')).toContainText('Multi-Canvas');
-  await expect(posterCard.locator('.metadata-panel')).toContainText('Campaign Exploration Board');
-  await expect(posterCard.locator('.metadata-panel')).toContainText('Risograph Jazz Poster');
-  await expect(posterCard.locator('.metadata-panel')).toContainText(
-    'Ceramics Workbench Hero Colors',
-  );
-  await expect(posterCard.locator('.metadata-panel')).toContainText('· Palette');
+  await expect(drawer).toHaveAttribute('open', '');
+  await expect(drawer).toContainText('Multi-Canvas');
+  await expect(drawer).toContainText('Campaign Exploration Board');
+  await expect(drawer).toContainText('Risograph Jazz Poster');
+  await expect(drawer).toContainText('Ceramics Workbench Hero Colors');
 
-  // Deep link back to source canvas & artboard exists
-  const deepLink = posterCard.locator('a.provenance-link', { hasText: 'Jump to Artboard' });
+  // Deep link back to source canvas & artboard exists inside the drawer
+  const deepLink = drawer.locator('a.provenance-link', { hasText: 'Jump to Artboard' });
   const href = await deepLink.getAttribute('href');
   expect(href?.startsWith('/boards?canvasId=')).toBe(true);
   expect(href?.includes('artboardId=ab_starter_poster')).toBe(true);
 
-  // Accessibility check on /generations
+  // Close drawer, switch to Colors tab, and verify reverse provenance back to canvases & artboards
+  await page.keyboard.press('Escape');
+  await page.locator('[data-elements-tab="colors"]').click();
+  const colorCard = page.locator('article.asset-card[data-asset-kind="color-palette"]').first();
+  await expect(colorCard).toBeVisible();
+  await colorCard.locator('[data-open-provenance]').click();
+  await expect(drawer).toHaveAttribute('open', '');
+  await expect(drawer).toContainText('Used In Canvases & Artboards');
+  await expect(drawer).toContainText('Open Board');
+  await page.keyboard.press('Escape');
+
+  // Accessibility check on /elements
   const axeGen = await new AxeBuilder({ page }).analyze();
   expect(axeGen.violations).toEqual([]);
 });

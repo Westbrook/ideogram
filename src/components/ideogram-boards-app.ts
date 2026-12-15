@@ -15,6 +15,7 @@
  */
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
+import { extractDominantHexPaletteFromImageUrl } from '../canvas/palette-extractor.js';
 import { parseIdeogramFormData, serializeDraftToFormData } from '../form/ideogram-form-codec.js';
 import {
   ASPECT_RATIO_PRESETS,
@@ -45,7 +46,7 @@ import {
   type IdeogramBoardsSnapshot,
   IdeogramBoardsStore,
 } from '../state/ideogram-boards-store.js';
-import { IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
+import { createBlankStructuredDraft, IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
   archiveGenerationToStorage,
@@ -95,6 +96,8 @@ interface ContextMenuState {
   readonly detail: BoardContextMenuDetail | null;
 }
 
+type AddArtboardMode = 'blank' | 'artboard' | 'prompt' | 'image' | 'preset';
+
 export class IdeogramBoardsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
@@ -115,6 +118,16 @@ export class IdeogramBoardsApp extends LitElement {
     pendingBatchGenerateIds: { state: true },
     llmConfirmReasons: { state: true },
     statusToast: { state: true },
+    highlightedPaletteItemId: { state: true },
+    addArtboardMode: { state: true },
+    addArtboardTitle: { state: true },
+    addArtboardSourceId: { state: true },
+    addArtboardPromptText: { state: true },
+    addArtboardUseAiExpand: { state: true },
+    addArtboardPresetId: { state: true },
+    addArtboardImageUrl: { state: true },
+    addArtboardImageColors: { state: true },
+    addArtboardBusy: { state: true },
   };
 
   declare bootstrap?: IdeogramBoardsInitialBootstrap;
@@ -135,6 +148,16 @@ export class IdeogramBoardsApp extends LitElement {
   declare pendingBatchGenerateIds: readonly string[];
   declare llmConfirmReasons: readonly string[];
   declare statusToast: string | null;
+  declare highlightedPaletteItemId: string | null;
+  declare addArtboardMode: AddArtboardMode;
+  declare addArtboardTitle: string;
+  declare addArtboardSourceId: string;
+  declare addArtboardPromptText: string;
+  declare addArtboardUseAiExpand: boolean;
+  declare addArtboardPresetId: string;
+  declare addArtboardImageUrl: string;
+  declare addArtboardImageColors: readonly string[];
+  declare addArtboardBusy: boolean;
 
   #store: IdeogramBoardsStore;
   #observer: SignalController<IdeogramBoardsSnapshot>;
@@ -169,6 +192,16 @@ export class IdeogramBoardsApp extends LitElement {
     this.pendingBatchGenerateIds = [];
     this.llmConfirmReasons = [];
     this.statusToast = null;
+    this.highlightedPaletteItemId = null;
+    this.addArtboardMode = 'blank';
+    this.addArtboardTitle = '';
+    this.addArtboardSourceId = '';
+    this.addArtboardPromptText = '';
+    this.addArtboardUseAiExpand = true;
+    this.addArtboardPresetId = 'ceramics-studio';
+    this.addArtboardImageUrl = '';
+    this.addArtboardImageColors = [];
+    this.addArtboardBusy = false;
   }
 
   static override styles = css`
@@ -214,44 +247,29 @@ export class IdeogramBoardsApp extends LitElement {
       justify-content: center;
     }
 
-    .surface-nav {
+    .topbar-icon-group {
       display: inline-flex;
       align-items: center;
-      gap: 0.15rem;
-      padding: 0.15rem;
-      border-radius: var(--en-radius-control, 0.3125rem);
-      background: var(--en-color-surface-subtle);
-      border: 1px solid var(--en-color-line);
-      flex: 0 0 auto;
-    }
-
-    .surface-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.2rem 0.5rem;
-      border-radius: calc(var(--en-radius-control, 0.3125rem) - 1px);
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--en-color-text-muted);
-      text-decoration: none;
-      white-space: nowrap;
-    }
-
-    .surface-link:hover {
-      color: var(--en-color-text);
-      background: color-mix(in srgb, var(--en-color-text) 6%, transparent);
-    }
-
-    .surface-link[aria-current='page'] {
-      color: var(--en-color-text);
-      background: var(--en-color-surface-raised);
-      box-shadow: 0 1px 2px color-mix(in srgb, #000 10%, transparent);
+      gap: 0.125rem;
     }
 
     .canvas-picker {
       min-inline-size: 10rem;
       max-inline-size: 14rem;
+    }
+
+    .topbar en-select,
+    .topbar en-text-field {
+      display: inline-flex;
+      align-items: center;
+      margin: 0;
+      --en-field-gap: 0;
+    }
+
+    .topbar en-select::part(field),
+    .topbar en-text-field::part(field) {
+      gap: 0;
+      margin: 0;
     }
 
     .topbar en-select::part(label),
@@ -263,6 +281,41 @@ export class IdeogramBoardsApp extends LitElement {
       clip-path: inset(50%);
       white-space: nowrap;
       margin: 0;
+      padding: 0;
+    }
+
+    .inline-field-action-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 0.45rem;
+    }
+
+    .usage-highlight-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.35rem 0.7rem;
+      border-block-end: 1px solid var(--en-color-line);
+      background: color-mix(in srgb, var(--en-color-action) 10%, var(--en-color-surface));
+      font-size: 0.75rem;
+      color: var(--en-color-text);
+    }
+
+    .add-mode-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+    }
+
+    .image-preview-thumb {
+      max-inline-size: 100%;
+      max-block-size: 160px;
+      object-fit: contain;
+      border-radius: var(--en-radius-control, 0.3125rem);
+      border: 1px solid var(--en-color-line);
+      background: var(--en-color-surface-subtle);
     }
 
     .search-cluster {
@@ -276,6 +329,12 @@ export class IdeogramBoardsApp extends LitElement {
     .search-input-wrap {
       flex: 1 1 12rem;
       min-inline-size: 8rem;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input-wrap en-text-field {
+      inline-size: 100%;
     }
 
     .workspace {
@@ -1747,6 +1806,19 @@ export class IdeogramBoardsApp extends LitElement {
         return await this.#pollArtboardJob(artboardId, ab, payload.jobId, validation);
       }
 
+      if (payload.status === 'compiled') {
+        this.#store.setArtboardRunState(artboardId, {
+          phase: 'done',
+          jobId: null,
+          progress: 1,
+          errorMessage: null,
+        });
+        this.#showToast(
+          `Compiled "${ab.title}" (${ab.draft.operation}) — switch to Generate to render pixels.`,
+        );
+        return true;
+      }
+
       this.#store.setArtboardRunState(artboardId, {
         phase: 'done',
         jobId: null,
@@ -1853,13 +1925,20 @@ export class IdeogramBoardsApp extends LitElement {
     introspection: IdeogramIntrospectionPackage,
   ): Promise<void> {
     const provenance = this.#store.buildProvenanceForArtboard(artboardId);
-    const archived = await archiveGenerationToStorage(
-      introspection,
-      draftAtSubmission,
-      'boards',
-      provenance,
-    );
-    const displayUrl = archived.imageDataUrl || introspection.imageUrl;
+    let displayUrl = introspection.imageUrl;
+    try {
+      const archived = await archiveGenerationToStorage(
+        introspection,
+        draftAtSubmission,
+        'boards',
+        provenance,
+      );
+      if (archived.imageDataUrl) {
+        displayUrl = archived.imageDataUrl;
+      }
+    } catch {
+      // Never block rendering the generated image onto the artboard if archival fails.
+    }
     this.#store.recordArtboardGeneration(artboardId, introspection, displayUrl);
     this.#store.setArtboardRunState(artboardId, {
       phase: 'done',
@@ -1867,6 +1946,292 @@ export class IdeogramBoardsApp extends LitElement {
       progress: 1,
       errorMessage: null,
     });
+  }
+
+  // ---- Palette Usage Tracking & Highlighting ----
+
+  #computePaletteUsage(snap: IdeogramBoardsSnapshot): {
+    readonly usageByItemId: Readonly<Record<string, readonly string[]>>;
+    readonly highlightedArtboardIds: readonly string[];
+    readonly highlightedElementIds: readonly string[];
+    readonly highlightedItemName: string | null;
+  } {
+    const usageByItemId: Record<string, string[]> = {};
+    const elementMatchesByItemId: Record<string, string[]> = {};
+    const artboards = snap.activeCanvas.artboards;
+
+    for (const entry of snap.livePaletteEntries) {
+      const { item } = entry;
+      const abIds = new Set<string>();
+      const elKeys = new Set<string>();
+
+      for (const ab of artboards) {
+        const directTracked =
+          ab.paletteItemIds.includes(item.id) || item.origin.artboardId === ab.id;
+        if (item.kind === 'element') {
+          for (const el of ab.draft.caption.elements) {
+            const matchedEl =
+              el.sourcePaletteItemId === item.id ||
+              (item.origin.artboardId === ab.id &&
+                item.element.desc === el.desc &&
+                item.element.type === el.type) ||
+              (item.element.desc.trim().length > 0 &&
+                el.desc.trim() === item.element.desc.trim() &&
+                el.type === item.element.type);
+            if (matchedEl) {
+              abIds.add(ab.id);
+              elKeys.add(`${ab.id}:${el.id}`);
+            }
+          }
+          if (directTracked) abIds.add(ab.id);
+        } else if (item.kind === 'color-palette') {
+          const itemColors = new Set(item.colors.map((c) => c.toUpperCase()));
+          const abColors = ab.draft.caption.colorPalette.map((c) => c.toUpperCase());
+          const shared = abColors.some((c) => itemColors.has(c));
+          if (directTracked || (itemColors.size > 0 && shared)) {
+            abIds.add(ab.id);
+          }
+        } else if (item.kind === 'style') {
+          const sameStyle =
+            ab.draft.caption.styleBranch === item.styleBranch &&
+            ab.draft.caption.medium.trim() === item.medium.trim() &&
+            ab.draft.caption.aesthetics.trim() === item.aesthetics.trim();
+          if (directTracked || (item.medium.trim().length > 0 && sameStyle)) {
+            abIds.add(ab.id);
+          }
+        } else if (item.kind === 'background') {
+          const sameBg =
+            item.background.trim().length > 0 &&
+            ab.draft.caption.background.trim() === item.background.trim();
+          if (directTracked || sameBg) {
+            abIds.add(ab.id);
+          }
+        }
+      }
+
+      if (abIds.size > 0) {
+        usageByItemId[item.id] = Array.from(abIds);
+      }
+      if (elKeys.size > 0) {
+        elementMatchesByItemId[item.id] = Array.from(elKeys);
+      }
+    }
+
+    const activeId = this.highlightedPaletteItemId;
+    if (!activeId || !usageByItemId[activeId]) {
+      return {
+        usageByItemId,
+        highlightedArtboardIds: [],
+        highlightedElementIds: [],
+        highlightedItemName: null,
+      };
+    }
+
+    const activeEntry = snap.livePaletteEntries.find((e) => e.item.id === activeId);
+    return {
+      usageByItemId,
+      highlightedArtboardIds: usageByItemId[activeId] ?? [],
+      highlightedElementIds: elementMatchesByItemId[activeId] ?? [],
+      highlightedItemName: activeEntry?.item.name ?? 'Palette Asset',
+    };
+  }
+
+  #togglePaletteUsageHighlight(item: SharedPaletteItem): void {
+    if (this.highlightedPaletteItemId === item.id) {
+      this.highlightedPaletteItemId = null;
+      this.#store.announce('Cleared palette usage highlight.');
+      return;
+    }
+    this.highlightedPaletteItemId = item.id;
+    this.#store.announce(`Highlighting artboards using "${item.name}".`);
+  }
+
+  // ---- Add Artboard Create-From Workflow ----
+
+  #openAddArtboardDialog(defaultMode: AddArtboardMode = 'blank'): void {
+    const snap = this.#store.snapshot.get();
+    this.addArtboardMode = defaultMode;
+    this.addArtboardTitle = `Artboard ${snap.activeCanvas.artboards.length + 1}`;
+    this.addArtboardSourceId = snap.primaryArtboard?.id ?? snap.activeCanvas.artboards[0]?.id ?? '';
+    this.addArtboardPromptText = '';
+    this.addArtboardUseAiExpand = true;
+    this.addArtboardPresetId = 'ceramics-studio';
+    this.addArtboardImageUrl = '';
+    this.addArtboardImageColors = [];
+    this.addArtboardBusy = false;
+    this.#openDialog('add-artboard-dialog');
+  }
+
+  async #handleAddArtboardImageFile(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error('Could not read image file.'));
+      reader.readAsDataURL(file);
+    }).catch(() => '');
+    if (!dataUrl) return;
+    this.addArtboardImageUrl = dataUrl;
+    if (!this.addArtboardTitle.trim() || this.addArtboardTitle.startsWith('Artboard ')) {
+      this.addArtboardTitle = file.name.replace(/\.[^.]+$/, '') || 'Image Artboard';
+    }
+    try {
+      this.addArtboardImageColors = await extractDominantHexPaletteFromImageUrl(dataUrl, 6);
+    } catch {
+      this.addArtboardImageColors = [];
+    }
+  }
+
+  async #selectGenerationForAddArtboard(imageUrl: string, titleHint: string): Promise<void> {
+    this.addArtboardImageUrl = imageUrl;
+    if (
+      titleHint &&
+      (!this.addArtboardTitle.trim() || this.addArtboardTitle.startsWith('Artboard '))
+    ) {
+      this.addArtboardTitle = `${titleHint} Copy`;
+    }
+    try {
+      this.addArtboardImageColors = await extractDominantHexPaletteFromImageUrl(imageUrl, 6);
+    } catch {
+      this.addArtboardImageColors = [];
+    }
+  }
+
+  async #confirmAddArtboard(): Promise<void> {
+    if (this.addArtboardBusy) return;
+    const snap = this.#store.snapshot.get();
+    const title =
+      this.addArtboardTitle.trim() || `Artboard ${snap.activeCanvas.artboards.length + 1}`;
+
+    if (this.addArtboardMode === 'blank') {
+      const blankDraft = createBlankStructuredDraft();
+      this.#store.addArtboard({ title, draft: blankDraft });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Added blank artboard "${title}".`);
+      return;
+    }
+
+    if (this.addArtboardMode === 'artboard') {
+      const source =
+        snap.activeCanvas.artboards.find((a) => a.id === this.addArtboardSourceId) ??
+        snap.activeCanvas.artboards[0];
+      if (!source) {
+        this.#store.addArtboard({ title, draft: createBlankStructuredDraft() });
+      } else {
+        this.#store.addArtboard({
+          title: title || `${source.title} Copy`,
+          draft: structuredClone(source.draft),
+          tags: [...source.tags],
+          latestImageUrl: source.latestImageUrl,
+        });
+      }
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Created artboard "${title}" from existing artboard.`);
+      return;
+    }
+
+    if (this.addArtboardMode === 'preset') {
+      this.#store.addArtboard({ title, presetId: this.addArtboardPresetId });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Added starter artboard "${title}".`);
+      return;
+    }
+
+    if (this.addArtboardMode === 'image') {
+      const base = createBlankStructuredDraft();
+      const draft: IdeogramFormDraft = {
+        ...base,
+        caption: {
+          ...base.caption,
+          highLevelDescription: `Visual composition inspired by "${title}".`,
+          colorPalette: [...this.addArtboardImageColors],
+        },
+      };
+      this.#store.addArtboard({
+        title,
+        draft,
+        latestImageUrl: this.addArtboardImageUrl || null,
+      });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(
+        this.addArtboardImageColors.length > 0
+          ? `Created "${title}" from image with ${this.addArtboardImageColors.length} extracted colors.`
+          : `Created "${title}" from image.`,
+      );
+      return;
+    }
+
+    // Mode: 'prompt'
+    const rawIdea = this.addArtboardPromptText.trim();
+    if (!rawIdea) {
+      this.#showToast('Enter a prompt idea first.');
+      return;
+    }
+
+    if (!this.addArtboardUseAiExpand) {
+      const base = createBlankStructuredDraft();
+      const draft: IdeogramFormDraft = {
+        ...base,
+        caption: {
+          ...base.caption,
+          highLevelDescription: rawIdea,
+        },
+      };
+      this.#store.addArtboard({ title, draft });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Added artboard "${title}" from prompt.`);
+      return;
+    }
+
+    this.addArtboardBusy = true;
+    try {
+      const res = await fetch('/api/ollama/expand-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: rawIdea }),
+      });
+      const data = (await res.json()) as {
+        readonly draft?: IdeogramFormDraft;
+        readonly error?: string;
+      };
+      if (!res.ok || !data.draft) {
+        const base = createBlankStructuredDraft();
+        this.#store.addArtboard({
+          title,
+          draft: { ...base, caption: { ...base.caption, highLevelDescription: rawIdea } },
+        });
+        this.#persistActiveCanvasDebounced();
+        this.#closeDialog('add-artboard-dialog');
+        this.#showToast(
+          data.error
+            ? `Added artboard with raw prompt (AI expand unavailable: ${data.error}).`
+            : `Added artboard "${title}" with prompt.`,
+        );
+        return;
+      }
+      this.#store.addArtboard({ title, draft: data.draft });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Expanded prompt with AI and added "${title}".`);
+    } catch {
+      const base = createBlankStructuredDraft();
+      this.#store.addArtboard({
+        title,
+        draft: { ...base, caption: { ...base.caption, highLevelDescription: rawIdea } },
+      });
+      this.#persistActiveCanvasDebounced();
+      this.#closeDialog('add-artboard-dialog');
+      this.#showToast(`Added artboard "${title}" with raw prompt (AI offline).`);
+    } finally {
+      this.addArtboardBusy = false;
+    }
   }
 
   // ---- Raw JSON Edit & Re-Hydration ----
@@ -1914,7 +2279,10 @@ export class IdeogramBoardsApp extends LitElement {
 
   // ---- Render Helpers ----
 
-  #renderLeftPanel(snap: IdeogramBoardsSnapshot): TemplateResult {
+  #renderLeftPanel(
+    snap: IdeogramBoardsSnapshot,
+    usageByItemId: Readonly<Record<string, readonly string[]>>,
+  ): TemplateResult {
     const { uiPrefs, activeCanvas, selectedArtboardIds, artboardValidations, search } = snap;
     if (uiPrefs.leftPanelMode === 'rail') {
       return html`
@@ -2005,10 +2373,7 @@ export class IdeogramBoardsApp extends LitElement {
                     id="outline-add-artboard-btn"
                     size="small"
                     variant="primary"
-                    @click=${() => {
-                      this.#store.addArtboard();
-                      this.#persistActiveCanvasDebounced();
-                    }}
+                    @click=${() => this.#openAddArtboardDialog('blank')}
                   >
                     ${renderStudioIcon('plus', { slot: 'prefix' })}
                     Artboard
@@ -2087,8 +2452,13 @@ export class IdeogramBoardsApp extends LitElement {
                   .targetCount=${selectedArtboardIds.length}
                   .targetLabel=${targetLabel}
                   .canSendToNewCanvas=${true}
+                  .usageByItemId=${usageByItemId}
+                  .highlightedItemId=${this.highlightedPaletteItemId}
                   @palette-apply=${(e: CustomEvent<{ readonly item: SharedPaletteItem }>) =>
                     void this.#handlePaletteApply(e.detail.item)}
+                  @palette-highlight-usage=${(
+                    e: CustomEvent<{ readonly item: SharedPaletteItem }>,
+                  ) => this.#togglePaletteUsageHighlight(e.detail.item)}
                   @palette-save-live=${(e: CustomEvent<{ readonly item: SharedPaletteItem }>) =>
                     void this.#handlePaletteSaveLive(e.detail.item)}
                   @palette-send-new-canvas=${(
@@ -3284,37 +3654,36 @@ export class IdeogramBoardsApp extends LitElement {
               `
           }
 
-          <div class="swatch-list">
-            ${draft.caption.colorPalette.map(
-              (hex, idx) => html`
-                <button
-                  type="button"
-                  class="swatch-chip-btn"
-                  title=${`Remove ${hex}`}
-                  @click=${() => {
+          ${
+            draft.caption.colorPalette.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  removable
+                  label="Artboard color palette (click to copy, Shift+Click to remove)"
+                  .colors=${draft.caption.colorPalette}
+                  @color-strip-copy=${(e: CustomEvent<{ readonly hex: string }>) =>
+                    this.#showToast(`Copied ${e.detail.hex} to clipboard.`)}
+                  @color-strip-remove=${(e: CustomEvent<{ readonly index: number }>) => {
                     this.#store.updateArtboardDraft(artboard.id, 'Remove color', (d) => ({
                       ...d,
                       caption: {
                         ...d.caption,
-                        colorPalette: d.caption.colorPalette.filter((_, i) => i !== idx),
+                        colorPalette: d.caption.colorPalette.filter((_, i) => i !== e.detail.index),
                       },
                     }));
                     this.#persistActiveCanvasDebounced();
                   }}
-                >
-                  <span class="swatch-dot" style="background:${hex}"></span>
-                  <span>${hex} ×</span>
-                </button>
-              `,
-            )}
-          </div>
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
 
-          <div class="btn-row">
+          <div class="inline-field-action-row">
             <en-text-field
               size="small"
               label="Add hex color"
               placeholder="#C87B2E"
-              style="flex:1 1 7rem;"
               .value=${this.newColorHex}
               @en-input=${(e: Event) =>
                 observeLiveDraftInput(e, (val) => {
@@ -3768,6 +4137,7 @@ export class IdeogramBoardsApp extends LitElement {
     const { activeCanvas, selectedArtboardIds, search, uiPrefs } = snap;
     const matchCount = Object.values(search.resultsByArtboardId).filter((r) => r.matched).length;
     const hasSearchQuery = search.query.trim().length > 0;
+    const paletteUsage = this.#computePaletteUsage(snap);
     const generateLabel =
       selectedArtboardIds.length > 1
         ? `Generate Selected (${selectedArtboardIds.length})`
@@ -3777,12 +4147,7 @@ export class IdeogramBoardsApp extends LitElement {
       <header class="topbar">
         <div class="topbar-left">
           <h1 class="sr-only">Ideogram Multi-Canvas Studio</h1>
-          <nav class="surface-nav" aria-label="Studio surfaces">
-            <a class="surface-link" href="/">Form</a>
-            <a class="surface-link" href="/canvas">Canvas</a>
-            <a class="surface-link" href="/boards" aria-current="page">Boards</a>
-            <a class="surface-link" href="/generations">Generations</a>
-          </nav>
+          <ideogram-surface-nav active="boards"></ideogram-surface-nav>
 
           <en-select
             id="canvas-switcher-select"
@@ -3850,11 +4215,20 @@ export class IdeogramBoardsApp extends LitElement {
                         <en-button
                           id="board-search-select-matches"
                           size="small"
-                          variant="ghost"
+                          variant="secondary"
                           ?disabled=${matchCount === 0}
+                          title=${
+                            matchCount > 0
+                              ? `Select all ${matchCount} matching artboard${matchCount === 1 ? '' : 's'} on the canvas`
+                              : 'No matching artboards to select'
+                          }
                           @click=${() => this.#store.selectMatchingArtboards()}
                         >
-                          ${matchCount} match${matchCount === 1 ? '' : 'es'}
+                          ${
+                            matchCount > 0
+                              ? `Select ${matchCount} Match${matchCount === 1 ? '' : 'es'}`
+                              : '0 Matches'
+                          }
                         </en-button>
                       `
                       : nothing
@@ -3875,30 +4249,46 @@ export class IdeogramBoardsApp extends LitElement {
         </div>
 
         <div class="topbar-right">
-          <en-button
-            size="small"
-            variant="ghost"
-            ?disabled=${!snap.canUndo}
-            title=${snap.undoLabel ? `Undo: ${snap.undoLabel}` : 'Nothing to undo'}
-            @click=${() => {
-              this.#store.undo();
-              this.#persistActiveCanvasDebounced();
-            }}
-          >
-            Undo
-          </en-button>
-          <en-button
-            size="small"
-            variant="ghost"
-            ?disabled=${!snap.canRedo}
-            title=${snap.redoLabel ? `Redo: ${snap.redoLabel}` : 'Nothing to redo'}
-            @click=${() => {
-              this.#store.redo();
-              this.#persistActiveCanvasDebounced();
-            }}
-          >
-            Redo
-          </en-button>
+          <div class="topbar-icon-group" role="group" aria-label="History">
+            <en-button
+              id="boards-undo-btn"
+              size="small"
+              variant="ghost"
+              icon-only
+              ?disabled=${!snap.canUndo}
+              title=${snap.undoLabel ? `Undo: ${snap.undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
+              @click=${() => {
+                this.#store.undo();
+                this.#persistActiveCanvasDebounced();
+              }}
+            >
+              <en-icon slot="prefix" name="undo" size="inherit"></en-icon>
+              <span slot="label">${snap.undoLabel ? `Undo: ${snap.undoLabel}` : 'Undo'}</span>
+            </en-button>
+            <en-tooltip for="boards-undo-btn">
+              <span slot="content">${snap.undoLabel ? `Undo: ${snap.undoLabel} (⌘Z)` : 'Nothing to undo'}</span>
+            </en-tooltip>
+
+            <en-button
+              id="boards-redo-btn"
+              size="small"
+              variant="ghost"
+              icon-only
+              ?disabled=${!snap.canRedo}
+              title=${snap.redoLabel ? `Redo: ${snap.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
+              @click=${() => {
+                this.#store.redo();
+                this.#persistActiveCanvasDebounced();
+              }}
+            >
+              <en-icon slot="prefix" name="redo" size="inherit"></en-icon>
+              <span slot="label">${snap.redoLabel ? `Redo: ${snap.redoLabel}` : 'Redo'}</span>
+            </en-button>
+            <en-tooltip for="boards-redo-btn">
+              <span slot="content">${snap.redoLabel ? `Redo: ${snap.redoLabel} (⇧⌘Z)` : 'Nothing to redo'}</span>
+            </en-tooltip>
+          </div>
+
           <en-button
             size="small"
             variant="ghost"
@@ -3919,7 +4309,7 @@ export class IdeogramBoardsApp extends LitElement {
       </header>
 
       <main class="workspace" aria-label="Multi-canvas studio workspace">
-        ${this.#renderLeftPanel(snap)}
+        ${this.#renderLeftPanel(snap, paletteUsage.usageByItemId)}
 
         ${
           uiPrefs.leftPanelMode === 'expanded'
@@ -3966,13 +4356,10 @@ export class IdeogramBoardsApp extends LitElement {
                   id="stage-add-artboard-btn"
                   size="small"
                   variant="secondary"
-                  @click=${() => {
-                    this.#store.addArtboard();
-                    this.#persistActiveCanvasDebounced();
-                  }}
+                  @click=${() => this.#openAddArtboardDialog('blank')}
                 >
                   ${renderStudioIcon('plus', { slot: 'prefix' })}
-                  Add Artboard
+                  Add Artboard…
                 </en-button>
                 <en-button
                   size="small"
@@ -3986,32 +4373,18 @@ export class IdeogramBoardsApp extends LitElement {
               </div>
 
               <div class="subbar-group">
-                <en-button
-                  size="small"
-                  variant="ghost"
-                  title="Zoom out"
-                  @click=${() => this.#adjustZoom(-0.12)}
-                >
-                  −
-                  <span class="sr-only">Zoom out</span>
-                </en-button>
-                <en-badge variant="neutral">${Math.round(activeCanvas.viewport.zoom * 100)}%</en-badge>
-                <en-button
-                  size="small"
-                  variant="ghost"
-                  title="Zoom in"
-                  @click=${() => this.#adjustZoom(0.12)}
-                >
-                  +
-                  <span class="sr-only">Zoom in</span>
-                </en-button>
-                <en-button
-                  size="small"
-                  variant="ghost"
-                  @click=${() => this.#fitAllArtboards()}
-                >
-                  Fit All
-                </en-button>
+                <ideogram-zoom-controls
+                  .zoom=${activeCanvas.viewport.zoom}
+                  .showFitAll=${true}
+                  fit-label="Fit All"
+                  @zoom-out=${() => this.#adjustZoom(-0.12)}
+                  @zoom-reset=${() => {
+                    this.#store.setViewport({ ...activeCanvas.viewport, zoom: 1 });
+                    this.#persistActiveCanvasDebounced();
+                  }}
+                  @zoom-in=${() => this.#adjustZoom(0.12)}
+                  @zoom-fit=${() => this.#fitAllArtboards()}
+                ></ideogram-zoom-controls>
                 ${
                   uiPrefs.inspectorCollapsed
                     ? html`
@@ -4029,6 +4402,29 @@ export class IdeogramBoardsApp extends LitElement {
               </div>
             </div>
 
+            ${
+              paletteUsage.highlightedItemName
+                ? html`
+                  <div class="usage-highlight-banner" data-testid="palette-usage-banner" role="status">
+                    <span>
+                      Highlighting usage of <strong>${paletteUsage.highlightedItemName}</strong>
+                      across ${paletteUsage.highlightedArtboardIds.length}
+                      artboard${paletteUsage.highlightedArtboardIds.length === 1 ? '' : 's'}.
+                    </span>
+                    <en-button
+                      size="small"
+                      variant="ghost"
+                      @click=${() => {
+                        this.highlightedPaletteItemId = null;
+                      }}
+                    >
+                      Clear Highlight
+                    </en-button>
+                  </div>
+                `
+                : nothing
+            }
+
             ${this.#renderJitSelectionBar(snap)}
 
             <div class="stage-canvas-wrap">
@@ -4043,6 +4439,8 @@ export class IdeogramBoardsApp extends LitElement {
                 .runStates=${snap.artboardRunStates}
                 .validations=${snap.artboardValidations}
                 .advisories=${snap.artboardAdvisories}
+                .highlightedArtboardIds=${paletteUsage.highlightedArtboardIds}
+                .highlightedElementIds=${paletteUsage.highlightedElementIds}
                 @board-viewport-change=${(
                   e: CustomEvent<{
                     readonly zoom: number;
@@ -4096,10 +4494,7 @@ export class IdeogramBoardsApp extends LitElement {
                 @board-context-menu=${(e: CustomEvent<BoardContextMenuDetail>) => {
                   this.contextMenu = { open: true, detail: e.detail };
                 }}
-                @board-request-add-artboard=${() => {
-                  this.#store.addArtboard();
-                  this.#persistActiveCanvasDebounced();
-                }}
+                @board-request-add-artboard=${() => this.#openAddArtboardDialog('blank')}
                 @board-clear-search=${() => this.#store.clearSearch()}
               ></ideogram-board-canvas>
             </div>
@@ -4280,6 +4675,188 @@ export class IdeogramBoardsApp extends LitElement {
               }}
             >
               Generate Anyway
+            </en-button>
+          </div>
+        </div>
+      </en-dialog>
+
+      <!-- Dialog 4: Add Artboard (Blank / From Artboard / From Prompt / From Image / Preset) -->
+      <en-dialog id="add-artboard-dialog" label="Add Artboard">
+        <div class="dialog-body">
+          <div class="add-mode-tabs" role="group" aria-label="Create artboard from">
+            ${(
+              [
+                { id: 'blank', label: 'Blank' },
+                { id: 'artboard', label: 'From Artboard' },
+                { id: 'prompt', label: 'From Prompt' },
+                { id: 'image', label: 'From Image' },
+                { id: 'preset', label: 'Starter Preset' },
+              ] as const
+            ).map(
+              (m) => html`
+                <en-button
+                  size="small"
+                  variant=${this.addArtboardMode === m.id ? 'primary' : 'secondary'}
+                  aria-pressed=${this.addArtboardMode === m.id ? 'true' : 'false'}
+                  data-add-mode=${m.id}
+                  @click=${() => {
+                    this.addArtboardMode = m.id;
+                  }}
+                >
+                  ${m.label}
+                </en-button>
+              `,
+            )}
+          </div>
+
+          <en-text-field
+            id="add-artboard-title-input"
+            size="small"
+            label="Artboard Title"
+            placeholder="e.g., Hero Poster Variant"
+            .value=${this.addArtboardTitle}
+            @en-input=${(e: Event) =>
+              observeLiveDraftInput(e, (val) => {
+                this.addArtboardTitle = val;
+              })}
+          ></en-text-field>
+
+          ${
+            this.addArtboardMode === 'blank'
+              ? html`
+                <p class="muted-copy">
+                  Starts a clean, empty artboard ready for your own description, elements, and style.
+                </p>
+              `
+              : this.addArtboardMode === 'artboard'
+                ? html`
+                  <en-select
+                    id="add-artboard-source-select"
+                    label="Copy From Existing Artboard"
+                    value=${this.addArtboardSourceId}
+                    @en-change=${(e: CustomEvent<{ proposed?: string }>) => {
+                      if (e.detail?.proposed) this.addArtboardSourceId = e.detail.proposed;
+                    }}
+                  >
+                    ${activeCanvas.artboards.map(
+                      (ab) => html`<en-select-option value=${ab.id}>${ab.title}</en-select-option>`,
+                    )}
+                  </en-select>
+                `
+                : this.addArtboardMode === 'prompt'
+                  ? html`
+                    <en-textarea
+                      id="add-artboard-prompt-input"
+                      label="Scene or Concept Prompt"
+                      rows="3"
+                      placeholder="Describe what you want on this artboard (e.g., A retro Swiss ski poster with bold red typography)…"
+                      .value=${this.addArtboardPromptText}
+                      @en-input=${(e: Event) =>
+                        observeLiveDraftInput(e, (val) => {
+                          this.addArtboardPromptText = val;
+                        })}
+                    ></en-textarea>
+                    <en-checkbox
+                      id="add-artboard-ai-expand-check"
+                      ?checked=${this.addArtboardUseAiExpand}
+                      @en-change=${(e: CustomEvent<{ proposed?: boolean }>) => {
+                        this.addArtboardUseAiExpand = Boolean(e.detail?.proposed);
+                      }}
+                    >
+                      Expand into structured elements, boxes, and palette with AI
+                    </en-checkbox>
+                  `
+                  : this.addArtboardMode === 'image'
+                    ? html`
+                      <label class="muted-copy" for="add-artboard-image-file">
+                        Upload an image (its color palette will be extracted automatically):
+                      </label>
+                      <input
+                        id="add-artboard-image-file"
+                        type="file"
+                        accept="image/*"
+                        @change=${(e: Event) => void this.#handleAddArtboardImageFile(e)}
+                      />
+                      ${
+                        snap.storedGenerations.length > 0
+                          ? html`
+                            <div class="btn-row">
+                              ${snap.storedGenerations.slice(0, 4).map((g) => {
+                                const imgSrc = g.imageDataUrl || g.introspection.imageUrl;
+                                return html`
+                                  <en-button
+                                    size="small"
+                                    variant=${this.addArtboardImageUrl === imgSrc ? 'primary' : 'ghost'}
+                                    @click=${() =>
+                                      void this.#selectGenerationForAddArtboard(
+                                        imgSrc,
+                                        g.provenance?.artboardTitle || g.introspection.imageId,
+                                      )}
+                                  >
+                                    Use ${g.provenance?.artboardTitle || g.introspection.imageId.slice(0, 8)}
+                                  </en-button>
+                                `;
+                              })}
+                            </div>
+                          `
+                          : nothing
+                      }
+                      ${
+                        this.addArtboardImageUrl
+                          ? html`
+                            <img
+                              class="image-preview-thumb"
+                              src=${this.addArtboardImageUrl}
+                              alt="Selected source image preview"
+                            />
+                          `
+                          : nothing
+                      }
+                      ${
+                        this.addArtboardImageColors.length > 0
+                          ? html`
+                            <ideogram-color-strip
+                              size="medium"
+                              label="Extracted image colors"
+                              .colors=${this.addArtboardImageColors}
+                            ></ideogram-color-strip>
+                          `
+                          : nothing
+                      }
+                    `
+                    : html`
+                      <en-select
+                        id="add-artboard-preset-select"
+                        label="Starter Layout Preset"
+                        value=${this.addArtboardPresetId}
+                        @en-change=${(e: CustomEvent<{ proposed?: string }>) => {
+                          if (e.detail?.proposed) this.addArtboardPresetId = e.detail.proposed;
+                        }}
+                      >
+                        ${IDEOGRAM_STARTER_PRESETS.map(
+                          (preset) =>
+                            html`<en-select-option value=${preset.id}>${preset.label}</en-select-option>`,
+                        )}
+                      </en-select>
+                    `
+          }
+
+          <div class="dialog-actions">
+            <en-button
+              size="small"
+              variant="ghost"
+              @click=${() => this.#closeDialog('add-artboard-dialog')}
+            >
+              Cancel
+            </en-button>
+            <en-button
+              id="confirm-add-artboard-btn"
+              size="small"
+              variant="primary"
+              ?disabled=${this.addArtboardBusy}
+              @click=${() => void this.#confirmAddArtboard()}
+            >
+              ${this.addArtboardBusy ? 'Expanding…' : 'Create Artboard'}
             </en-button>
           </div>
         </div>

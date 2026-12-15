@@ -1,21 +1,31 @@
 /**
- * Standalone Generations Gallery (`/generations`, `<ideogram-generations-app>`).
- * Displays all generations to date across Form Studio (`/`), Canvas Studio (`/canvas`),
- * and Multi-Canvas Studio (`/boards`), with initially hidden provenance metadata revealing:
- * - Originating tool & deep link
- * - Source canvas & artboard (when created in Multi-Canvas)
- * - Shared Palette elements, styles, backgrounds, and hex colors leveraged
- * - Model/render settings and full Ideogram 4.6 Dev JSON prompt
+ * Standalone Elements & Generations Hub (`/elements` & `/generations`, `<ideogram-generations-app>`).
+ * Unified visual and asset library across Form Studio (`/`), Canvas Studio (`/canvas`),
+ * and Multi-Canvas Studio (`/boards`). Allows switching between:
+ * - Generations
+ * - Prompt Elements (`obj` & `text`)
+ * - Colors (hex palettes)
+ * - Styles (photo & art style presets)
+ * - Backgrounds
+ *
+ * Computes full forward and reverse provenance back to every canvas, artboard, and generation,
+ * presented in a consistent `<en-drawer placement="end">` across all five views.
  *
  * Strictly SSR-safe: no browser globals read during module load or initial render.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
+import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
+  deleteSharedPaletteItem,
   deleteStoredGenerationFromStorage,
   extractDraftColors,
   type IdeogramGenerationsInitialBootstrap,
+  listMultiBoardCanvases,
+  listSharedPaletteItems,
   listStoredGenerations,
   loadCanvasUiPreferences,
+  type MultiBoardCanvasDocument,
+  type SharedPaletteItem,
   type StoredGenerationRecord,
   type StudioSurface,
   saveCanvasUiPreferences,
@@ -27,40 +37,81 @@ import {
 } from '../theme/studio-theme.js';
 import { renderStudioIcon } from './studio-icons.js';
 
+export type ElementsSectionTab = 'generations' | 'elements' | 'colors' | 'styles' | 'backgrounds';
 type SurfaceFilter = 'all' | StudioSurface;
 type SortOrder = 'newest' | 'oldest';
+
+interface ReverseBoardUsage {
+  readonly canvasId: string;
+  readonly canvasName: string;
+  readonly artboardId: string;
+  readonly artboardTitle: string;
+  readonly href: string;
+}
+
+interface ReverseGenerationUsage {
+  readonly id: string;
+  readonly title: string;
+  readonly surface: StudioSurface;
+  readonly href: string;
+  readonly createdAt: string;
+}
+
+interface CatalogAssetEntry {
+  readonly key: string;
+  readonly item: SharedPaletteItem;
+  readonly isSaved: boolean;
+  readonly usedInBoards: readonly ReverseBoardUsage[];
+  readonly usedInGenerations: readonly ReverseGenerationUsage[];
+}
+
+type ProvenanceDrawerTarget =
+  | { readonly kind: 'generation'; readonly record: StoredGenerationRecord }
+  | { readonly kind: 'asset'; readonly entry: CatalogAssetEntry };
 
 export class IdeogramGenerationsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
+    activeSection: { state: true },
     records: { state: true },
+    paletteItems: { state: true },
+    canvases: { state: true },
     surfaceFilter: { state: true },
     searchQuery: { state: true },
     sortOrder: { state: true },
     appearance: { state: true },
     hydrated: { state: true },
+    drawerTarget: { state: true },
     announcement: { state: true },
   };
 
   declare bootstrap?: IdeogramGenerationsInitialBootstrap;
+  declare activeSection: ElementsSectionTab;
   declare records: readonly StoredGenerationRecord[];
+  declare paletteItems: readonly SharedPaletteItem[];
+  declare canvases: readonly MultiBoardCanvasDocument[];
   declare surfaceFilter: SurfaceFilter;
   declare searchQuery: string;
   declare sortOrder: SortOrder;
   declare appearance: StudioAppearancePreference;
   declare hydrated: boolean;
+  declare drawerTarget: ProvenanceDrawerTarget | null;
   declare announcement: string;
 
   #unsubscribeStorage: (() => void) | null = null;
 
   constructor() {
     super();
+    this.activeSection = 'generations';
     this.records = [];
+    this.paletteItems = [];
+    this.canvases = [];
     this.surfaceFilter = 'all';
     this.searchQuery = '';
     this.sortOrder = 'newest';
     this.appearance = 'auto';
     this.hydrated = false;
+    this.drawerTarget = null;
     this.announcement = '';
   }
 
@@ -107,41 +158,6 @@ export class IdeogramGenerationsApp extends LitElement {
       white-space: nowrap;
     }
 
-    .surface-nav {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      padding: 0.15rem;
-      border-radius: var(--en-radius-control, 0.3125rem);
-      background: var(--en-color-surface-subtle);
-      border: 1px solid var(--en-color-line);
-    }
-
-    .surface-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.3rem;
-      padding: 0.22rem 0.55rem;
-      border-radius: calc(var(--en-radius-control, 0.3125rem) - 1px);
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--en-color-text-muted);
-      text-decoration: none;
-      white-space: nowrap;
-      transition: background-color 120ms ease, color 120ms ease;
-    }
-
-    .surface-link:hover {
-      color: var(--en-color-text);
-      background: color-mix(in srgb, var(--en-color-text) 6%, transparent);
-    }
-
-    .surface-link[aria-current='page'] {
-      color: var(--en-color-text);
-      background: var(--en-color-surface-raised);
-      box-shadow: 0 1px 2px color-mix(in srgb, #000 10%, transparent);
-    }
-
     .page-shell {
       width: min(1440px, 100%);
       margin-inline: auto;
@@ -149,7 +165,7 @@ export class IdeogramGenerationsApp extends LitElement {
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
-      gap: 1.125rem;
+      gap: 1rem;
       flex: 1 1 auto;
     }
 
@@ -181,11 +197,13 @@ export class IdeogramGenerationsApp extends LitElement {
       color: var(--en-color-text-muted);
     }
 
-    .stats-row {
+    .section-tabs {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.35rem;
+      padding-block-end: 0.25rem;
+      border-block-end: 1px solid var(--en-color-line);
     }
 
     .filter-bar {
@@ -226,6 +244,74 @@ export class IdeogramGenerationsApp extends LitElement {
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
       gap: 1rem;
       align-items: start;
+    }
+
+    .asset-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      padding: 0.85rem;
+      border: 1px solid var(--en-color-line);
+      border-radius: var(--en-radius-container, 0.4375rem);
+      background: var(--en-color-surface-raised);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .asset-card:hover {
+      border-color: var(--en-color-boundary);
+      box-shadow: 0 6px 20px color-mix(in srgb, #000 10%, transparent);
+    }
+
+    .asset-desc {
+      margin: 0;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--en-color-text-muted);
+    }
+
+    .asset-quote {
+      margin: 0;
+      padding: 0.3rem 0.5rem;
+      border-radius: var(--en-radius-choice, 0.25rem);
+      border: 1px solid var(--en-color-line);
+      background: var(--en-color-surface-subtle);
+      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-size: 0.74rem;
+      color: var(--en-color-text);
+    }
+
+    .drawer-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      padding: 0.25rem 0 1.25rem;
+    }
+
+    .drawer-preview-img {
+      inline-size: 100%;
+      max-block-size: 240px;
+      object-fit: contain;
+      border-radius: var(--en-radius-control, 0.3125rem);
+      border: 1px solid var(--en-color-line);
+      background: var(--en-color-surface-subtle);
+    }
+
+    .reverse-usage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .reverse-usage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.4rem 0.55rem;
+      border: 1px solid var(--en-color-line);
+      border-radius: var(--en-radius-control, 0.3125rem);
+      background: var(--en-color-surface-subtle);
+      font-size: 0.76rem;
     }
 
     .gen-card {
@@ -477,6 +563,9 @@ export class IdeogramGenerationsApp extends LitElement {
       if (this.bootstrap.initialQuery) {
         this.searchQuery = this.bootstrap.initialQuery;
       }
+      if (this.bootstrap.initialSection) {
+        this.activeSection = this.bootstrap.initialSection;
+      }
     }
   }
 
@@ -484,8 +573,8 @@ export class IdeogramGenerationsApp extends LitElement {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
-        if (topic === 'generations') {
-          void this.#loadGenerations();
+        if (topic === 'generations' || topic === 'palette' || topic === 'boards') {
+          void this.#loadAllData();
         }
       });
     }
@@ -507,13 +596,19 @@ export class IdeogramGenerationsApp extends LitElement {
     this.appearance = prefs.appearance;
     applyStudioAppearanceInBrowser(prefs.appearance);
     await this.updateComplete;
-    await this.#loadGenerations();
+    await this.#loadAllData();
     this.hydrated = true;
   }
 
-  async #loadGenerations(): Promise<void> {
-    const items = await listStoredGenerations();
-    this.records = items;
+  async #loadAllData(): Promise<void> {
+    const [records, paletteItems, canvases] = await Promise.all([
+      listStoredGenerations(),
+      listSharedPaletteItems(),
+      listMultiBoardCanvases(),
+    ]);
+    this.records = records;
+    this.paletteItems = paletteItems;
+    this.canvases = canvases;
   }
 
   #cycleAppearance(): void {
@@ -558,6 +653,317 @@ export class IdeogramGenerationsApp extends LitElement {
     const desc = record.draftAtSubmission.caption.highLevelDescription.trim();
     if (!desc) return `Generation ${record.id.slice(0, 8)}`;
     return desc.length > 76 ? `${desc.slice(0, 75)}…` : desc;
+  }
+
+  #openProvenanceDrawer(target: ProvenanceDrawerTarget): void {
+    this.drawerTarget = target;
+    void this.updateComplete.then(() => {
+      const drawer = this.renderRoot.querySelector<HTMLElement & { open?: boolean }>(
+        '#element-provenance-drawer',
+      );
+      if (drawer) drawer.open = true;
+    });
+  }
+
+  #closeProvenanceDrawer(): void {
+    const drawer = this.renderRoot.querySelector<HTMLElement & { open?: boolean }>(
+      '#element-provenance-drawer',
+    );
+    if (drawer) drawer.open = false;
+  }
+
+  #computeReverseUsage(item: SharedPaletteItem): {
+    readonly usedInBoards: readonly ReverseBoardUsage[];
+    readonly usedInGenerations: readonly ReverseGenerationUsage[];
+  } {
+    const boardsMap = new Map<string, ReverseBoardUsage>();
+    const gensMap = new Map<string, ReverseGenerationUsage>();
+
+    for (const canvas of this.canvases) {
+      for (const ab of canvas.artboards) {
+        let matched = ab.paletteItemIds.includes(item.id) || item.origin.artboardId === ab.id;
+        if (!matched) {
+          if (item.kind === 'element') {
+            matched = ab.draft.caption.elements.some(
+              (el) =>
+                el.sourcePaletteItemId === item.id ||
+                (item.element.desc.trim().length > 0 &&
+                  el.type === item.element.type &&
+                  el.desc.trim() === item.element.desc.trim()),
+            );
+          } else if (item.kind === 'color-palette') {
+            const set = new Set(item.colors.map((c) => c.toUpperCase()));
+            matched = ab.draft.caption.colorPalette.some((c) => set.has(c.toUpperCase()));
+          } else if (item.kind === 'style') {
+            matched =
+              item.medium.trim().length > 0 &&
+              ab.draft.caption.styleBranch === item.styleBranch &&
+              ab.draft.caption.medium.trim() === item.medium.trim() &&
+              ab.draft.caption.aesthetics.trim() === item.aesthetics.trim();
+          } else if (item.kind === 'background') {
+            matched =
+              item.background.trim().length > 0 &&
+              ab.draft.caption.background.trim() === item.background.trim();
+          }
+        }
+        if (matched) {
+          const key = `${canvas.id}:${ab.id}`;
+          boardsMap.set(key, {
+            canvasId: canvas.id,
+            canvasName: canvas.name,
+            artboardId: ab.id,
+            artboardTitle: ab.title,
+            href: `/boards?canvasId=${encodeURIComponent(canvas.id)}&artboardId=${encodeURIComponent(ab.id)}`,
+          });
+        }
+      }
+    }
+
+    for (const rec of this.records) {
+      const surface = rec.provenance?.surface ?? rec.sourceSurface;
+      let matched = Boolean(rec.provenance?.paletteItemsUsed?.some((p) => p.id === item.id));
+      if (!matched) {
+        if (item.kind === 'element') {
+          matched = rec.draftAtSubmission.caption.elements.some(
+            (el) =>
+              el.sourcePaletteItemId === item.id ||
+              (item.element.desc.trim().length > 0 &&
+                el.type === item.element.type &&
+                el.desc.trim() === item.element.desc.trim()),
+          );
+        } else if (item.kind === 'color-palette') {
+          const set = new Set(item.colors.map((c) => c.toUpperCase()));
+          const recColors = rec.provenance?.colorsUsed ?? extractDraftColors(rec.draftAtSubmission);
+          matched = recColors.some((c) => set.has(c.toUpperCase()));
+        } else if (item.kind === 'style') {
+          matched =
+            item.medium.trim().length > 0 &&
+            rec.draftAtSubmission.caption.styleBranch === item.styleBranch &&
+            rec.draftAtSubmission.caption.medium.trim() === item.medium.trim();
+        } else if (item.kind === 'background') {
+          matched =
+            item.background.trim().length > 0 &&
+            rec.draftAtSubmission.caption.background.trim() === item.background.trim();
+        }
+      }
+      if (matched) {
+        gensMap.set(rec.id, {
+          id: rec.id,
+          title: this.#recordTitle(rec),
+          surface,
+          href: this.#buildOriginHref(rec),
+          createdAt: rec.createdAt,
+        });
+      }
+    }
+
+    return {
+      usedInBoards: Array.from(boardsMap.values()),
+      usedInGenerations: Array.from(gensMap.values()),
+    };
+  }
+
+  #buildCatalogAssets(): {
+    readonly elements: readonly CatalogAssetEntry[];
+    readonly colors: readonly CatalogAssetEntry[];
+    readonly styles: readonly CatalogAssetEntry[];
+    readonly backgrounds: readonly CatalogAssetEntry[];
+  } {
+    const byKey = new Map<
+      string,
+      { readonly item: SharedPaletteItem; readonly isSaved: boolean }
+    >();
+
+    for (const item of this.paletteItems) {
+      byKey.set(`saved:${item.id}`, { item, isSaved: true });
+    }
+
+    // Merge live assets from all multi-board canvases so users see every element, color palette,
+    // style, and background even before explicitly saving them to the shared library.
+    const seenFingerprints = new Set<string>();
+    for (const item of this.paletteItems) {
+      if (item.kind === 'element') {
+        seenFingerprints.add(`el:${item.element.type}:${item.element.desc.trim().toLowerCase()}`);
+      } else if (item.kind === 'color-palette') {
+        seenFingerprints.add(`col:${item.colors.map((c) => c.toUpperCase()).join(',')}`);
+      } else if (item.kind === 'style') {
+        seenFingerprints.add(
+          `sty:${item.styleBranch}:${item.medium.trim().toLowerCase()}:${item.aesthetics.trim().toLowerCase()}`,
+        );
+      } else if (item.kind === 'background') {
+        seenFingerprints.add(`bg:${item.background.trim().toLowerCase()}`);
+      }
+    }
+
+    for (const canvas of this.canvases) {
+      for (const ab of canvas.artboards) {
+        const origin = {
+          surface: 'boards' as const,
+          canvasId: canvas.id,
+          canvasName: canvas.name,
+          artboardId: ab.id,
+          artboardTitle: ab.title,
+        };
+        for (let idx = 0; idx < ab.draft.caption.elements.length; idx += 1) {
+          const el = ab.draft.caption.elements[idx];
+          if (!el || !el.desc.trim()) continue;
+          const fp = `el:${el.type}:${el.desc.trim().toLowerCase()}`;
+          if (seenFingerprints.has(fp)) continue;
+          seenFingerprints.add(fp);
+          const id = `live-el-${ab.id}-${el.id}`;
+          byKey.set(id, {
+            isSaved: false,
+            item: {
+              id,
+              kind: 'element',
+              name: summarizeElementLabel(el, idx),
+              tags: [el.type, ab.title],
+              canvasScopeId: canvas.id,
+              origin,
+              createdAt: ab.updatedAt,
+              updatedAt: ab.updatedAt,
+              useCount: 1,
+              element: el,
+            },
+          });
+        }
+
+        if (ab.draft.caption.colorPalette.length > 0) {
+          const fp = `col:${ab.draft.caption.colorPalette.map((c) => c.toUpperCase()).join(',')}`;
+          if (!seenFingerprints.has(fp)) {
+            seenFingerprints.add(fp);
+            const id = `live-col-${ab.id}`;
+            byKey.set(id, {
+              isSaved: false,
+              item: {
+                id,
+                kind: 'color-palette',
+                name: `${ab.title} Colors`,
+                tags: ['colors', ab.title],
+                canvasScopeId: canvas.id,
+                origin,
+                createdAt: ab.updatedAt,
+                updatedAt: ab.updatedAt,
+                useCount: 1,
+                colors: [...ab.draft.caption.colorPalette],
+              },
+            });
+          }
+        }
+
+        if (ab.draft.caption.medium.trim() || ab.draft.caption.aesthetics.trim()) {
+          const fp = `sty:${ab.draft.caption.styleBranch}:${ab.draft.caption.medium.trim().toLowerCase()}:${ab.draft.caption.aesthetics.trim().toLowerCase()}`;
+          if (!seenFingerprints.has(fp)) {
+            seenFingerprints.add(fp);
+            const id = `live-sty-${ab.id}`;
+            byKey.set(id, {
+              isSaved: false,
+              item: {
+                id,
+                kind: 'style',
+                name: `${ab.title} Style`,
+                tags: [ab.draft.caption.styleBranch, ab.title],
+                canvasScopeId: canvas.id,
+                origin,
+                createdAt: ab.updatedAt,
+                updatedAt: ab.updatedAt,
+                useCount: 1,
+                styleBranch: ab.draft.caption.styleBranch,
+                aesthetics: ab.draft.caption.aesthetics,
+                lighting: ab.draft.caption.lighting,
+                photo: ab.draft.caption.photo,
+                medium: ab.draft.caption.medium,
+                artStyle: ab.draft.caption.artStyle,
+                colorPalette: [...ab.draft.caption.colorPalette],
+              },
+            });
+          }
+        }
+
+        if (ab.draft.caption.background.trim()) {
+          const fp = `bg:${ab.draft.caption.background.trim().toLowerCase()}`;
+          if (!seenFingerprints.has(fp)) {
+            seenFingerprints.add(fp);
+            const id = `live-bg-${ab.id}`;
+            byKey.set(id, {
+              isSaved: false,
+              item: {
+                id,
+                kind: 'background',
+                name: `${ab.title} Background`,
+                tags: ['background', ab.title],
+                canvasScopeId: canvas.id,
+                origin,
+                createdAt: ab.updatedAt,
+                updatedAt: ab.updatedAt,
+                useCount: 1,
+                background: ab.draft.caption.background,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    const elements: CatalogAssetEntry[] = [];
+    const colors: CatalogAssetEntry[] = [];
+    const styles: CatalogAssetEntry[] = [];
+    const backgrounds: CatalogAssetEntry[] = [];
+
+    for (const [key, { item, isSaved }] of byKey.entries()) {
+      const { usedInBoards, usedInGenerations } = this.#computeReverseUsage(item);
+      const entry: CatalogAssetEntry = {
+        key,
+        item,
+        isSaved,
+        usedInBoards,
+        usedInGenerations,
+      };
+      if (item.kind === 'element') elements.push(entry);
+      else if (item.kind === 'color-palette') colors.push(entry);
+      else if (item.kind === 'style') styles.push(entry);
+      else if (item.kind === 'background') backgrounds.push(entry);
+    }
+
+    return { elements, colors, styles, backgrounds };
+  }
+
+  #filterAssets(entries: readonly CatalogAssetEntry[]): readonly CatalogAssetEntry[] {
+    const q = this.searchQuery.trim().toLowerCase();
+    const list = entries.filter(({ item, usedInBoards }) => {
+      if (!q) return true;
+      const parts: string[] = [
+        item.name,
+        item.kind,
+        ...item.tags,
+        item.origin.canvasName ?? '',
+        item.origin.artboardTitle ?? '',
+        ...usedInBoards.map((u) => `${u.canvasName} ${u.artboardTitle}`),
+      ];
+      if (item.kind === 'element') {
+        parts.push(item.element.desc, item.element.text, ...item.element.colorPalette);
+      } else if (item.kind === 'color-palette') {
+        parts.push(...item.colors);
+      } else if (item.kind === 'style') {
+        parts.push(
+          item.medium,
+          item.aesthetics,
+          item.lighting,
+          item.photo,
+          item.artStyle,
+          ...item.colorPalette,
+        );
+      } else if (item.kind === 'background') {
+        parts.push(item.background);
+      }
+      return parts.join(' ').toLowerCase().includes(q);
+    });
+
+    return [...list].sort((a, b) =>
+      this.sortOrder === 'newest'
+        ? b.item.updatedAt.localeCompare(a.item.updatedAt)
+        : a.item.updatedAt.localeCompare(b.item.updatedAt),
+    );
   }
 
   #filteredRecords(): readonly StoredGenerationRecord[] {
@@ -612,8 +1018,22 @@ export class IdeogramGenerationsApp extends LitElement {
 
   async #deleteGeneration(record: StoredGenerationRecord): Promise<void> {
     await deleteStoredGenerationFromStorage(record.id);
-    await this.#loadGenerations();
+    if (this.drawerTarget?.kind === 'generation' && this.drawerTarget.record.id === record.id) {
+      this.#closeProvenanceDrawer();
+      this.drawerTarget = null;
+    }
+    await this.#loadAllData();
     this.announcement = `Removed generation "${this.#recordTitle(record)}".`;
+  }
+
+  async #deleteSavedAsset(item: SharedPaletteItem): Promise<void> {
+    await deleteSharedPaletteItem(item.id);
+    if (this.drawerTarget?.kind === 'asset' && this.drawerTarget.entry.item.id === item.id) {
+      this.#closeProvenanceDrawer();
+      this.drawerTarget = null;
+    }
+    await this.#loadAllData();
+    this.announcement = `Removed "${item.name}" from Shared Palette.`;
   }
 
   #formatTimestamp(iso: string): string {
@@ -631,16 +1051,13 @@ export class IdeogramGenerationsApp extends LitElement {
     }
   }
 
-  #renderCard(record: StoredGenerationRecord): TemplateResult {
+  #renderGenerationCard(record: StoredGenerationRecord): TemplateResult {
     const surface = record.provenance?.surface ?? record.sourceSurface;
     const originHref = this.#buildOriginHref(record);
     const imgSrc = record.imageDataUrl || record.introspection.imageUrl;
     const colorsUsed =
       record.provenance?.colorsUsed ?? extractDraftColors(record.draftAtSubmission);
-    const paletteColorSet = new Set(
-      (record.provenance?.paletteColorsUsed ?? []).map((hex) => hex.toUpperCase()),
-    );
-    const paletteItems = record.provenance?.paletteItemsUsed ?? [];
+    const paletteColors = record.provenance?.paletteColorsUsed ?? [];
     const title = this.#recordTitle(record);
 
     return html`
@@ -675,42 +1092,31 @@ export class IdeogramGenerationsApp extends LitElement {
             }
           </div>
 
+          ${
+            colorsUsed.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="thin"
+                  label=${`Color palette for ${title}`}
+                  .colors=${colorsUsed.slice(0, 10)}
+                  .paletteColors=${paletteColors}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+
           <div class="gen-actions">
+            <en-button
+              size="small"
+              variant="secondary"
+              data-open-provenance=${record.id}
+              @click=${() => this.#openProvenanceDrawer({ kind: 'generation', record })}
+            >
+              Provenance &amp; Details
+            </en-button>
             <a class="provenance-link" href=${originHref}>
               Open in ${this.#surfaceLabel(surface)}
             </a>
-            ${
-              imgSrc
-                ? html`
-                  <en-button
-                    size="small"
-                    variant="ghost"
-                    @click=${() => {
-                      const a = document.createElement('a');
-                      a.href = imgSrc;
-                      a.download = `${record.id}.png`;
-                      a.click();
-                    }}
-                  >
-                    PNG
-                  </en-button>
-                `
-                : nothing
-            }
-            <en-button
-              size="small"
-              variant="ghost"
-              @click=${() => this.#downloadPromptJson(record)}
-            >
-              .json
-            </en-button>
-            <en-button
-              size="small"
-              variant="ghost"
-              @click=${() => void this.#copyPromptJson(record)}
-            >
-              Copy JSON
-            </en-button>
             <en-button
               size="small"
               variant="ghost"
@@ -720,130 +1126,450 @@ export class IdeogramGenerationsApp extends LitElement {
               Delete
             </en-button>
           </div>
-
-          <!-- Initially hidden metadata & provenance disclosure -->
-          <en-accordion
-            class="generation-metadata-accordion"
-            data-generation-metadata=${record.id}
-          >
-            <en-accordion-item value=${`meta-${record.id}`} size="small">
-              <span slot="label">Details, Provenance &amp; Palette</span>
-              <div class="metadata-panel">
-                <div class="meta-section">
-                  <span class="meta-label">Created With</span>
-                  <div class="meta-value">
-                    <en-badge variant=${this.#surfaceBadgeVariant(surface)}>
-                      ${this.#surfaceLabel(surface)}
-                    </en-badge>
-                    <a class="provenance-link" href=${originHref}>
-                      Open source in ${this.#surfaceLabel(surface)} →
-                    </a>
-                  </div>
-                </div>
-
-                ${
-                  record.provenance?.canvasName || record.provenance?.artboardTitle
-                    ? html`
-                      <div class="meta-section">
-                        <span class="meta-label">Canvas &amp; Artboard</span>
-                        <div class="meta-value">
-                          ${
-                            record.provenance.canvasName
-                              ? html`<span>Canvas: <strong>${record.provenance.canvasName}</strong></span>`
-                              : nothing
-                          }
-                          ${
-                            record.provenance.artboardTitle
-                              ? html`<span>· Artboard: <strong>${record.provenance.artboardTitle}</strong></span>`
-                              : nothing
-                          }
-                          ${
-                            surface === 'boards'
-                              ? html`
-                                <a class="provenance-link" href=${originHref}>
-                                  Jump to Artboard →
-                                </a>
-                              `
-                              : nothing
-                          }
-                        </div>
-                      </div>
-                    `
-                    : nothing
-                }
-
-                <div class="meta-section">
-                  <span class="meta-label">
-                    Shared Palette Elements &amp; Assets (${paletteItems.length})
-                  </span>
-                  ${
-                    paletteItems.length === 0
-                      ? html`<div class="meta-value">No shared palette items linked to this generation.</div>`
-                      : html`
-                        <div class="palette-ref-list">
-                          ${paletteItems.map(
-                            (p) => html`
-                              <div class="palette-ref-row">
-                                <span><strong>${p.name}</strong></span>
-                                <en-badge variant="neutral">${p.kind}</en-badge>
-                              </div>
-                            `,
-                          )}
-                        </div>
-                      `
-                  }
-                </div>
-
-                <div class="meta-section">
-                  <span class="meta-label">Color Values Used (${colorsUsed.length})</span>
-                  ${
-                    colorsUsed.length === 0
-                      ? html`<div class="meta-value">No explicit hex colors declared.</div>`
-                      : html`
-                        <div class="swatch-list">
-                          ${colorsUsed.map((hex) => {
-                            const fromPalette = paletteColorSet.has(hex.toUpperCase());
-                            return html`
-                              <span
-                                class="swatch-pill"
-                                data-from-palette=${fromPalette ? 'true' : 'false'}
-                                title=${fromPalette ? `${hex} (from Shared Palette)` : hex}
-                              >
-                                <span class="swatch-dot" style="background:${hex}"></span>
-                                <span>${hex}</span>
-                                ${fromPalette ? html`<span>· Palette</span>` : nothing}
-                              </span>
-                            `;
-                          })}
-                        </div>
-                      `
-                  }
-                </div>
-
-                <div class="meta-section">
-                  <span class="meta-label">Render Envelope</span>
-                  <div class="meta-value">
-                    <span>Model: ${record.introspection.model}</span>
-                    <span>· Operation: ${record.introspection.operation}</span>
-                    <span>· Steps: ${record.introspection.steps}</span>
-                    <span>· ${record.introspection.stats.compactChars} chars</span>
-                  </div>
-                </div>
-
-                <div class="meta-section">
-                  <span class="meta-label">Ideogram 4.6 Dev Prompt JSON</span>
-                  <pre class="json-preview" tabindex="0" aria-label="Ideogram 4.6 Dev Prompt JSON">${record.introspection.prettyPrompt}</pre>
-                </div>
-              </div>
-            </en-accordion-item>
-          </en-accordion>
         </div>
       </article>
     `;
   }
 
+  #renderAssetCard(entry: CatalogAssetEntry): TemplateResult {
+    const { item, isSaved, usedInBoards, usedInGenerations } = entry;
+    const totalUses = usedInBoards.length + usedInGenerations.length;
+
+    return html`
+      <article
+        class="asset-card"
+        data-asset-id=${item.id}
+        data-asset-kind=${item.kind}
+      >
+        <div class="gen-title-row">
+          <h2 class="gen-title" title=${item.name}>${item.name}</h2>
+          <en-badge variant=${isSaved ? 'success' : 'neutral'}>
+            ${isSaved ? 'Saved' : 'Live'}
+          </en-badge>
+        </div>
+
+        ${
+          item.kind === 'element'
+            ? html`
+              ${
+                item.element.type === 'text' && item.element.text
+                  ? html`<p class="asset-quote">“${item.element.text}”</p>`
+                  : nothing
+              }
+              <p class="asset-desc">${item.element.desc}</p>
+              ${
+                item.element.colorPalette.length > 0
+                  ? html`
+                    <ideogram-color-strip
+                      size="medium"
+                      label=${`${item.name} colors`}
+                      .colors=${item.element.colorPalette}
+                    ></ideogram-color-strip>
+                  `
+                  : nothing
+              }
+            `
+            : item.kind === 'color-palette'
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  label=${`${item.name} swatches`}
+                  .colors=${item.colors}
+                ></ideogram-color-strip>
+              `
+              : item.kind === 'style'
+                ? html`
+                  <p class="asset-desc">
+                    ${[item.medium, item.aesthetics, item.lighting].filter(Boolean).join(' · ') || 'Saved style preset'}
+                  </p>
+                  ${
+                    item.colorPalette.length > 0
+                      ? html`
+                        <ideogram-color-strip
+                          size="medium"
+                          label=${`${item.name} colors`}
+                          .colors=${item.colorPalette}
+                        ></ideogram-color-strip>
+                      `
+                      : nothing
+                  }
+                `
+                : html`<p class="asset-desc">${item.background}</p>`
+        }
+
+        <div class="gen-summary-meta">
+          <span>
+            ${usedInBoards.length} artboard${usedInBoards.length === 1 ? '' : 's'}
+          </span>
+          <span>
+            ${usedInGenerations.length} generation${usedInGenerations.length === 1 ? '' : 's'}
+          </span>
+          ${item.origin.canvasName ? html`<span>Origin: ${item.origin.canvasName}</span>` : nothing}
+        </div>
+
+        <div class="gen-actions">
+          <en-button
+            size="small"
+            variant="secondary"
+            data-open-provenance=${item.id}
+            @click=${() => this.#openProvenanceDrawer({ kind: 'asset', entry })}
+          >
+            Provenance${totalUses > 0 ? ` (${totalUses})` : ''}
+          </en-button>
+          ${
+            usedInBoards[0]
+              ? html`
+                <a class="provenance-link" href=${usedInBoards[0].href}>
+                  Jump to ${usedInBoards[0].artboardTitle} →
+                </a>
+              `
+              : nothing
+          }
+          ${
+            isSaved
+              ? html`
+                <en-button
+                  size="small"
+                  variant="ghost"
+                  aria-label=${`Remove ${item.name}`}
+                  @click=${() => void this.#deleteSavedAsset(item)}
+                >
+                  Remove
+                </en-button>
+              `
+              : nothing
+          }
+        </div>
+      </article>
+    `;
+  }
+
+  #renderProvenanceDrawer(): TemplateResult {
+    const target = this.drawerTarget;
+    const heading =
+      target?.kind === 'generation'
+        ? this.#recordTitle(target.record)
+        : target?.kind === 'asset'
+          ? target.entry.item.name
+          : 'Provenance & Details';
+
+    return html`
+      <en-drawer
+        id="element-provenance-drawer"
+        placement="end"
+        presentation="responsive"
+        label=${heading}
+        @en-close=${() => {
+          this.drawerTarget = null;
+        }}
+      >
+        <span slot="title">${heading}</span>
+        ${
+          target?.kind === 'generation'
+            ? this.#renderGenerationDrawerBody(target.record)
+            : target?.kind === 'asset'
+              ? this.#renderAssetDrawerBody(target.entry)
+              : nothing
+        }
+      </en-drawer>
+    `;
+  }
+
+  #renderGenerationDrawerBody(record: StoredGenerationRecord): TemplateResult {
+    const surface = record.provenance?.surface ?? record.sourceSurface;
+    const originHref = this.#buildOriginHref(record);
+    const imgSrc = record.imageDataUrl || record.introspection.imageUrl;
+    const colorsUsed =
+      record.provenance?.colorsUsed ?? extractDraftColors(record.draftAtSubmission);
+    const paletteColors = record.provenance?.paletteColorsUsed ?? [];
+    const paletteItems = record.provenance?.paletteItemsUsed ?? [];
+
+    return html`
+      <div class="drawer-body">
+        ${
+          imgSrc
+            ? html`<img class="drawer-preview-img" src=${imgSrc} alt=${this.#recordTitle(record)} />`
+            : nothing
+        }
+
+        <div class="meta-section">
+          <span class="meta-label">Created With</span>
+          <div class="meta-value">
+            <en-badge variant=${this.#surfaceBadgeVariant(surface)}>
+              ${this.#surfaceLabel(surface)}
+            </en-badge>
+            <a class="provenance-link" href=${originHref}>
+              Open source in ${this.#surfaceLabel(surface)} →
+            </a>
+          </div>
+        </div>
+
+        ${
+          record.provenance?.canvasName || record.provenance?.artboardTitle
+            ? html`
+              <div class="meta-section">
+                <span class="meta-label">Canvas &amp; Artboard</span>
+                <div class="meta-value">
+                  ${
+                    record.provenance.canvasName
+                      ? html`<span>Canvas: <strong>${record.provenance.canvasName}</strong></span>`
+                      : nothing
+                  }
+                  ${
+                    record.provenance.artboardTitle
+                      ? html`<span>· Artboard: <strong>${record.provenance.artboardTitle}</strong></span>`
+                      : nothing
+                  }
+                  ${
+                    surface === 'boards'
+                      ? html`<a class="provenance-link" href=${originHref}>Jump to Artboard →</a>`
+                      : nothing
+                  }
+                </div>
+              </div>
+            `
+            : nothing
+        }
+
+        <div class="meta-section">
+          <span class="meta-label">
+            Shared Palette Elements &amp; Assets (${paletteItems.length})
+          </span>
+          ${
+            paletteItems.length === 0
+              ? html`<div class="meta-value">No shared palette items linked to this generation.</div>`
+              : html`
+                <div class="palette-ref-list">
+                  ${paletteItems.map(
+                    (p) => html`
+                      <div class="palette-ref-row">
+                        <span><strong>${p.name}</strong></span>
+                        <en-badge variant="neutral">${p.kind}</en-badge>
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+          }
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">Color Values Used (${colorsUsed.length})</span>
+          ${
+            colorsUsed.length === 0
+              ? html`<div class="meta-value">No explicit hex colors declared.</div>`
+              : html`
+                <ideogram-color-strip
+                  size="medium"
+                  label="Generation color values"
+                  .colors=${colorsUsed}
+                  .paletteColors=${paletteColors}
+                ></ideogram-color-strip>
+              `
+          }
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">Render Envelope</span>
+          <div class="meta-value">
+            <span>Model: ${record.introspection.model}</span>
+            <span>· Operation: ${record.introspection.operation}</span>
+            <span>· Steps: ${record.introspection.steps}</span>
+            <span>· ${record.introspection.stats.compactChars} chars</span>
+          </div>
+        </div>
+
+        <div class="gen-actions">
+          ${
+            imgSrc
+              ? html`
+                <en-button
+                  size="small"
+                  variant="secondary"
+                  @click=${() => {
+                    const a = document.createElement('a');
+                    a.href = imgSrc;
+                    a.download = `${record.id}.png`;
+                    a.click();
+                  }}
+                >
+                  Download PNG
+                </en-button>
+              `
+              : nothing
+          }
+          <en-button
+            size="small"
+            variant="secondary"
+            @click=${() => this.#downloadPromptJson(record)}
+          >
+            Download .json
+          </en-button>
+          <en-button
+            size="small"
+            variant="ghost"
+            @click=${() => void this.#copyPromptJson(record)}
+          >
+            Copy Compact JSON
+          </en-button>
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">Ideogram 4.6 Dev Prompt JSON</span>
+          <pre class="json-preview" tabindex="0" aria-label="Ideogram 4.6 Dev Prompt JSON">${record.introspection.prettyPrompt}</pre>
+        </div>
+      </div>
+    `;
+  }
+
+  #renderAssetDrawerBody(entry: CatalogAssetEntry): TemplateResult {
+    const { item, usedInBoards, usedInGenerations } = entry;
+    const colors =
+      item.kind === 'color-palette'
+        ? item.colors
+        : item.kind === 'element'
+          ? item.element.colorPalette
+          : item.kind === 'style'
+            ? item.colorPalette
+            : [];
+
+    return html`
+      <div class="drawer-body">
+        <div class="meta-section">
+          <span class="meta-label">Asset Type &amp; Origin</span>
+          <div class="meta-value">
+            <en-badge variant="accent">${item.kind}</en-badge>
+            <span>
+              Origin: <strong>${item.origin.artboardTitle || item.origin.canvasName || 'Shared Library'}</strong>
+            </span>
+          </div>
+        </div>
+
+        ${
+          item.kind === 'element'
+            ? html`
+              ${
+                item.element.type === 'text' && item.element.text
+                  ? html`
+                    <div class="meta-section">
+                      <span class="meta-label">Exact Text</span>
+                      <p class="asset-quote">“${item.element.text}”</p>
+                    </div>
+                  `
+                  : nothing
+              }
+              <div class="meta-section">
+                <span class="meta-label">Element Description</span>
+                <p class="asset-desc">${item.element.desc}</p>
+              </div>
+            `
+            : item.kind === 'style'
+              ? html`
+                <div class="meta-section">
+                  <span class="meta-label">Style Definition</span>
+                  <p class="asset-desc">
+                    ${[item.medium, item.aesthetics, item.lighting, item.photo || item.artStyle]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              `
+              : item.kind === 'background'
+                ? html`
+                  <div class="meta-section">
+                    <span class="meta-label">Background Description</span>
+                    <p class="asset-desc">${item.background}</p>
+                  </div>
+                `
+                : nothing
+        }
+
+        ${
+          colors.length > 0
+            ? html`
+              <div class="meta-section">
+                <span class="meta-label">Colors (click swatch to copy)</span>
+                <ideogram-color-strip
+                  size="medium"
+                  label=${`${item.name} colors`}
+                  .colors=${colors}
+                ></ideogram-color-strip>
+              </div>
+            `
+            : nothing
+        }
+
+        <div class="meta-section">
+          <span class="meta-label">
+            Used In Canvases &amp; Artboards (${usedInBoards.length})
+          </span>
+          ${
+            usedInBoards.length === 0
+              ? html`<div class="meta-value">Not currently referenced in any active artboard.</div>`
+              : html`
+                <div class="reverse-usage-list">
+                  ${usedInBoards.map(
+                    (usage) => html`
+                      <div class="reverse-usage-row">
+                        <span>
+                          <strong>${usage.artboardTitle}</strong>
+                          · ${usage.canvasName}
+                        </span>
+                        <a class="provenance-link" href=${usage.href}>
+                          Open Board →
+                        </a>
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+          }
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">
+            Used In Generations (${usedInGenerations.length})
+          </span>
+          ${
+            usedInGenerations.length === 0
+              ? html`<div class="meta-value">Not yet leveraged in any archived generation.</div>`
+              : html`
+                <div class="reverse-usage-list">
+                  ${usedInGenerations.map(
+                    (gen) => html`
+                      <div class="reverse-usage-row">
+                        <span>
+                          <strong>${gen.title}</strong>
+                          · ${this.#surfaceLabel(gen.surface)}
+                        </span>
+                        <a class="provenance-link" href=${gen.href}>
+                          Open →
+                        </a>
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+          }
+        </div>
+      </div>
+    `;
+  }
+
   protected override render(): TemplateResult {
-    const filtered = this.#filteredRecords();
+    const filteredGens = this.#filteredRecords();
+    const catalog = this.#buildCatalogAssets();
+    const activeAssets =
+      this.activeSection === 'elements'
+        ? this.#filterAssets(catalog.elements)
+        : this.activeSection === 'colors'
+          ? this.#filterAssets(catalog.colors)
+          : this.activeSection === 'styles'
+            ? this.#filterAssets(catalog.styles)
+            : this.activeSection === 'backgrounds'
+              ? this.#filterAssets(catalog.backgrounds)
+              : [];
+
     const counts = {
       all: this.records.length,
       form: this.records.filter((r) => (r.provenance?.surface ?? r.sourceSurface) === 'form')
@@ -853,6 +1579,18 @@ export class IdeogramGenerationsApp extends LitElement {
       boards: this.records.filter((r) => (r.provenance?.surface ?? r.sourceSurface) === 'boards')
         .length,
     };
+
+    const sectionTabs: readonly {
+      readonly id: ElementsSectionTab;
+      readonly label: string;
+      readonly count: number;
+    }[] = [
+      { id: 'generations', label: 'Generations', count: this.records.length },
+      { id: 'elements', label: 'Prompt Elements', count: catalog.elements.length },
+      { id: 'colors', label: 'Colors', count: catalog.colors.length },
+      { id: 'styles', label: 'Styles', count: catalog.styles.length },
+      { id: 'backgrounds', label: 'Backgrounds', count: catalog.backgrounds.length },
+    ];
 
     const filters: readonly {
       readonly id: SurfaceFilter;
@@ -872,12 +1610,7 @@ export class IdeogramGenerationsApp extends LitElement {
             ${renderStudioIcon('gallery')}
             Ideogram Studio
           </span>
-          <nav class="surface-nav" aria-label="Studio surfaces">
-            <a class="surface-link" href="/">Form</a>
-            <a class="surface-link" href="/canvas">Canvas</a>
-            <a class="surface-link" href="/boards">Boards</a>
-            <a class="surface-link" href="/generations" aria-current="page">Generations</a>
-          </nav>
+          <ideogram-surface-nav active="elements"></ideogram-surface-nav>
         </div>
 
         <div class="topbar-right">
@@ -894,46 +1627,68 @@ export class IdeogramGenerationsApp extends LitElement {
       <main class="page-shell">
         <div class="hero-header">
           <div class="hero-title-group">
-            <h1>All Generations</h1>
+            <h1>Elements</h1>
             <p class="hero-subtitle">
-              Unified visual archive across Form Studio, Canvas Studio, and Multi-Canvas Studio.
-              Expand any generation to inspect source provenance, canvas/artboard links, and shared palette usage.
+              Shared archive of generations, prompt elements, color palettes, styles, and backgrounds
+              with full reverse provenance back to every canvas and artboard.
             </p>
-          </div>
-          <div class="stats-row">
-            <en-badge variant="neutral">${counts.all} total</en-badge>
-            <en-badge variant="accent">${counts.boards} multi-canvas</en-badge>
-            <en-badge variant="success">${counts.canvas} canvas</en-badge>
-            <en-badge variant="neutral">${counts.form} form</en-badge>
           </div>
         </div>
 
-        <section class="filter-bar" aria-label="Filter and search generations">
-          <div class="filter-pills" role="group" aria-label="Filter by originating studio surface">
-            ${filters.map(
-              (f) => html`
-                <en-button
-                  size="small"
-                  variant=${this.surfaceFilter === f.id ? 'primary' : 'secondary'}
-                  aria-pressed=${this.surfaceFilter === f.id ? 'true' : 'false'}
-                  data-surface-filter=${f.id}
-                  @click=${() => {
-                    this.surfaceFilter = f.id;
-                  }}
-                >
-                  ${f.label} (${f.count})
-                </en-button>
-              `,
-            )}
-          </div>
+        <nav class="section-tabs" aria-label="Elements library sections">
+          ${sectionTabs.map(
+            (tab) => html`
+              <en-button
+                size="small"
+                variant=${this.activeSection === tab.id ? 'primary' : 'ghost'}
+                aria-pressed=${this.activeSection === tab.id ? 'true' : 'false'}
+                data-elements-tab=${tab.id}
+                @click=${() => {
+                  this.activeSection = tab.id;
+                }}
+              >
+                ${tab.label} (${tab.count})
+              </en-button>
+            `,
+          )}
+        </nav>
+
+        <section class="filter-bar" aria-label="Filter and search library">
+          ${
+            this.activeSection === 'generations'
+              ? html`
+                <div class="filter-pills" role="group" aria-label="Filter by originating studio surface">
+                  ${filters.map(
+                    (f) => html`
+                      <en-button
+                        size="small"
+                        variant=${this.surfaceFilter === f.id ? 'primary' : 'secondary'}
+                        aria-pressed=${this.surfaceFilter === f.id ? 'true' : 'false'}
+                        data-surface-filter=${f.id}
+                        @click=${() => {
+                          this.surfaceFilter = f.id;
+                        }}
+                      >
+                        ${f.label} (${f.count})
+                      </en-button>
+                    `,
+                  )}
+                </div>
+              `
+              : html`
+                <div class="filter-pills">
+                  <en-badge variant="neutral">${activeAssets.length} items</en-badge>
+                </div>
+              `
+          }
 
           <div class="filter-inputs">
             <en-text-field
               id="generations-search-input"
               class="search-field"
               size="small"
-              label="Search generations"
-              placeholder="Search prompt, canvas, artboard, palette item, or #HEX…"
+              label="Search elements"
+              placeholder="Search name, prompt, canvas, artboard, or #HEX…"
               .value=${this.searchQuery}
               @en-input=${(e: CustomEvent<{ value?: string }>) => {
                 this.searchQuery = e.detail?.value ?? (e.target as HTMLInputElement).value ?? '';
@@ -956,54 +1711,75 @@ export class IdeogramGenerationsApp extends LitElement {
         </section>
 
         ${
-          filtered.length === 0
-            ? html`
-              <section class="empty-state" aria-label="No generations found">
-                <h2>
-                  ${
-                    this.records.length === 0
-                      ? 'No generations archived yet'
-                      : 'No generations match your current filter'
-                  }
-                </h2>
-                <p>
-                  ${
-                    this.records.length === 0
-                      ? 'Generate an image from Form Studio, Canvas Studio, or Multi-Canvas Studio and it will appear here automatically with full provenance and palette history.'
-                      : 'Try clearing your search query or switching back to All Surfaces.'
-                  }
-                </p>
-                <div class="empty-links">
-                  ${
-                    this.records.length > 0
-                      ? html`
-                        <en-button
-                          size="small"
-                          variant="primary"
-                          @click=${() => {
-                            this.surfaceFilter = 'all';
-                            this.searchQuery = '';
-                          }}
-                        >
-                          Reset Filters
-                        </en-button>
-                      `
-                      : html`
-                        <a class="provenance-link" href="/boards">Open Multi-Canvas Studio →</a>
-                        <a class="provenance-link" href="/canvas">Open Canvas Studio →</a>
-                        <a class="provenance-link" href="/">Open Form Studio →</a>
-                      `
-                  }
-                </div>
-              </section>
-            `
-            : html`
-              <section class="gallery-grid" aria-label="Generated images gallery">
-                ${filtered.map((rec) => this.#renderCard(rec))}
-              </section>
-            `
+          this.activeSection === 'generations'
+            ? filteredGens.length === 0
+              ? html`
+                <section class="empty-state" aria-label="No generations found">
+                  <h2>
+                    ${
+                      this.records.length === 0
+                        ? 'No generations archived yet'
+                        : 'No generations match your current filter'
+                    }
+                  </h2>
+                  <p>
+                    ${
+                      this.records.length === 0
+                        ? 'Generate an image from Form Studio, Canvas Studio, or Multi-Canvas Studio and it will appear here automatically with full provenance and palette history.'
+                        : 'Try clearing your search query or switching back to All Surfaces.'
+                    }
+                  </p>
+                  <div class="empty-links">
+                    ${
+                      this.records.length > 0
+                        ? html`
+                          <en-button
+                            size="small"
+                            variant="primary"
+                            @click=${() => {
+                              this.surfaceFilter = 'all';
+                              this.searchQuery = '';
+                            }}
+                          >
+                            Reset Filters
+                          </en-button>
+                        `
+                        : html`
+                          <a class="provenance-link" href="/boards">Open Multi-Canvas Studio →</a>
+                          <a class="provenance-link" href="/canvas">Open Canvas Studio →</a>
+                          <a class="provenance-link" href="/">Open Form Studio →</a>
+                        `
+                    }
+                  </div>
+                </section>
+              `
+              : html`
+                <section class="gallery-grid" aria-label="Generated images gallery">
+                  ${filteredGens.map((rec) => this.#renderGenerationCard(rec))}
+                </section>
+              `
+            : activeAssets.length === 0
+              ? html`
+                <section class="empty-state" aria-label="No elements found">
+                  <h2>No ${this.activeSection} found</h2>
+                  <p>
+                    Create or save ${this.activeSection} in Multi-Canvas Studio to track and reuse
+                    them across canvases with reverse provenance.
+                  </p>
+                  <div class="empty-links">
+                    <a class="provenance-link" href="/boards">Open Multi-Canvas Studio →</a>
+                  </div>
+                </section>
+              `
+              : html`
+                <section class="gallery-grid" aria-label=${`${this.activeSection} library`}>
+                  ${activeAssets.map((entry) => this.#renderAssetCard(entry))}
+                </section>
+              `
         }
       </main>
+
+      ${this.#renderProvenanceDrawer()}
 
       <div class="sr-only" role="status" aria-live="polite">${this.announcement}</div>
     `;

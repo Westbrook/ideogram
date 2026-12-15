@@ -21,6 +21,8 @@ export class IdeogramAssetPalette extends LitElement {
     targetCount: { type: Number },
     targetLabel: { type: String },
     canSendToNewCanvas: { type: Boolean },
+    usageByItemId: { attribute: false },
+    highlightedItemId: { type: String },
     kindFilter: { state: true },
     scopeFilter: { state: true },
     searchQuery: { state: true },
@@ -31,6 +33,8 @@ export class IdeogramAssetPalette extends LitElement {
   declare targetCount: number;
   declare targetLabel: string;
   declare canSendToNewCanvas: boolean;
+  declare usageByItemId: Readonly<Record<string, readonly string[]>>;
+  declare highlightedItemId: string | null;
   declare kindFilter: PaletteKindFilter;
   declare scopeFilter: PaletteScopeFilter;
   declare searchQuery: string;
@@ -42,6 +46,8 @@ export class IdeogramAssetPalette extends LitElement {
     this.targetCount = 1;
     this.targetLabel = 'Selected artboard';
     this.canSendToNewCanvas = true;
+    this.usageByItemId = {};
+    this.highlightedItemId = null;
     this.kindFilter = 'all';
     this.scopeFilter = 'all';
     this.searchQuery = '';
@@ -126,6 +132,12 @@ export class IdeogramAssetPalette extends LitElement {
 
     .asset-card:hover {
       border-color: var(--en-color-boundary);
+    }
+
+    .asset-card[data-usage-highlighted='true'] {
+      border-color: var(--en-color-action);
+      box-shadow: 0 0 0 1px var(--en-color-action);
+      background: color-mix(in srgb, var(--en-color-action) 6%, var(--en-color-surface-raised));
     }
 
     .asset-head {
@@ -306,16 +318,11 @@ export class IdeogramAssetPalette extends LitElement {
         ${
           item.element.colorPalette.length > 0
             ? html`
-              <div class="swatch-strip" aria-label="Element colors">
-                ${item.element.colorPalette.slice(0, 5).map(
-                  (hex) => html`
-                    <span class="swatch-dot">
-                      <span class="swatch-chip" style="background:${hex}"></span>
-                      <span>${hex}</span>
-                    </span>
-                  `,
-                )}
-              </div>
+              <ideogram-color-strip
+                size="medium"
+                label="Element colors"
+                .colors=${item.element.colorPalette.slice(0, 8)}
+              ></ideogram-color-strip>
             `
             : nothing
         }
@@ -324,16 +331,11 @@ export class IdeogramAssetPalette extends LitElement {
 
     if (item.kind === 'color-palette') {
       return html`
-        <div class="swatch-strip" aria-label="Color palette swatches">
-          ${item.colors.slice(0, 8).map(
-            (hex) => html`
-              <span class="swatch-dot">
-                <span class="swatch-chip" style="background:${hex}"></span>
-                <span>${hex}</span>
-              </span>
-            `,
-          )}
-        </div>
+        <ideogram-color-strip
+          size="medium"
+          label="Color palette swatches"
+          .colors=${item.colors.slice(0, 10)}
+        ></ideogram-color-strip>
       `;
     }
 
@@ -344,16 +346,11 @@ export class IdeogramAssetPalette extends LitElement {
         ${
           item.colorPalette.length > 0
             ? html`
-              <div class="swatch-strip" aria-label="Style palette colors">
-                ${item.colorPalette.slice(0, 6).map(
-                  (hex) => html`
-                    <span class="swatch-dot">
-                      <span class="swatch-chip" style="background:${hex}"></span>
-                      <span>${hex}</span>
-                    </span>
-                  `,
-                )}
-              </div>
+              <ideogram-color-strip
+                size="medium"
+                label="Style palette colors"
+                .colors=${item.colorPalette.slice(0, 8)}
+              ></ideogram-color-strip>
             `
             : nothing
         }
@@ -451,6 +448,8 @@ export class IdeogramAssetPalette extends LitElement {
                   item.origin.artboardTitle ||
                   item.origin.canvasName ||
                   (item.canvasScopeId ? 'Canvas Palette' : 'Shared Library');
+                const usedInArtboards = this.usageByItemId[item.id] ?? [];
+                const isHighlighted = this.highlightedItemId === item.id;
 
                 return html`
                 <article
@@ -458,6 +457,7 @@ export class IdeogramAssetPalette extends LitElement {
                   role="listitem"
                   data-palette-item-id=${item.id}
                   data-palette-kind=${item.kind}
+                  data-usage-highlighted=${isHighlighted ? 'true' : 'false'}
                 >
                   <div class="asset-head">
                     <div class="asset-title-group">
@@ -479,6 +479,11 @@ export class IdeogramAssetPalette extends LitElement {
 
                   <div class="asset-meta">
                     <span class="origin-label" title=${originText}>From: ${originText}</span>
+                    ${
+                      usedInArtboards.length > 0
+                        ? html`<span>Used in ${usedInArtboards.length}</span>`
+                        : nothing
+                    }
                   </div>
 
                   <div class="asset-actions">
@@ -492,6 +497,27 @@ export class IdeogramAssetPalette extends LitElement {
                     >
                       ${applyVerb}
                     </en-button>
+
+                    ${
+                      usedInArtboards.length > 0
+                        ? html`
+                          <en-button
+                            size="small"
+                            variant=${isHighlighted ? 'primary' : 'ghost'}
+                            data-highlight-usage
+                            aria-pressed=${isHighlighted ? 'true' : 'false'}
+                            title=${
+                              isHighlighted
+                                ? `Clear usage highlight for "${item.name}"`
+                                : `Highlight the ${usedInArtboards.length} artboard${usedInArtboards.length === 1 ? '' : 's'} using "${item.name}"`
+                            }
+                            @click=${() => this.#emit('palette-highlight-usage', { item })}
+                          >
+                            ${isHighlighted ? 'Clear Highlight' : `Highlight Usage (${usedInArtboards.length})`}
+                          </en-button>
+                        `
+                        : nothing
+                    }
 
                     ${
                       isLiveOnly

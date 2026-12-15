@@ -606,11 +606,37 @@ export class IdeogramBoardsStore {
     this.#storedGenerations.set(params.generations);
 
     if (params.canvases.length > 0) {
-      this.#canvases.set(params.canvases);
+      const genById = new Map(params.generations.map((g) => [g.id, g]));
+      const latestGenByArtboardId = new Map<string, StoredGenerationRecord>();
+      for (const g of params.generations) {
+        const abId = g.provenance?.artboardId;
+        if (abId && !latestGenByArtboardId.has(abId)) {
+          latestGenByArtboardId.set(abId, g);
+        }
+      }
+      const hydratedCanvases = params.canvases.map((canvas) => {
+        let changed = false;
+        const nextArtboards = canvas.artboards.map((ab) => {
+          if (ab.latestImageUrl) return ab;
+          const match =
+            (ab.latestGenerationId ? genById.get(ab.latestGenerationId) : undefined) ??
+            latestGenByArtboardId.get(ab.id);
+          const url = match?.imageDataUrl || match?.introspection.imageUrl || null;
+          if (!url) return ab;
+          changed = true;
+          return {
+            ...ab,
+            latestImageUrl: url,
+            latestGenerationId: ab.latestGenerationId ?? match?.id ?? null,
+          };
+        });
+        return changed ? { ...canvas, artboards: nextArtboards } : canvas;
+      });
+      this.#canvases.set(hydratedCanvases);
       const targetCanvas =
         (params.activeCanvasId
-          ? params.canvases.find((c) => c.id === params.activeCanvasId)
-          : undefined) ?? params.canvases[0];
+          ? hydratedCanvases.find((c) => c.id === params.activeCanvasId)
+          : undefined) ?? hydratedCanvases[0];
       if (!targetCanvas) return;
       this.#activeCanvasId.set(targetCanvas.id);
       const targetArtboard =
@@ -896,13 +922,14 @@ export class IdeogramBoardsStore {
       readonly y?: number;
       readonly tags?: readonly string[];
       readonly remixedFromArtboardId?: string;
+      readonly latestImageUrl?: string | null;
     } = {},
   ): BoardArtboardRecord {
     const spot =
       params.x !== undefined && params.y !== undefined
         ? { x: params.x, y: params.y }
         : this.#computeNextArtboardSpot();
-    const record = createStarterBoardArtboard({
+    const baseRecord = createStarterBoardArtboard({
       presetId: params.presetId,
       title: params.title ?? `Artboard ${this.activeCanvas.get().artboards.length + 1}`,
       draft: params.draft,
@@ -911,6 +938,9 @@ export class IdeogramBoardsStore {
       tags: params.tags,
       remixedFromArtboardId: params.remixedFromArtboardId,
     });
+    const record: BoardArtboardRecord = params.latestImageUrl
+      ? { ...baseRecord, latestImageUrl: params.latestImageUrl }
+      : baseRecord;
     this.#mutateActiveCanvas(
       `Add artboard "${record.title}"`,
       (doc) => ({

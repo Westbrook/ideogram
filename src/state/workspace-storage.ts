@@ -18,6 +18,7 @@ export type StudioSurface = 'form' | 'canvas' | 'boards';
 
 export interface IdeogramGenerationsInitialBootstrap {
   readonly initialSurface?: 'all' | StudioSurface;
+  readonly initialSection?: 'generations' | 'elements' | 'colors' | 'styles' | 'backgrounds';
   readonly initialQuery?: string;
 }
 
