@@ -159,6 +159,7 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
       content="Form-based Ideogram 4.6 Dev structured JSON prompt builder and local DiffusionBear image generation server."
     />
     <title>Ideogram 4.6 Dev Prompt &amp; Generation Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       (function () {
         try {
@@ -223,6 +224,7 @@ export async function renderCanvasStudioHtmlDocument(
       content="WebGPU canvas-based Ideogram 4.6 Dev structured JSON design application with just-in-time paneling, GPU placeholder deconstruction, and Ollama prompt coherency."
     />
     <title>Ideogram 4.6 Dev Canvas Design Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       (function () {
         try {
@@ -304,6 +306,7 @@ export async function renderBoardsStudioHtmlDocument(
       content="Multi-document Ideogram 4.6 Dev artboard canvas studio with shared element palette, AI layout remixing, System 1 search, and batch generation."
     />
     <title>Ideogram 4.6 Dev Multi-Canvas Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       (function () {
         try {
@@ -382,6 +385,7 @@ export async function renderGenerationsHtmlDocument(
       content="Standalone Ideogram 4.6 Dev generations gallery across Form Studio, Canvas Studio, and Multi-Canvas Studio with expandable provenance and palette details."
     />
     <title>Ideogram 4.6 Dev Generations Gallery</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       (function () {
         try {
