@@ -1,0 +1,407 @@
+import { createServer, type Server } from 'node:http';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { startIdeogramNodeServer } from '../../src/server/standalone.js';
+
+// Valid 1x1 opaque terracotta RGBA PNG binary fixture
+const VALID_PNG = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+  0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x38, 0x53, 0x66, 0xf7,
+  0x1f, 0x00, 0x06, 0x12, 0x02, 0x80, 0x92, 0x82, 0xb5, 0x8d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+  0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+]);
+
+let mockDiffusionBear: Server;
+let mockOllama: Server;
+let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
+let diffusionBearGeneratePayloads: Record<string, unknown>[] = [];
+let ollamaSystemOneRequests: Record<string, unknown>[] = [];
+let ollamaChatRequests: Record<string, unknown>[] = [];
+
+test.beforeAll(async () => {
+  let jobSeq = 0;
+
+  mockDiffusionBear = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+    if (req.method === 'GET' && url.pathname === '/api/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify([
+          {
+            id: 'ideogram-4.6-dev-fp8',
+            label: 'Ideogram 4.6 Dev Q4 8.7B',
+            installed: true,
+            default_steps: 12,
+            max_steps: 48,
+            default_width: 1024,
+            default_height: 1024,
+            supports_bounding_box: true,
+            supports_magic_prompt: true,
+          },
+        ]),
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/generate') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      diffusionBearGeneratePayloads.push(parsed);
+      jobSeq += 1;
+      const jobId = `job_boards_${jobSeq}`;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ job_id: jobId }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname.startsWith('/api/jobs/')) {
+      const jobId = url.pathname.slice('/api/jobs/'.length);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'done',
+          last_result: { id: `img_${jobId}`, seed: 882244 + jobSeq },
+        }),
+      );
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname.endsWith('/file')) {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      res.end(VALID_PNG);
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  mockOllama = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+    if (req.method === 'GET' && url.pathname === '/api/tags') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'qwen4:latest' }, { name: 'd1-omni:2b' }] }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/systemone') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+      ollamaSystemOneRequests.push(body);
+      const state = body.state as
+        | { search_query?: string; artboard?: { title?: string; high_level_description?: string } }
+        | undefined;
+      const q = (state?.search_query ?? '').toLowerCase();
+      const text =
+        `${state?.artboard?.title ?? ''} ${state?.artboard?.high_level_description ?? ''}`.toLowerCase();
+      const matched = q.length > 0 && text.includes(q);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          model: 'd1-omni:2b',
+          answers: {
+            matches_query: { noul: matched ? 0.94 : 0.08 },
+            same_scene: { noul: 0.92 },
+            edit_classification: { choice: 'spatial_or_element_edit', confidence: 0.9 },
+          },
+        }),
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/chat') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        messages?: readonly { role: string; content: string }[];
+      };
+      ollamaChatRequests.push(body as unknown as Record<string, unknown>);
+
+      // Respond with a valid remix payload preserving source element count
+      const userMsg = body.messages?.find((m) => m.role === 'user')?.content ?? '';
+      let elementCount = 2;
+      try {
+        const jsonStart = userMsg.indexOf('{');
+        if (jsonStart >= 0) {
+          const parsed = JSON.parse(userMsg.slice(jsonStart)) as {
+            elements_to_preserve_and_recompose?: readonly { desc?: string }[];
+          };
+          if (Array.isArray(parsed.elements_to_preserve_and_recompose)) {
+            elementCount = parsed.elements_to_preserve_and_recompose.length;
+          }
+        }
+      } catch {
+        // default count
+      }
+
+      const remixedElements = Array.from({ length: elementCount }, (_, idx) => ({
+        bbox: [
+          100 + idx * 140,
+          120 + idx * 60,
+          Math.min(920, 420 + idx * 140),
+          Math.min(900, 620 + idx * 60),
+        ],
+        desc: `Recomposed studio element ${idx + 1} with refreshed framing and balanced negative space.`,
+      }));
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          model: 'qwen4:latest',
+          message: {
+            role: 'assistant',
+            content: JSON.stringify({
+              suggested_title: 'AI Remixed Composition',
+              high_level_description:
+                'Recomposed editorial studio photograph balancing every preserved subject across an inverted diagonal.',
+              background: 'Warm sunlit studio environment with clean architectural separation.',
+              elements: remixedElements,
+              summary_of_changes: ['Re-balanced bounding boxes and normalized spatial wording.'],
+            }),
+          },
+        }),
+      );
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => mockDiffusionBear.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => mockOllama.listen(0, '127.0.0.1', resolve));
+
+  const dbAddr = mockDiffusionBear.address();
+  const dbPort = typeof dbAddr === 'object' && dbAddr ? dbAddr.port : 0;
+  const olAddr = mockOllama.address();
+  const olPort = typeof olAddr === 'object' && olAddr ? olAddr.port : 0;
+
+  studioServer = await startIdeogramNodeServer({
+    port: 0,
+    host: '127.0.0.1',
+    diffusionBear: { baseUrl: `http://127.0.0.1:${dbPort}` },
+    ollama: { baseUrl: `http://127.0.0.1:${olPort}` },
+  });
+});
+
+test.afterAll(async () => {
+  await studioServer?.close();
+  await new Promise<void>((resolve) => mockDiffusionBear?.close(() => resolve()));
+  await new Promise<void>((resolve) => mockOllama?.close(() => resolve()));
+});
+
+test.beforeEach(() => {
+  diffusionBearGeneratePayloads = [];
+  ollamaSystemOneRequests = [];
+  ollamaChatRequests = [];
+});
+
+test('Multi-Canvas (/boards) hydrates cleanly with En Reve studio theme, 100dvh layout, aligned headers, and zero axe violations', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/boards`, { waitUntil: 'networkidle' });
+
+  await expect(page.locator('ideogram-boards-app')).toBeVisible();
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_ceramics"]')).toBeVisible();
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_poster"]')).toBeVisible();
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_bar"]')).toBeVisible();
+
+  const layoutMetrics = await page.evaluate(() => {
+    const htmlEl = document.documentElement;
+    const styles = Array.from(document.head.querySelectorAll('style')).map((s) => s.id);
+    const app = document.querySelector('ideogram-boards-app');
+    const root = app?.shadowRoot;
+    const topbar = root?.querySelector<HTMLElement>('.topbar');
+    const leftHeader = root?.querySelector<HTMLElement>('#boards-left-panel .pane-header');
+    const subbar = root?.querySelector<HTMLElement>('.stage-subbar');
+    const rightHeader = root?.querySelector<HTMLElement>('#boards-inspector-pane .pane-header');
+    return {
+      theme: htmlEl.dataset.enTheme,
+      defaultIdx: styles.indexOf('en-reve-default-tokens'),
+      studioIdx: styles.indexOf('en-reve-ideogram-studio-theme'),
+      docOverflowY: document.documentElement.scrollHeight - window.innerHeight,
+      topbarH: topbar?.getBoundingClientRect().height ?? 0,
+      leftHeaderH: leftHeader?.getBoundingClientRect().height ?? 0,
+      subbarH: subbar?.getBoundingClientRect().height ?? 0,
+      rightHeaderH: rightHeader?.getBoundingClientRect().height ?? 0,
+    };
+  });
+
+  expect(pageErrors).toEqual([]);
+  expect(layoutMetrics.theme).toBe('ideogram-studio');
+  expect(layoutMetrics.studioIdx).toBeGreaterThan(layoutMetrics.defaultIdx);
+  expect(layoutMetrics.docOverflowY).toBeLessThanOrEqual(1);
+  expect(Math.round(layoutMetrics.leftHeaderH)).toBe(Math.round(layoutMetrics.subbarH));
+  expect(Math.round(layoutMetrics.rightHeaderH)).toBe(Math.round(layoutMetrics.subbarH));
+
+  const axeResults = await new AxeBuilder({ page }).analyze();
+  expect(axeResults.violations).toEqual([]);
+});
+
+test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, AI Remix, System 1 search, multi-select align/batch generate, and Copy to New Canvas', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${studioServer.url}/boards`, { waitUntil: 'networkidle' });
+
+  // 1. Select an element on Artboard 1, save to Shared Palette, and copy to Artboard 2
+  const firstElementBox = page
+    .locator('.artboard[data-artboard-id="ab_starter_ceramics"] .bbox-item')
+    .first();
+  await firstElementBox.click();
+  await expect(page.locator('#copy-element-to-artboard-btn')).toBeVisible();
+
+  // Save element to Shared Palette
+  await page.locator('#save-element-to-palette-btn').click();
+  // Copy element directly to Artboard 2 (default target in select)
+  const ab2CountBefore = await page
+    .locator('.artboard[data-artboard-id="ab_starter_poster"] .bbox-item')
+    .count();
+  await page.locator('#copy-element-to-artboard-btn').click();
+  await expect(
+    page.locator('.artboard[data-artboard-id="ab_starter_poster"] .bbox-item'),
+  ).toHaveCount(ab2CountBefore + 1);
+
+  // Switch back to Artboard 1 and save its color palette to Shared Palette
+  await page.locator('[data-outline-artboard-id="ab_starter_ceramics"]').click();
+  await page.locator('#save-colors-palette-btn').click();
+
+  // Open Shared Palette tab and apply saved colors to Artboard 2
+  await page.locator('#left-tab-palette').click();
+  await page.locator('[data-outline-artboard-id="ab_starter_poster"]').waitFor({ state: 'hidden' });
+  await page.locator('[data-artboard-header="ab_starter_poster"]').click();
+  const savedColorCard = page
+    .locator('ideogram-asset-palette [data-palette-kind="color-palette"]')
+    .first();
+  await expect(savedColorCard).toBeVisible();
+  await savedColorCard.locator('[data-primary-apply]').click();
+
+  // 2. AI Remix creates a new artboard via Ollama qwen4:latest
+  await page.locator('#jit-remix-artboard-btn').click();
+  await expect(page.locator('.artboard')).toHaveCount(4);
+  expect(ollamaChatRequests.length).toBeGreaterThanOrEqual(1);
+
+  // 3. System 1 Semantic Search highlights and filters matching artboards
+  const searchInput = page.locator('#board-search-input input');
+  await searchInput.fill('neon');
+  await searchInput.press('Enter');
+
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_bar"]')).toHaveAttribute(
+    'data-search-matched',
+    'true',
+  );
+  await expect(page.locator('.artboard[data-artboard-id="ab_starter_ceramics"]')).toHaveAttribute(
+    'data-search-dimmed',
+    'true',
+  );
+  expect(ollamaSystemOneRequests.length).toBeGreaterThanOrEqual(1);
+
+  // Toggle Filter mode -> hides non-matching artboards
+  await page.locator('#board-search-filter-toggle').click();
+  await expect(page.locator('.artboard')).toHaveCount(1);
+  await page.locator('#board-search-clear-btn').click();
+  await expect(page.locator('.artboard')).toHaveCount(4);
+
+  // 4. Multi-select artboards -> tidy grid -> batch copy/paste -> batch generate 2 artboards
+  await page.locator('#left-tab-artboards').click();
+  await page.locator('#outline-select-all-btn').click();
+  await expect(page.locator('[data-testid="multi-select-jit-bar"]')).toBeVisible();
+
+  await page.locator('#jit-tidy-grid-btn').click();
+  await page.locator('#jit-batch-copy-btn').click();
+  await page.locator('#jit-batch-paste-btn').click();
+  await expect(page.locator('.artboard')).toHaveCount(8);
+
+  // Select just Artboard 1 + Artboard 2 and batch generate both
+  await page.locator('[data-outline-artboard-id="ab_starter_ceramics"]').click();
+  await page
+    .locator('[data-outline-artboard-id="ab_starter_poster"]')
+    .click({ modifiers: ['Shift'] });
+  await expect(page.locator('#jit-batch-generate-btn')).toContainText('Generate All (2)');
+  await page.locator('#jit-batch-generate-btn').click();
+
+  await expect(
+    page.locator('[data-artboard-id="ab_starter_ceramics"] .artboard-rendered-img'),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-artboard-id="ab_starter_poster"] .artboard-rendered-img'),
+  ).toBeVisible();
+  expect(diffusionBearGeneratePayloads.length).toBe(2);
+
+  // Confirm strict DiffusionBear wire contract & Ideogram 4.6 Dev JSON key order on generated payloads
+  for (const payload of diffusionBearGeneratePayloads) {
+    expect(payload.model).toBe('ideogram-4.6-dev-fp8');
+    expect('base_model' in payload).toBe(false);
+    expect('magic_prompt' in payload).toBe(false);
+    const caption = JSON.parse(String(payload.prompt)) as Record<string, unknown>;
+    expect(Object.keys(caption)).toEqual([
+      'high_level_description',
+      'style_description',
+      'compositional_deconstruction',
+    ]);
+    expect('paletteItemIds' in caption).toBe(false);
+  }
+
+  // 5. Copy selected artboards + elements to a Brand-New Canvas
+  await page.locator('#jit-copy-to-new-canvas-btn').click();
+  const copyCanvasName = page.locator('#copy-canvas-name-input input');
+  await copyCanvasName.fill('Branched Campaign Canvas');
+  await page.locator('#confirm-copy-new-canvas-btn').click();
+
+  // New canvas becomes active with the 2 copied artboards and its Shared Palette populated
+  await expect(page.locator('.artboard')).toHaveCount(2);
+  await page.locator('#left-tab-palette').click();
+  await expect(page.locator('ideogram-asset-palette [data-palette-item-id]').first()).toBeVisible();
+
+  // 6. Navigate to Standalone Generations Gallery (/generations) and verify provenance & initially hidden metadata
+  await page.goto(`${studioServer.url}/generations`, { waitUntil: 'networkidle' });
+  await expect(page.locator('ideogram-generations-app')).toBeVisible();
+
+  const cards = page.locator('article.gen-card');
+  await expect(cards).toHaveCount(2);
+
+  // Metadata accordion MUST be initially hidden/closed
+  const firstAccordionItem = cards.first().locator('en-accordion-item');
+  await expect(firstAccordionItem).not.toHaveAttribute('open', '');
+  await expect(cards.first().locator('.metadata-panel')).not.toBeVisible();
+
+  // Expand metadata disclosure on the Risograph Jazz Poster generation (which used Shared Palette colors)
+  const posterCard = page.locator('article.gen-card', { hasText: 'Risograph Jazz Poster' });
+  await expect(posterCard).toBeVisible();
+  await posterCard.getByText('Details, Provenance & Palette').click();
+
+  await expect(posterCard.locator('.metadata-panel')).toBeVisible();
+  await expect(posterCard.locator('.metadata-panel')).toContainText('Multi-Canvas');
+  await expect(posterCard.locator('.metadata-panel')).toContainText('Campaign Exploration Board');
+  await expect(posterCard.locator('.metadata-panel')).toContainText('Risograph Jazz Poster');
+  await expect(posterCard.locator('.metadata-panel')).toContainText(
+    'Ceramics Workbench Hero Colors',
+  );
+  await expect(posterCard.locator('.metadata-panel')).toContainText('· Palette');
+
+  // Deep link back to source canvas & artboard exists
+  const deepLink = posterCard.locator('a.provenance-link', { hasText: 'Jump to Artboard' });
+  const href = await deepLink.getAttribute('href');
+  expect(href?.startsWith('/boards?canvasId=')).toBe(true);
+  expect(href?.includes('artboardId=ab_starter_poster')).toBe(true);
+
+  // Accessibility check on /generations
+  const axeGen = await new AxeBuilder({ page }).analyze();
+  expect(axeGen.violations).toEqual([]);
+});
