@@ -315,35 +315,73 @@ export class IdeogramStudioStore {
   }
 
   #applyDraftSilently(next: IdeogramFormDraft, announcement: string): void {
-    this.#operation.set(next.operation);
-    Object.assign(this.#generation, next.generation);
-    Object.assign(this.#captionMeta, {
-      highLevelDescription: next.caption.highLevelDescription,
-      styleEnabled: next.caption.styleEnabled,
-      styleBranch: next.caption.styleBranch,
-      aesthetics: next.caption.aesthetics,
-      lighting: next.caption.lighting,
-      photo: next.caption.photo,
-      medium: next.caption.medium,
-      artStyle: next.caption.artStyle,
-      background: next.caption.background,
-    });
-    this.#stylePalette.splice(0, this.#stylePalette.length, ...next.caption.colorPalette);
-    this.#elements.splice(
+    const cloned = structuredClone(next);
+    this.#operation.set(cloned.operation ?? 'generate');
+    if (cloned.generation) {
+      Object.assign(this.#generation, cloned.generation);
+    }
+    if (cloned.caption) {
+      Object.assign(this.#captionMeta, {
+        highLevelDescription: cloned.caption.highLevelDescription ?? '',
+        styleEnabled: cloned.caption.styleEnabled ?? true,
+        styleBranch: cloned.caption.styleBranch ?? 'photo',
+        aesthetics: cloned.caption.aesthetics ?? '',
+        lighting: cloned.caption.lighting ?? '',
+        photo: cloned.caption.photo ?? '',
+        medium: cloned.caption.medium ?? 'photograph',
+        artStyle: cloned.caption.artStyle ?? '',
+        background: cloned.caption.background ?? '',
+      });
+      this.#stylePalette.splice(
+        0,
+        this.#stylePalette.length,
+        ...(Array.isArray(cloned.caption.colorPalette) ? cloned.caption.colorPalette : []),
+      );
+      this.#elements.splice(
+        0,
+        this.#elements.length,
+        ...(Array.isArray(cloned.caption.elements) ? cloned.caption.elements : []).map((el) => ({
+          ...el,
+          colorPalette: Array.isArray(el.colorPalette) ? [...el.colorPalette] : [],
+        })),
+      );
+    }
+    const instruction = cloned.instruction ?? {
+      highLevelInstruction: '',
+      contentChanges: [],
+      contentPreserved: [],
+      styleChanges: [],
+      stylePreserved: [],
+    };
+    this.#highLevelInstruction.set(instruction.highLevelInstruction ?? '');
+    this.#contentChanges.splice(
       0,
-      this.#elements.length,
-      ...next.caption.elements.map((el) => ({ ...el, colorPalette: [...el.colorPalette] })),
+      this.#contentChanges.length,
+      ...(Array.isArray(instruction.contentChanges) ? instruction.contentChanges : []),
     );
-    this.#highLevelInstruction.set(next.instruction.highLevelInstruction);
-    this.#contentChanges.splice(0, this.#contentChanges.length, ...next.instruction.contentChanges);
     this.#contentPreserved.splice(
       0,
       this.#contentPreserved.length,
-      ...next.instruction.contentPreserved,
+      ...(Array.isArray(instruction.contentPreserved) ? instruction.contentPreserved : []),
     );
-    this.#styleChanges.splice(0, this.#styleChanges.length, ...next.instruction.styleChanges);
-    this.#stylePreserved.splice(0, this.#stylePreserved.length, ...next.instruction.stylePreserved);
-    this.#attachments.set(next.attachments);
+    this.#styleChanges.splice(
+      0,
+      this.#styleChanges.length,
+      ...(Array.isArray(instruction.styleChanges) ? instruction.styleChanges : []),
+    );
+    this.#stylePreserved.splice(
+      0,
+      this.#stylePreserved.length,
+      ...(Array.isArray(instruction.stylePreserved) ? instruction.stylePreserved : []),
+    );
+    this.#attachments.set(
+      cloned.attachments ?? {
+        referenceImages: [],
+        maskImage: null,
+        styleReferenceImages: [],
+        characterReferenceImages: [],
+      },
+    );
     this.#showValidationSummary.set(false);
     this.#formRevision.set(this.#formRevision.get() + 1);
     this.#seedRevision.set(this.#seedRevision.get() + 1);

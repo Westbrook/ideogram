@@ -233,10 +233,13 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return htmlResponse(html, 200);
     }
 
-    // 1d. SSR Standalone Generations Gallery (`GET /generations`)
+    // 1d. SSR Standalone Elements & Generations Hub (`GET /elements`, `GET /generations`)
     if (
       method === 'GET' &&
-      (pathname === '/generations' ||
+      (pathname === '/elements' ||
+        pathname === '/elements/' ||
+        pathname === '/elements.html' ||
+        pathname === '/generations' ||
         pathname === '/generations/' ||
         pathname === '/generations.html')
     ) {
@@ -245,9 +248,18 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         rawSurface === 'form' || rawSurface === 'canvas' || rawSurface === 'boards'
           ? rawSurface
           : 'all';
+      const rawSection = url.searchParams.get('tab');
+      const initialSection =
+        rawSection === 'elements' ||
+        rawSection === 'colors' ||
+        rawSection === 'styles' ||
+        rawSection === 'backgrounds'
+          ? rawSection
+          : 'generations';
       const html = await renderGenerationsDoc({
         bootstrap: {
           initialSurface,
+          initialSection,
           initialQuery: url.searchParams.get('q') ?? undefined,
         },
       });
@@ -370,6 +382,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       try {
         const body = (await request.json()) as {
           readonly prompt?: string;
+          readonly shortPrompt?: string;
           readonly aspectPreset?: AspectRatioPreset;
           readonly styleBranch?: StyleBranch;
           readonly model?: string;
@@ -377,11 +390,12 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           readonly seed?: string;
           readonly allowFallback?: boolean;
         };
-        if (!body.prompt || !body.prompt.trim()) {
+        const rawPrompt = (body.prompt ?? body.shortPrompt ?? '').trim();
+        if (!rawPrompt) {
           return jsonResponse({ error: 'Expected non-empty prompt in JSON request body.' }, 400);
         }
         const expanded = await ollamaClient.expandPromptToDraft({
-          prompt: body.prompt,
+          prompt: rawPrompt,
           aspectPreset: body.aspectPreset,
           styleBranch: body.styleBranch,
           model: body.model,

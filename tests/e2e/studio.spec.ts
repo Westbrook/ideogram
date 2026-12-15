@@ -340,4 +340,39 @@ test('supports Direct Raw JSON editing, canvas-free Typography controls, AI Expa
   // 4. Removing an element referenced in the narrative surfaces the Coherency panel
   await page.locator('#field-element-0-remove').locator('button').click();
   await expect(page.getByTestId('form-coherency-panel')).toBeVisible();
+
+  // 5. Expand with AI sends { prompt } cleanly and updates the form without 400 error
+  await page
+    .locator('#form-expand-prompt-input')
+    .locator('input')
+    .fill('Retro Swiss alpine ski poster with crisp typography');
+  await page.locator('#form-expand-prompt-button').locator('button').click();
+  await expect(page.locator('#form-expand-prompt-button')).not.toContainText('Expanding', {
+    timeout: 8000,
+  });
+  await expect(page.locator('.form-expand-error')).toHaveCount(0);
+
+  // 6. Save prompt and Load into Form from Saved Prompts drawer closes drawer and restores draft
+  await page.locator('#form-saved-prompts-trigger').locator('button').click();
+  const savedDrawer = page.locator('#form-saved-prompts-drawer');
+  await expect(savedDrawer).toHaveAttribute('open', '');
+  await page.locator('#form-save-prompt-title input').fill('Bakery Snapshot');
+  await page.locator('#form-save-prompt-button').locator('button').click();
+  await expect(savedDrawer).toContainText('Bakery Snapshot');
+
+  // Mutate the form description, then click Load into Form
+  await page.keyboard.press('Escape');
+  await page
+    .locator('#field-high-level-description')
+    .locator('textarea')
+    .fill('Temporary mutated description');
+  await page.locator('#form-saved-prompts-trigger').locator('button').click();
+  await expect(savedDrawer).toHaveAttribute('open', '');
+  await savedDrawer.getByRole('button', { name: 'Load into Form' }).first().click();
+
+  // Drawer MUST close and description MUST revert from temporary mutation
+  await expect(savedDrawer).not.toHaveAttribute('open', '');
+  await expect(page.locator('#field-high-level-description').locator('textarea')).not.toHaveValue(
+    'Temporary mutated description',
+  );
 });

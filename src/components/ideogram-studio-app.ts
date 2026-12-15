@@ -401,10 +401,15 @@ export class IdeogramStudioApp extends LitElement {
   }
 
   #closeDrawer(drawerId: string): void {
-    const drawer = this.renderRoot.querySelector<HTMLElement & { hide?: () => void }>(
-      `#${drawerId}`,
-    );
-    drawer?.hide?.();
+    const drawer = this.renderRoot.querySelector<
+      HTMLElement & { open?: boolean; hide?: () => void }
+    >(`#${drawerId}`);
+    if (!drawer) return;
+    if ('open' in drawer) {
+      drawer.open = false;
+    } else {
+      drawer.hide?.();
+    }
   }
 
   async #handleSavePromptFromForm(): Promise<void> {
@@ -663,15 +668,7 @@ export class IdeogramStudioApp extends LitElement {
                 Generations${this.storedGenerations.length > 0 ? ` (${this.storedGenerations.length})` : ''}
               </en-button>
 
-              <a id="open-canvas-studio-link" class="compare-canvas-link" href="/canvas">
-                Canvas Studio →
-              </a>
-              <a id="open-boards-studio-link" class="compare-canvas-link" href="/boards">
-                Multi-Canvas →
-              </a>
-              <a id="open-generations-gallery-link" class="compare-canvas-link" href="/generations">
-                All Generations →
-              </a>
+              <ideogram-surface-nav active="form"></ideogram-surface-nav>
             </div>
             <div class="preset-picker">
               <en-select

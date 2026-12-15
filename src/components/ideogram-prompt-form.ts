@@ -633,7 +633,7 @@ export class IdeogramPromptForm extends LitElement {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          shortPrompt: idea,
+          prompt: idea,
           styleBranch: draft.caption.styleBranch,
           aspectPreset: draft.generation.aspectPreset,
           width: Number.parseInt(draft.generation.width, 10) || 1024,
