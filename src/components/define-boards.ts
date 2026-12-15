@@ -6,6 +6,7 @@ import { IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import { IdeogramBoardsApp } from './ideogram-boards-app.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
+import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
 import { IdeogramTypographyControls } from './ideogram-typography-controls.js';
 import { IdeogramZoomControls } from './ideogram-zoom-controls.js';
@@ -18,6 +19,9 @@ export function registerBoardsPageComponents(): void {
   }
   if (!customElements.get('ideogram-color-strip')) {
     customElements.define('ideogram-color-strip', IdeogramColorStrip);
+  }
+  if (!customElements.get('ideogram-palette-extractor')) {
+    customElements.define('ideogram-palette-extractor', IdeogramPaletteExtractor);
   }
   if (!customElements.get('ideogram-zoom-controls')) {
     customElements.define('ideogram-zoom-controls', IdeogramZoomControls);

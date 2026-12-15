@@ -1193,24 +1193,23 @@ export class IdeogramJitInspector extends LitElement {
             ${keyed(
               `${formRevision}:${qualityPreset}`,
               html`
-                <en-segmented-control
+                <en-toggle-group
                   id="field-scene-quality-preset"
-                  label="Image Quality"
+                  joined
                   size="small"
-                  .value=${qualityPreset}
-                  @en-change=${(event: Event) =>
-                    observeAcceptedChange(
-                      event,
-                      (host: HTMLElement & { value: string }) => host.value,
-                      (val) => {
-                        if (val) studioStore.setSteps(val);
-                      },
-                    )}
-                >
-                  <en-segmented-item value="8">Fast Draft</en-segmented-item>
-                  <en-segmented-item value="12">Balanced</en-segmented-item>
-                  <en-segmented-item value="24">High Detail</en-segmented-item>
-                </en-segmented-control>
+                  label="Image Quality"
+                  .allowEmpty=${false}
+                  .items=${[
+                    { value: '8', label: 'Fast Draft' },
+                    { value: '12', label: 'Balanced' },
+                    { value: '24', label: 'High Detail' },
+                  ]}
+                  .value=${qualityPreset ? [qualityPreset] : []}
+                  @en-change=${(event: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                    const next = event.detail?.proposed?.[0];
+                    if (next) studioStore.setSteps(next);
+                  }}
+                ></en-toggle-group>
               `,
             )}
 
@@ -1532,18 +1531,46 @@ export class IdeogramJitInspector extends LitElement {
               }
 
               <ideogram-palette-extractor
-                .sources=${snap.referenceAssets.map(
-                  (a): PaletteExtractorSource => ({
-                    id: a.id,
-                    label: a.label,
-                    imageUrl: a.imageUrl,
-                    extractedPalette: a.extractedPalette,
-                  }),
-                )}
+                .sources=${[
+                  ...snap.referenceAssets.map(
+                    (a): PaletteExtractorSource => ({
+                      id: a.id,
+                      label: a.label,
+                      imageUrl: a.imageUrl,
+                      extractedPalette: a.extractedPalette,
+                    }),
+                  ),
+                  ...snap.storedGenerations
+                    .filter((g) => Boolean(g.imageDataUrl || g.introspection.imageUrl))
+                    .slice(0, 12)
+                    .map(
+                      (g): PaletteExtractorSource => ({
+                        id: `gen-${g.id}`,
+                        label: `Generation: ${g.provenance?.artboardTitle || g.introspection.imageId.slice(0, 8)}`,
+                        imageUrl: g.imageDataUrl || g.introspection.imageUrl,
+                        extractedPalette: g.provenance?.colorsUsed ?? [],
+                      }),
+                    ),
+                ]}
                 .selectedSourceId=${snap.selectedReferenceId}
                 ?allow-attach-as-style-ref=${true}
                 @ideogram-palette-apply=${this.#handlePaletteApply}
               ></ideogram-palette-extractor>
+
+              ${
+                draft.caption.colorPalette.length > 0
+                  ? html`
+                    <ideogram-color-strip
+                      size="medium"
+                      removable
+                      label="Scene color palette (click to copy, Shift+Click to remove)"
+                      .colors=${draft.caption.colorPalette}
+                      @color-strip-remove=${(e: CustomEvent<{ readonly index: number }>) =>
+                        studioStore.removeStyleColor(e.detail.index)}
+                    ></ideogram-color-strip>
+                  `
+                  : nothing
+              }
 
               ${renderPaletteControls({
                 idPrefix: 'field-style-palette',

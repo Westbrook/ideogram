@@ -74,6 +74,10 @@ import {
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { BoardContextMenuDetail, IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import type {
+  PaletteExtractorApplyDetail,
+  PaletteExtractorSource,
+} from './ideogram-palette-extractor.js';
+import type {
   TypographyChangeEventDetail,
   TypographyResyncEventDetail,
 } from './ideogram-typography-controls.js';
@@ -3174,77 +3178,83 @@ export class IdeogramBoardsApp extends LitElement {
               ${ASPECT_RATIO_PRESETS.map(
                 (p) => html`<en-select-option value=${p.preset}>${p.label}</en-select-option>`,
               )}
+              <en-select-option value="custom">Custom Dimensions</en-select-option>
             </en-select>
 
-            <div class="field-grid-2">
-              <en-number-field
-                label="Width (px)"
-                min="256"
-                max="2048"
-                step="64"
-                .value=${Number.parseInt(draft.generation.width, 10) || 1024}
-                @en-change=${(e: Event) =>
-                  observeAcceptedChange<HTMLElement & { value: number }, number>(
-                    e,
-                    (h) => h.value,
-                    (val) => {
-                      this.#store.updateArtboardDraft(artboard.id, 'Edit width', (d) => ({
-                        ...d,
-                        generation: { ...d.generation, width: String(Math.round(val)) },
-                      }));
-                      this.#persistActiveCanvasDebounced();
-                    },
-                  )}
-              ></en-number-field>
-              <en-number-field
-                label="Height (px)"
-                min="256"
-                max="2048"
-                step="64"
-                .value=${Number.parseInt(draft.generation.height, 10) || 1024}
-                @en-change=${(e: Event) =>
-                  observeAcceptedChange<HTMLElement & { value: number }, number>(
-                    e,
-                    (h) => h.value,
-                    (val) => {
-                      this.#store.updateArtboardDraft(artboard.id, 'Edit height', (d) => ({
-                        ...d,
-                        generation: { ...d.generation, height: String(Math.round(val)) },
-                      }));
-                      this.#persistActiveCanvasDebounced();
-                    },
-                  )}
-              ></en-number-field>
-            </div>
+            ${
+              draft.generation.aspectPreset === 'custom'
+                ? html`
+                  <div class="field-grid-2">
+                    <en-number-field
+                      label="Width (px)"
+                      min="256"
+                      max="2048"
+                      step="64"
+                      .value=${Number.parseInt(draft.generation.width, 10) || 1024}
+                      @en-change=${(e: Event) =>
+                        observeAcceptedChange<HTMLElement & { value: number }, number>(
+                          e,
+                          (h) => h.value,
+                          (val) => {
+                            this.#store.updateArtboardDraft(artboard.id, 'Edit width', (d) => ({
+                              ...d,
+                              generation: { ...d.generation, width: String(Math.round(val)) },
+                            }));
+                            this.#persistActiveCanvasDebounced();
+                          },
+                        )}
+                    ></en-number-field>
+                    <en-number-field
+                      label="Height (px)"
+                      min="256"
+                      max="2048"
+                      step="64"
+                      .value=${Number.parseInt(draft.generation.height, 10) || 1024}
+                      @en-change=${(e: Event) =>
+                        observeAcceptedChange<HTMLElement & { value: number }, number>(
+                          e,
+                          (h) => h.value,
+                          (val) => {
+                            this.#store.updateArtboardDraft(artboard.id, 'Edit height', (d) => ({
+                              ...d,
+                              generation: { ...d.generation, height: String(Math.round(val)) },
+                            }));
+                            this.#persistActiveCanvasDebounced();
+                          },
+                        )}
+                    ></en-number-field>
+                  </div>
+                `
+                : nothing
+            }
           </div>
 
           <div class="inspector-section">
             <h2 class="section-title">Rendering Quality</h2>
-            <div class="btn-row" role="group" aria-label="Rendering quality preset">
-              ${(
-                [
-                  { id: 'fast', label: 'Fast Draft', steps: '6' },
-                  { id: 'balanced', label: 'Balanced', steps: '12' },
-                  { id: 'high', label: 'High Detail', steps: '22' },
-                ] as const
-              ).map(
-                (preset) => html`
-                  <en-button
-                    size="small"
-                    variant=${qualityPreset === preset.id ? 'primary' : 'secondary'}
-                    @click=${() => {
-                      this.#store.updateArtboardDraft(artboard.id, `Set ${preset.label}`, (d) => ({
-                        ...d,
-                        generation: { ...d.generation, steps: preset.steps },
-                      }));
-                      this.#persistActiveCanvasDebounced();
-                    }}
-                  >
-                    ${preset.label}
-                  </en-button>
-                `,
-              )}
-            </div>
+            <en-toggle-group
+              joined
+              size="small"
+              label="Image Quality"
+              .allowEmpty=${false}
+              .items=${[
+                { value: 'fast', label: 'Fast Draft' },
+                { value: 'balanced', label: 'Balanced' },
+                { value: 'high', label: 'High Detail' },
+              ]}
+              .value=${[qualityPreset]}
+              @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                const next = e.detail?.proposed?.[0];
+                const steps = next === 'fast' ? '8' : next === 'high' ? '24' : '12';
+                const label =
+                  next === 'fast' ? 'Fast Draft' : next === 'high' ? 'High Detail' : 'Balanced';
+                if (!next) return;
+                this.#store.updateArtboardDraft(artboard.id, `Set ${label}`, (d) => ({
+                  ...d,
+                  generation: { ...d.generation, steps },
+                }));
+                this.#persistActiveCanvasDebounced();
+              }}
+            ></en-toggle-group>
 
             <en-switch
               size="small"
@@ -3733,6 +3743,60 @@ export class IdeogramBoardsApp extends LitElement {
               + Color
             </en-button>
           </div>
+
+          <ideogram-palette-extractor
+            compact
+            .sources=${(() => {
+              const sources: PaletteExtractorSource[] = [];
+              const seenUrls = new Set<string>();
+              for (const ab of snap.activeCanvas.artboards) {
+                if (ab.latestImageUrl && !seenUrls.has(ab.latestImageUrl)) {
+                  seenUrls.add(ab.latestImageUrl);
+                  sources.push({
+                    id: `ab-${ab.id}`,
+                    label: `Artboard: ${ab.title}`,
+                    imageUrl: ab.latestImageUrl,
+                    extractedPalette: ab.draft.caption.colorPalette,
+                  });
+                }
+              }
+              for (const g of snap.storedGenerations.slice(0, 12)) {
+                const url = g.imageDataUrl || g.introspection.imageUrl;
+                if (url && !seenUrls.has(url)) {
+                  seenUrls.add(url);
+                  sources.push({
+                    id: `gen-${g.id}`,
+                    label: `Generation: ${g.provenance?.artboardTitle || g.introspection.imageId.slice(0, 8)}`,
+                    imageUrl: url,
+                    extractedPalette: g.provenance?.colorsUsed ?? [],
+                  });
+                }
+              }
+              return sources;
+            })()}
+            @ideogram-palette-apply=${(e: CustomEvent<PaletteExtractorApplyDetail>) => {
+              const { colors, mode, sourceLabel } = e.detail;
+              if (!colors || colors.length === 0) return;
+              this.#store.updateArtboardDraft(
+                artboard.id,
+                mode === 'replace' ? 'Replace palette from image' : 'Append palette from image',
+                (d) => ({
+                  ...d,
+                  caption: {
+                    ...d.caption,
+                    colorPalette:
+                      mode === 'replace'
+                        ? [...colors].slice(0, 16)
+                        : Array.from(new Set([...d.caption.colorPalette, ...colors])).slice(0, 16),
+                  },
+                }),
+              );
+              this.#persistActiveCanvasDebounced();
+              this.#showToast(
+                `${mode === 'replace' ? 'Applied' : 'Added'} ${colors.length} colors from ${sourceLabel}.`,
+              );
+            }}
+          ></ideogram-palette-extractor>
         </div>
 
         <div class="inspector-section">

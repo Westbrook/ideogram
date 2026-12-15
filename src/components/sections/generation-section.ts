@@ -179,51 +179,60 @@ export function renderGenerationSection(
                 <en-select-option value="custom">Custom Dimensions</en-select-option>
               </en-select>
 
-              <en-number-field
-                id="field-generation-width"
-                name="width"
-                label="Width (px)"
-                min="256"
-                max="2048"
-                step="64"
-                required
-                value=${draft.generation.width}
-                decrement-label="Decrease image width"
-                increment-label="Increase image width"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) =>
-                    callbacks.onDimensionsChange(val, draft.generation.height),
-                  )}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => callbacks.onDimensionsChange(val, draft.generation.height),
-                  )}
-              ></en-number-field>
+              ${
+                draft.generation.aspectPreset === 'custom'
+                  ? html`
+                    <en-number-field
+                      id="field-generation-width"
+                      name="width"
+                      label="Width (px)"
+                      min="256"
+                      max="2048"
+                      step="64"
+                      required
+                      value=${draft.generation.width}
+                      decrement-label="Decrease image width"
+                      increment-label="Increase image width"
+                      @en-input=${(event: Event) =>
+                        observeLiveDraftInput(event, (val) =>
+                          callbacks.onDimensionsChange(val, draft.generation.height),
+                        )}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => callbacks.onDimensionsChange(val, draft.generation.height),
+                        )}
+                    ></en-number-field>
 
-              <en-number-field
-                id="field-generation-height"
-                name="height"
-                label="Height (px)"
-                min="256"
-                max="2048"
-                step="64"
-                required
-                value=${draft.generation.height}
-                decrement-label="Decrease image height"
-                increment-label="Increase image height"
-                @en-input=${(event: Event) =>
-                  observeLiveDraftInput(event, (val) =>
-                    callbacks.onDimensionsChange(draft.generation.width, val),
-                  )}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => callbacks.onDimensionsChange(draft.generation.width, val),
-                  )}
-              ></en-number-field>
+                    <en-number-field
+                      id="field-generation-height"
+                      name="height"
+                      label="Height (px)"
+                      min="256"
+                      max="2048"
+                      step="64"
+                      required
+                      value=${draft.generation.height}
+                      decrement-label="Decrease image height"
+                      increment-label="Increase image height"
+                      @en-input=${(event: Event) =>
+                        observeLiveDraftInput(event, (val) =>
+                          callbacks.onDimensionsChange(draft.generation.width, val),
+                        )}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => callbacks.onDimensionsChange(draft.generation.width, val),
+                        )}
+                    ></en-number-field>
+                  `
+                  : html`
+                    <input type="hidden" name="width" value=${draft.generation.width} />
+                    <input type="hidden" name="height" value=${draft.generation.height} />
+                  `
+              }
             </div>
           `,
         )}
@@ -234,24 +243,23 @@ export function renderGenerationSection(
         ${keyed(
           `${formRevision}:${qualityPresetValue}`,
           html`
-            <en-segmented-control
+            <en-toggle-group
               id="field-quality-preset"
-              label="Image Quality"
+              joined
               size="small"
-              .value=${qualityPresetValue}
-              @en-change=${(event: Event) =>
-                observeAcceptedChange(
-                  event,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => {
-                    if (val) callbacks.onStepsChange(val);
-                  },
-                )}
-            >
-              <en-segmented-item value="8">Fast Draft (8)</en-segmented-item>
-              <en-segmented-item value="12">Balanced (12)</en-segmented-item>
-              <en-segmented-item value="24">High Detail (24)</en-segmented-item>
-            </en-segmented-control>
+              label="Image Quality"
+              .allowEmpty=${false}
+              .items=${[
+                { value: '8', label: 'Fast Draft' },
+                { value: '12', label: 'Balanced' },
+                { value: '24', label: 'High Detail' },
+              ]}
+              .value=${qualityPresetValue ? [qualityPresetValue] : []}
+              @en-change=${(event: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                const next = event.detail?.proposed?.[0];
+                if (next) callbacks.onStepsChange(next);
+              }}
+            ></en-toggle-group>
           `,
         )}
         ${

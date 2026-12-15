@@ -530,6 +530,16 @@ test('toggles debug telemetry, keeps inspector steppers free of overflow/overlap
   await expect(page.getByTestId('jit-panel-envelope')).toBeVisible();
   await expect(page.locator('#field-quality-preset')).toBeVisible();
   await expect(page.locator('#field-keep-composition-switch')).toBeVisible();
+  // Width & Height inputs are revealed only when Custom Dimensions is selected
+  await expect(page.locator('#field-generation-width')).toHaveCount(0);
+  await page.locator('#field-aspect-preset').evaluate((host: HTMLElement & { value: string }) => {
+    const innerSelect = host.shadowRoot?.querySelector('select');
+    if (innerSelect) {
+      innerSelect.value = 'custom';
+      innerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  await expect(page.locator('#field-generation-width')).toBeVisible();
   await page
     .locator('#advanced-quality-accordion')
     .getByRole('button', { name: 'Advanced (Steps & Seed)' })
