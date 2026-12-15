@@ -526,7 +526,7 @@ test('toggles debug telemetry, keeps inspector steppers free of overflow/overlap
   await expect(page.getByTestId('debug-telemetry-bar')).toHaveCount(0);
 
   // 2. Envelope inspector has no nested en-card, surfaces Quality presets & Keep same composition, and keeps all en-number-field steppers inside their frame without overlap
-  await page.locator('#layer-btn-envelope').locator('button').click();
+  await page.locator('#layer-btn-envelope').click();
   await expect(page.getByTestId('jit-panel-envelope')).toBeVisible();
   await expect(page.locator('#field-quality-preset')).toBeVisible();
   await expect(page.locator('#field-keep-composition-switch')).toBeVisible();
@@ -926,9 +926,9 @@ test('preserves selected canvas element across Inspector tabs, supports bbox Und
   // 1. Verify decoupled Inspector Tabs preserve selected canvas element
   const bbox1 = page.locator('#canvas-bbox-el-1');
   await bbox1.click();
-  await page.locator('#layer-btn-json').locator('button').click();
+  await page.locator('#layer-btn-json').click();
   await expect(page.getByTestId('jit-panel-json')).toBeVisible();
-  await page.locator('#inspector-tab-design').locator('button').click();
+  await page.locator('#inspector-tab-design').click();
   const xMinInput = page.locator('#field-element-0-bbox-xmin').locator('input');
   await expect(xMinInput).toHaveValue('210');
 
@@ -1673,7 +1673,7 @@ test('aligns panel headers and closed footer to equal height, restores cached pa
   await page.unroute('**/api/generate');
 
   // 4. Background server-side validation runs automatically and marks JSON tab as Verified
-  await page.locator('#layer-btn-json').locator('button').click();
+  await page.locator('#layer-btn-json').click();
   await expect(page.getByTestId('canvas-server-validation-badge')).toContainText('Verified', {
     timeout: 8000,
   });

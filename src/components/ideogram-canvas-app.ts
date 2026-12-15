@@ -4752,7 +4752,6 @@ export class IdeogramCanvasApp extends LitElement {
       inspectorRightSplitPct,
       inspectorBottomSplitPct,
       debugUiEnabled,
-      appearance,
       canUndo,
       canRedo,
       undoLabel,
@@ -5010,19 +5009,6 @@ export class IdeogramCanvasApp extends LitElement {
             >
               Inspector
             </en-toggle-button>
-
-            <en-button
-              id="toggle-appearance-button"
-              class="ultra-wide-chrome"
-              variant="ghost"
-              size="small"
-              @click=${() => {
-                this.#store.cycleAppearance();
-                this.#persistPrefs();
-              }}
-            >
-              ${appearance === 'auto' ? 'Auto' : appearance === 'dark' ? 'Dark' : 'Light'}
-            </en-button>
           </div>
 
           <en-button
@@ -5235,13 +5221,13 @@ export class IdeogramCanvasApp extends LitElement {
           >
             <div class="canvas-subbar" role="region" aria-label="Canvas tools and viewport modes">
               <div class="canvas-subbar-start">
-                <en-toolbar class="tool-group" label="Pointer and pan navigation">
+                <en-button-group size="small" label="Pointer and pan navigation">
                   ${navigationTools.map(
                     (t) => html`
                       <en-toggle-button
                         id=${`tool-${t.id}`}
-                        variant="ghost"
-                        size="small"
+                        variant="secondary"
+                        size="inherit"
                         .pressed=${activeTool === t.id}
                         @en-change=${(e: Event) =>
                           handleExclusiveToggle(e, activeTool === t.id, () =>
@@ -5253,15 +5239,15 @@ export class IdeogramCanvasApp extends LitElement {
                       </en-toggle-button>
                     `,
                   )}
-                </en-toolbar>
+                </en-button-group>
 
-                <en-toolbar class="tool-group" label="Draw bounding box regions">
+                <en-button-group size="small" label="Draw bounding box regions">
                   ${creationTools.map(
                     (t) => html`
                       <en-toggle-button
                         id=${`tool-${t.id}`}
-                        variant="ghost"
-                        size="small"
+                        variant="secondary"
+                        size="inherit"
                         .pressed=${activeTool === t.id}
                         @en-change=${(e: Event) =>
                           handleExclusiveToggle(e, activeTool === t.id, () =>
@@ -5273,13 +5259,13 @@ export class IdeogramCanvasApp extends LitElement {
                       </en-toggle-button>
                     `,
                   )}
-                </en-toolbar>
+                </en-button-group>
 
-                <en-toolbar class="tool-group" label="Color sampling and context menu">
+                <en-button-group size="small" label="Color sampling and context menu">
                   <en-toggle-button
                     id="tool-eyedropper"
-                    variant="ghost"
-                    size="small"
+                    variant="secondary"
+                    size="inherit"
                     icon-only
                     .pressed=${activeTool === 'eyedropper'}
                     @en-change=${(e: Event) =>
@@ -5293,8 +5279,8 @@ export class IdeogramCanvasApp extends LitElement {
 
                   <en-button
                     id="canvas-actions-menu-button"
-                    variant="ghost"
-                    size="small"
+                    variant="secondary"
+                    size="inherit"
                     popup-role="menu"
                     @click=${(ev: MouseEvent) => {
                       const btn = ev.currentTarget as HTMLElement;
@@ -5324,15 +5310,15 @@ export class IdeogramCanvasApp extends LitElement {
                     Actions
                     <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
                   </en-button>
-                </en-toolbar>
+                </en-button-group>
               </div>
 
               <div class="canvas-subbar-end">
                 ${
                   deconstruction.hasPlaceholderImage
                     ? html`
-                      <en-toolbar
-                        class="tool-group"
+                      <en-button-group
+                        size="small"
                         label="Placeholder deconstruction view"
                         data-testid="placeholder-hud"
                       >
@@ -5341,7 +5327,7 @@ export class IdeogramCanvasApp extends LitElement {
                             ? html`
                               <en-button
                                 variant="secondary"
-                                size="small"
+                                size="inherit"
                                 @click=${() => this.#store.setPlaceholderOverride('force-show')}
                               >
                                 Re-attach Image
@@ -5350,8 +5336,8 @@ export class IdeogramCanvasApp extends LitElement {
                             : modes.map(
                                 (m) => html`
                                   <en-toggle-button
-                                    variant="ghost"
-                                    size="small"
+                                    variant="secondary"
+                                    size="inherit"
                                     .pressed=${deconstructionMode === m.id}
                                     @en-change=${(e: Event) =>
                                       handleExclusiveToggle(e, deconstructionMode === m.id, () =>
@@ -5363,16 +5349,16 @@ export class IdeogramCanvasApp extends LitElement {
                                 `,
                               )
                         }
-                      </en-toolbar>
+                      </en-button-group>
                     `
                     : nothing
                 }
 
-                <en-toolbar class="tool-group" label="Canvas overlay display">
+                <en-button-group size="small" label="Canvas overlay display">
                   <en-toggle-button
                     id="toggle-bbox-tags-button"
-                    variant="ghost"
-                    size="small"
+                    variant="secondary"
+                    size="inherit"
                     .pressed=${snap.showBBoxTags}
                     @en-change=${() => {
                       this.#store.toggleBBoxTags();
@@ -5390,8 +5376,8 @@ export class IdeogramCanvasApp extends LitElement {
 
                   <en-toggle-button
                     id="toggle-text-preview-button"
-                    variant="ghost"
-                    size="small"
+                    variant="secondary"
+                    size="inherit"
                     .pressed=${snap.showTextPreview}
                     @en-change=${() => {
                       this.#store.toggleTextPreview();
@@ -5410,7 +5396,7 @@ export class IdeogramCanvasApp extends LitElement {
                       }
                     </span>
                   </en-tooltip>
-                </en-toolbar>
+                </en-button-group>
 
                 <ideogram-zoom-controls
                   .zoom=${zoom}

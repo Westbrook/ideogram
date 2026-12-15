@@ -63,7 +63,6 @@ import {
   type SharedPaletteItemInput,
   saveActiveBoardCanvasId,
   saveBoardsUiPreferences,
-  saveCanvasUiPreferences,
   saveMultiBoardCanvas,
   saveSharedPaletteItem,
   subscribeWorkspaceStorageChanges,
@@ -289,6 +288,22 @@ export class IdeogramBoardsApp extends LitElement {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
       gap: 0.45rem;
+    }
+
+    .inspector-tabs {
+      min-inline-size: 0;
+      display: block;
+    }
+
+    .inspector-tabs::part(tab-list) {
+      flex-wrap: nowrap;
+      border-block-end: 0;
+      gap: 0.125rem;
+    }
+
+    .inspector-tabs en-tab {
+      font-size: 0.78rem;
+      white-space: nowrap;
     }
 
     .usage-highlight-banner {
@@ -1088,15 +1103,6 @@ export class IdeogramBoardsApp extends LitElement {
   };
 
   // ---- Appearance & Preferences ----
-
-  #cycleAppearance(): void {
-    const order: readonly StudioAppearancePreference[] = ['auto', 'dark', 'light'];
-    const next = order[(order.indexOf(this.appearance) + 1) % order.length] ?? 'auto';
-    this.appearance = next;
-    applyStudioAppearanceInBrowser(next);
-    const prefs = loadCanvasUiPreferences();
-    saveCanvasUiPreferences({ ...prefs, appearance: next });
-  }
 
   #updateBoardsPrefs(patch: Partial<IdeogramBoardsSnapshot['uiPrefs']>): void {
     const next = this.#store.updateUiPrefs(patch);
@@ -2288,34 +2294,48 @@ export class IdeogramBoardsApp extends LitElement {
       return html`
         <aside class="left-rail" aria-label="Board and palette sidebar rail">
           <en-button
+            id="boards-rail-expand-btn"
             size="small"
             variant="ghost"
-            title="Expand sidebar"
+            icon-only
             @click=${() => this.#updateBoardsPrefs({ leftPanelMode: 'expanded' })}
           >
-            ${renderStudioIcon('sidebar-left')}
-            <span class="sr-only">Expand sidebar</span>
+            ${renderStudioIcon('sidebar-left', { slot: 'prefix' })}
+            <span slot="label">Expand sidebar</span>
           </en-button>
+          <en-tooltip for="boards-rail-expand-btn" placement="end">
+            <span slot="content">Expand sidebar</span>
+          </en-tooltip>
+
           <en-button
+            id="boards-rail-artboards-btn"
             size="small"
             variant=${uiPrefs.leftActiveTab === 'artboards' ? 'secondary' : 'ghost'}
-            title="Artboards"
+            icon-only
             @click=${() =>
               this.#updateBoardsPrefs({ leftPanelMode: 'expanded', leftActiveTab: 'artboards' })}
           >
-            ${renderStudioIcon('boards')}
-            <span class="sr-only">Artboards</span>
+            ${renderStudioIcon('boards', { slot: 'prefix' })}
+            <span slot="label">Artboards</span>
           </en-button>
+          <en-tooltip for="boards-rail-artboards-btn" placement="end">
+            <span slot="content">Artboards (${activeCanvas.artboards.length})</span>
+          </en-tooltip>
+
           <en-button
+            id="boards-rail-palette-btn"
             size="small"
             variant=${uiPrefs.leftActiveTab === 'palette' ? 'secondary' : 'ghost'}
-            title="Shared Palette"
+            icon-only
             @click=${() =>
               this.#updateBoardsPrefs({ leftPanelMode: 'expanded', leftActiveTab: 'palette' })}
           >
-            ${renderStudioIcon('swatch')}
-            <span class="sr-only">Shared Palette</span>
+            ${renderStudioIcon('swatch', { slot: 'prefix' })}
+            <span slot="label">Shared Palette</span>
           </en-button>
+          <en-tooltip for="boards-rail-palette-btn" placement="end">
+            <span slot="content">Shared Palette (${snap.livePaletteEntries.length})</span>
+          </en-tooltip>
         </aside>
       `;
     }
@@ -2908,9 +2928,9 @@ export class IdeogramBoardsApp extends LitElement {
               })}
           ></en-textarea>
 
-          <div class="field-grid-4">
+          <div class="field-grid-2">
             <en-number-field
-              label="y_min"
+              label="Top (y_min)"
               min="0"
               max="999"
               .value=${Number(element.yMin)}
@@ -2927,7 +2947,7 @@ export class IdeogramBoardsApp extends LitElement {
                 )}
             ></en-number-field>
             <en-number-field
-              label="x_min"
+              label="Left (x_min)"
               min="0"
               max="999"
               .value=${Number(element.xMin)}
@@ -2944,7 +2964,7 @@ export class IdeogramBoardsApp extends LitElement {
                 )}
             ></en-number-field>
             <en-number-field
-              label="y_max"
+              label="Bottom (y_max)"
               min="1"
               max="1000"
               .value=${Number(element.yMax)}
@@ -2961,7 +2981,7 @@ export class IdeogramBoardsApp extends LitElement {
                 )}
             ></en-number-field>
             <en-number-field
-              label="x_max"
+              label="Right (x_max)"
               min="1"
               max="1000"
               .value=${Number(element.xMax)}
@@ -3567,30 +3587,31 @@ export class IdeogramBoardsApp extends LitElement {
             </div>
           </div>
 
-          <div class="btn-row" role="group" aria-label="Style branch">
-            ${(['photo', 'art_style'] as const).map(
-              (branch: StyleBranch) => html`
-                <en-button
-                  size="small"
-                  variant=${draft.caption.styleBranch === branch ? 'primary' : 'secondary'}
-                  @click=${() => {
-                    this.#store.updateArtboardDraft(artboard.id, 'Switch style branch', (d) => ({
-                      ...d,
-                      caption: {
-                        ...d.caption,
-                        styleBranch: branch,
-                        medium:
-                          branch === 'photo' ? 'photograph' : d.caption.medium || 'illustration',
-                      },
-                    }));
-                    this.#persistActiveCanvasDebounced();
-                  }}
-                >
-                  ${branch === 'photo' ? 'Photo' : 'Art Style'}
-                </en-button>
-              `,
-            )}
-          </div>
+          <en-toggle-group
+            joined
+            size="small"
+            label="Visual Medium"
+            .allowEmpty=${false}
+            .items=${[
+              { value: 'photo', label: 'Photograph' },
+              { value: 'art_style', label: 'Art & Design' },
+            ]}
+            .value=${[draft.caption.styleBranch]}
+            @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+              const next = e.detail?.proposed?.[0];
+              if (next !== 'photo' && next !== 'art_style') return;
+              const branch: StyleBranch = next;
+              this.#store.updateArtboardDraft(artboard.id, 'Switch style branch', (d) => ({
+                ...d,
+                caption: {
+                  ...d.caption,
+                  styleBranch: branch,
+                  medium: branch === 'photo' ? 'photograph' : d.caption.medium || 'illustration',
+                },
+              }));
+              this.#persistActiveCanvasDebounced();
+            }}
+          ></en-toggle-group>
 
           <en-text-field
             size="small"
@@ -3774,20 +3795,19 @@ export class IdeogramBoardsApp extends LitElement {
           ${
             hasSingle
               ? html`
-                <div class="pane-tabs" role="group" aria-label="Artboard inspector sections">
-                  ${tabs.map(
-                    (t) => html`
-                      <en-button
-                        size="small"
-                        aria-current=${snap.inspectorTab === t.id ? 'true' : nothing}
-                        variant=${snap.inspectorTab === t.id ? 'primary' : 'ghost'}
-                        @click=${() => this.#store.setInspectorTab(t.id)}
-                      >
-                        ${t.label}
-                      </en-button>
-                    `,
-                  )}
-                </div>
+                <en-tabs
+                  class="inspector-tabs"
+                  label="Artboard inspector sections"
+                  value=${snap.inspectorTab}
+                  @en-change=${(e: CustomEvent<{ readonly proposed?: string }>) => {
+                    const next = e.detail?.proposed;
+                    if (next === 'design' || next === 'envelope' || next === 'json') {
+                      this.#store.setInspectorTab(next);
+                    }
+                  }}
+                >
+                  ${tabs.map((t) => html`<en-tab slot="tab" value=${t.id}>${t.label}</en-tab>`)}
+                </en-tabs>
               `
               : html`<span class="pane-header-title">${headerTitle}</span>`
           }
@@ -4249,11 +4269,11 @@ export class IdeogramBoardsApp extends LitElement {
         </div>
 
         <div class="topbar-right">
-          <div class="topbar-icon-group" role="group" aria-label="History">
+          <en-button-group size="small" label="History">
             <en-button
               id="boards-undo-btn"
-              size="small"
-              variant="ghost"
+              size="inherit"
+              variant="secondary"
               icon-only
               ?disabled=${!snap.canUndo}
               title=${snap.undoLabel ? `Undo: ${snap.undoLabel} (⌘Z)` : 'Undo (⌘Z)'}
@@ -4271,8 +4291,8 @@ export class IdeogramBoardsApp extends LitElement {
 
             <en-button
               id="boards-redo-btn"
-              size="small"
-              variant="ghost"
+              size="inherit"
+              variant="secondary"
               icon-only
               ?disabled=${!snap.canRedo}
               title=${snap.redoLabel ? `Redo: ${snap.redoLabel} (⇧⌘Z)` : 'Redo (⇧⌘Z)'}
@@ -4287,15 +4307,8 @@ export class IdeogramBoardsApp extends LitElement {
             <en-tooltip for="boards-redo-btn">
               <span slot="content">${snap.redoLabel ? `Redo: ${snap.redoLabel} (⇧⌘Z)` : 'Nothing to redo'}</span>
             </en-tooltip>
-          </div>
+          </en-button-group>
 
-          <en-button
-            size="small"
-            variant="ghost"
-            @click=${() => this.#cycleAppearance()}
-          >
-            ${this.appearance}
-          </en-button>
           <en-button
             id="boards-primary-generate-btn"
             size="small"
@@ -4334,24 +4347,26 @@ export class IdeogramBoardsApp extends LitElement {
           <section class="stage-column" aria-label="Multi-artboard pasteboard">
             <div class="stage-subbar" role="toolbar" aria-label="Pasteboard tools">
               <div class="subbar-group">
-                <en-button
-                  size="small"
-                  variant=${snap.activeTool === 'select' ? 'primary' : 'ghost'}
-                  aria-pressed=${snap.activeTool === 'select' ? 'true' : 'false'}
-                  @click=${() => this.#store.setActiveTool('select')}
-                >
-                  ${renderStudioIcon('pointer', { slot: 'prefix' })}
-                  Select
-                </en-button>
-                <en-button
-                  size="small"
-                  variant=${snap.activeTool === 'pan' ? 'primary' : 'ghost'}
-                  aria-pressed=${snap.activeTool === 'pan' ? 'true' : 'false'}
-                  @click=${() => this.#store.setActiveTool('pan')}
-                >
-                  ${renderStudioIcon('hand', { slot: 'prefix' })}
-                  Pan
-                </en-button>
+                <en-button-group size="small" label="Pointer and pan navigation">
+                  <en-toggle-button
+                    size="inherit"
+                    variant="secondary"
+                    .pressed=${snap.activeTool === 'select'}
+                    @en-change=${() => this.#store.setActiveTool('select')}
+                  >
+                    ${renderStudioIcon('pointer', { slot: 'prefix' })}
+                    Select
+                  </en-toggle-button>
+                  <en-toggle-button
+                    size="inherit"
+                    variant="secondary"
+                    .pressed=${snap.activeTool === 'pan'}
+                    @en-change=${() => this.#store.setActiveTool('pan')}
+                  >
+                    ${renderStudioIcon('hand', { slot: 'prefix' })}
+                    Pan
+                  </en-toggle-button>
+                </en-button-group>
                 <en-button
                   id="stage-add-artboard-btn"
                   size="small"
@@ -4361,15 +4376,15 @@ export class IdeogramBoardsApp extends LitElement {
                   ${renderStudioIcon('plus', { slot: 'prefix' })}
                   Add Artboard…
                 </en-button>
-                <en-button
+                <en-toggle-button
                   size="small"
-                  variant=${uiPrefs.showBBoxOverlays ? 'secondary' : 'ghost'}
-                  aria-pressed=${uiPrefs.showBBoxOverlays ? 'true' : 'false'}
-                  @click=${() =>
+                  variant="secondary"
+                  .pressed=${uiPrefs.showBBoxOverlays}
+                  @en-change=${() =>
                     this.#updateBoardsPrefs({ showBBoxOverlays: !uiPrefs.showBBoxOverlays })}
                 >
                   Boxes
-                </en-button>
+                </en-toggle-button>
               </div>
 
               <div class="subbar-group">

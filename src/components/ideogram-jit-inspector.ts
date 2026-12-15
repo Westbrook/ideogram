@@ -6,7 +6,6 @@ import type {
   AspectRatioPreset,
   ElementFormDraft,
   IdeogramFormDraft,
-  StyleBranch,
 } from '../schema/ideogram-types.js';
 import { ASPECT_RATIO_PRESETS, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
@@ -45,14 +44,6 @@ export interface SampleRegionRequestDetail {
 type UpdatableControl = HTMLElement & {
   readonly updateComplete?: Promise<unknown>;
 };
-
-function handleExclusiveToggle(event: Event, isAlreadyActive: boolean, activate: () => void): void {
-  if (isAlreadyActive) {
-    event.preventDefault();
-    return;
-  }
-  activate();
-}
 
 export class IdeogramJitInspector extends LitElement {
   static override properties = {
@@ -115,21 +106,17 @@ export class IdeogramJitInspector extends LitElement {
 
     .jit-tabs-toolbar {
       min-inline-size: 0;
-      --en-space-actions: 0.125rem;
-      --en-button-inline-padding: 0.375rem;
-      --en-space-icon-label: 0.25rem;
-      --en-icon-size: 0.875rem;
+      display: block;
     }
 
-    .jit-tabs-toolbar::part(base) {
+    .jit-tabs-toolbar::part(tab-list) {
       flex-wrap: nowrap;
+      border-block-end: 0;
+      gap: 0.125rem;
     }
 
-    .jit-tabs-toolbar en-toggle-button {
-      flex: none;
-    }
-
-    .jit-tabs-toolbar en-toggle-button::part(label) {
+    .jit-tabs-toolbar en-tab {
+      font-size: 0.78rem;
       white-space: nowrap;
     }
 
@@ -1178,20 +1165,21 @@ export class IdeogramJitInspector extends LitElement {
                 <en-select-option value="custom">Custom (${draft.generation.width}×${draft.generation.height})</en-select-option>
               </en-select>
 
-              <en-segmented-control
+              <en-toggle-group
                 id="field-scene-style-branch"
+                joined
+                size="small"
                 label="Visual Style"
-                value=${draft.caption.styleBranch}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => studioStore.setStyleBranch(val as StyleBranch),
-                  )}
-              >
-                <en-segmented-item value="photo">Photo</en-segmented-item>
-                <en-segmented-item value="art_style">Art</en-segmented-item>
-              </en-segmented-control>
+                .allowEmpty=${false}
+                .items=${[{ value: 'photo', label: 'Photo' }, { value: 'art_style', label: 'Art' }]}
+                .value=${[draft.caption.styleBranch]}
+                @en-change=${(event: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                  const next = event.detail?.proposed?.[0];
+                  if (next === 'photo' || next === 'art_style') {
+                    studioStore.setStyleBranch(next);
+                  }
+                }}
+              ></en-toggle-group>
             `,
           )}
         </div>
@@ -1369,21 +1357,27 @@ export class IdeogramJitInspector extends LitElement {
               ${keyed(
                 formRevision,
                 html`
-                  <en-segmented-control
+                  <en-toggle-group
                     id="field-style-branch"
                     name="style_branch"
+                    joined
+                    size="small"
                     label="Visual Medium"
-                    value=${draft.caption.styleBranch}
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => studioStore.setStyleBranch(val as StyleBranch),
-                      )}
-                  >
-                    <en-segmented-item value="photo">Photograph</en-segmented-item>
-                    <en-segmented-item value="art_style">Art &amp; Design</en-segmented-item>
-                  </en-segmented-control>
+                    .allowEmpty=${false}
+                    .items=${[
+                      { value: 'photo', label: 'Photograph' },
+                      { value: 'art_style', label: 'Art & Design' },
+                    ]}
+                    .value=${[draft.caption.styleBranch]}
+                    @en-change=${(
+                      event: CustomEvent<{ readonly proposed?: readonly string[] }>,
+                    ) => {
+                      const next = event.detail?.proposed?.[0];
+                      if (next === 'photo' || next === 'art_style') {
+                        studioStore.setStyleBranch(next);
+                      }
+                    }}
+                  ></en-toggle-group>
 
                   <en-text-field
                     id="field-style-aesthetics"
@@ -2414,46 +2408,21 @@ export class IdeogramJitInspector extends LitElement {
         ${this.#renderHiddenOffpanelInputs(draft, selection, inspectorTab, selectedElementIndex)}
 
         <div class="jit-tab-bar">
-          <en-toolbar class="jit-tabs-toolbar" label="Inspector views">
-            <en-toggle-button
-              id="inspector-tab-design"
-              variant="ghost"
-              size="small"
-              .pressed=${inspectorTab === 'design'}
-              @en-change=${(e: Event) =>
-                handleExclusiveToggle(e, inspectorTab === 'design', () =>
-                  this.#store.setInspectorTab('design'),
-                )}
-            >
-              Design
-            </en-toggle-button>
-
-            <en-toggle-button
-              id="layer-btn-envelope"
-              variant="ghost"
-              size="small"
-              .pressed=${inspectorTab === 'envelope'}
-              @en-change=${(e: Event) =>
-                handleExclusiveToggle(e, inspectorTab === 'envelope', () =>
-                  this.#store.setInspectorTab('envelope'),
-                )}
-            >
-              Render
-            </en-toggle-button>
-
-            <en-toggle-button
-              id="layer-btn-json"
-              variant="ghost"
-              size="small"
-              .pressed=${inspectorTab === 'json'}
-              @en-change=${(e: Event) =>
-                handleExclusiveToggle(e, inspectorTab === 'json', () =>
-                  this.#store.setInspectorTab('json'),
-                )}
-            >
-              JSON
-            </en-toggle-button>
-          </en-toolbar>
+          <en-tabs
+            class="jit-tabs-toolbar"
+            label="Inspector views"
+            value=${inspectorTab}
+            @en-change=${(e: CustomEvent<{ readonly proposed?: string }>) => {
+              const next = e.detail?.proposed;
+              if (next === 'design' || next === 'envelope' || next === 'json') {
+                this.#store.setInspectorTab(next);
+              }
+            }}
+          >
+            <en-tab slot="tab" id="inspector-tab-design" value="design">Design</en-tab>
+            <en-tab slot="tab" id="layer-btn-envelope" value="envelope">Render</en-tab>
+            <en-tab slot="tab" id="layer-btn-json" value="json">JSON</en-tab>
+          </en-tabs>
 
           <div class="jit-header-actions">
             <en-button

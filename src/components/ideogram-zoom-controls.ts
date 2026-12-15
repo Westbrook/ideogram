@@ -32,16 +32,6 @@ export class IdeogramZoomControls extends LitElement {
       flex: 0 0 auto;
     }
 
-    .zoom-capsule {
-      display: inline-flex;
-      align-items: center;
-      border-radius: var(--en-radius-control, 0.3125rem);
-      border: 1px solid var(--en-color-line);
-      background: var(--en-color-surface-subtle);
-      padding: 0.0625rem;
-      gap: 0.0625rem;
-    }
-
     .zoom-pct {
       min-inline-size: 3.1rem;
       font-variant-numeric: tabular-nums;
@@ -55,11 +45,11 @@ export class IdeogramZoomControls extends LitElement {
   protected override render(): TemplateResult {
     const pct = Math.round(this.zoom * 100);
     return html`
-      <en-toolbar class="zoom-capsule" label="Zoom controls">
+      <en-button-group size="small" label="Zoom controls">
         <en-button
           id="zoom-out-btn"
-          variant="ghost"
-          size="small"
+          variant="secondary"
+          size="inherit"
           icon-only
           title="Zoom out"
           @click=${() => this.#emit('zoom-out')}
@@ -70,8 +60,8 @@ export class IdeogramZoomControls extends LitElement {
         <en-button
           id="zoom-reset-btn"
           class="zoom-pct"
-          variant="ghost"
-          size="small"
+          variant="secondary"
+          size="inherit"
           title="Reset zoom to 100%"
           @click=${() => this.#emit('zoom-reset')}
         >
@@ -79,8 +69,8 @@ export class IdeogramZoomControls extends LitElement {
         </en-button>
         <en-button
           id="zoom-in-btn"
-          variant="ghost"
-          size="small"
+          variant="secondary"
+          size="inherit"
           icon-only
           title="Zoom in"
           @click=${() => this.#emit('zoom-in')}
@@ -88,7 +78,7 @@ export class IdeogramZoomControls extends LitElement {
           ${renderStudioIcon('plus', { slot: 'prefix' })}
           <span slot="label">Zoom in</span>
         </en-button>
-      </en-toolbar>
+      </en-button-group>
       ${
         this.showFitAll
           ? html`
