@@ -252,6 +252,7 @@ export interface CanvasHistoryCheckpoint {
 
 export interface IdeogramCanvasInitialBootstrap extends IdeogramStudioInitialBootstrap {
   readonly ollamaStatus?: OllamaServiceStatus;
+  readonly initialUiPrefs?: Partial<CanvasUiPreferences>;
 }
 
 export interface IdeogramCanvasSnapshot {
@@ -501,6 +502,13 @@ export class IdeogramCanvasStore {
 
     if (bootstrap?.ollamaStatus) {
       this.#ollamaStatus.set(bootstrap.ollamaStatus);
+    }
+
+    if (bootstrap?.initialUiPrefs) {
+      this.hydrateUiPreferences({
+        ...DEFAULT_CANVAS_UI_PREFERENCES,
+        ...bootstrap.initialUiPrefs,
+      });
     }
 
     if (bootstrap?.latestResult) {

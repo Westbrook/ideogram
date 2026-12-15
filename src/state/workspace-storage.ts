@@ -13,6 +13,7 @@ import type {
   StyleBranch,
 } from '../schema/ideogram-types.js';
 import type { StudioAppearancePreference } from '../theme/studio-theme.js';
+import { updateUiPrefsCookieInBrowser } from './ui-prefs-cookie.js';
 
 export type StudioSurface = 'form' | 'canvas' | 'boards';
 
@@ -708,6 +709,10 @@ export function saveCanvasUiPreferences(prefs: CanvasUiPreferences): void {
   } catch {
     // Ignore storage quota errors
   }
+  updateUiPrefsCookieInBrowser({
+    appearance: prefs.appearance,
+    canvas: prefs,
+  });
 }
 
 function isValidPersistedDraft(raw: unknown): raw is IdeogramFormDraft {
@@ -1072,4 +1077,10 @@ export function saveBoardsUiPreferences(prefs: BoardsUiPreferences): void {
   } catch {
     // Ignore storage errors
   }
+  updateUiPrefsCookieInBrowser({ boards: prefs });
+}
+
+export function saveBoardsViewportZoomHint(zoom: number): void {
+  if (!Number.isFinite(zoom)) return;
+  updateUiPrefsCookieInBrowser({ boardsZoom: zoom });
 }

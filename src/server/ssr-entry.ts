@@ -35,28 +35,38 @@ function serializeBootstrapJson(data: unknown): string {
     .replaceAll('&', '\\u0026');
 }
 
+function appearanceAttr(appearance?: 'auto' | 'light' | 'dark'): string {
+  return appearance === 'light' || appearance === 'dark'
+    ? ` data-en-appearance="${appearance}"`
+    : '';
+}
+
 export interface RenderDocumentOptions {
   readonly bootstrap?: IdeogramStudioInitialBootstrap;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
 }
 
 export interface RenderCanvasDocumentOptions {
   readonly bootstrap?: IdeogramCanvasInitialBootstrap;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
 }
 
 export interface RenderBoardsDocumentOptions {
   readonly bootstrap?: IdeogramBoardsInitialBootstrap;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
 }
 
 export interface RenderGenerationsDocumentOptions {
   readonly bootstrap?: IdeogramGenerationsInitialBootstrap;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
 }
 
 export async function renderStudioComponentMarkup(
@@ -147,7 +157,7 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -214,7 +224,7 @@ export async function renderCanvasStudioHtmlDocument(
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -298,7 +308,7 @@ export async function renderBoardsStudioHtmlDocument(
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -335,7 +345,7 @@ export async function renderBoardsStudioHtmlDocument(
             var leftPct = clamp(parsedBoards && parsedBoards.leftSplitPct, 14, 34);
             if (leftPct !== null) root.style.setProperty('--studio-boards-left-pct', leftPct + '%');
             var inspPct = clamp(parsedBoards && parsedBoards.inspectorRightSplitPct, 46, 82);
-            if (inspPct !== null) root.style.setProperty('--studio-boards-inspector-pct', inspPct + '%');
+            if (inspPct !== null) root.style.setProperty('--studio-boards-inspector-pct', (100 - inspPct) + '%');
           }
         } catch (_) {}
       })();
@@ -379,7 +389,7 @@ export async function renderGenerationsHtmlDocument(
   const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
 
   return `<!doctype html>
-<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}">
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

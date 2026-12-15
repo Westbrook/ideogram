@@ -71,6 +71,7 @@ import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
 } from '../theme/studio-theme.js';
+import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { BoardContextMenuDetail, IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import type {
@@ -979,6 +980,11 @@ export class IdeogramBoardsApp extends LitElement {
     }
 
     this.#syncPrepaintBoardVars(boardsPrefs);
+    updateUiPrefsCookieInBrowser({
+      appearance: canvasPrefs.appearance,
+      boards: boardsPrefs,
+      boardsZoom: this.#store.snapshot.get().activeCanvas.viewport.zoom,
+    });
     this.#hydrated = true;
     this.requestUpdate();
   }
@@ -1032,7 +1038,7 @@ export class IdeogramBoardsApp extends LitElement {
     );
     document.documentElement.style.setProperty(
       '--studio-boards-inspector-pct',
-      `${prefs.inspectorRightSplitPct}%`,
+      `${100 - prefs.inspectorRightSplitPct}%`,
     );
   }
 

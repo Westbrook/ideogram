@@ -18,6 +18,7 @@ import {
   type RemovedElementRecord,
 } from '../state/prompt-coherency.js';
 import { resolveElementTypography } from '../state/typography-helpers.js';
+import { parseUiPrefsCookieHeader } from '../state/ui-prefs-cookie.js';
 import {
   DiffusionBearApiError,
   DiffusionBearClient,
@@ -184,10 +185,13 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     const { pathname } = url;
     const method = request.method.toUpperCase();
 
+    const uiPrefsCookie = parseUiPrefsCookieHeader(request.headers.get('cookie'));
+
     // 1. SSR Form Studio Root (`GET /`)
     if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
       const modelsStatus = await listModelsWithCapabilities(800);
       const html = await renderDoc({
+        initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,
         },
@@ -205,9 +209,11 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         ollamaClient.getStatus(800),
       ]);
       const html = await renderCanvasDoc({
+        initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,
           ollamaStatus,
+          initialUiPrefs: uiPrefsCookie.canvas,
         },
       });
       return htmlResponse(html, 200);
@@ -223,11 +229,14 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         ollamaClient.getStatus(800),
       ]);
       const html = await renderBoardsDoc({
+        initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,
           ollamaStatus,
           initialCanvasId: url.searchParams.get('canvasId') ?? undefined,
           initialArtboardId: url.searchParams.get('artboardId') ?? undefined,
+          initialUiPrefs: uiPrefsCookie.boards,
+          initialZoom: uiPrefsCookie.boardsZoom,
         },
       });
       return htmlResponse(html, 200);
@@ -258,6 +267,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           ? rawSection
           : 'generations';
       const html = await renderGenerationsDoc({
+        initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           initialSurface,
           initialSection,

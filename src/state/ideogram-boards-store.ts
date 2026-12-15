@@ -39,6 +39,7 @@ import {
   type BoardArtboardRecord,
   type BoardsUiPreferences,
   DEFAULT_BOARDS_UI_PREFERENCES,
+  saveBoardsViewportZoomHint,
   extractDraftColors,
   type GenerationPaletteReference,
   type GenerationProvenanceMeta,
@@ -86,6 +87,8 @@ export interface IdeogramBoardsInitialBootstrap {
   readonly ollamaStatus?: OllamaServiceStatus;
   readonly initialCanvasId?: string;
   readonly initialArtboardId?: string;
+  readonly initialUiPrefs?: Partial<BoardsUiPreferences>;
+  readonly initialZoom?: number;
 }
 
 export interface IdeogramBoardsSnapshot {
@@ -303,7 +306,23 @@ export class IdeogramBoardsStore {
   readonly snapshot: Signal.Computed<IdeogramBoardsSnapshot>;
 
   constructor(bootstrap?: IdeogramBoardsInitialBootstrap) {
-    const starter = createDefaultMultiBoardCanvas();
+    const baseStarter = createDefaultMultiBoardCanvas();
+    const initialZoom =
+      typeof bootstrap?.initialZoom === 'number' && Number.isFinite(bootstrap.initialZoom)
+        ? Math.max(0.25, Math.min(2.2, Number(bootstrap.initialZoom.toFixed(3))))
+        : null;
+    const starter: MultiBoardCanvasDocument =
+      initialZoom !== null
+        ? { ...baseStarter, viewport: { ...baseStarter.viewport, zoom: initialZoom } }
+        : baseStarter;
+    if (bootstrap?.initialUiPrefs) {
+      this.#uiPrefs.set(
+        Object.freeze({
+          ...DEFAULT_BOARDS_UI_PREFERENCES,
+          ...bootstrap.initialUiPrefs,
+        }),
+      );
+    }
     this.#canvases = new Signal.State<readonly MultiBoardCanvasDocument[]>([starter]);
     this.#activeCanvasId = new Signal.State<string>(starter.id);
     this.#selectedArtboardIds = new Signal.State<readonly string[]>(
@@ -721,6 +740,7 @@ export class IdeogramBoardsStore {
     readonly panY: number;
   }): void {
     const clampedZoom = Math.max(0.25, Math.min(2.2, Number(viewport.zoom.toFixed(3))));
+    saveBoardsViewportZoomHint(clampedZoom);
     this.#mutateActiveCanvas(
       'Pan/zoom board',
       (doc) => ({
