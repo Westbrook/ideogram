@@ -1525,6 +1525,18 @@ export class IdeogramCanvasStore {
     });
   }
 
+  /** Continues a Multi-Canvas board prompt (the live artboard draft) as one undoable transaction. */
+  loadBoardPromptDraft(draft: IdeogramFormDraft, artboardTitle: string): void {
+    if (JSON.stringify(this.studioStore.draft.get()) === JSON.stringify(draft)) return;
+    this.#runAtomicTransaction(`Continue board prompt "${artboardTitle}"`, () => {
+      this.studioStore.replaceDraft(
+        structuredClone(draft),
+        `Continuing board prompt "${artboardTitle}"; edits sync back to the board.`,
+      );
+      this.#ledger.set(createLedgerFromDraft(draft));
+    });
+  }
+
   hydrateStoredGenerations(
     records: readonly StoredGenerationRecord[],
     autoActivateMatching = true,

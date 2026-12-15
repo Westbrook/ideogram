@@ -18,8 +18,16 @@ export type StudioSurface = 'form' | 'canvas' | 'boards';
 
 export interface IdeogramGenerationsInitialBootstrap {
   readonly initialSurface?: 'all' | StudioSurface;
-  readonly initialSection?: 'generations' | 'elements' | 'colors' | 'styles' | 'backgrounds';
+  readonly initialSection?:
+    | 'generations'
+    | 'boards'
+    | 'elements'
+    | 'colors'
+    | 'styles'
+    | 'backgrounds';
   readonly initialQuery?: string;
+  /** In-page entity to scroll to and highlight (`generation:<id>`, `board:<canvasId>~<artboardId>`, `asset:<id>`). */
+  readonly initialFocus?: string;
 }
 
 export interface SavedPromptRecord {
@@ -944,6 +952,55 @@ export async function deleteMultiBoardCanvas(id: string): Promise<void> {
     writeLsArray(LS_MULTI_CANVASES_KEY, remaining);
   }
   broadcastWorkspaceChange('boards');
+}
+
+/**
+ * Rewrites one artboard inside a stored board canvas (used by Form/Canvas board-prompt sync-back).
+ * Resolves `null` when the canvas or artboard no longer exists.
+ */
+export async function updateBoardArtboardInStorage(
+  canvasId: string,
+  artboardId: string,
+  update: (artboard: BoardArtboardRecord) => BoardArtboardRecord,
+): Promise<{
+  readonly canvas: MultiBoardCanvasDocument;
+  readonly artboard: BoardArtboardRecord;
+} | null> {
+  const canvases = await listMultiBoardCanvases();
+  const canvas = canvases.find((c) => c.id === canvasId);
+  const current = canvas?.artboards.find((a) => a.id === artboardId);
+  if (!canvas || !current) return null;
+  const nextArtboard = update(current);
+  const saved = await saveMultiBoardCanvas({
+    ...canvas,
+    artboards: canvas.artboards.map((a) => (a.id === artboardId ? nextArtboard : a)),
+  });
+  return { canvas: saved, artboard: nextArtboard };
+}
+
+/** Appends an artboard to an existing stored canvas, or creates a new canvas when none is given. */
+export async function appendArtboardToBoardCanvasInStorage(params: {
+  readonly canvasId: string | null;
+  readonly newCanvasName: string;
+  readonly artboard: BoardArtboardRecord;
+}): Promise<{ readonly canvas: MultiBoardCanvasDocument; readonly artboard: BoardArtboardRecord }> {
+  const canvases = await listMultiBoardCanvases();
+  const existing = params.canvasId ? canvases.find((c) => c.id === params.canvasId) : undefined;
+  const now = new Date().toISOString();
+  const base: MultiBoardCanvasDocument = existing ?? {
+    id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    name: params.newCanvasName.trim() || 'Untitled Canvas',
+    description: '',
+    artboards: [],
+    viewport: { zoom: 0.72, panX: 20, panY: 20 },
+    createdAt: now,
+    updatedAt: now,
+  };
+  const saved = await saveMultiBoardCanvas({
+    ...base,
+    artboards: [...base.artboards, params.artboard],
+  });
+  return { canvas: saved, artboard: params.artboard };
 }
 
 export function loadActiveBoardCanvasId(): string | null {

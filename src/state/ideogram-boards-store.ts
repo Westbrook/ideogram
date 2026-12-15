@@ -20,6 +20,7 @@ import type {
 } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
+import { mergeExternalBoardCanvases } from './board-canvas-merge.js';
 import type {
   ServerValidationBackgroundState,
   TypographySyncStatus,
@@ -661,6 +662,29 @@ export class IdeogramBoardsStore {
 
   setStoredGenerations(records: readonly StoredGenerationRecord[]): void {
     this.#storedGenerations.set(records);
+  }
+
+  /**
+   * Merges board documents written by another surface (Form/Canvas board-prompt sync-back or
+   * "Open in new board" from `/elements`). Returns the IDs of artboards that changed.
+   */
+  applyExternalCanvasUpdates(stored: readonly MultiBoardCanvasDocument[]): readonly string[] {
+    const result = mergeExternalBoardCanvases(this.#canvases.get(), stored);
+    if (!result.changed) return [];
+    this.#canvases.set(result.canvases);
+    const activeId = this.#activeCanvasId.get();
+    const active = result.canvases.find((c) => c.id === activeId);
+    if (active && result.patchedArtboardIds.length > 0) {
+      const ledgers = { ...this.#ledgersByArtboardId.get() };
+      for (const ab of active.artboards) {
+        if (result.patchedArtboardIds.includes(ab.id)) {
+          ledgers[ab.id] = createLedgerFromDraft(ab.draft);
+        }
+      }
+      this.#ledgersByArtboardId.set(ledgers);
+      this.#formRevision.set(this.#formRevision.get() + 1);
+    }
+    return result.patchedArtboardIds;
   }
 
   setModelsStatus(status: DiffusionBearModelsStatus): void {
