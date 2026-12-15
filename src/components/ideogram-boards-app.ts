@@ -275,6 +275,10 @@ export class IdeogramBoardsApp extends LitElement {
       margin: 0;
     }
 
+    .topbar en-text-field::part(field) {
+      flex-grow: 1;
+    }
+
     .topbar en-select::part(label),
     .topbar en-text-field::part(label) {
       position: absolute;
