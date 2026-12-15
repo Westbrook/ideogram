@@ -10,6 +10,8 @@ import '@en-reve/elements/define/badge.js';
 import '@en-reve/elements/define/button-group.js';
 import '@en-reve/elements/define/button.js';
 import '@en-reve/elements/define/card.js';
+import '@en-reve/elements/define/carousel-slide.js';
+import '@en-reve/elements/define/carousel.js';
 import '@en-reve/elements/define/checkbox.js';
 import '@en-reve/elements/define/choice-option.js';
 import '@en-reve/elements/define/color-field.js';

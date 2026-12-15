@@ -250,6 +250,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           : 'all';
       const rawSection = url.searchParams.get('tab');
       const initialSection =
+        rawSection === 'boards' ||
         rawSection === 'elements' ||
         rawSection === 'colors' ||
         rawSection === 'styles' ||
@@ -261,6 +262,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           initialSurface,
           initialSection,
           initialQuery: url.searchParams.get('q') ?? undefined,
+          initialFocus: url.searchParams.get('focus') ?? undefined,
         },
       });
       return htmlResponse(html, 200);

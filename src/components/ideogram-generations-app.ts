@@ -3,19 +3,42 @@
  * Unified visual and asset library across Form Studio (`/`), Canvas Studio (`/canvas`),
  * and Multi-Canvas Studio (`/boards`). Allows switching between:
  * - Generations
+ * - Boards (Multi-Canvas artboards, with a carousel of each board's generations)
  * - Prompt Elements (`obj` & `text`)
  * - Colors (hex palettes)
  * - Styles (photo & art style presets)
  * - Backgrounds
  *
  * Computes full forward and reverse provenance back to every canvas, artboard, and generation,
- * presented in a consistent `<en-drawer placement="end">` across all five views.
+ * presented in a consistent `<en-drawer placement="end">` across all six views. Whenever a listing's
+ * provenance points at another listing (generation ⇄ board ⇄ asset), it renders an in-page backlink
+ * (`?tab=&focus=` with History API support) so users can navigate back and forth.
  *
  * Strictly SSR-safe: no browser globals read during module load or initial render.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
+import {
+  type BoardContinuationMode,
+  type BoardLocation,
+  buildBoardHref,
+  buildElementsEntityKey,
+  buildElementsHref,
+  buildGenerationOpenHref,
+  collectBoardGenerations,
+  type ElementsEntityRef,
+  findBoardHoldingGeneration,
+  findBoardLocation,
+  type GenerationOpenTargetId,
+  listGenerationOpenTargets,
+  parseElementsEntityKey,
+  planArtboardFromGeneration,
+  resolveGenerationSurface,
+  summarizeBoardDraft,
+} from '../state/generation-routing.js';
 import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
+  appendArtboardToBoardCanvasInStorage,
+  type BoardArtboardRecord,
   deleteSharedPaletteItem,
   deleteStoredGenerationFromStorage,
   extractDraftColors,
@@ -35,7 +58,13 @@ import {
   type StudioAppearancePreference,
 } from '../theme/studio-theme.js';
 
-export type ElementsSectionTab = 'generations' | 'elements' | 'colors' | 'styles' | 'backgrounds';
+export type ElementsSectionTab =
+  | 'generations'
+  | 'boards'
+  | 'elements'
+  | 'colors'
+  | 'styles'
+  | 'backgrounds';
 type SurfaceFilter = 'all' | StudioSurface;
 type SortOrder = 'newest' | 'oldest';
 
@@ -63,9 +92,47 @@ interface CatalogAssetEntry {
   readonly usedInGenerations: readonly ReverseGenerationUsage[];
 }
 
+interface BoardCatalogEntry {
+  readonly key: string;
+  readonly canvas: MultiBoardCanvasDocument;
+  readonly artboard: BoardArtboardRecord;
+  readonly generations: readonly StoredGenerationRecord[];
+  readonly remixedFrom: BoardLocation | null;
+  readonly remixes: readonly BoardLocation[];
+  readonly assets: readonly CatalogAssetEntry[];
+}
+
 type ProvenanceDrawerTarget =
   | { readonly kind: 'generation'; readonly record: StoredGenerationRecord }
+  | { readonly kind: 'board'; readonly entry: BoardCatalogEntry }
   | { readonly kind: 'asset'; readonly entry: CatalogAssetEntry };
+
+interface ContinuationRequest {
+  readonly record: StoredGenerationRecord;
+  readonly target: 'form' | 'canvas';
+  readonly board: BoardLocation | null;
+}
+
+interface NewBoardRequest {
+  readonly record: StoredGenerationRecord;
+  readonly holdingBoard: BoardLocation | null;
+}
+
+const NEW_CANVAS_CHOICE = '__new_canvas__';
+
+const ASSET_KIND_TAB: Readonly<Record<SharedPaletteItem['kind'], ElementsSectionTab>> = {
+  element: 'elements',
+  'color-palette': 'colors',
+  style: 'styles',
+  background: 'backgrounds',
+};
+
+const ASSET_KIND_LABEL: Readonly<Record<SharedPaletteItem['kind'], string>> = {
+  element: 'Prompt element',
+  'color-palette': 'Color palette',
+  style: 'Style',
+  background: 'Background',
+};
 
 export class IdeogramGenerationsApp extends LitElement {
   static override properties = {
@@ -81,6 +148,11 @@ export class IdeogramGenerationsApp extends LitElement {
     hydrated: { state: true },
     drawerTarget: { state: true },
     announcement: { state: true },
+    focusedEntityKey: { state: true },
+    continuationRequest: { state: true },
+    newBoardRequest: { state: true },
+    newBoardCanvasChoice: { state: true },
+    newBoardCanvasName: { state: true },
   };
 
   declare bootstrap?: IdeogramGenerationsInitialBootstrap;
@@ -95,8 +167,15 @@ export class IdeogramGenerationsApp extends LitElement {
   declare hydrated: boolean;
   declare drawerTarget: ProvenanceDrawerTarget | null;
   declare announcement: string;
+  declare focusedEntityKey: string | null;
+  declare continuationRequest: ContinuationRequest | null;
+  declare newBoardRequest: NewBoardRequest | null;
+  declare newBoardCanvasChoice: string;
+  declare newBoardCanvasName: string;
 
   #unsubscribeStorage: (() => void) | null = null;
+  #focusClearTimer: ReturnType<typeof setTimeout> | undefined;
+  #initialFocusApplied = false;
 
   constructor() {
     super();
@@ -111,6 +190,11 @@ export class IdeogramGenerationsApp extends LitElement {
     this.hydrated = false;
     this.drawerTarget = null;
     this.announcement = '';
+    this.focusedEntityKey = null;
+    this.continuationRequest = null;
+    this.newBoardRequest = null;
+    this.newBoardCanvasChoice = NEW_CANVAS_CHOICE;
+    this.newBoardCanvasName = '';
   }
 
   static override styles = css`
@@ -233,7 +317,31 @@ export class IdeogramGenerationsApp extends LitElement {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
       gap: 1rem;
-      align-items: start;
+      /* Items sharing a row stretch to the tallest item in that row (rows may differ). */
+      align-items: stretch;
+    }
+
+    /*
+     * Row-height equalization: the variable free space of a stretched card is absorbed directly
+     * below .asset-desc when present, otherwise directly below .gen-title-row.
+     */
+    :is(.gen-body, .asset-card) > .flex-anchor {
+      margin-block-end: auto;
+    }
+
+    [data-entity-key] {
+      scroll-margin-block: 4.5rem;
+    }
+
+    [data-entity-key]:focus {
+      outline: none;
+    }
+
+    [data-entity-key][data-focused='true'] {
+      border-color: var(--en-color-action);
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--en-color-action) 45%, transparent),
+        0 6px 20px color-mix(in srgb, #000 10%, transparent);
     }
 
     .asset-card {
@@ -344,10 +452,145 @@ export class IdeogramGenerationsApp extends LitElement {
     }
 
     .gen-body {
+      flex: 1 1 auto;
       padding: 0.75rem;
       display: flex;
       flex-direction: column;
       gap: 0.55rem;
+    }
+
+    .gen-body .asset-desc {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .gen-media en-carousel {
+      /* Pin to the 4:3 media box; otherwise the carousel grows to its slides' height and
+         the overlaid controls are clipped by .gen-media's overflow. */
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      /* Lengths need units: en-carousel subtracts the gap from 100% inside calc(). */
+      --en-carousel-gap: 0px;
+      --en-carousel-radius: 0px;
+      --en-carousel-border-color: transparent;
+      --en-carousel-background: var(--en-color-surface-subtle);
+    }
+
+    .gen-media en-carousel::part(base) {
+      position: relative;
+      block-size: 100%;
+      gap: 0;
+    }
+
+    .gen-media en-carousel::part(viewport) {
+      block-size: 100%;
+      padding: 0;
+      scroll-padding-inline: 0;
+    }
+
+    .gen-media en-carousel::part(controls) {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0.45rem;
+      inline-size: max-content;
+      margin-inline: auto;
+      gap: 0.25rem;
+      padding: 0.15rem 0.3rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--en-color-surface) 88%, transparent);
+      border: 1px solid var(--en-color-line);
+      font-size: 0.72rem;
+    }
+
+    .gen-media en-carousel-slide {
+      block-size: 100%;
+    }
+
+    .gen-media en-carousel-slide::part(base) {
+      block-size: 100%;
+      border: 0;
+    }
+
+    .slide-link {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+
+    .slide-link:focus-visible {
+      outline: 2px solid var(--en-color-focus, Highlight);
+      outline-offset: -3px;
+    }
+
+    .board-facts {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: 0.2rem 0.65rem;
+      margin: 0;
+      font-size: 0.75rem;
+      line-height: 1.35;
+    }
+
+    .board-facts dt {
+      color: var(--en-color-text-muted);
+      font-weight: 600;
+    }
+
+    .board-facts dd {
+      margin: 0;
+      min-inline-size: 0;
+      color: var(--en-color-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+    }
+
+    .dialog-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      font-size: 0.8125rem;
+      line-height: 1.45;
+    }
+
+    .dialog-body p {
+      margin: 0;
+      color: var(--en-color-text-muted);
+    }
+
+    .choice-list {
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    .choice-card {
+      display: grid;
+      gap: 0.35rem;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--en-color-line);
+      border-radius: var(--en-radius-control, 0.3125rem);
+      background: var(--en-color-surface-subtle);
+    }
+
+    .choice-card p {
+      font-size: 0.76rem;
+    }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.4rem;
     }
 
     .gen-title-row {
@@ -562,6 +805,7 @@ export class IdeogramGenerationsApp extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
+      window.addEventListener('popstate', this.#onPopState);
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'generations' || topic === 'palette' || topic === 'boards') {
           void this.#loadAllData();
@@ -572,8 +816,35 @@ export class IdeogramGenerationsApp extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('popstate', this.#onPopState);
+    }
+    if (this.#focusClearTimer) clearTimeout(this.#focusClearTimer);
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
+  }
+
+  /** Browser Back/Forward between backlinked listings re-applies `?tab=&focus=` without pushing. */
+  readonly #onPopState = (): void => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    const ref = parseElementsEntityKey(params.get('focus'));
+    if (ref) {
+      void this.#navigateToEntity(ref, { push: false });
+    } else if (tab && this.#isSectionTab(tab)) {
+      this.activeSection = tab;
+    }
+  };
+
+  #isSectionTab(value: string): value is ElementsSectionTab {
+    return (
+      value === 'generations' ||
+      value === 'boards' ||
+      value === 'elements' ||
+      value === 'colors' ||
+      value === 'styles' ||
+      value === 'backgrounds'
+    );
   }
 
   protected override firstUpdated(): void {
@@ -588,6 +859,11 @@ export class IdeogramGenerationsApp extends LitElement {
     await this.updateComplete;
     await this.#loadAllData();
     this.hydrated = true;
+    if (!this.#initialFocusApplied) {
+      this.#initialFocusApplied = true;
+      const ref = parseElementsEntityKey(this.bootstrap?.initialFocus);
+      if (ref) void this.#navigateToEntity(ref, { push: false });
+    }
   }
 
   async #loadAllData(): Promise<void> {
@@ -650,6 +926,311 @@ export class IdeogramGenerationsApp extends LitElement {
       '#element-provenance-drawer',
     );
     if (drawer) drawer.open = false;
+  }
+
+  // ---- In-page backlink navigation (generation ⇄ board ⇄ asset) ----
+
+  #tabForEntity(ref: ElementsEntityRef): ElementsSectionTab | null {
+    if (ref.kind === 'generation') return 'generations';
+    if (ref.kind === 'board') return 'boards';
+    const catalog = this.#buildCatalogAssets();
+    const all = [...catalog.elements, ...catalog.colors, ...catalog.styles, ...catalog.backgrounds];
+    const entry = all.find((e) => e.item.id === ref.id);
+    return entry ? ASSET_KIND_TAB[entry.item.kind] : null;
+  }
+
+  #drawerTargetForEntity(ref: ElementsEntityRef): ProvenanceDrawerTarget | null {
+    if (ref.kind === 'generation') {
+      const record = this.records.find((r) => r.id === ref.id);
+      return record ? { kind: 'generation', record } : null;
+    }
+    if (ref.kind === 'board') {
+      const entry = this.#buildBoardCatalog().find(
+        (b) => b.canvas.id === ref.canvasId && b.artboard.id === ref.artboardId,
+      );
+      return entry ? { kind: 'board', entry } : null;
+    }
+    const catalog = this.#buildCatalogAssets();
+    const all = [...catalog.elements, ...catalog.colors, ...catalog.styles, ...catalog.backgrounds];
+    const entry = all.find((e) => e.item.id === ref.id);
+    return entry ? { kind: 'asset', entry } : null;
+  }
+
+  async #navigateToEntity(
+    ref: ElementsEntityRef,
+    options: { readonly push: boolean },
+  ): Promise<void> {
+    const tab = this.#tabForEntity(ref);
+    if (!tab) {
+      this.announcement = 'That linked item is no longer available.';
+      return;
+    }
+    const key = buildElementsEntityKey(ref);
+    if (options.push && typeof window !== 'undefined') {
+      window.history.pushState({ focus: key }, '', buildElementsHref(tab, ref));
+    }
+    this.activeSection = tab;
+    // Backlinks must always land on a visible card, so clear filters that would hide it.
+    this.searchQuery = '';
+    this.surfaceFilter = 'all';
+    await this.updateComplete;
+    const card = this.renderRoot.querySelector<HTMLElement>(
+      `[data-entity-key="${CSS.escape(key)}"]`,
+    );
+    if (!card) return;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    card.focus({ preventScroll: true });
+    this.focusedEntityKey = key;
+    if (this.#focusClearTimer) clearTimeout(this.#focusClearTimer);
+    this.#focusClearTimer = setTimeout(() => {
+      this.focusedEntityKey = null;
+    }, 2400);
+    // Keep an open drawer in step with navigation so users can hop between related listings.
+    if (this.drawerTarget) {
+      const next = this.#drawerTargetForEntity(ref);
+      if (next) this.drawerTarget = next;
+    }
+    this.announcement = `Showing ${card.getAttribute('aria-label') ?? 'linked item'}.`;
+  }
+
+  #renderEntityLink(
+    ref: ElementsEntityRef,
+    label: string | TemplateResult,
+    accessibleName?: string,
+    className = 'provenance-link',
+  ): TemplateResult {
+    const tab = ref.kind === 'generation' ? 'generations' : ref.kind === 'board' ? 'boards' : null;
+    const href = buildElementsHref(tab ?? this.#tabForEntity(ref) ?? 'elements', ref);
+    return html`
+      <a
+        class=${className}
+        href=${href}
+        aria-label=${accessibleName ?? nothing}
+        data-entity-link=${buildElementsEntityKey(ref)}
+        @click=${(event: MouseEvent) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          )
+            return;
+          event.preventDefault();
+          void this.#navigateToEntity(ref, { push: true });
+        }}
+      >${label}</a>
+    `;
+  }
+
+  #boardRef(location: {
+    readonly canvas: { id: string };
+    readonly artboard: { id: string };
+  }): ElementsEntityRef {
+    return { kind: 'board', canvasId: location.canvas.id, artboardId: location.artboard.id };
+  }
+
+  #findArtboardAnywhere(artboardId: string): BoardLocation | null {
+    for (const canvas of this.canvases) {
+      const artboard = canvas.artboards.find((a) => a.id === artboardId);
+      if (artboard) return { canvas, artboard };
+    }
+    return null;
+  }
+
+  #buildBoardCatalog(assetEntries?: readonly CatalogAssetEntry[]): readonly BoardCatalogEntry[] {
+    const assets =
+      assetEntries ??
+      (() => {
+        const c = this.#buildCatalogAssets();
+        return [...c.elements, ...c.colors, ...c.styles, ...c.backgrounds];
+      })();
+    const entries: BoardCatalogEntry[] = [];
+    for (const canvas of this.canvases) {
+      for (const artboard of canvas.artboards) {
+        const remixedFrom = artboard.remixedFromArtboardId
+          ? this.#findArtboardAnywhere(artboard.remixedFromArtboardId)
+          : null;
+        const remixes: BoardLocation[] = [];
+        for (const other of this.canvases) {
+          for (const ab of other.artboards) {
+            if (ab.remixedFromArtboardId === artboard.id)
+              remixes.push({ canvas: other, artboard: ab });
+          }
+        }
+        entries.push({
+          key: buildElementsEntityKey({
+            kind: 'board',
+            canvasId: canvas.id,
+            artboardId: artboard.id,
+          }),
+          canvas,
+          artboard,
+          generations: collectBoardGenerations(canvas.id, artboard, this.records),
+          remixedFrom,
+          remixes,
+          assets: assets.filter((a) =>
+            a.usedInBoards.some((u) => u.canvasId === canvas.id && u.artboardId === artboard.id),
+          ),
+        });
+      }
+    }
+    return entries;
+  }
+
+  #filterBoards(entries: readonly BoardCatalogEntry[]): readonly BoardCatalogEntry[] {
+    const q = this.searchQuery.trim().toLowerCase();
+    const list = entries.filter(({ canvas, artboard }) => {
+      if (!q) return true;
+      const caption = artboard.draft.caption;
+      return [
+        artboard.title,
+        canvas.name,
+        canvas.description,
+        ...artboard.tags,
+        caption.highLevelDescription,
+        caption.medium,
+        caption.aesthetics,
+        caption.background,
+        ...caption.colorPalette,
+        ...caption.elements.flatMap((el) => [el.desc, el.text]),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+    return [...list].sort((a, b) =>
+      this.sortOrder === 'newest'
+        ? b.artboard.updatedAt.localeCompare(a.artboard.updatedAt)
+        : a.artboard.updatedAt.localeCompare(b.artboard.updatedAt),
+    );
+  }
+
+  // ---- "Open in…" routing for a single generation ----
+
+  async #handleOpenTarget(
+    record: StoredGenerationRecord,
+    targetId: GenerationOpenTargetId,
+  ): Promise<void> {
+    const target = listGenerationOpenTargets(record).find((t) => t.id === targetId);
+    if (!target) return;
+    if (target.id === 'new-board') {
+      this.#openNewBoardDialog(record);
+      return;
+    }
+    if (target.id !== 'origin-board' && target.requiresContinuationChoice) {
+      this.continuationRequest = {
+        record,
+        target: target.id,
+        board: findBoardLocation(
+          this.canvases,
+          record.provenance?.canvasId,
+          record.provenance?.artboardId,
+        ),
+      };
+      await this.updateComplete;
+      this.#showDialog('open-continuation-dialog');
+      return;
+    }
+    window.location.assign(buildGenerationOpenHref(record, target.id));
+  }
+
+  #confirmContinuation(mode: BoardContinuationMode): void {
+    const request = this.continuationRequest;
+    if (!request) return;
+    this.#hideDialog('open-continuation-dialog');
+    window.location.assign(buildGenerationOpenHref(request.record, request.target, mode));
+  }
+
+  #openNewBoardDialog(record: StoredGenerationRecord): void {
+    const holdingBoard = findBoardHoldingGeneration(this.canvases, record);
+    this.newBoardRequest = { record, holdingBoard };
+    this.newBoardCanvasChoice = this.canvases[0]?.id ?? NEW_CANVAS_CHOICE;
+    this.newBoardCanvasName = `${this.#recordTitle(record).slice(0, 32)} Canvas`;
+    void this.updateComplete.then(() => this.#showDialog('open-new-board-dialog'));
+  }
+
+  async #confirmNewBoard(): Promise<void> {
+    const request = this.newBoardRequest;
+    if (!request) return;
+    const targetCanvas =
+      this.newBoardCanvasChoice === NEW_CANVAS_CHOICE
+        ? null
+        : (this.canvases.find((c) => c.id === this.newBoardCanvasChoice) ?? null);
+    const plan = planArtboardFromGeneration(request.record, {
+      existingArtboards: targetCanvas?.artboards ?? [],
+      holdingBoard: request.holdingBoard,
+    });
+    const { canvas, artboard } = await appendArtboardToBoardCanvasInStorage({
+      canvasId: targetCanvas?.id ?? null,
+      newCanvasName: this.newBoardCanvasName,
+      artboard: plan.artboard,
+    });
+    this.#hideDialog('open-new-board-dialog');
+    window.location.assign(buildBoardHref(canvas.id, artboard.id));
+  }
+
+  #showDialog(id: string): void {
+    const dialog = this.renderRoot.querySelector<
+      HTMLElement & { show?: () => void; open?: boolean }
+    >(`#${id}`);
+    if (!dialog) return;
+    if (typeof dialog.show === 'function') dialog.show();
+    else dialog.open = true;
+  }
+
+  #hideDialog(id: string): void {
+    const dialog = this.renderRoot.querySelector<
+      HTMLElement & { hide?: () => void; open?: boolean }
+    >(`#${id}`);
+    if (!dialog) return;
+    if (typeof dialog.hide === 'function') dialog.hide();
+    else dialog.open = false;
+  }
+
+  #renderOpenInMenu(record: StoredGenerationRecord, idPrefix: string): TemplateResult {
+    const triggerId = `${idPrefix}-open-in-${record.id}`;
+    const targets = listGenerationOpenTargets(record);
+    return html`
+      <en-button
+        id=${triggerId}
+        size="small"
+        variant="secondary"
+        data-open-in-trigger=${record.id}
+      >
+        Open in…
+        <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
+      </en-button>
+      <en-menu
+        for=${triggerId}
+        label=${`Open ${this.#recordTitle(record)} in`}
+        data-open-in-menu=${record.id}
+        @en-action=${(event: CustomEvent<{ action?: string }>) => {
+          const action = event.detail?.action as GenerationOpenTargetId | undefined;
+          const menu = event.currentTarget as HTMLElement & { updateComplete?: Promise<unknown> };
+          if (!action || event.defaultPrevented) return;
+          queueMicrotask(async () => {
+            await menu.updateComplete;
+            void this.#handleOpenTarget(record, action);
+          });
+        }}
+      >
+        ${targets.map(
+          (target) => html`
+            <en-menu-item action=${target.id} size="inherit" data-open-target=${target.id}>
+              ${
+                target.requiresContinuationChoice || target.id === 'new-board'
+                  ? `${target.label}…`
+                  : target.label
+              }
+            </en-menu-item>
+          `,
+        )}
+      </en-menu>
+    `;
   }
 
   #computeReverseUsage(item: SharedPaletteItem): {
@@ -1032,19 +1613,24 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #renderGenerationCard(record: StoredGenerationRecord): TemplateResult {
-    const surface = record.provenance?.surface ?? record.sourceSurface;
-    const originHref = this.#buildOriginHref(record);
+    const surface = resolveGenerationSurface(record);
     const imgSrc = record.imageDataUrl || record.introspection.imageUrl;
     const colorsUsed =
       record.provenance?.colorsUsed ?? extractDraftColors(record.draftAtSubmission);
     const paletteColors = record.provenance?.paletteColorsUsed ?? [];
     const title = this.#recordTitle(record);
+    const key = buildElementsEntityKey({ kind: 'generation', id: record.id });
+    const holdingBoard = findBoardHoldingGeneration(this.canvases, record);
 
     return html`
       <article
         class="gen-card"
         data-generation-id=${record.id}
         data-source-surface=${surface}
+        data-entity-key=${key}
+        data-focused=${this.focusedEntityKey === key ? 'true' : 'false'}
+        tabindex="-1"
+        aria-label=${`Generation ${title}`}
       >
         <div class="gen-media">
           ${
@@ -1055,12 +1641,27 @@ export class IdeogramGenerationsApp extends LitElement {
         </div>
 
         <div class="gen-body">
-          <div class="gen-title-row">
+          <div class="gen-title-row flex-anchor">
             <h2 class="gen-title" title=${title}>${title}</h2>
             <en-badge variant=${this.#surfaceBadgeVariant(surface)}>
               ${this.#surfaceLabel(surface)}
             </en-badge>
           </div>
+
+          ${
+            holdingBoard
+              ? html`
+                <div class="gen-summary-meta" data-generation-board-link>
+                  <span>Board:</span>
+                  ${this.#renderEntityLink(
+                    this.#boardRef(holdingBoard),
+                    holdingBoard.artboard.title,
+                    `View board ${holdingBoard.artboard.title}`,
+                  )}
+                </div>
+              `
+              : nothing
+          }
 
           <div class="gen-summary-meta">
             <span>${record.introspection.width}×${record.introspection.height}</span>
@@ -1094,9 +1695,7 @@ export class IdeogramGenerationsApp extends LitElement {
             >
               Provenance &amp; Details
             </en-button>
-            <a class="provenance-link" href=${originHref}>
-              Open in ${this.#surfaceLabel(surface)}
-            </a>
+            ${this.#renderOpenInMenu(record, 'card')}
             <en-button
               size="small"
               variant="ghost"
@@ -1111,17 +1710,490 @@ export class IdeogramGenerationsApp extends LitElement {
     `;
   }
 
+  #catalogAssetIds(): ReadonlySet<string> {
+    const c = this.#buildCatalogAssets();
+    return new Set(
+      [...c.elements, ...c.colors, ...c.styles, ...c.backgrounds].map((e) => e.item.id),
+    );
+  }
+
+  #renderBoardMedia(entry: BoardCatalogEntry): TemplateResult {
+    const { artboard, generations } = entry;
+    const withImages = generations.filter((g) => g.imageDataUrl || g.introspection.imageUrl);
+    if (withImages.length === 0) {
+      const fallbackImg = artboard.latestImageUrl;
+      return fallbackImg
+        ? html`<img src=${fallbackImg} alt=${`Latest render of ${artboard.title}`} loading="lazy" />`
+        : html`<div class="gen-media-fallback">No generations yet</div>`;
+    }
+    const slide = (record: StoredGenerationRecord, index: number) => {
+      const src = record.imageDataUrl || record.introspection.imageUrl;
+      const label = `Generation ${index + 1} of ${withImages.length}: ${this.#recordTitle(record)}`;
+      return this.#renderEntityLink(
+        { kind: 'generation', id: record.id },
+        html`<img src=${src} alt=${label} loading="lazy" />`,
+        `View ${label}`,
+        'slide-link',
+      );
+    };
+    if (withImages.length === 1 && withImages[0]) {
+      return slide(withImages[0], 0);
+    }
+    return html`
+      <en-carousel
+        label=${`Generations for ${artboard.title}`}
+        controls="auto"
+        data-board-carousel
+      >
+        ${withImages.map(
+          (record, index) => html`
+            <en-carousel-slide label=${this.#recordTitle(record)}>
+              ${slide(record, index)}
+            </en-carousel-slide>
+          `,
+        )}
+      </en-carousel>
+    `;
+  }
+
+  #renderBoardCard(entry: BoardCatalogEntry): TemplateResult {
+    const { key, canvas, artboard, generations, remixedFrom, remixes } = entry;
+    const summary = summarizeBoardDraft(artboard.draft);
+    const description = artboard.draft.caption.highLevelDescription.trim();
+    const colors = extractDraftColors(artboard.draft);
+    const rendered = generations.length > 0 || Boolean(artboard.latestImageUrl);
+
+    return html`
+      <article
+        class="gen-card board-card"
+        data-board-key=${key}
+        data-canvas-id=${canvas.id}
+        data-artboard-id=${artboard.id}
+        data-entity-key=${key}
+        data-focused=${this.focusedEntityKey === key ? 'true' : 'false'}
+        tabindex="-1"
+        aria-label=${`Board ${artboard.title}`}
+      >
+        <div class="gen-media">${this.#renderBoardMedia(entry)}</div>
+
+        <div class="gen-body">
+          <div class="gen-title-row ${description ? '' : 'flex-anchor'}">
+            <h2 class="gen-title" title=${artboard.title}>${artboard.title}</h2>
+            <en-badge variant=${rendered ? 'success' : 'neutral'}>
+              ${rendered ? 'Rendered' : 'Draft'}
+            </en-badge>
+          </div>
+
+          ${description ? html`<p class="asset-desc flex-anchor">${description}</p>` : nothing}
+
+          <dl class="board-facts">
+            <dt>Canvas</dt>
+            <dd title=${canvas.name}>${canvas.name}</dd>
+            <dt>Size</dt>
+            <dd>${summary.sizeLabel}</dd>
+            <dt>Style</dt>
+            <dd title=${summary.styleLabel}>${summary.styleLabel}</dd>
+            <dt>Elements</dt>
+            <dd>
+              ${summary.elementCount}${
+                summary.textElementCount > 0 ? ` (${summary.textElementCount} text)` : ''
+              }
+            </dd>
+            <dt>Generations</dt>
+            <dd>${generations.length}</dd>
+            <dt>Updated</dt>
+            <dd>${this.#formatTimestamp(artboard.updatedAt)}</dd>
+          </dl>
+
+          ${
+            remixedFrom || remixes.length > 0
+              ? html`
+                <div class="gen-summary-meta" data-board-lineage>
+                  ${
+                    remixedFrom
+                      ? html`<span>
+                          Remixed from
+                          ${this.#renderEntityLink(
+                            this.#boardRef(remixedFrom),
+                            remixedFrom.artboard.title,
+                            `View source board ${remixedFrom.artboard.title}`,
+                          )}
+                        </span>`
+                      : nothing
+                  }
+                  ${
+                    remixes.length > 0
+                      ? html`<span>
+                          Remixes:
+                          ${remixes.map(
+                            (remix, index) =>
+                              html`${index > 0 ? ', ' : ''}${this.#renderEntityLink(
+                                this.#boardRef(remix),
+                                remix.artboard.title,
+                                `View remix ${remix.artboard.title}`,
+                              )}`,
+                          )}
+                        </span>`
+                      : nothing
+                  }
+                </div>
+              `
+              : nothing
+          }
+
+          ${
+            artboard.tags.length > 0
+              ? html`
+                <div class="tag-list" aria-label="Tags">
+                  ${artboard.tags.map((tag) => html`<en-badge variant="neutral">${tag}</en-badge>`)}
+                </div>
+              `
+              : nothing
+          }
+
+          ${
+            colors.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="thin"
+                  label=${`Color palette for ${artboard.title}`}
+                  .colors=${colors.slice(0, 10)}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+
+          <div class="gen-actions">
+            <en-button
+              size="small"
+              variant="secondary"
+              data-open-provenance=${key}
+              @click=${() => this.#openProvenanceDrawer({ kind: 'board', entry })}
+            >
+              Provenance &amp; Details
+            </en-button>
+            <a class="provenance-link" href=${buildBoardHref(canvas.id, artboard.id)}>
+              Open board →
+            </a>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  #renderBoardDrawerBody(entry: BoardCatalogEntry): TemplateResult {
+    const { canvas, artboard, generations, remixedFrom, remixes, assets } = entry;
+    const summary = summarizeBoardDraft(artboard.draft);
+    const colors = extractDraftColors(artboard.draft);
+    return html`
+      <div class="drawer-body">
+        <div class="meta-section">
+          <span class="meta-label">Location</span>
+          <div class="meta-value">
+            <span>Canvas: <strong>${canvas.name}</strong></span>
+            <a class="provenance-link" href=${buildBoardHref(canvas.id, artboard.id)}>
+              Open board →
+            </a>
+          </div>
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">Prompt summary</span>
+          <p class="asset-desc">
+            ${artboard.draft.caption.highLevelDescription.trim() || 'No high-level description yet.'}
+          </p>
+          <div class="meta-value">
+            <span>${summary.sizeLabel}</span>
+            <span>· ${summary.styleLabel}</span>
+            <span>· ${summary.elementCount} elements</span>
+          </div>
+        </div>
+
+        ${
+          colors.length > 0
+            ? html`
+              <div class="meta-section">
+                <span class="meta-label">Colors (click swatch to copy)</span>
+                <ideogram-color-strip
+                  size="medium"
+                  label=${`${artboard.title} colors`}
+                  .colors=${colors}
+                ></ideogram-color-strip>
+              </div>
+            `
+            : nothing
+        }
+
+        <div class="meta-section">
+          <span class="meta-label">Generations (${generations.length})</span>
+          ${
+            generations.length === 0
+              ? html`<div class="meta-value">This board has not been rendered yet.</div>`
+              : html`
+                <div class="reverse-usage-list">
+                  ${generations.map(
+                    (record) => html`
+                      <div class="reverse-usage-row">
+                        <span>
+                          <strong>${this.#recordTitle(record)}</strong>
+                          · ${this.#formatTimestamp(record.createdAt)}
+                        </span>
+                        ${this.#renderEntityLink(
+                          { kind: 'generation', id: record.id },
+                          'View generation',
+                          `View generation ${this.#recordTitle(record)}`,
+                        )}
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+          }
+        </div>
+
+        <div class="meta-section">
+          <span class="meta-label">Elements &amp; assets used (${assets.length})</span>
+          ${
+            assets.length === 0
+              ? html`<div class="meta-value">No catalogued assets reference this board.</div>`
+              : html`
+                <div class="reverse-usage-list">
+                  ${assets.map(
+                    (asset) => html`
+                      <div class="reverse-usage-row">
+                        <span>
+                          <strong>${asset.item.name}</strong>
+                          · ${ASSET_KIND_LABEL[asset.item.kind]}
+                        </span>
+                        ${this.#renderEntityLink(
+                          { kind: 'asset', id: asset.item.id },
+                          'View',
+                          `View ${asset.item.name}`,
+                        )}
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+          }
+        </div>
+
+        ${
+          remixedFrom || remixes.length > 0
+            ? html`
+              <div class="meta-section">
+                <span class="meta-label">Lineage</span>
+                <div class="reverse-usage-list">
+                  ${
+                    remixedFrom
+                      ? html`
+                        <div class="reverse-usage-row">
+                          <span>Remixed from <strong>${remixedFrom.artboard.title}</strong></span>
+                          ${this.#renderEntityLink(
+                            this.#boardRef(remixedFrom),
+                            'View board',
+                            `View board ${remixedFrom.artboard.title}`,
+                          )}
+                        </div>
+                      `
+                      : nothing
+                  }
+                  ${remixes.map(
+                    (remix) => html`
+                      <div class="reverse-usage-row">
+                        <span>Remix: <strong>${remix.artboard.title}</strong></span>
+                        ${this.#renderEntityLink(
+                          this.#boardRef(remix),
+                          'View board',
+                          `View board ${remix.artboard.title}`,
+                        )}
+                      </div>
+                    `,
+                  )}
+                </div>
+              </div>
+            `
+            : nothing
+        }
+      </div>
+    `;
+  }
+
+  #renderOpenDialogs(): TemplateResult {
+    const continuation = this.continuationRequest;
+    const targetLabel = continuation?.target === 'canvas' ? 'Canvas Studio' : 'Form Studio';
+    const newBoard = this.newBoardRequest;
+    const plan = newBoard
+      ? planArtboardFromGeneration(newBoard.record, {
+          existingArtboards: [],
+          holdingBoard: newBoard.holdingBoard,
+        })
+      : null;
+    const isNewCanvas = this.newBoardCanvasChoice === NEW_CANVAS_CHOICE;
+
+    return html`
+      <en-dialog
+        id="open-continuation-dialog"
+        label=${`Open board generation in ${targetLabel}`}
+        data-continuation-dialog
+      >
+        ${
+          continuation
+            ? html`
+              <div class="dialog-body">
+                <p>
+                  “${this.#recordTitle(continuation.record)}” was created on a board. Choose how
+                  ${targetLabel} should treat its prompt.
+                </p>
+                <div class="choice-list">
+                  <div class="choice-card">
+                    <strong>Continue on the board</strong>
+                    <p>
+                      ${
+                        continuation.board
+                          ? html`Edits and new renders sync back to
+                              <strong>${continuation.board.artboard.title}</strong> on
+                              ${continuation.board.canvas.name}.`
+                          : 'The originating board no longer exists, so edits cannot sync back.'
+                      }
+                    </p>
+                    <en-button
+                      size="small"
+                      variant="primary"
+                      ?disabled=${!continuation.board}
+                      data-continue-on-board
+                      @click=${() => this.#confirmContinuation('continue-on-board')}
+                    >
+                      Continue on board
+                    </en-button>
+                  </div>
+                  <div class="choice-card">
+                    <strong>Start a new prompt</strong>
+                    <p>Copies the prompt into ${targetLabel}, unlinked from the board.</p>
+                    <en-button
+                      size="small"
+                      variant="secondary"
+                      data-new-prompt
+                      @click=${() => this.#confirmContinuation('new-prompt')}
+                    >
+                      Start a new prompt
+                    </en-button>
+                  </div>
+                </div>
+                <div class="dialog-actions">
+                  <en-button
+                    size="small"
+                    variant="ghost"
+                    @click=${() => this.#hideDialog('open-continuation-dialog')}
+                  >
+                    Cancel
+                  </en-button>
+                </div>
+              </div>
+            `
+            : nothing
+        }
+      </en-dialog>
+
+      <en-dialog
+        id="open-new-board-dialog"
+        label="Open in a new board"
+        data-new-board-dialog
+      >
+        ${
+          newBoard && plan
+            ? html`
+              <div class="dialog-body">
+                <p data-new-board-reason=${plan.reason}>
+                  ${
+                    plan.reason === 'continuation'
+                      ? 'The new board continues this prompt and holds this generation.'
+                      : plan.reason === 'board-origin-new-prompt'
+                        ? 'This generation belongs to another board, so the new board starts a new prompt with no link to the original board.'
+                        : `This generation already lives on “${newBoard.holdingBoard?.artboard.title ?? 'another board'}”, so the new board starts a new prompt from its JSON.`
+                  }
+                </p>
+                <en-select
+                  id="new-board-canvas-select"
+                  label="Add the board to"
+                  value=${this.newBoardCanvasChoice}
+                  data-new-board-canvas
+                  @en-change=${(e: CustomEvent<{ proposed?: string }>) => {
+                    const next = e.detail?.proposed;
+                    if (typeof next === 'string') this.newBoardCanvasChoice = next;
+                  }}
+                >
+                  ${this.canvases.map(
+                    (canvas) =>
+                      html`<en-select-option value=${canvas.id}>${canvas.name}</en-select-option>`,
+                  )}
+                  <en-select-option value=${NEW_CANVAS_CHOICE}>New canvas…</en-select-option>
+                </en-select>
+                ${
+                  isNewCanvas
+                    ? html`
+                      <en-text-field
+                        id="new-board-canvas-name"
+                        label="New canvas name"
+                        .value=${this.newBoardCanvasName}
+                        data-new-board-canvas-name
+                        @en-input=${(e: CustomEvent<{ value?: string }>) => {
+                          this.newBoardCanvasName =
+                            e.detail?.value ?? (e.target as HTMLInputElement).value ?? '';
+                        }}
+                      ></en-text-field>
+                    `
+                    : nothing
+                }
+                <div class="dialog-actions">
+                  <en-button
+                    size="small"
+                    variant="ghost"
+                    @click=${() => this.#hideDialog('open-new-board-dialog')}
+                  >
+                    Cancel
+                  </en-button>
+                  <en-button
+                    size="small"
+                    variant="primary"
+                    data-confirm-new-board
+                    @click=${() => void this.#confirmNewBoard()}
+                  >
+                    Create board
+                  </en-button>
+                </div>
+              </div>
+            `
+            : nothing
+        }
+      </en-dialog>
+    `;
+  }
+
   #renderAssetCard(entry: CatalogAssetEntry): TemplateResult {
     const { item, isSaved, usedInBoards, usedInGenerations } = entry;
     const totalUses = usedInBoards.length + usedInGenerations.length;
+    const key = buildElementsEntityKey({ kind: 'asset', id: item.id });
+    // Color palettes are the only asset kind without an .asset-desc, so their title row absorbs
+    // the row-equalizing free space instead.
+    const hasDescription = item.kind !== 'color-palette';
+    const originBoard = findBoardLocation(
+      this.canvases,
+      item.origin.canvasId,
+      item.origin.artboardId,
+    );
 
     return html`
       <article
         class="asset-card"
         data-asset-id=${item.id}
         data-asset-kind=${item.kind}
+        data-entity-key=${key}
+        data-focused=${this.focusedEntityKey === key ? 'true' : 'false'}
+        tabindex="-1"
+        aria-label=${`${ASSET_KIND_LABEL[item.kind]} ${item.name}`}
       >
-        <div class="gen-title-row">
+        <div class="gen-title-row ${hasDescription ? '' : 'flex-anchor'}">
           <h2 class="gen-title" title=${item.name}>${item.name}</h2>
           <en-badge variant=${isSaved ? 'success' : 'neutral'}>
             ${isSaved ? 'Saved' : 'Live'}
@@ -1136,7 +2208,7 @@ export class IdeogramGenerationsApp extends LitElement {
                   ? html`<p class="asset-quote">“${item.element.text}”</p>`
                   : nothing
               }
-              <p class="asset-desc">${item.element.desc}</p>
+              <p class="asset-desc flex-anchor">${item.element.desc}</p>
               ${
                 item.element.colorPalette.length > 0
                   ? html`
@@ -1159,7 +2231,7 @@ export class IdeogramGenerationsApp extends LitElement {
               `
               : item.kind === 'style'
                 ? html`
-                  <p class="asset-desc">
+                  <p class="asset-desc flex-anchor">
                     ${[item.medium, item.aesthetics, item.lighting].filter(Boolean).join(' · ') || 'Saved style preset'}
                   </p>
                   ${
@@ -1174,7 +2246,7 @@ export class IdeogramGenerationsApp extends LitElement {
                       : nothing
                   }
                 `
-                : html`<p class="asset-desc">${item.background}</p>`
+                : html`<p class="asset-desc flex-anchor">${item.background}</p>`
         }
 
         <div class="gen-summary-meta">
@@ -1184,7 +2256,20 @@ export class IdeogramGenerationsApp extends LitElement {
           <span>
             ${usedInGenerations.length} generation${usedInGenerations.length === 1 ? '' : 's'}
           </span>
-          ${item.origin.canvasName ? html`<span>Origin: ${item.origin.canvasName}</span>` : nothing}
+          ${
+            originBoard
+              ? html`<span data-asset-origin-link>
+                  Origin:
+                  ${this.#renderEntityLink(
+                    this.#boardRef(originBoard),
+                    originBoard.artboard.title,
+                    `View origin board ${originBoard.artboard.title}`,
+                  )}
+                </span>`
+              : item.origin.canvasName
+                ? html`<span>Origin: ${item.origin.canvasName}</span>`
+                : nothing
+          }
         </div>
 
         <div class="gen-actions">
@@ -1231,7 +2316,9 @@ export class IdeogramGenerationsApp extends LitElement {
         ? this.#recordTitle(target.record)
         : target?.kind === 'asset'
           ? target.entry.item.name
-          : 'Provenance & Details';
+          : target?.kind === 'board'
+            ? target.entry.artboard.title
+            : 'Provenance & Details';
 
     return html`
       <en-drawer
@@ -1249,20 +2336,24 @@ export class IdeogramGenerationsApp extends LitElement {
             ? this.#renderGenerationDrawerBody(target.record)
             : target?.kind === 'asset'
               ? this.#renderAssetDrawerBody(target.entry)
-              : nothing
+              : target?.kind === 'board'
+                ? this.#renderBoardDrawerBody(target.entry)
+                : nothing
         }
       </en-drawer>
     `;
   }
 
   #renderGenerationDrawerBody(record: StoredGenerationRecord): TemplateResult {
-    const surface = record.provenance?.surface ?? record.sourceSurface;
+    const surface = resolveGenerationSurface(record);
     const originHref = this.#buildOriginHref(record);
     const imgSrc = record.imageDataUrl || record.introspection.imageUrl;
     const colorsUsed =
       record.provenance?.colorsUsed ?? extractDraftColors(record.draftAtSubmission);
     const paletteColors = record.provenance?.paletteColorsUsed ?? [];
     const paletteItems = record.provenance?.paletteItemsUsed ?? [];
+    const holdingBoard = findBoardHoldingGeneration(this.canvases, record);
+    const catalogIds = this.#catalogAssetIds();
 
     return html`
       <div class="drawer-body">
@@ -1278,25 +2369,23 @@ export class IdeogramGenerationsApp extends LitElement {
             <en-badge variant=${this.#surfaceBadgeVariant(surface)}>
               ${this.#surfaceLabel(surface)}
             </en-badge>
-            <a class="provenance-link" href=${originHref}>
-              Open source in ${this.#surfaceLabel(surface)} →
-            </a>
+            ${this.#renderOpenInMenu(record, 'drawer')}
           </div>
         </div>
 
         ${
-          record.provenance?.canvasName || record.provenance?.artboardTitle
+          record.provenance?.canvasName || record.provenance?.artboardTitle || holdingBoard
             ? html`
               <div class="meta-section">
                 <span class="meta-label">Canvas &amp; Artboard</span>
                 <div class="meta-value">
                   ${
-                    record.provenance.canvasName
+                    record.provenance?.canvasName
                       ? html`<span>Canvas: <strong>${record.provenance.canvasName}</strong></span>`
                       : nothing
                   }
                   ${
-                    record.provenance.artboardTitle
+                    record.provenance?.artboardTitle
                       ? html`<span>· Artboard: <strong>${record.provenance.artboardTitle}</strong></span>`
                       : nothing
                   }
@@ -1306,6 +2395,18 @@ export class IdeogramGenerationsApp extends LitElement {
                       : nothing
                   }
                 </div>
+                ${
+                  holdingBoard
+                    ? html`
+                      <div class="meta-value" data-drawer-board-link>
+                        ${this.#renderEntityLink(
+                          this.#boardRef(holdingBoard),
+                          `View board “${holdingBoard.artboard.title}” in Elements`,
+                        )}
+                      </div>
+                    `
+                    : nothing
+                }
               </div>
             `
             : nothing
@@ -1324,7 +2425,18 @@ export class IdeogramGenerationsApp extends LitElement {
                     (p) => html`
                       <div class="palette-ref-row">
                         <span><strong>${p.name}</strong></span>
-                        <en-badge variant="neutral">${p.kind}</en-badge>
+                        <span class="meta-value">
+                          <en-badge variant="neutral">${p.kind}</en-badge>
+                          ${
+                            catalogIds.has(p.id)
+                              ? this.#renderEntityLink(
+                                  { kind: 'asset', id: p.id },
+                                  'View',
+                                  `View ${p.name}`,
+                                )
+                              : nothing
+                          }
+                        </span>
                       </div>
                     `,
                   )}
@@ -1495,9 +2607,20 @@ export class IdeogramGenerationsApp extends LitElement {
                           <strong>${usage.artboardTitle}</strong>
                           · ${usage.canvasName}
                         </span>
-                        <a class="provenance-link" href=${usage.href}>
-                          Open Board →
-                        </a>
+                        <span class="meta-value">
+                          ${this.#renderEntityLink(
+                            {
+                              kind: 'board',
+                              canvasId: usage.canvasId,
+                              artboardId: usage.artboardId,
+                            },
+                            'View board',
+                            `View board ${usage.artboardTitle}`,
+                          )}
+                          <a class="provenance-link" href=${usage.href}>
+                            Open Board →
+                          </a>
+                        </span>
                       </div>
                     `,
                   )}
@@ -1522,9 +2645,11 @@ export class IdeogramGenerationsApp extends LitElement {
                           <strong>${gen.title}</strong>
                           · ${this.#surfaceLabel(gen.surface)}
                         </span>
-                        <a class="provenance-link" href=${gen.href}>
-                          Open →
-                        </a>
+                        ${this.#renderEntityLink(
+                          { kind: 'generation', id: gen.id },
+                          'View generation',
+                          `View generation ${gen.title}`,
+                        )}
                       </div>
                     `,
                   )}
@@ -1549,6 +2674,13 @@ export class IdeogramGenerationsApp extends LitElement {
             : this.activeSection === 'backgrounds'
               ? this.#filterAssets(catalog.backgrounds)
               : [];
+    const allBoards = this.#buildBoardCatalog([
+      ...catalog.elements,
+      ...catalog.colors,
+      ...catalog.styles,
+      ...catalog.backgrounds,
+    ]);
+    const boards = this.activeSection === 'boards' ? this.#filterBoards(allBoards) : [];
 
     const counts = {
       all: this.records.length,
@@ -1566,6 +2698,7 @@ export class IdeogramGenerationsApp extends LitElement {
       readonly count: number;
     }[] = [
       { id: 'generations', label: 'Generations', count: this.records.length },
+      { id: 'boards', label: 'Boards', count: allBoards.length },
       { id: 'elements', label: 'Prompt Elements', count: catalog.elements.length },
       { id: 'colors', label: 'Colors', count: catalog.colors.length },
       { id: 'styles', label: 'Styles', count: catalog.styles.length },
@@ -1597,8 +2730,8 @@ export class IdeogramGenerationsApp extends LitElement {
           <div class="hero-title-group">
             <h1>Elements</h1>
             <p class="hero-subtitle">
-              Shared archive of generations, prompt elements, color palettes, styles, and backgrounds
-              with full reverse provenance back to every canvas and artboard.
+              Shared archive of generations, boards, prompt elements, color palettes, styles, and
+              backgrounds with full reverse provenance back to every canvas and artboard.
             </p>
           </div>
         </div>
@@ -1645,7 +2778,9 @@ export class IdeogramGenerationsApp extends LitElement {
               `
               : html`
                 <div class="filter-pills">
-                  <en-badge variant="neutral">${activeAssets.length} items</en-badge>
+                  <en-badge variant="neutral">
+                    ${this.activeSection === 'boards' ? boards.length : activeAssets.length} items
+                  </en-badge>
                 </div>
               `
           }
@@ -1726,8 +2861,32 @@ export class IdeogramGenerationsApp extends LitElement {
                   ${filteredGens.map((rec) => this.#renderGenerationCard(rec))}
                 </section>
               `
-            : activeAssets.length === 0
-              ? html`
+            : this.activeSection === 'boards'
+              ? boards.length === 0
+                ? html`
+                  <section class="empty-state" aria-label="No boards found">
+                    <h2>
+                      ${allBoards.length === 0 ? 'No boards yet' : 'No boards match your search'}
+                    </h2>
+                    <p>
+                      ${
+                        allBoards.length === 0
+                          ? 'Create artboards in Multi-Canvas Studio and they will be listed here with their generations, prompt summary, and lineage.'
+                          : 'Try a different search term, or clear the search to see every board.'
+                      }
+                    </p>
+                    <div class="empty-links">
+                      <a class="provenance-link" href="/boards">Open Multi-Canvas Studio →</a>
+                    </div>
+                  </section>
+                `
+                : html`
+                  <section class="gallery-grid" aria-label="Boards library">
+                    ${boards.map((entry) => this.#renderBoardCard(entry))}
+                  </section>
+                `
+              : activeAssets.length === 0
+                ? html`
                 <section class="empty-state" aria-label="No elements found">
                   <h2>No ${this.activeSection} found</h2>
                   <p>
@@ -1739,7 +2898,7 @@ export class IdeogramGenerationsApp extends LitElement {
                   </div>
                 </section>
               `
-              : html`
+                : html`
                 <section class="gallery-grid" aria-label=${`${this.activeSection} library`}>
                   ${activeAssets.map((entry) => this.#renderAssetCard(entry))}
                 </section>
@@ -1748,6 +2907,7 @@ export class IdeogramGenerationsApp extends LitElement {
       </main>
 
       ${this.#renderProvenanceDrawer()}
+      ${this.#renderOpenDialogs()}
 
       <div class="sr-only" role="status" aria-live="polite">${this.announcement}</div>
     `;

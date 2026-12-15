@@ -443,3 +443,162 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
   const axeGen = await new AxeBuilder({ page }).analyze();
   expect(axeGen.violations).toEqual([]);
 });
+
+test('/elements Boards tab carousels board generations, backlinks listings both ways, equalizes row heights, and routes "Open in…" to every surface', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Render the poster artboard twice so its board card has a multi-image carousel.
+  await page.goto(`${studioServer.url}/boards`, { waitUntil: 'networkidle' });
+  await page.locator('[data-artboard-header="ab_starter_poster"]').click();
+  await page.locator('#boards-primary-generate-btn').click();
+  await expect(
+    page.locator('[data-artboard-id="ab_starter_poster"] .artboard-rendered-img'),
+  ).toBeVisible();
+  await page.locator('#boards-primary-generate-btn').click();
+  await expect.poll(() => diffusionBearGeneratePayloads.length).toBe(2);
+
+  await page.goto(`${studioServer.url}/elements?tab=boards`, { waitUntil: 'networkidle' });
+  await expect(page.locator('[data-elements-tab="boards"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const boardCards = page.locator('article.board-card');
+  await expect(boardCards).toHaveCount(3);
+  const posterBoard = page.locator('article.board-card[data-artboard-id="ab_starter_poster"]');
+  await expect(posterBoard.locator('[data-board-carousel] en-carousel-slide')).toHaveCount(2);
+  const carouselNext = posterBoard.locator('[data-board-carousel] [part~="next"]');
+  await expect(carouselNext).toBeVisible();
+  await carouselNext.click();
+  await expect(posterBoard.locator('[data-board-carousel]')).toHaveAttribute('index', '1');
+  await posterBoard.locator('[data-board-carousel] [part~="previous"]').click();
+  await expect(posterBoard.locator('[data-board-carousel]')).toHaveAttribute('index', '0');
+  await expect(
+    page.locator('article.board-card[data-artboard-id="ab_starter_bar"] .gen-media-fallback'),
+  ).toBeVisible();
+
+  // Cards sharing a grid row are equal height, and the free space never pushes the actions apart.
+  const rowMetrics = await page.evaluate(() => {
+    const root = document.querySelector('ideogram-generations-app')?.shadowRoot;
+    const cards = Array.from(root?.querySelectorAll<HTMLElement>('article.board-card') ?? []);
+    return cards.map((card) => {
+      const box = card.getBoundingClientRect();
+      const actions = card.querySelector<HTMLElement>('.gen-actions')?.getBoundingClientRect();
+      const anchor = card.querySelector<HTMLElement>('.flex-anchor');
+      return {
+        top: Math.round(box.top),
+        height: Math.round(box.height),
+        actionsInset: Math.round(box.bottom - (actions?.bottom ?? 0)),
+        anchorIsDescription: anchor?.classList.contains('asset-desc') ?? false,
+        hasDescription: Boolean(card.querySelector('.asset-desc')),
+        anchorCount: card.querySelectorAll('.flex-anchor').length,
+      };
+    });
+  });
+  const rows = new Map<number, typeof rowMetrics>();
+  for (const metric of rowMetrics) {
+    rows.set(metric.top, [...(rows.get(metric.top) ?? []), metric]);
+  }
+  for (const row of rows.values()) {
+    expect(new Set(row.map((m) => m.height)).size).toBe(1);
+    expect(new Set(row.map((m) => m.actionsInset)).size).toBe(1);
+  }
+  for (const metric of rowMetrics) {
+    expect(metric.anchorCount).toBe(1);
+    expect(metric.anchorIsDescription).toBe(metric.hasDescription);
+  }
+
+  // Board → generation backlink (carousel slide), then generation → board, then browser Back.
+  await posterBoard.locator('a.slide-link').first().click();
+  await expect(page.locator('[data-elements-tab="generations"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const focusedGeneration = page.locator('article.gen-card[data-focused="true"]');
+  await expect(focusedGeneration).toHaveCount(1);
+  const generationId = await focusedGeneration.getAttribute('data-generation-id');
+  expect(new URL(page.url()).searchParams.get('tab')).toBe('generations');
+  await focusedGeneration.locator('[data-generation-board-link] a').click();
+  await expect(posterBoard).toHaveAttribute('data-focused', 'true');
+  expect(new URL(page.url()).searchParams.get('tab')).toBe('boards');
+  await page.goBack();
+  await expect(
+    page.locator(`article.gen-card[data-generation-id="${generationId}"]`),
+  ).toHaveAttribute('data-focused', 'true');
+
+  // Asset → board backlink from the color palette origin.
+  await page.locator('[data-elements-tab="colors"]').click();
+  const colorOrigin = page
+    .locator('article.asset-card[data-asset-kind="color-palette"] [data-asset-origin-link] a')
+    .first();
+  await colorOrigin.click();
+  await expect(page.locator('article.board-card[data-focused="true"]')).toHaveCount(1);
+
+  // Board-origin generations offer the original board, Form, Canvas, and a new board.
+  await page.locator('[data-elements-tab="generations"]').click();
+  const boardGeneration = page.locator(`article.gen-card[data-generation-id="${generationId}"]`);
+  await boardGeneration.locator('[data-open-in-trigger]').click();
+  const menu = page.locator(`[data-open-in-menu="${generationId}"]`);
+  const targets = await menu
+    .locator('[data-open-target]')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('data-open-target')));
+  expect(targets).toEqual(['origin-board', 'form', 'canvas', 'new-board']);
+
+  const axeBoards = await new AxeBuilder({ page }).analyze();
+  expect(axeBoards.violations).toEqual([]);
+
+  // Continue on the originating board from Form Studio; edits sync back to the artboard.
+  await menu.locator('[data-open-target="form"]').click();
+  await expect(page.locator('#open-continuation-dialog')).toHaveAttribute('open', '');
+  await page.locator('[data-continue-on-board]').click();
+  await page.waitForURL((url) => url.pathname === '/');
+  const formUrl = new URL(page.url());
+  expect(formUrl.searchParams.get('artboardId')).toBe('ab_starter_poster');
+  await expect(page.locator('[data-testid="board-link-banner"]')).toBeVisible();
+  const editedDescription = 'Board-linked continuation edit from Form Studio.';
+  await page.locator('#field-high-level-description textarea').fill(editedDescription);
+  await expect(page.locator('[data-board-sync-state]')).toHaveAttribute(
+    'data-board-sync-state',
+    'synced',
+  );
+  // Let the debounced (450ms) sync land before leaving the page.
+  await page.waitForTimeout(900);
+  await expect(page.locator('[data-board-sync-state]')).toHaveAttribute(
+    'data-board-sync-state',
+    'synced',
+  );
+
+  await page.goto(`${studioServer.url}/elements?tab=boards`, { waitUntil: 'networkidle' });
+  await expect(posterBoard.locator('.asset-desc')).toHaveText(editedDescription);
+
+  // "Start a new prompt" opens Form unlinked from the board.
+  await page.locator('[data-elements-tab="generations"]').click();
+  await boardGeneration.locator('[data-open-in-trigger]').click();
+  await menu.locator('[data-open-target="canvas"]').click();
+  await page.locator('[data-new-prompt]').click();
+  await page.waitForURL((url) => url.pathname === '/canvas');
+  expect(new URL(page.url()).searchParams.has('artboardId')).toBe(false);
+  await expect(page.locator('ideogram-canvas-app')).toBeVisible();
+  await expect(page.locator('[data-testid="board-link-banner"]')).toHaveCount(0);
+
+  // A board generation opened in a new board becomes a new, unlinked prompt on the chosen canvas.
+  await page.goto(`${studioServer.url}/elements`, { waitUntil: 'networkidle' });
+  await boardGeneration.locator('[data-open-in-trigger]').click();
+  await menu.locator('[data-open-target="new-board"]').click();
+  await expect(page.locator('#open-new-board-dialog')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-new-board-reason]')).toHaveAttribute(
+    'data-new-board-reason',
+    'board-origin-new-prompt',
+  );
+  await page.locator('[data-confirm-new-board]').click();
+  await page.waitForURL((url) => url.pathname === '/boards');
+  const newArtboardId = new URL(page.url()).searchParams.get('artboardId');
+  expect(newArtboardId).toBeTruthy();
+  await expect(page.locator('.artboard')).toHaveCount(4);
+  await expect(page.locator(`.artboard[data-artboard-id="${newArtboardId}"]`)).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+});
