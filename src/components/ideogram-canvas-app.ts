@@ -840,6 +840,17 @@ export class IdeogramCanvasApp extends LitElement {
       }
     }
 
+    @media (max-width: 1080px) {
+      .app-heading {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
     /* Tablet & Mobile (<= 900px): compact disclosure bar (zero horizontal scroll strip!) + vertical resizable stage/inspector */
     @media (max-width: 900px) {
       .desktop-only-chrome,
@@ -928,7 +939,12 @@ export class IdeogramCanvasApp extends LitElement {
       }
 
       .app-heading {
-        font-size: 0.8125rem;
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
 
       .compare-studio-word,
@@ -4803,15 +4819,7 @@ export class IdeogramCanvasApp extends LitElement {
 
         <div class="topbar-left">
           <h1 class="app-heading">Ideogram Canvas</h1>
-          <en-link id="compare-form-studio-link" href="/">
-            Form<span class="compare-studio-word"> Studio</span> ↗
-          </en-link>
-          <en-link id="open-boards-studio-link" class="ultra-wide-chrome" href="/boards">
-            Boards ↗
-          </en-link>
-          <en-link id="open-generations-gallery-link" class="ultra-wide-chrome" href="/generations">
-            Generations ↗
-          </en-link>
+          <ideogram-surface-nav active="canvas"></ideogram-surface-nav>
 
           <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>
 
@@ -5404,33 +5412,15 @@ export class IdeogramCanvasApp extends LitElement {
                   </en-tooltip>
                 </en-toolbar>
 
-                <en-toolbar class="tool-group" label="Zoom controls">
-                  <en-button
-                    variant="ghost"
-                    size="small"
-                    icon-only
-                    @click=${() => this.#store.setZoom(zoom - 0.15)}
-                  >
-                    ${renderStudioIcon('minus', { slot: 'prefix' })}
-                    <span slot="label">Zoom out</span>
-                  </en-button>
-                  <en-button
-                    variant="ghost"
-                    size="small"
-                    @click=${() => this.#store.resetViewport()}
-                  >
-                    ${Math.round(zoom * 100)}%
-                  </en-button>
-                  <en-button
-                    variant="ghost"
-                    size="small"
-                    icon-only
-                    @click=${() => this.#store.setZoom(zoom + 0.15)}
-                  >
-                    ${renderStudioIcon('plus', { slot: 'prefix' })}
-                    <span slot="label">Zoom in</span>
-                  </en-button>
-                </en-toolbar>
+                <ideogram-zoom-controls
+                  .zoom=${zoom}
+                  .showFitAll=${true}
+                  fit-label="Fit All"
+                  @zoom-out=${() => this.#store.setZoom(zoom - 0.15)}
+                  @zoom-reset=${() => this.#store.resetViewport()}
+                  @zoom-in=${() => this.#store.setZoom(zoom + 0.15)}
+                  @zoom-fit=${() => this.#store.resetViewport()}
+                ></ideogram-zoom-controls>
               </div>
             </div>
 

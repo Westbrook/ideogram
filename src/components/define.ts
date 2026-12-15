@@ -10,6 +10,7 @@ import { IdeogramBoardsApp } from './ideogram-boards-app.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
+import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramGenerationsApp } from './ideogram-generations-app.js';
 import { IdeogramInspectorPanel } from './ideogram-inspector-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
@@ -17,13 +18,24 @@ import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
 import { IdeogramPromptForm } from './ideogram-prompt-form.js';
 import { IdeogramReferenceStrip } from './ideogram-reference-strip.js';
 import { IdeogramStudioApp } from './ideogram-studio-app.js';
+import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
 import { IdeogramTypographyControls } from './ideogram-typography-controls.js';
 import { IdeogramValidationPanel } from './ideogram-validation-panel.js';
 import { IdeogramWebGpuCanvas } from './ideogram-webgpu-canvas.js';
+import { IdeogramZoomControls } from './ideogram-zoom-controls.js';
 import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerIdeogramComponents(): void {
   registerStudioIconComponent();
+  if (!customElements.get('ideogram-surface-nav')) {
+    customElements.define('ideogram-surface-nav', IdeogramSurfaceNav);
+  }
+  if (!customElements.get('ideogram-color-strip')) {
+    customElements.define('ideogram-color-strip', IdeogramColorStrip);
+  }
+  if (!customElements.get('ideogram-zoom-controls')) {
+    customElements.define('ideogram-zoom-controls', IdeogramZoomControls);
+  }
   if (!customElements.get('ideogram-budget-meter')) {
     customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
   }

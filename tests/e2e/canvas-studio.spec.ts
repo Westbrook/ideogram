@@ -276,12 +276,12 @@ test('navigates between Form Studio (/) and Canvas Studio (/canvas), enforces si
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(studioServer.url);
 
-  const openCanvasLink = page.locator('#open-canvas-studio-link');
+  const openCanvasLink = page.locator('ideogram-surface-nav a[data-surface="canvas"]');
   await expect(openCanvasLink).toBeVisible();
   await openCanvasLink.click();
 
   await expect(page.getByRole('heading', { name: 'Ideogram Canvas' })).toBeVisible();
-  await expect(page.locator('#compare-form-studio-link')).toBeVisible();
+  await expect(page.locator('ideogram-surface-nav a[data-surface="form"]')).toBeVisible();
 
   // Verify strict single-window viewport height (no outer document scroll) on desktop
   const desktopBounds = await page.evaluate(() => {
@@ -819,7 +819,7 @@ test('hydrates shared Form Studio generations onto the WebGPU canvas artboard wi
   });
 
   // 2. Navigate to Canvas Studio (/canvas) -> verify shared generation automatically hydrates & paints non-zero WebGPU pixels!
-  await page.locator('#open-canvas-studio-link').click();
+  await page.locator('ideogram-surface-nav a[data-surface="canvas"]').click();
   await expect(page.getByRole('heading', { name: 'Ideogram Canvas' })).toBeVisible();
   await expect(page.locator('#generations-drawer-trigger')).toContainText('Generations (1)', {
     timeout: 8000,
