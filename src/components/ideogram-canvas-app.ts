@@ -1588,6 +1588,15 @@ export class IdeogramCanvasApp extends LitElement {
         generations,
         { allowFormAutoActivate: sessionState.status === 'missing' },
       );
+      if (typeof window !== 'undefined') {
+        const requestedGenId = new URLSearchParams(window.location.search).get('generationId');
+        if (requestedGenId) {
+          const match = generations.find((rec) => rec.id === requestedGenId);
+          if (match) {
+            this.#store.activateStoredGeneration(match, { restorePrompt: true });
+          }
+        }
+      }
       this.#sessionHydrated = true;
       const initial = this.#store.exportActiveSession();
       this.#lastSavedSessionKey = JSON.stringify({
@@ -4796,6 +4805,12 @@ export class IdeogramCanvasApp extends LitElement {
           <h1 class="app-heading">Ideogram Canvas</h1>
           <en-link id="compare-form-studio-link" href="/">
             Form<span class="compare-studio-word"> Studio</span> ↗
+          </en-link>
+          <en-link id="open-boards-studio-link" class="ultra-wide-chrome" href="/boards">
+            Boards ↗
+          </en-link>
+          <en-link id="open-generations-gallery-link" class="ultra-wide-chrome" href="/generations">
+            Generations ↗
           </en-link>
 
           <span class="bar-sep desktop-only-chrome" aria-hidden="true"></span>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-en-theme="ideogram-studio">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
+    <meta
+      name="description"
+      content="Standalone Ideogram 4.6 Dev generations gallery across Form Studio, Canvas Studio, and Multi-Canvas Studio with expandable provenance and palette details."
+    />
+    <title>Ideogram 4.6 Dev Generations Gallery</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        min-block-size: 100%;
+        background: var(--en-color-canvas, Canvas);
+        color: var(--en-color-text, CanvasText);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/client/generations-main.ts"></script>
+  </body>
+</html>

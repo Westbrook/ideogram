@@ -1,0 +1,34 @@
+import './register-en-reve.js';
+import { html, type TemplateResult } from 'lit';
+import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
+import { IdeogramAssetPalette } from './ideogram-asset-palette.js';
+import { IdeogramBoardCanvas } from './ideogram-board-canvas.js';
+import { IdeogramBoardsApp } from './ideogram-boards-app.js';
+import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
+import { IdeogramTypographyControls } from './ideogram-typography-controls.js';
+import { registerStudioIconComponent } from './studio-icons.js';
+
+export function registerBoardsPageComponents(): void {
+  registerStudioIconComponent();
+  if (!customElements.get('ideogram-budget-meter')) {
+    customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
+  }
+  if (!customElements.get('ideogram-typography-controls')) {
+    customElements.define('ideogram-typography-controls', IdeogramTypographyControls);
+  }
+  if (!customElements.get('ideogram-asset-palette')) {
+    customElements.define('ideogram-asset-palette', IdeogramAssetPalette);
+  }
+  if (!customElements.get('ideogram-board-canvas')) {
+    customElements.define('ideogram-board-canvas', IdeogramBoardCanvas);
+  }
+  if (!customElements.get('ideogram-boards-app')) {
+    customElements.define('ideogram-boards-app', IdeogramBoardsApp);
+  }
+}
+
+registerBoardsPageComponents();
+
+export function boardsRootTemplate(bootstrap?: IdeogramBoardsInitialBootstrap): TemplateResult {
+  return html`<ideogram-boards-app .bootstrap=${bootstrap}></ideogram-boards-app>`;
+}

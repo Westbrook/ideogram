@@ -374,10 +374,30 @@ export class IdeogramStudioApp extends LitElement {
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
 
+  #restoredQueryGenerationId = false;
+
   async #refreshWorkspaceArchive(): Promise<void> {
     const [prompts, generations] = await Promise.all([listSavedPrompts(), listStoredGenerations()]);
     this.savedPrompts = prompts;
     this.storedGenerations = generations;
+
+    if (!this.#restoredQueryGenerationId && typeof window !== 'undefined') {
+      this.#restoredQueryGenerationId = true;
+      const requestedId = new URLSearchParams(window.location.search).get('generationId');
+      if (requestedId) {
+        const match = generations.find((rec) => rec.id === requestedId);
+        if (match) {
+          this.#store.replaceDraft(
+            match.draftAtSubmission,
+            `Restored prompt from generation ${match.id}.`,
+          );
+          this.#store.recordGenerationResult({
+            ...match.introspection,
+            imageUrl: match.imageDataUrl ?? match.introspection.imageUrl,
+          });
+        }
+      }
+    }
   }
 
   #closeDrawer(drawerId: string): void {
@@ -644,7 +664,13 @@ export class IdeogramStudioApp extends LitElement {
               </en-button>
 
               <a id="open-canvas-studio-link" class="compare-canvas-link" href="/canvas">
-                Compare: Canvas Studio →
+                Canvas Studio →
+              </a>
+              <a id="open-boards-studio-link" class="compare-canvas-link" href="/boards">
+                Multi-Canvas →
+              </a>
+              <a id="open-generations-gallery-link" class="compare-canvas-link" href="/generations">
+                All Generations →
               </a>
             </div>
             <div class="preset-picker">
@@ -813,9 +839,19 @@ export class IdeogramStudioApp extends LitElement {
                             <div class="archive-card-head">
                               <p class="archive-card-title">${rec.introspection.imageId}</p>
                               <en-badge
-                                variant=${rec.sourceSurface === 'canvas' ? 'accent' : 'neutral'}
+                                variant=${
+                                  rec.sourceSurface === 'canvas' || rec.sourceSurface === 'boards'
+                                    ? 'accent'
+                                    : 'neutral'
+                                }
                               >
-                                ${rec.sourceSurface === 'canvas' ? 'Canvas' : 'Form'}
+                                ${
+                                  rec.sourceSurface === 'boards'
+                                    ? 'Multi-Canvas'
+                                    : rec.sourceSurface === 'canvas'
+                                      ? 'Canvas'
+                                      : 'Form'
+                                }
                               </en-badge>
                             </div>
                             <p class="archive-card-meta">

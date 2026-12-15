@@ -39,7 +39,13 @@ export type StudioDomainIconName =
   | 'align-left'
   | 'align-center'
   | 'align-right'
-  | 'terminal';
+  | 'terminal'
+  | 'boards'
+  | 'gallery'
+  | 'remix'
+  | 'search'
+  | 'copy'
+  | 'grid';
 
 export type StudioIconName = StudioDomainIconName | 'plus';
 
@@ -235,6 +241,53 @@ function renderDomainSvg(name: StudioDomainIconName, label: string): TemplateRes
         <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
           <rect x="3" y="4.5" width="18" height="15" rx="2"></rect>
           <path d="m7.5 10 3 2.5-3 2.5M12.5 15h4"></path>
+        </svg>
+      `;
+    case 'boards':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="3" y="4" width="8" height="10" rx="1.5"></rect>
+          <rect x="13" y="4" width="8" height="7" rx="1.5"></rect>
+          <rect x="13" y="13" width="8" height="7" rx="1.5"></rect>
+          <rect x="3" y="16" width="8" height="4" rx="1.2"></rect>
+        </svg>
+      `;
+    case 'gallery':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="3" y="4" width="8" height="7" rx="1.5"></rect>
+          <rect x="13" y="4" width="8" height="7" rx="1.5"></rect>
+          <rect x="3" y="13" width="8" height="7" rx="1.5"></rect>
+          <rect x="13" y="13" width="8" height="7" rx="1.5"></rect>
+        </svg>
+      `;
+    case 'remix':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path>
+        </svg>
+      `;
+    case 'search':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <circle cx="11" cy="11" r="6.5"></circle>
+          <path d="m20 20-4.2-4.2"></path>
+        </svg>
+      `;
+    case 'copy':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+          <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"></path>
+        </svg>
+      `;
+    case 'grid':
+      return html`
+        <svg class="en-icon" part="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" focusable="false" role=${role} aria-label=${ariaLabel} aria-hidden=${ariaHidden}>
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.2"></rect>
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.2"></rect>
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.2"></rect>
+          <rect x="13.5" y="13.5" width="7" height="7" rx="1.2"></rect>
         </svg>
       `;
   }

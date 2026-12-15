@@ -1,12 +1,12 @@
 # Ideogram 4.6 Dev Prompt & Generation Studio
 
-A dual-surface web server and authoring suite for building, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **DiffusionBear** HTTP APIs (`http://127.0.0.1:8001`), with **Ollama** integration (`http://127.0.0.1:11434`) for interrelated prompt normalization (`qwen4:latest`) and System 1 placeholder equivalence (`d1-omni:2b`).
+A multi-surface web server and authoring suite for building, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **DiffusionBear** HTTP APIs (`http://127.0.0.1:8001`), with **Ollama** integration (`http://127.0.0.1:11434`) for interrelated prompt normalization & artboard remixing (`qwen4:latest`) and System 1 placeholder equivalence & semantic artboard search (`d1-omni:2b`).
 
-## Two Side-by-Side Authoring Surfaces
+## Four Connected Studio Surfaces
 
-Both pages submit canonical `multipart/form-data` payloads to `POST /api/generate` so you can compare form-first and canvas-first authoring workflows directly:
+All three authoring surfaces submit canonical `multipart/form-data` payloads to `POST /api/generate`, share IndexedDB persistence (`saved_prompts`, `generations`, `asset_palette`, `multi_canvases`), and feed into the standalone Generations Gallery:
 
-- **`GET /` — Form Studio (`<ideogram-studio-app>`):** Full-document structured form builder, live JSON introspection rail, and shared IndexedDB **Saved Prompts** & **Generations Archive** drawers.
+- **`GET /` — Form Studio (`<ideogram-studio-app>`):** Full-document structured form builder, Direct Raw JSON editing & re-hydration, Typography controls, AI prompt expansion & Magic element insertion, Coherency advisories, live JSON introspection rail, and shared IndexedDB **Saved Prompts** & **Generations Archive** drawers.
 - **`GET /canvas` — WebGPU Canvas Design Studio (`<ideogram-canvas-app>`):** Single-window (`100dvh`, zero outer document scroll, internal panel scrolling across desktop, tablet, and mobile) professional canvas design application featuring:
   - **En Reve Compact Design-Tool Theme (`ideogram-studio`):** Token-compiled light/dark paired theme (`density: 'compact'`, `13px`/`12px` UI/input/tabular data typography, tight `5px`/`4px` concentric studio radii, neutral achromatic pasteboard/panel/recessed-input surfaces, Cobalt `#2563eb`/`#1d4ed8` action hierarchy) built via `@en-reve/tokens` (`resolveTheme`, `createThemePair`, `emitThemePairCSS`) with live `Auto / Dark / Light` appearance switching and zero token diagnostics.
   - **Pure Layers Panel & Parallel Semantic Icon Rail:** Separates compositional hierarchy on the left (**Layers**: `Scene & Camera`, `Style & Palette`, `Background`, and `Elements #1..#N`) from inspector view switching on the right, using identical 24×24 stroke-aligned semantic icons in both the expanded Layers panel and the collapsed `44px` **Icon Rail** (with slotted `<en-tooltip>` labels and `<en-toolbar>` roving focus).
@@ -18,18 +18,26 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
   - **Adaptive Workflow Mode Switcher & Proactive Suggestions:** Surfaces the active workflow (`Mode: Create | Edit Image | Remix | Reframe | Upscale | Describe`) directly in the top bar and raises non-intrusive contextual suggestions when canvas edits over a plate, reference role changes, or frame resizes suggest switching operations.
   - **Resizable Multi-Orientation Workspace & Tabbed JIT Inspector (`<ideogram-jit-inspector>`):** Drag or keyboard-adjust standalone `<en-splitter>` sashes to resize the left Layers panel horizontally or dock and resize the right Inspector in **both horizontal (`Right`) and vertical (`Bottom`) orientations**, including state-driven Scene helpers, quick spatial placement presets (`Center Hero`, `Left Third`, `Right Third`, `Top Banner`, `Foreground`), and `@en-reve/elements` controls throughout (`<en-dialog>`, `<en-toolbar>`, `<en-toggle-button>`, `<en-slider>`, `<en-number-field>`, `<en-segmented-control>`, `<en-link>`, `<en-drawer>`).
   - **Domain-Grouped Anchored Canvas Subbar & Toggled Debug Telemetry:** Separates pointer/pan navigation (`Select`, `Pan`), region creation (`+ Obj`, `+ Text`, `Magic`), color/context actions (`Eyedropper`, `Actions ▾`), placeholder preview modes (`Preview`, `Split`, `Original`, `Boxes`), and zoom controls; raw GPU, coordinate, token-budget, and System 1 telemetry stays hidden by default behind an explicit **Debug** toggle (`Alt+D`).
-  - **Do / Undo History & Shared IndexedDB Persistence:** 60-step **Undo / Redo** stack (`⌘Z` / `⇧⌘Z` / `Ctrl+Y`) covering prompt edits, coalesced pointer drags, reference role assignments, **Place on Canvas**, and **Restore All**, backed by local **IndexedDB Saved JSON Prompts** (`localStorage` fallback) and a **Shared Generations Archive** persisted across both Form Studio (`/`) and Canvas Studio (`/canvas`).
+  - **Do / Undo History & Shared IndexedDB Persistence:** 60-step **Undo / Redo** stack (`⌘Z` / `⇧⌘Z` / `Ctrl+Y`) covering prompt edits, coalesced pointer drags, reference role assignments, **Place on Canvas**, and **Restore All**, backed by local **IndexedDB Saved JSON Prompts** (`localStorage` fallback) and a **Shared Generations Archive** persisted across all surfaces.
   - **WebGPU Image-Deconstruction Stage (`<ideogram-webgpu-canvas>`):** Hardware-accelerated WGSL shader pipeline (verified asynchronously via `getCompilationInfo()` and `createRenderPipelineAsync()` with automatic Canvas 2D fallback) rendering generated images directly onto the GPU stage alongside interactive `[y_min, x_min, y_max, x_max]` bounding boxes (`0..1000`) with live **Edit Delta Badges** (`+ Added`, `Moved`, `Edited`, `Tinted`), boundary-inpainted origin cavities, feathered ghost cutout sprites with motion-vector tethers, live `#RRGGBB` color-grade tinting, shallow-DOF bokeh focus previews, and interactive A|B generation comparison.
   - **Point-of-Interaction Context Menus (`<en-context-menu>`):** Right-click or keyboard context activation (`ContextMenu` / `Shift+F10`) surfaces commands tailored to the exact canvas target and `[y, x]` coordinates (creating object/typography boxes at cursor coordinates, sampling pixel/region palettes, cycling overlapping boxes, promoting hero priority, adding bokeh cues, or deleting with coherency checks).
   - **Interrelated Prompt Coherency & `qwen4:latest` Normalization (`<ideogram-coherency-panel>`):** Tracks cross-field dependencies across the Ideogram 4.6 Dev JSON grammar (removed elements still referenced in `high_level_description` or `background`, moved `bbox` coordinates contradicting spatial direction words, verbatim `text` mismatches, single-ownership prop duplicates, style-branch vs. camera-narrative conflicts, boxed background bokeh overrides, boxed spanning surfaces, and palette/lighting drift) and offers one-click normalization via Ollama `qwen4:latest` with undo support.
   - **System 1 Placeholder Equivalence (`d1-omni:2b` via `/v1/systemone`):** Automatically retains previous generations as active visual placeholders while making incremental layout, element, or style refinements, and detaches stale placeholders when `d1-omni:2b` detects a wholesale scene change.
+- **`GET /boards` — Multi-Document Canvas Studio (`<ideogram-boards-app>`):** Infinite pan/zoom multi-artboard prompt board built for managing multiple Ideogram 4.6 Dev prompts side-by-side:
+  - **Multi-Artboard Pasteboard (`<ideogram-board-canvas>`):** Add, duplicate, rename, remove, drag, marquee multi-select, and edit spatial bounding boxes directly inside multiple prompt-bearing artboards on one canvas, with point-of-interaction context menus and aligned `44px` studio panel headers.
+  - **Artboard Multi-Select & Batch Workflows:** Batch generate all selected artboards sequentially with live per-artboard progress and active-LLM confirmation guard, align (`Left`, `Center H`, `Right`, `Top`, `Middle V`, `Bottom`) & distribute (`Row`, `Column`, `Tidy Grid`), and copy/paste artboards in batch (`⌘C` / `⌘V`).
+  - **AI Layout Remix (`POST /api/ollama/remix-artboard`):** Takes one or multiple selected artboards and uses `qwen4:latest` (with deterministic fallback) to preserve all subjects, verbatim text, and style while moving/resizing bounding boxes and normalizing spatial phrasing into a new artboard.
+  - **Shared Asset Palette (`<ideogram-asset-palette>`):** Manages current live and saved IndexedDB reusable elements (`obj`/`text`), color palettes, style presets, and backgrounds—architected on a shared normalized `SharedPaletteItem` schema so Form Studio and Single Canvas Studio can reuse the same library. Supports cross-artboard element copy and provenance tracking.
+  - **System 1 Semantic Search (`POST /api/ollama/search-artboards`):** Powered by Ollama `/v1/systemone` (`d1-omni:2b` with local fallback) to highlight matching artboards with relevance badges, filter to matches only, and select all matches in one click.
+  - **Multi-Canvas Management & Copy to New Canvas:** Create, switch, rename, and delete named canvases in IndexedDB, and copy selected artboards directly onto a new canvas and/or copy elements & palettes directly into the new canvas's Shared Palette.
+- **`GET /generations` — Standalone Generations Gallery (`<ideogram-generations-app>`):** Unified visual gallery of all generations created across Form Studio (`/`), Canvas Studio (`/canvas`), and Multi-Canvas Studio (`/boards`), with live cross-tab sync, surface filtering, search, downloads, and **initially hidden** provenance disclosures revealing the originating tool & deep link, source canvas/artboard, leveraged Shared Palette items, hex colors (highlighting palette-sourced swatches), and full JSON prompt.
 
 ## Capabilities
 
 - **Sequential Ideogram 4.6 Dev JSON Grammar Enforcement:** Compiles and validates strict sequential key ordering at every level (`high_level_description` → `style_description` → `compositional_deconstruction`), enforces mutual exclusion between the **Photograph** (`photo` → `medium`) and **Art & Design** (`medium` → `art_style`) branches, validates `[y_min, x_min, y_max, x_max]` (`0..1000`, vertical `y` first) bounding boxes and 6-digit `#RRGGBB` hex palettes, keeps `magic_prompt: false`, and keeps generation parameters strictly outside the JSON caption.
-- **Form-First Transport (`multipart/form-data` & `application/x-www-form-urlencoded`):** Every UI input across both `/` and `/canvas` participates in an HTML `<form>` and serializes through `src/form/ideogram-form-codec.ts`, accommodating binary file controls (`reference_images`, `mask`, `style_reference_images`, `character_reference_images`), `instruction_caption` reference-editing workflows, and extended Ideogram API parameters (`operation`, `rendering_speed`, `style_type`, `num_images`, `negative_prompt`, `image_weight`).
+- **Form-First Transport (`multipart/form-data` & `application/x-www-form-urlencoded`):** Every authoring surface (`/`, `/canvas`, `/boards`) serializes through `src/form/ideogram-form-codec.ts`, accommodating binary file controls (`reference_images`, `mask`, `style_reference_images`, `character_reference_images`), `instruction_caption` reference-editing workflows, and extended Ideogram API parameters (`operation`, `rendering_speed`, `style_type`, `num_images`, `negative_prompt`, `image_weight`).
 - **Live Encoder Budget & Mandatory Introspection Package:** Reactive `Signal.Computed` derivations continuously report compact serialized character counts (`≤ 6,200` recommended ceiling) and estimated token counts (`2,048` hard encoder cap), while every completed generation returns the rendered image, downloadable `.png` and `.prompt.json` sidecars, generation metadata (`model`, `image_id`, `seed` with one-click **Lock Seed**, dimensions, `steps`), and the complete pretty-printed JSON prompt.
-- **Lit SSR + Declarative Shadow DOM + `en-reve`:** Built with reusable Lit web components, explicit `@en-reve/elements/define/*.js` registrations, `@en-reve/tokens/default.css`, `@en-reve/ssr` server rendering, and `@lit-labs/ssr-client` hydration on both `/` and `/canvas`.
+- **Lit SSR + Declarative Shadow DOM + `en-reve`:** Built with reusable Lit web components, explicit `@en-reve/elements/define/*.js` registrations, `@en-reve/tokens/default.css`, `@en-reve/ssr` server rendering, and `@lit-labs/ssr-client` hydration across `/`, `/canvas`, `/boards`, and `/generations`.
 - **Netlify-First Hosting & Local Standalone Execution:** Standard Web `Request` → `Response` handlers power Netlify Functions v2 (`netlify/functions/ssr.mts` and `netlify/functions/api.mts`), Vite local development (`npm run dev`), and the standalone Node HTTP server (`npm start`).
 
 ## Quick Start
@@ -40,14 +48,14 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
    cp .env.example .env
    ```
 
-2. *(Optional)* Pull the Ollama models used by `/canvas` for prompt normalization and System 1 placeholder equivalence:
+2. *(Optional)* Pull the Ollama models used by `/canvas` and `/boards` for prompt normalization, artboard remixing, and System 1 equivalence/search:
 
    ```bash
    ollama pull qwen4:latest
    ollama pull d1-omni:2b
    ```
 
-   *(When Ollama is offline locally, `/canvas` falls back gracefully to deterministic local coherency sync and structural similarity scoring.)*
+   *(When Ollama is offline locally, `/canvas` and `/boards` fall back gracefully to deterministic local coherency sync, layout remixing, and semantic/structural scoring.)*
 
 3. Install dependencies, build client and SSR bundles, and start the server:
 
@@ -57,7 +65,7 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
    npm start
    ```
 
-   Open `http://127.0.0.1:4321/` for the **Form Studio** and `http://127.0.0.1:4321/canvas` for the **Canvas Design Studio**.
+   Open `http://127.0.0.1:4321/` (**Form Studio**), `http://127.0.0.1:4321/canvas` (**Canvas Design Studio**), `http://127.0.0.1:4321/boards` (**Multi-Canvas Studio**), and `http://127.0.0.1:4321/generations` (**Generations Gallery**).
 
    For interactive Vite development with live SSR and `/api/*` handling:
 
@@ -74,8 +82,8 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
 | `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID sent as `model` (leave blank to auto-detect an installed `ideogram-4.6` model). |
 | `IDEOGRAM_OUTPUT_DIR` | *(empty)* | Optional writable local directory where `.png`, `.prompt.json`, and `.meta.json` sidecars are saved. |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Base URL for local or tunneled Ollama HTTP APIs. |
-| `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, and Magic Items/Text. |
-| `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used to score prompt-placeholder scene equivalence. |
+| `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, Magic Items/Text, and Multi-Artboard Remixing. |
+| `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used for prompt-placeholder equivalence and semantic artboard search. |
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
 | `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of `edit`, `remix`, `reframe`, `upscale`, and `describe` operations (including hosted Netlify Functions). When unset, extended operations validate and return a ready-to-export request payload. |
 | `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |
@@ -85,9 +93,13 @@ Both pages submit canonical `multipart/form-data` payloads to `POST /api/generat
 
 - `GET /` — Server-rendered Form Studio HTML document with Declarative Shadow DOM and `@en-reve/tokens/default.css`.
 - `GET /canvas` — Server-rendered single-window WebGPU Canvas Design Studio HTML document with Declarative Shadow DOM, cohesive active-session persistence across refreshes, and toggleable canvas labels (`L`) / preview text (`G`).
+- `GET /boards` — Server-rendered single-window Multi-Document Canvas Studio HTML document with Shared Asset Palette, AI Remix, System 1 search, and batch generation.
+- `GET /generations` — Server-rendered Standalone Generations Gallery displaying all generations across Form, Canvas, and Multi-Canvas surfaces with expandable provenance & palette metadata.
 - `GET /api/models` — Discovers installed models on the configured DiffusionBear endpoint and reports whether server-side `IDEOGRAM_API_KEY` execution is configured (`ideogramApiConfigured`).
 - `GET /api/ollama/status` — Checks Ollama reachability and installed `qwen4:latest` / `d1-omni:2b` models.
 - `POST /api/ollama/similarity` — Evaluates prompt equivalence between a previous generation and the current draft via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic structural fallback.
+- `POST /api/ollama/search-artboards` — Evaluates semantic relevance of artboards on a Multi-Canvas board against a natural-language or hex-color query via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic multi-field fallback.
+- `POST /api/ollama/remix-artboard` — Remixes one or multiple artboards via Ollama `qwen4:latest` (`POST /api/chat`), preserving all subjects, text, and style while moving/resizing bounding boxes and normalizing spatial phrasing into a new artboard.
 - `POST /api/ollama/normalize` — Normalizes interrelated Ideogram 4.6 Dev JSON fields via Ollama `qwen4:latest` (`POST /api/chat`) and validates sequential grammar compliance (also triggered proactively in the background for one-click Accept/Dismiss proposals).
 - `POST /api/ollama/resolve-issues` — Resolves one or all blocking Ideogram 4.6 Dev validation errors via Ollama `qwen4:latest` by expanding existing prompt context.
 - `POST /api/ollama/expand-prompt` — Expands a short natural-language idea (`Start from Prompt`) into a validated Ideogram 4.6 Dev structured JSON draft with positioned boxes.

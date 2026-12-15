@@ -1,10 +1,16 @@
 import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
+import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
+import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
+import { IdeogramAssetPalette } from './ideogram-asset-palette.js';
+import { IdeogramBoardCanvas } from './ideogram-board-canvas.js';
+import { IdeogramBoardsApp } from './ideogram-boards-app.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
+import { IdeogramGenerationsApp } from './ideogram-generations-app.js';
 import { IdeogramInspectorPanel } from './ideogram-inspector-panel.js';
 import { IdeogramJitInspector } from './ideogram-jit-inspector.js';
 import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
@@ -54,6 +60,18 @@ export function registerIdeogramComponents(): void {
   if (!customElements.get('ideogram-canvas-app')) {
     customElements.define('ideogram-canvas-app', IdeogramCanvasApp);
   }
+  if (!customElements.get('ideogram-asset-palette')) {
+    customElements.define('ideogram-asset-palette', IdeogramAssetPalette);
+  }
+  if (!customElements.get('ideogram-board-canvas')) {
+    customElements.define('ideogram-board-canvas', IdeogramBoardCanvas);
+  }
+  if (!customElements.get('ideogram-boards-app')) {
+    customElements.define('ideogram-boards-app', IdeogramBoardsApp);
+  }
+  if (!customElements.get('ideogram-generations-app')) {
+    customElements.define('ideogram-generations-app', IdeogramGenerationsApp);
+  }
 }
 
 registerIdeogramComponents();
@@ -64,4 +82,14 @@ export function studioRootTemplate(bootstrap?: IdeogramStudioInitialBootstrap): 
 
 export function canvasRootTemplate(bootstrap?: IdeogramCanvasInitialBootstrap): TemplateResult {
   return html`<ideogram-canvas-app .bootstrap=${bootstrap}></ideogram-canvas-app>`;
+}
+
+export function boardsRootTemplate(bootstrap?: IdeogramBoardsInitialBootstrap): TemplateResult {
+  return html`<ideogram-boards-app .bootstrap=${bootstrap}></ideogram-boards-app>`;
+}
+
+export function generationsRootTemplate(
+  bootstrap?: IdeogramGenerationsInitialBootstrap,
+): TemplateResult {
+  return html`<ideogram-generations-app .bootstrap=${bootstrap}></ideogram-generations-app>`;
 }
