@@ -7,6 +7,7 @@ import '@en-reve/elements/define/accordion-item.js';
 import '@en-reve/elements/define/accordion.js';
 import '@en-reve/elements/define/alert.js';
 import '@en-reve/elements/define/badge.js';
+import '@en-reve/elements/define/button-group.js';
 import '@en-reve/elements/define/button.js';
 import '@en-reve/elements/define/card.js';
 import '@en-reve/elements/define/checkbox.js';
