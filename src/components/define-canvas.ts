@@ -1,6 +1,7 @@
 import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
+import { IdeogramBoardLinkBanner } from './ideogram-board-link-banner.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
 import { IdeogramCoherencyPanel } from './ideogram-coherency-panel.js';
@@ -17,6 +18,9 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerCanvasPageComponents(): void {
   registerStudioIconComponent();
+  if (!customElements.get('ideogram-board-link-banner')) {
+    customElements.define('ideogram-board-link-banner', IdeogramBoardLinkBanner);
+  }
   if (!customElements.get('ideogram-surface-nav')) {
     customElements.define('ideogram-surface-nav', IdeogramSurfaceNav);
   }

@@ -898,6 +898,8 @@ export class IdeogramBoardsApp extends LitElement {
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'palette' || topic === 'generations') {
           void this.#refreshSharedAssets();
+        } else if (topic === 'boards') {
+          void this.#mergeExternalBoardChanges();
         }
       });
     }
@@ -988,6 +990,18 @@ export class IdeogramBoardsApp extends LitElement {
     ]);
     this.#store.setSavedPaletteItems(paletteItems);
     this.#store.setStoredGenerations(generations);
+  }
+
+  /** Absorbs board edits synced from Form/Canvas (or new boards created from `/elements`). */
+  async #mergeExternalBoardChanges(): Promise<void> {
+    if (!this.#hydrated) return;
+    const canvases = await listMultiBoardCanvases();
+    const changed = this.#store.applyExternalCanvasUpdates(canvases);
+    if (changed.length > 0) {
+      this.#store.announce(
+        `Synced ${changed.length} board${changed.length === 1 ? '' : 's'} edited in another studio.`,
+      );
+    }
   }
 
   async refreshServiceStatuses(): Promise<void> {

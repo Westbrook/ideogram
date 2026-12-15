@@ -28,6 +28,13 @@ import type {
   TypographyPromptSyncResult,
 } from '../server/ollama-client.js';
 import {
+  type BoardLinkSyncState,
+  type BoardPromptLink,
+  BoardPromptSyncController,
+  resolveBoardPromptLinkFromSearch,
+  stripBoardLinkParamsFromUrl,
+} from '../state/board-prompt-link.js';
+import {
   type BlankCanvasScaffoldId,
   formatHumanGenerationLabel,
 } from '../state/canvas-workflow-helpers.js';
@@ -217,6 +224,8 @@ export class IdeogramCanvasApp extends LitElement {
     copiedDebugDump: { state: true },
     llmConfirmItems: { state: true },
     llmConfirmHasProposal: { state: true },
+    boardLink: { state: true },
+    boardSyncState: { state: true },
   };
 
   static override styles = css`
@@ -341,6 +350,10 @@ export class IdeogramCanvasApp extends LitElement {
       font-weight: 700;
       letter-spacing: -0.02em;
       white-space: nowrap;
+    }
+
+    .board-link-banner {
+      flex: none;
     }
 
     /* Full-height resizable workspace */
@@ -1390,6 +1403,33 @@ export class IdeogramCanvasApp extends LitElement {
     this.copiedDebugDump = false;
     this.llmConfirmItems = [];
     this.llmConfirmHasProposal = false;
+    this.boardLink = null;
+    this.boardSyncState = 'synced';
+  }
+
+  declare boardLink: BoardPromptLink | null;
+  declare boardSyncState: BoardLinkSyncState;
+  #boardSync: BoardPromptSyncController | null = null;
+
+  #attachBoardLink(link: BoardPromptLink): void {
+    this.#boardSync?.dispose();
+    this.boardLink = link;
+    this.boardSyncState = 'synced';
+    this.#boardSync = new BoardPromptSyncController(
+      link,
+      this.#store.snapshot.get().studio.draft,
+      (state) => {
+        this.boardSyncState = state;
+      },
+    );
+  }
+
+  #detachBoardLink(): void {
+    void this.#boardSync?.flush();
+    this.#boardSync?.dispose();
+    this.#boardSync = null;
+    this.boardLink = null;
+    stripBoardLinkParamsFromUrl();
   }
 
   get store(): IdeogramCanvasStore {
@@ -1514,6 +1554,8 @@ export class IdeogramCanvasApp extends LitElement {
     }
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = undefined;
+    this.#boardSync?.dispose();
+    this.#boardSync = null;
     if (this.#similarityTimer) clearTimeout(this.#similarityTimer);
     if (this.#proactiveNormTimer) clearTimeout(this.#proactiveNormTimer);
     this.#proactiveNormAbort?.abort();
@@ -1614,6 +1656,16 @@ export class IdeogramCanvasApp extends LitElement {
             this.#store.activateStoredGeneration(match, { restorePrompt: true });
           }
         }
+        const resolvedLink = await resolveBoardPromptLinkFromSearch(window.location.search);
+        if (seq !== this.#hydrationSeq) return;
+        if (resolvedLink) {
+          // Continue the live board prompt so sync-back never overwrites newer board edits.
+          this.#store.loadBoardPromptDraft(
+            resolvedLink.artboard.draft,
+            resolvedLink.link.artboardTitle,
+          );
+          this.#attachBoardLink(resolvedLink.link);
+        }
       }
       this.#sessionHydrated = true;
       const initial = this.#store.exportActiveSession();
@@ -1634,6 +1686,7 @@ export class IdeogramCanvasApp extends LitElement {
 
   protected override updated(): void {
     if (typeof window === 'undefined') return;
+    this.#boardSync?.schedule(this.#store.snapshot.get().studio.draft);
     this.#scheduleSystemOneSimilarityCheck();
     this.#scheduleProactiveNormalizationCheck();
     this.#scheduleSaveActiveSession();
@@ -1989,10 +2042,17 @@ export class IdeogramCanvasApp extends LitElement {
     draftSnapshot: IdeogramCanvasSnapshot['studio']['draft'],
   ): Promise<void> {
     this.#store.recordGenerationPackage(pkg, draftSnapshot);
-    const archived = await archiveGenerationToStorage(pkg, draftSnapshot, 'canvas');
+    const sync = this.#boardSync;
+    const archived = await archiveGenerationToStorage(
+      pkg,
+      draftSnapshot,
+      'canvas',
+      sync?.provenance,
+    );
     if (archived.imageDataUrl) {
       this.#store.recordGenerationPackage(pkg, draftSnapshot, archived.imageDataUrl);
     }
+    if (sync) await sync.recordGeneration(pkg, archived.imageDataUrl);
     const allGenerations = await listStoredGenerations();
     this.#store.hydrateStoredGenerations(allGenerations, false);
     this.#flushActiveSession();
@@ -5097,6 +5157,21 @@ export class IdeogramCanvasApp extends LitElement {
           </en-button>
         </div>
       </header>
+
+      ${
+        this.boardLink
+          ? html`
+            <ideogram-board-link-banner
+              class="board-link-banner"
+              canvas-name=${this.boardLink.canvasName}
+              artboard-title=${this.boardLink.artboardTitle}
+              href=${this.boardLink.href}
+              sync-state=${this.boardSyncState}
+              @ideogram-board-detach=${() => this.#detachBoardLink()}
+            ></ideogram-board-link-banner>
+          `
+          : nothing
+      }
 
       <main
         id="canvas-stage-main"

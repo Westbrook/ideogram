@@ -1,10 +1,18 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
-import { css, html, LitElement } from 'lit';
+import { css, html, LitElement, nothing } from 'lit';
 import type {
   DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
+  IdeogramFormDraft,
   IdeogramIntrospectionPackage,
 } from '../schema/ideogram-types.js';
+import {
+  type BoardLinkSyncState,
+  type BoardPromptLink,
+  BoardPromptSyncController,
+  resolveBoardPromptLinkFromSearch,
+  stripBoardLinkParamsFromUrl,
+} from '../state/board-prompt-link.js';
 import { IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import {
   type IdeogramStudioInitialBootstrap,
@@ -41,6 +49,8 @@ export class IdeogramStudioApp extends LitElement {
     savedPrompts: { state: true },
     storedGenerations: { state: true },
     savePromptTitleDraft: { state: true },
+    boardLink: { state: true },
+    boardSyncState: { state: true },
   };
 
   static override styles = css`
@@ -124,6 +134,12 @@ export class IdeogramStudioApp extends LitElement {
       white-space: nowrap;
       margin: 0;
       padding: 0;
+    }
+
+    .board-link-banner {
+      position: sticky;
+      inset-block-start: 2.75rem;
+      z-index: 14;
     }
 
     .sr-only {
@@ -291,12 +307,18 @@ export class IdeogramStudioApp extends LitElement {
   declare savedPrompts: readonly SavedPromptRecord[];
   declare storedGenerations: readonly StoredGenerationRecord[];
   declare savePromptTitleDraft: string;
+  declare boardLink: BoardPromptLink | null;
+  declare boardSyncState: BoardLinkSyncState;
+
+  #boardSync: BoardPromptSyncController | null = null;
 
   constructor() {
     super();
     this.savedPrompts = [];
     this.storedGenerations = [];
     this.savePromptTitleDraft = '';
+    this.boardLink = null;
+    this.boardSyncState = 'synced';
   }
 
   get store(): IdeogramStudioStore {
@@ -337,6 +359,8 @@ export class IdeogramStudioApp extends LitElement {
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = undefined;
     this.#cancelActiveRun();
+    this.#boardSync?.dispose();
+    this.#boardSync = null;
     this.#observer?.dispose();
     this.#observer = undefined;
     super.disconnectedCallback();
@@ -357,20 +381,60 @@ export class IdeogramStudioApp extends LitElement {
     if (!this.#restoredQueryGenerationId && typeof window !== 'undefined') {
       this.#restoredQueryGenerationId = true;
       const requestedId = new URLSearchParams(window.location.search).get('generationId');
-      if (requestedId) {
-        const match = generations.find((rec) => rec.id === requestedId);
-        if (match) {
-          this.#store.replaceDraft(
-            match.draftAtSubmission,
-            `Restored prompt from generation ${match.id}.`,
-          );
-          this.#store.recordGenerationResult({
-            ...match.introspection,
-            imageUrl: match.imageDataUrl ?? match.introspection.imageUrl,
-          });
-        }
+      const match = requestedId ? generations.find((rec) => rec.id === requestedId) : undefined;
+      const resolvedLink = await resolveBoardPromptLinkFromSearch(window.location.search);
+      if (resolvedLink) {
+        // Continue the live board prompt (not the older generation snapshot) so sync-back never
+        // overwrites newer board edits.
+        this.#store.replaceDraft(
+          resolvedLink.artboard.draft,
+          `Continuing board prompt "${resolvedLink.link.artboardTitle}"; edits sync back to the board.`,
+        );
+        this.#attachBoardLink(resolvedLink.link);
+      } else if (match) {
+        this.#store.replaceDraft(
+          match.draftAtSubmission,
+          `Restored prompt from generation ${match.id}.`,
+        );
+      }
+      if (match) {
+        this.#store.recordGenerationResult({
+          ...match.introspection,
+          imageUrl: match.imageDataUrl ?? match.introspection.imageUrl,
+        });
       }
     }
+  }
+
+  #attachBoardLink(link: BoardPromptLink): void {
+    this.#boardSync?.dispose();
+    this.boardLink = link;
+    this.boardSyncState = 'synced';
+    this.#boardSync = new BoardPromptSyncController(link, this.#store.draft.get(), (state) => {
+      this.boardSyncState = state;
+    });
+  }
+
+  #detachBoardLink(): void {
+    void this.#boardSync?.flush();
+    this.#boardSync?.dispose();
+    this.#boardSync = null;
+    this.boardLink = null;
+    stripBoardLinkParamsFromUrl();
+  }
+
+  protected override updated(): void {
+    this.#boardSync?.schedule(this.#store.draft.get());
+  }
+
+  async #archiveFormGeneration(
+    pkg: IdeogramIntrospectionPackage,
+    draftSnapshot: IdeogramFormDraft,
+  ): Promise<void> {
+    const sync = this.#boardSync;
+    const record = await archiveGenerationToStorage(pkg, draftSnapshot, 'form', sync?.provenance);
+    if (sync) await sync.recordGeneration(pkg, record.imageDataUrl);
+    await this.#refreshWorkspaceArchive();
   }
 
   #closeDrawer(drawerId: string): void {
@@ -483,9 +547,7 @@ export class IdeogramStudioApp extends LitElement {
 
       if (payload.status === 'done' && payload.result) {
         this.#store.recordGenerationResult(payload.result);
-        void archiveGenerationToStorage(payload.result, draftSnapshot, 'form').then(() =>
-          this.#refreshWorkspaceArchive(),
-        );
+        void this.#archiveFormGeneration(payload.result, draftSnapshot);
         return;
       }
 
@@ -565,9 +627,7 @@ export class IdeogramStudioApp extends LitElement {
             completedAt: new Date().toISOString(),
           };
           this.#store.recordGenerationResult(pkg);
-          void archiveGenerationToStorage(pkg, draftSnapshot, 'form').then(() =>
-            this.#refreshWorkspaceArchive(),
-          );
+          void this.#archiveFormGeneration(pkg, draftSnapshot);
           return;
         }
 
@@ -660,6 +720,21 @@ export class IdeogramStudioApp extends LitElement {
           </en-button>
         </div>
       </header>
+
+      ${
+        this.boardLink
+          ? html`
+            <ideogram-board-link-banner
+              class="board-link-banner"
+              canvas-name=${this.boardLink.canvasName}
+              artboard-title=${this.boardLink.artboardTitle}
+              href=${this.boardLink.href}
+              sync-state=${this.boardSyncState}
+              @ideogram-board-detach=${() => this.#detachBoardLink()}
+            ></ideogram-board-link-banner>
+          `
+          : nothing
+      }
 
       <main id="main-workbench" class="workbench" tabindex="-1">
         <ideogram-prompt-form

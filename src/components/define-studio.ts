@@ -23,6 +23,7 @@ import '@en-reve/elements/define/toggle-button.js';
 import '@en-reve/elements/define/validation-summary.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
+import { IdeogramBoardLinkBanner } from './ideogram-board-link-banner.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramInspectorPanel } from './ideogram-inspector-panel.js';
 import { IdeogramPaletteExtractor } from './ideogram-palette-extractor.js';
@@ -34,6 +35,9 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerStudioPageComponents(): void {
   registerStudioIconComponent();
+  if (!customElements.get('ideogram-board-link-banner')) {
+    customElements.define('ideogram-board-link-banner', IdeogramBoardLinkBanner);
+  }
   if (!customElements.get('ideogram-budget-meter')) {
     customElements.define('ideogram-budget-meter', IdeogramBudgetMeter);
   }
