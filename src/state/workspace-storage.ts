@@ -6,8 +6,20 @@
  *
  * Never reads `window`, `document`, `indexedDB`, or `localStorage` at module evaluation time.
  */
-import type { IdeogramFormDraft, IdeogramIntrospectionPackage } from '../schema/ideogram-types.js';
+import type {
+  ElementFormDraft,
+  IdeogramFormDraft,
+  IdeogramIntrospectionPackage,
+  StyleBranch,
+} from '../schema/ideogram-types.js';
 import type { StudioAppearancePreference } from '../theme/studio-theme.js';
+
+export type StudioSurface = 'form' | 'canvas' | 'boards';
+
+export interface IdeogramGenerationsInitialBootstrap {
+  readonly initialSurface?: 'all' | StudioSurface;
+  readonly initialQuery?: string;
+}
 
 export interface SavedPromptRecord {
   readonly id: string;
@@ -32,13 +44,128 @@ export interface SavePromptInput {
   readonly estimatedTokens: number;
 }
 
+export type SharedPaletteKind = 'element' | 'color-palette' | 'style' | 'background';
+
+export interface SharedPaletteOrigin {
+  readonly surface: StudioSurface;
+  readonly canvasId?: string;
+  readonly canvasName?: string;
+  readonly artboardId?: string;
+  readonly artboardTitle?: string;
+}
+
+export interface SharedPaletteItemBase {
+  readonly id: string;
+  readonly kind: SharedPaletteKind;
+  readonly name: string;
+  readonly tags: readonly string[];
+  /** `null` means available globally across all canvases & surfaces; string pins it to a specific canvas's palette. */
+  readonly canvasScopeId: string | null;
+  readonly origin: SharedPaletteOrigin;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly useCount: number;
+}
+
+export interface ElementPaletteItem extends SharedPaletteItemBase {
+  readonly kind: 'element';
+  readonly element: ElementFormDraft;
+}
+
+export interface ColorPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'color-palette';
+  readonly colors: readonly string[];
+}
+
+export interface StylePaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'style';
+  readonly styleBranch: StyleBranch;
+  readonly aesthetics: string;
+  readonly lighting: string;
+  readonly photo: string;
+  readonly medium: string;
+  readonly artStyle: string;
+  readonly colorPalette: readonly string[];
+}
+
+export interface BackgroundPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'background';
+  readonly background: string;
+}
+
+export type SharedPaletteItem =
+  | ElementPaletteItem
+  | ColorPaletteAssetItem
+  | StylePaletteAssetItem
+  | BackgroundPaletteAssetItem;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+export type SharedPaletteItemInput = DistributiveOmit<
+  SharedPaletteItem,
+  'id' | 'createdAt' | 'updatedAt' | 'useCount'
+> & {
+  readonly id?: string;
+  readonly createdAt?: string;
+  readonly useCount?: number;
+};
+
+export interface GenerationPaletteReference {
+  readonly id: string;
+  readonly kind: SharedPaletteKind;
+  readonly name: string;
+  readonly colors?: readonly string[];
+}
+
+export interface GenerationProvenanceMeta {
+  readonly surface: StudioSurface;
+  readonly canvasId?: string;
+  readonly canvasName?: string;
+  readonly artboardId?: string;
+  readonly artboardTitle?: string;
+  readonly paletteItemsUsed: readonly GenerationPaletteReference[];
+  readonly colorsUsed: readonly string[];
+  readonly paletteColorsUsed: readonly string[];
+}
+
 export interface StoredGenerationRecord {
   readonly id: string;
-  readonly sourceSurface: 'form' | 'canvas';
+  readonly sourceSurface: StudioSurface;
   readonly introspection: IdeogramIntrospectionPackage;
   readonly draftAtSubmission: IdeogramFormDraft;
   readonly imageDataUrl: string | null;
   readonly createdAt: string;
+  readonly provenance?: GenerationProvenanceMeta;
+}
+
+export interface BoardArtboardRecord {
+  readonly id: string;
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
+  readonly draft: IdeogramFormDraft;
+  readonly tags: readonly string[];
+  readonly latestGenerationId: string | null;
+  readonly latestImageUrl: string | null;
+  readonly latestSeed: number | null;
+  readonly paletteItemIds: readonly string[];
+  readonly remixedFromArtboardId?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface MultiBoardCanvasDocument {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly artboards: readonly BoardArtboardRecord[];
+  readonly viewport: {
+    readonly zoom: number;
+    readonly panX: number;
+    readonly panY: number;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
 
 export type LeftPanelDisclosureMode = 'expanded' | 'rail';
@@ -76,6 +203,24 @@ export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze(
   autoProposeNormalization: true,
 });
 
+export interface BoardsUiPreferences {
+  readonly leftSplitPct: number;
+  readonly leftPanelMode: LeftPanelDisclosureMode;
+  readonly leftActiveTab: 'artboards' | 'palette';
+  readonly inspectorRightSplitPct: number;
+  readonly inspectorCollapsed: boolean;
+  readonly showBBoxOverlays: boolean;
+}
+
+export const DEFAULT_BOARDS_UI_PREFERENCES: BoardsUiPreferences = Object.freeze({
+  leftSplitPct: 20,
+  leftPanelMode: 'expanded',
+  leftActiveTab: 'artboards',
+  inspectorRightSplitPct: 70,
+  inspectorCollapsed: false,
+  showBBoxOverlays: true,
+});
+
 export interface PersistedReferenceAssetMeta {
   readonly id: string;
   readonly label: string;
@@ -111,20 +256,32 @@ export interface ActiveCanvasSessionRecord {
 }
 
 const DB_NAME = 'ideogram-studio-workspace';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROMPTS = 'saved_prompts';
 const STORE_GENERATIONS = 'generations';
+const STORE_ASSET_PALETTE = 'asset_palette';
+const STORE_MULTI_CANVASES = 'multi_canvases';
 
 const LS_PROMPTS_KEY = 'ideogram:saved-prompts:v1';
 const LS_GENERATIONS_KEY = 'ideogram:generations:v1';
+const LS_PALETTE_KEY = 'ideogram:asset-palette:v1';
+const LS_MULTI_CANVASES_KEY = 'ideogram:multi-canvases:v1';
+const LS_ACTIVE_BOARD_CANVAS_KEY = 'ideogram:active-board-canvas-id:v1';
 const LS_UI_PREFS_KEY = 'ideogram:canvas-ui-prefs:v1';
+const LS_BOARDS_UI_PREFS_KEY = 'ideogram:boards-ui-prefs:v1';
 const LS_ACTIVE_SESSION_KEY = 'ideogram:canvas-active-session:v1';
 const SYNC_CHANNEL_NAME = 'ideogram-workspace-sync';
 
-const MAX_STORED_GENERATIONS = 36;
+const MAX_STORED_GENERATIONS = 64;
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 
-export type WorkspaceSyncTopic = 'prompts' | 'generations' | 'preferences' | 'session';
+export type WorkspaceSyncTopic =
+  | 'prompts'
+  | 'generations'
+  | 'preferences'
+  | 'session'
+  | 'palette'
+  | 'boards';
 
 let openDbPromise: Promise<IDBDatabase | null> | undefined;
 
@@ -153,6 +310,12 @@ function openWorkspaceDb(): Promise<IDBDatabase | null> {
           }
           if (!db.objectStoreNames.contains(STORE_GENERATIONS)) {
             db.createObjectStore(STORE_GENERATIONS, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_ASSET_PALETTE)) {
+            db.createObjectStore(STORE_ASSET_PALETTE, { keyPath: 'id' });
+          }
+          if (!db.objectStoreNames.contains(STORE_MULTI_CANVASES)) {
+            db.createObjectStore(STORE_MULTI_CANVASES, { keyPath: 'id' });
           }
         };
         request.onsuccess = () => resolve(request.result);
@@ -198,7 +361,10 @@ export function subscribeWorkspaceStorageChanges(
   const onStorage = (ev: StorageEvent): void => {
     if (ev.key === LS_PROMPTS_KEY) listener('prompts');
     else if (ev.key === LS_GENERATIONS_KEY) listener('generations');
-    else if (ev.key === LS_UI_PREFS_KEY) listener('preferences');
+    else if (ev.key === LS_UI_PREFS_KEY || ev.key === LS_BOARDS_UI_PREFS_KEY)
+      listener('preferences');
+    else if (ev.key === LS_PALETTE_KEY) listener('palette');
+    else if (ev.key === LS_MULTI_CANVASES_KEY) listener('boards');
   };
   window.addEventListener('storage', onStorage);
 
@@ -367,12 +533,40 @@ export async function listStoredGenerations(): Promise<readonly StoredGeneration
   return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+export function extractDraftColors(draft: IdeogramFormDraft): readonly string[] {
+  const seen = new Set<string>();
+  const colors: string[] = [];
+  const push = (hex: string) => {
+    const clean = hex.trim().toUpperCase();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    colors.push(clean);
+  };
+  for (const hex of draft.caption.colorPalette) push(hex);
+  for (const el of draft.caption.elements) {
+    for (const hex of el.colorPalette) push(hex);
+  }
+  return colors;
+}
+
 export async function archiveGenerationToStorage(
   introspection: IdeogramIntrospectionPackage,
   draftAtSubmission: IdeogramFormDraft,
-  sourceSurface: 'form' | 'canvas',
+  sourceSurface: StudioSurface,
+  provenance?: Partial<GenerationProvenanceMeta>,
 ): Promise<StoredGenerationRecord> {
   const imageDataUrl = await fetchImageAsDataUrl(introspection.imageUrl);
+  const colorsUsed = provenance?.colorsUsed ?? extractDraftColors(draftAtSubmission);
+  const resolvedProvenance: GenerationProvenanceMeta = {
+    surface: provenance?.surface ?? sourceSurface,
+    canvasId: provenance?.canvasId,
+    canvasName: provenance?.canvasName,
+    artboardId: provenance?.artboardId,
+    artboardTitle: provenance?.artboardTitle,
+    paletteItemsUsed: provenance?.paletteItemsUsed ?? [],
+    colorsUsed,
+    paletteColorsUsed: provenance?.paletteColorsUsed ?? [],
+  };
   const record: StoredGenerationRecord = {
     id: introspection.imageId,
     sourceSurface,
@@ -380,6 +574,7 @@ export async function archiveGenerationToStorage(
     draftAtSubmission: structuredClone(draftAtSubmission),
     imageDataUrl,
     createdAt: introspection.completedAt || new Date().toISOString(),
+    provenance: resolvedProvenance,
   };
 
   const db = await openWorkspaceDb();
@@ -622,6 +817,200 @@ export function clearActiveCanvasSession(): void {
   if (!hasLocalStorage()) return;
   try {
     localStorage.removeItem(LS_ACTIVE_SESSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function createAssetId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+export async function listSharedPaletteItems(): Promise<readonly SharedPaletteItem[]> {
+  const db = await openWorkspaceDb();
+  let records: SharedPaletteItem[];
+  if (db) {
+    try {
+      records = await idbGetAll<SharedPaletteItem>(db, STORE_ASSET_PALETTE);
+    } catch {
+      records = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+    }
+  } else {
+    records = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+  }
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function saveSharedPaletteItem(
+  item: SharedPaletteItemInput,
+): Promise<SharedPaletteItem> {
+  const now = new Date().toISOString();
+  const existing = await listSharedPaletteItems();
+  const prior = item.id ? existing.find((rec) => rec.id === item.id) : undefined;
+  const record = {
+    ...structuredClone(item),
+    id: prior?.id ?? item.id ?? createAssetId('pal'),
+    createdAt: prior?.createdAt ?? item.createdAt ?? now,
+    updatedAt: now,
+    useCount: item.useCount ?? prior?.useCount ?? 0,
+  } as SharedPaletteItem;
+
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbPut(db, STORE_ASSET_PALETTE, record);
+    } catch {
+      const next = [record, ...existing.filter((r) => r.id !== record.id)];
+      writeLsArray(LS_PALETTE_KEY, next);
+    }
+  } else {
+    const next = [record, ...existing.filter((r) => r.id !== record.id)];
+    writeLsArray(LS_PALETTE_KEY, next);
+  }
+  broadcastWorkspaceChange('palette');
+  return record;
+}
+
+export async function deleteSharedPaletteItem(id: string): Promise<void> {
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbDelete(db, STORE_ASSET_PALETTE, id);
+    } catch {
+      // Fall through to localStorage cleanup
+    }
+  }
+  if (hasLocalStorage()) {
+    const remaining = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY).filter((r) => r.id !== id);
+    writeLsArray(LS_PALETTE_KEY, remaining);
+  }
+  broadcastWorkspaceChange('palette');
+}
+
+export async function listMultiBoardCanvases(): Promise<readonly MultiBoardCanvasDocument[]> {
+  const db = await openWorkspaceDb();
+  let records: MultiBoardCanvasDocument[];
+  if (db) {
+    try {
+      records = await idbGetAll<MultiBoardCanvasDocument>(db, STORE_MULTI_CANVASES);
+    } catch {
+      records = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY);
+    }
+  } else {
+    records = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY);
+  }
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function saveMultiBoardCanvas(
+  doc: MultiBoardCanvasDocument,
+): Promise<MultiBoardCanvasDocument> {
+  const updated: MultiBoardCanvasDocument = {
+    ...structuredClone(doc),
+    updatedAt: new Date().toISOString(),
+  };
+  const existing = await listMultiBoardCanvases();
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbPut(db, STORE_MULTI_CANVASES, updated);
+    } catch {
+      const next = [updated, ...existing.filter((r) => r.id !== updated.id)];
+      writeLsArray(LS_MULTI_CANVASES_KEY, next);
+    }
+  } else {
+    const next = [updated, ...existing.filter((r) => r.id !== updated.id)];
+    writeLsArray(LS_MULTI_CANVASES_KEY, next);
+  }
+  broadcastWorkspaceChange('boards');
+  return updated;
+}
+
+export async function deleteMultiBoardCanvas(id: string): Promise<void> {
+  const db = await openWorkspaceDb();
+  if (db) {
+    try {
+      await idbDelete(db, STORE_MULTI_CANVASES, id);
+    } catch {
+      // Fall through to localStorage cleanup
+    }
+  }
+  if (hasLocalStorage()) {
+    const remaining = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY).filter(
+      (r) => r.id !== id,
+    );
+    writeLsArray(LS_MULTI_CANVASES_KEY, remaining);
+  }
+  broadcastWorkspaceChange('boards');
+}
+
+export function loadActiveBoardCanvasId(): string | null {
+  if (!hasLocalStorage()) return null;
+  try {
+    const raw = localStorage.getItem(LS_ACTIVE_BOARD_CANVAS_KEY);
+    return raw && raw.trim().length > 0 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveBoardCanvasId(id: string | null): void {
+  if (!hasLocalStorage()) return;
+  try {
+    if (id) {
+      localStorage.setItem(LS_ACTIVE_BOARD_CANVAS_KEY, id);
+    } else {
+      localStorage.removeItem(LS_ACTIVE_BOARD_CANVAS_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadBoardsUiPreferences(): BoardsUiPreferences {
+  if (!hasLocalStorage()) return DEFAULT_BOARDS_UI_PREFERENCES;
+  try {
+    const raw = localStorage.getItem(LS_BOARDS_UI_PREFS_KEY);
+    if (!raw) return DEFAULT_BOARDS_UI_PREFERENCES;
+    const parsed = JSON.parse(raw) as Partial<BoardsUiPreferences>;
+    return Object.freeze({
+      leftSplitPct:
+        typeof parsed.leftSplitPct === 'number' && Number.isFinite(parsed.leftSplitPct)
+          ? Math.min(34, Math.max(14, Math.round(parsed.leftSplitPct)))
+          : DEFAULT_BOARDS_UI_PREFERENCES.leftSplitPct,
+      leftPanelMode:
+        parsed.leftPanelMode === 'rail' || parsed.leftPanelMode === 'expanded'
+          ? parsed.leftPanelMode
+          : DEFAULT_BOARDS_UI_PREFERENCES.leftPanelMode,
+      leftActiveTab:
+        parsed.leftActiveTab === 'palette' || parsed.leftActiveTab === 'artboards'
+          ? parsed.leftActiveTab
+          : DEFAULT_BOARDS_UI_PREFERENCES.leftActiveTab,
+      inspectorRightSplitPct:
+        typeof parsed.inspectorRightSplitPct === 'number' &&
+        Number.isFinite(parsed.inspectorRightSplitPct)
+          ? Math.min(82, Math.max(46, Math.round(parsed.inspectorRightSplitPct)))
+          : DEFAULT_BOARDS_UI_PREFERENCES.inspectorRightSplitPct,
+      inspectorCollapsed:
+        typeof parsed.inspectorCollapsed === 'boolean'
+          ? parsed.inspectorCollapsed
+          : DEFAULT_BOARDS_UI_PREFERENCES.inspectorCollapsed,
+      showBBoxOverlays:
+        typeof parsed.showBBoxOverlays === 'boolean'
+          ? parsed.showBBoxOverlays
+          : DEFAULT_BOARDS_UI_PREFERENCES.showBBoxOverlays,
+    });
+  } catch {
+    return DEFAULT_BOARDS_UI_PREFERENCES;
+  }
+}
+
+export function saveBoardsUiPreferences(prefs: BoardsUiPreferences): void {
+  if (!hasLocalStorage()) return;
+  try {
+    localStorage.setItem(LS_BOARDS_UI_PREFS_KEY, JSON.stringify(prefs));
+    broadcastWorkspaceChange('preferences');
   } catch {
     // Ignore storage errors
   }

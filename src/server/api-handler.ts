@@ -29,11 +29,21 @@ import {
   type IdeogramApiClientConfig,
   IdeogramCloudApiError,
 } from './ideogram-api-client.js';
-import { OllamaApiError, OllamaClient, type OllamaClientConfig } from './ollama-client.js';
 import {
+  type ArtboardRemixSource,
+  type ArtboardSearchCandidate,
+  OllamaApiError,
+  OllamaClient,
+  type OllamaClientConfig,
+} from './ollama-client.js';
+import {
+  type RenderBoardsDocumentOptions,
   type RenderCanvasDocumentOptions,
   type RenderDocumentOptions,
+  type RenderGenerationsDocumentOptions,
+  renderBoardsStudioHtmlDocument,
   renderCanvasStudioHtmlDocument,
+  renderGenerationsHtmlDocument,
   renderStudioHtmlDocument,
 } from './ssr-entry.js';
 
@@ -45,6 +55,10 @@ export interface IdeogramServerOptions {
   readonly extraHeadTags?: string;
   readonly canvasClientScriptSrc?: string;
   readonly canvasExtraHeadTags?: string;
+  readonly boardsClientScriptSrc?: string;
+  readonly boardsExtraHeadTags?: string;
+  readonly generationsClientScriptSrc?: string;
+  readonly generationsExtraHeadTags?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -151,6 +165,20 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       ...docOpts,
     });
 
+  const renderBoardsDoc = (docOpts?: RenderBoardsDocumentOptions): Promise<string> =>
+    renderBoardsStudioHtmlDocument({
+      clientScriptSrc: options?.boardsClientScriptSrc,
+      extraHeadTags: options?.boardsExtraHeadTags,
+      ...docOpts,
+    });
+
+  const renderGenerationsDoc = (docOpts?: RenderGenerationsDocumentOptions): Promise<string> =>
+    renderGenerationsHtmlDocument({
+      clientScriptSrc: options?.generationsClientScriptSrc,
+      extraHeadTags: options?.generationsExtraHeadTags,
+      ...docOpts,
+    });
+
   return async function handleIdeogramRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -180,6 +208,47 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         bootstrap: {
           modelsStatus,
           ollamaStatus,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
+    // 1c. SSR Multi-Document Canvas Studio (`GET /boards`)
+    if (
+      method === 'GET' &&
+      (pathname === '/boards' || pathname === '/boards/' || pathname === '/boards.html')
+    ) {
+      const [modelsStatus, ollamaStatus] = await Promise.all([
+        listModelsWithCapabilities(800),
+        ollamaClient.getStatus(800),
+      ]);
+      const html = await renderBoardsDoc({
+        bootstrap: {
+          modelsStatus,
+          ollamaStatus,
+          initialCanvasId: url.searchParams.get('canvasId') ?? undefined,
+          initialArtboardId: url.searchParams.get('artboardId') ?? undefined,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
+    // 1d. SSR Standalone Generations Gallery (`GET /generations`)
+    if (
+      method === 'GET' &&
+      (pathname === '/generations' ||
+        pathname === '/generations/' ||
+        pathname === '/generations.html')
+    ) {
+      const rawSurface = url.searchParams.get('surface');
+      const initialSurface =
+        rawSurface === 'form' || rawSurface === 'canvas' || rawSurface === 'boards'
+          ? rawSurface
+          : 'all';
+      const html = await renderGenerationsDoc({
+        bootstrap: {
+          initialSurface,
+          initialQuery: url.searchParams.get('q') ?? undefined,
         },
       });
       return htmlResponse(html, 200);
@@ -412,6 +481,70 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
                 : 'Failed to sync typography controls to prompt via Ollama qwen4:latest.',
           },
           code,
+        );
+      }
+    }
+
+    // 2i. Ollama qwen4:latest Multi-Artboard Layout Remix (`POST /api/ollama/remix-artboard`)
+    if (method === 'POST' && pathname === '/api/ollama/remix-artboard') {
+      try {
+        const body = (await request.json()) as {
+          readonly artboards?: readonly ArtboardRemixSource[];
+          readonly remixDirection?: string;
+          readonly model?: string;
+          readonly allowFallback?: boolean;
+        };
+        if (!Array.isArray(body.artboards) || body.artboards.length === 0) {
+          return jsonResponse(
+            { error: 'Expected non-empty artboards array in JSON request body.' },
+            400,
+          );
+        }
+        const remixed = await ollamaClient.remixArtboards({
+          artboards: body.artboards,
+          remixDirection: body.remixDirection,
+          model: body.model,
+          allowFallback: body.allowFallback,
+        });
+        return jsonResponse(remixed, 200);
+      } catch (error) {
+        const code = error instanceof OllamaApiError ? error.statusCode : 502;
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to remix artboard layout via Ollama qwen4:latest.',
+          },
+          code,
+        );
+      }
+    }
+
+    // 2j. Ollama System 1 Semantic Artboard Search (`POST /api/ollama/search-artboards`)
+    if (method === 'POST' && pathname === '/api/ollama/search-artboards') {
+      try {
+        const body = (await request.json()) as {
+          readonly query?: string;
+          readonly artboards?: readonly ArtboardSearchCandidate[];
+          readonly threshold?: number;
+        };
+        if (typeof body.query !== 'string' || !Array.isArray(body.artboards)) {
+          return jsonResponse(
+            { error: 'Expected query string and artboards array in JSON request body.' },
+            400,
+          );
+        }
+        const searchResult = await ollamaClient.searchArtboardsSystemOne({
+          query: body.query,
+          artboards: body.artboards,
+          threshold: body.threshold,
+        });
+        return jsonResponse(searchResult, 200);
+      } catch {
+        return jsonResponse(
+          { error: 'Invalid JSON payload for /api/ollama/search-artboards.' },
+          400,
         );
       }
     }

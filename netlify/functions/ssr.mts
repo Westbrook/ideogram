@@ -14,6 +14,10 @@ async function getHandler() {
         extraHeadTags: assets.extraHeadTags,
         canvasClientScriptSrc: assets.canvasClientScriptSrc,
         canvasExtraHeadTags: assets.canvasExtraHeadTags,
+        boardsClientScriptSrc: assets.boardsClientScriptSrc,
+        boardsExtraHeadTags: assets.boardsExtraHeadTags,
+        generationsClientScriptSrc: assets.generationsClientScriptSrc,
+        generationsExtraHeadTags: assets.generationsExtraHeadTags,
       });
     })();
   }
@@ -26,5 +30,13 @@ export default async function netlifySsrHandler(request: Request): Promise<Respo
 }
 
 export const config: Config = {
-  path: ['/', '/canvas', '/canvas.html'],
+  path: [
+    '/',
+    '/canvas',
+    '/canvas.html',
+    '/boards',
+    '/boards.html',
+    '/generations',
+    '/generations.html',
+  ],
 };

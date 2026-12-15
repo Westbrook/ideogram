@@ -6,7 +6,19 @@ import {
   writeWebResponseToServerResponse,
 } from './src/server/node-bridge.js';
 
-const SSR_PAGE_PATHS = new Set<string>(['/', '/index.html', '/canvas', '/canvas/', '/canvas.html']);
+const SSR_PAGE_PATHS = new Set<string>([
+  '/',
+  '/index.html',
+  '/canvas',
+  '/canvas/',
+  '/canvas.html',
+  '/boards',
+  '/boards/',
+  '/boards.html',
+  '/generations',
+  '/generations/',
+  '/generations.html',
+]);
 
 function ideogramNetlifyEmulationPlugin(): Plugin {
   return {
@@ -30,6 +42,8 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
           const handler = mod.createIdeogramRequestHandler({
             clientScriptSrc: '/src/client/main.ts',
             canvasClientScriptSrc: '/src/client/canvas-main.ts',
+            boardsClientScriptSrc: '/src/client/boards-main.ts',
+            generationsClientScriptSrc: '/src/client/generations-main.ts',
           });
           const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173');
           const webRes = await handler(webReq);
@@ -62,6 +76,8 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         canvas: resolve(import.meta.dirname, 'canvas.html'),
+        boards: resolve(import.meta.dirname, 'boards.html'),
+        generations: resolve(import.meta.dirname, 'generations.html'),
       },
     },
   },

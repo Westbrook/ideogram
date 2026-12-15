@@ -247,6 +247,8 @@ export interface ElementFormDraft {
   readonly desc: string;
   readonly colorPalette: readonly string[];
   readonly typography?: ElementTypographyStyle;
+  /** Authoring-only reference to a Shared Asset Palette item; never emitted into Ideogram JSON. */
+  readonly sourcePaletteItemId?: string;
 }
 
 export interface InstructionEntryFormDraft {
@@ -295,6 +297,8 @@ export interface IdeogramFormDraft {
     readonly colorPalette: readonly string[];
     readonly background: string;
     readonly elements: readonly ElementFormDraft[];
+    /** Authoring-only references to Shared Asset Palette items applied to this prompt; never emitted in JSON. */
+    readonly paletteItemIds?: readonly string[];
   };
   readonly instruction: InstructionCaptionFormDraft;
   readonly attachments: {

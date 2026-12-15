@@ -16,6 +16,7 @@ import { computeNextUnoccupiedBBox, describeBBoxRegion } from '../state/canvas-w
 import {
   extractSalientKeywords,
   type PromptCoherencyAdvisory,
+  parseElementBBox,
   type RemovedElementRecord,
   tokenizeWords,
 } from '../state/prompt-coherency.js';
@@ -120,6 +121,45 @@ export interface TypographyPromptSyncResult {
   readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
   readonly model: string;
   readonly ollamaError?: string;
+}
+
+export interface ArtboardRemixSource {
+  readonly id: string;
+  readonly title: string;
+  readonly draft: IdeogramFormDraft;
+}
+
+export interface ArtboardRemixResult {
+  readonly remixedDraft: IdeogramFormDraft;
+  readonly suggestedTitle: string;
+  readonly summaryOfChanges: readonly string[];
+  readonly validation: PromptValidationResult;
+  readonly provider: 'ollama-qwen4' | 'deterministic-fallback';
+  readonly model: string;
+  readonly ollamaError?: string;
+}
+
+export interface ArtboardSearchCandidate {
+  readonly id: string;
+  readonly title: string;
+  readonly draft: IdeogramFormDraft;
+  readonly tags?: readonly string[];
+}
+
+export interface ArtboardSearchMatchResult {
+  readonly artboardId: string;
+  readonly score: number;
+  readonly matched: boolean;
+  readonly reason: string;
+  readonly matchedTerms: readonly string[];
+}
+
+export interface ArtboardSearchResponse {
+  readonly query: string;
+  readonly matches: readonly ArtboardSearchMatchResult[];
+  readonly provider: 'ollama-systemone' | 'heuristic-fallback';
+  readonly model: string;
+  readonly note?: string;
 }
 
 export class OllamaApiError extends Error {
@@ -1800,6 +1840,333 @@ export class OllamaClient {
       clearTimeout(timer);
     }
   }
+
+  /**
+   * Remixes 1 or more source artboards into a brand-new normalized artboard layout
+   * using Ollama (`qwen4:latest`), keeping all source subjects/text/style intact while
+   * re-composing bounding boxes and updating spatial narrative wording coherently.
+   */
+  async remixArtboards(params: {
+    readonly artboards: readonly ArtboardRemixSource[];
+    readonly remixDirection?: string;
+    readonly model?: string;
+    readonly allowFallback?: boolean;
+    readonly timeoutMs?: number;
+  }): Promise<ArtboardRemixResult> {
+    const fallback = buildDeterministicRemixedArtboard({
+      artboards: params.artboards,
+      remixDirection: params.remixDirection,
+    });
+    if (params.artboards.length === 0) return fallback;
+
+    const targetModel = params.model?.trim() || this.normalizeModel;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 28000);
+
+    const primary = params.artboards[0];
+    if (!primary) return fallback;
+    const mergedSourceElements = collectMergedRemixElements(params.artboards);
+    const systemPrompt = [
+      'You are an Ideogram 4.6 Dev art director remixing existing artboard(s) into a fresh spatial composition.',
+      'KEEP EVERY SINGLE element from the source artboard(s) — preserve every verbatim text string, subject identity, material, and color palette.',
+      'MOVE and RESIZE the [y_min, x_min, y_max, x_max] bounding boxes (integers in 0..1000, y_min < y_max, x_min < x_max) into a genuinely new, well-balanced, non-overlapping composition (e.g., flipped horizontal hierarchy, dramatic foreground/background scale contrast, or editorial framing).',
+      'NORMALIZE high_level_description and every element desc so directional words (left, right, upper, lower, foreground, centered) accurately match the new bounding boxes.',
+      'Return strict JSON matching the schema. Never invent generation keys like width/height/steps inside the caption.',
+    ].join('\n');
+
+    const userPayload = {
+      remix_direction:
+        params.remixDirection?.trim() ||
+        'Re-compose the spatial layout with fresh framing, scale contrast, and balanced negative space while preserving all subjects, text, and style.',
+      source_artboards: params.artboards.map((ab) => ({
+        title: ab.title,
+        high_level_description: ab.draft.caption.highLevelDescription,
+        style_branch: ab.draft.caption.styleBranch,
+        aesthetics: ab.draft.caption.aesthetics,
+        lighting: ab.draft.caption.lighting,
+        background: ab.draft.caption.background,
+        color_palette: ab.draft.caption.colorPalette,
+      })),
+      elements_to_keep_and_recompose: mergedSourceElements.map((el) => ({
+        id: el.id,
+        type: el.type,
+        bbox: parseElementBBox(el) ?? [200, 200, 750, 750],
+        text: el.type === 'text' ? el.text : '',
+        desc: el.desc,
+        color_palette: el.colorPalette,
+      })),
+    };
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({
+          model: targetModel,
+          stream: false,
+          think: false,
+          format: QWEN4_ARTBOARD_REMIX_JSON_SCHEMA,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `Create a spatially remixed composition preserving all items:\n${JSON.stringify(userPayload)}`,
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new OllamaApiError(
+          `Ollama POST /api/chat (${targetModel}) returned HTTP ${response.status}: ${errBody.slice(0, 180) || response.statusText}`,
+          response.status >= 400 && response.status < 600 ? response.status : 502,
+        );
+      }
+
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly message?: { readonly content?: string };
+      };
+      const parsed = JSON.parse(data.message?.content ?? '{}') as Record<string, unknown>;
+      const rawElements = Array.isArray(parsed.elements) ? parsed.elements : [];
+      if (rawElements.length < mergedSourceElements.length) {
+        // Guarantee all original elements are preserved
+        return {
+          ...fallback,
+          ollamaError:
+            'LLM omitted elements during remix; used layout-preserving deterministic remix.',
+        };
+      }
+
+      const remixedElements: ElementFormDraft[] = mergedSourceElements.map((orig, idx) => {
+        const cand = (rawElements[idx] ?? {}) as Record<string, unknown>;
+        const rawBBox = Array.isArray(cand.bbox) && cand.bbox.length === 4 ? cand.bbox : null;
+        const clampedBBox = rawBBox
+          ? clampValidBBox([
+              Number(rawBBox[0]),
+              Number(rawBBox[1]),
+              Number(rawBBox[2]),
+              Number(rawBBox[3]),
+            ])
+          : (parseElementBBox(fallback.remixedDraft.caption.elements[idx] ?? orig) ?? [
+              160, 160, 740, 740,
+            ]);
+        return {
+          ...structuredClone(orig),
+          id: `el-remix-${idx + 1}`,
+          bboxEnabled: true,
+          yMin: String(clampedBBox[0]),
+          xMin: String(clampedBBox[1]),
+          yMax: String(clampedBBox[2]),
+          xMax: String(clampedBBox[3]),
+          text: orig.type === 'text' ? orig.text : '',
+          desc:
+            typeof cand.desc === 'string' && cand.desc.trim().length >= 8
+              ? cand.desc.trim()
+              : orig.desc,
+        };
+      });
+
+      const mergedPalette = Array.from(
+        new Set(
+          params.artboards.flatMap((a) => a.draft.caption.colorPalette.map(normalizeHexColor)),
+        ),
+      ).slice(0, 16);
+
+      const remixedDraft: IdeogramFormDraft = {
+        ...structuredClone(primary.draft),
+        operation: 'generate',
+        generation: {
+          ...primary.draft.generation,
+          seed: '',
+        },
+        caption: {
+          ...primary.draft.caption,
+          highLevelDescription:
+            typeof parsed.high_level_description === 'string' &&
+            parsed.high_level_description.trim().length >= 16
+              ? parsed.high_level_description.trim()
+              : fallback.remixedDraft.caption.highLevelDescription,
+          background:
+            typeof parsed.background === 'string' && parsed.background.trim().length >= 12
+              ? parsed.background.trim()
+              : primary.draft.caption.background,
+          colorPalette:
+            mergedPalette.length > 0 ? mergedPalette : primary.draft.caption.colorPalette,
+          elements: remixedElements,
+        },
+      };
+
+      const validation = compileAndValidateFormDraft(remixedDraft);
+      if (!validation.valid) {
+        return {
+          ...fallback,
+          ollamaError: 'LLM remix failed schema validation; used normalized deterministic remix.',
+        };
+      }
+
+      const suggestedTitle =
+        typeof parsed.suggested_title === 'string' && parsed.suggested_title.trim().length > 0
+          ? parsed.suggested_title.trim().slice(0, 56)
+          : fallback.suggestedTitle;
+      const summary = Array.isArray(parsed.summary_of_changes)
+        ? parsed.summary_of_changes.filter(
+            (s): s is string => typeof s === 'string' && s.trim().length > 0,
+          )
+        : fallback.summaryOfChanges;
+
+      return {
+        remixedDraft,
+        suggestedTitle,
+        summaryOfChanges: summary.length > 0 ? summary : fallback.summaryOfChanges,
+        validation,
+        provider: 'ollama-qwen4',
+        model: typeof data.model === 'string' ? data.model : targetModel,
+      };
+    } catch (error) {
+      const errMessage =
+        error instanceof Error
+          ? error.message
+          : `Could not connect to Ollama (${targetModel}) at ${this.baseUrl}.`;
+      if (params.allowFallback !== false) {
+        return {
+          ...fallback,
+          ollamaError: errMessage,
+        };
+      }
+      if (error instanceof OllamaApiError) throw error;
+      throw new OllamaApiError(errMessage, 503);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Semantic artboard search powered by Ollama's `/v1/systemone` API (`d1-omni:2b`).
+   * Transparently falls back to multi-field deterministic scoring when Ollama is offline.
+   */
+  async searchArtboardsSystemOne(params: {
+    readonly query: string;
+    readonly artboards: readonly ArtboardSearchCandidate[];
+    readonly threshold?: number;
+    readonly timeoutMs?: number;
+  }): Promise<ArtboardSearchResponse> {
+    const cleanQuery = params.query.trim();
+    const threshold = params.threshold ?? 0.45;
+    if (!cleanQuery || params.artboards.length === 0) {
+      return {
+        query: cleanQuery,
+        matches: [],
+        provider: 'heuristic-fallback',
+        model: `${this.systemOneModel} (idle)`,
+      };
+    }
+
+    const fallback = evaluateDeterministicArtboardSearch(
+      cleanQuery,
+      params.artboards,
+      threshold,
+      `${this.systemOneModel} (local semantic fallback)`,
+    );
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 5500);
+
+    try {
+      // Score artboards via `/v1/systemone` in parallel (bounded per-request timeout)
+      const scored = await Promise.all(
+        params.artboards.map(async (ab): Promise<ArtboardSearchMatchResult | null> => {
+          const fallbackEntry = fallback.matches.find((m) => m.artboardId === ab.id);
+          const statePayload = {
+            search_query: cleanQuery,
+            artboard: {
+              title: ab.title,
+              tags: ab.tags ?? [],
+              high_level_description: ab.draft.caption.highLevelDescription.slice(0, 320),
+              style_branch: ab.draft.caption.styleBranch,
+              aesthetics: ab.draft.caption.aesthetics.slice(0, 120),
+              lighting: ab.draft.caption.lighting.slice(0, 120),
+              background: ab.draft.caption.background.slice(0, 200),
+              colors: ab.draft.caption.colorPalette.slice(0, 8),
+              elements: ab.draft.caption.elements.slice(0, 10).map((el) => ({
+                type: el.type,
+                text: el.type === 'text' ? el.text.slice(0, 60) : undefined,
+                desc: el.desc.slice(0, 120),
+              })),
+            },
+          };
+
+          const response = await this.#fetch(`${this.baseUrl}/v1/systemone`, {
+            method: 'POST',
+            headers: this.#headers({
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            }),
+            body: JSON.stringify({
+              model: this.systemOneModel,
+              state: statePayload,
+              questions: {
+                matches_query: {
+                  type: 'noul',
+                  instructions:
+                    'Does this artboard prompt match the user search_query in subject, typography, style, mood, color palette, or composition?',
+                  criteria: {
+                    true: 'Artboard strongly or moderately relates to search_query.',
+                    false: 'Artboard is unrelated to search_query.',
+                  },
+                },
+              },
+            }),
+            signal: controller.signal,
+          });
+
+          if (!response.ok) return null;
+          const data = (await response.json()) as {
+            readonly answers?: { readonly matches_query?: { readonly noul?: number } };
+          };
+          const noul = data.answers?.matches_query?.noul;
+          if (typeof noul !== 'number' || !Number.isFinite(noul)) return null;
+          const clampedScore = Math.max(0, Math.min(1, Number(noul.toFixed(4))));
+          return {
+            artboardId: ab.id,
+            score: clampedScore,
+            matched: clampedScore >= threshold,
+            reason:
+              fallbackEntry && fallbackEntry.matchedTerms.length > 0
+                ? `Matches ${fallbackEntry.matchedTerms.slice(0, 3).join(', ')}`
+                : clampedScore >= threshold
+                  ? 'Semantic match via System 1'
+                  : 'Low relevance',
+            matchedTerms: fallbackEntry?.matchedTerms ?? [],
+          };
+        }),
+      );
+
+      if (scored.some((item) => item === null)) {
+        return {
+          ...fallback,
+          note: `Ollama /v1/systemone (${this.systemOneModel}) partially unavailable; used local semantic search.`,
+        };
+      }
+
+      const matches = (scored as ArtboardSearchMatchResult[]).sort((a, b) => b.score - a.score);
+      return {
+        query: cleanQuery,
+        matches,
+        provider: 'ollama-systemone',
+        model: this.systemOneModel,
+      };
+    } catch {
+      return fallback;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }
 
 const QWEN4_TYPOGRAPHY_SYNC_JSON_SCHEMA = {
@@ -2460,5 +2827,255 @@ export function buildDeterministicMagicElement(params: {
     rationale: `Generated Magic Object in ${zone}.`,
     provider: 'deterministic-fallback',
     model: 'qwen4:latest (local deterministic fallback)',
+  };
+}
+
+const QWEN4_ARTBOARD_REMIX_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    suggested_title: { type: 'string' },
+    high_level_description: { type: 'string' },
+    background: { type: 'string' },
+    elements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          bbox: { type: 'array', items: { type: 'integer' } },
+          desc: { type: 'string' },
+        },
+        required: ['bbox', 'desc'],
+      },
+    },
+    summary_of_changes: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['suggested_title', 'high_level_description', 'elements', 'summary_of_changes'],
+} as const;
+
+function collectMergedRemixElements(artboards: readonly ArtboardRemixSource[]): ElementFormDraft[] {
+  const seen = new Set<string>();
+  const merged: ElementFormDraft[] = [];
+  for (const ab of artboards) {
+    for (const el of ab.draft.caption.elements) {
+      const key = `${el.type}:${el.text.trim().toLowerCase()}:${el.desc.trim().toLowerCase().slice(0, 48)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(structuredClone(el));
+      if (merged.length >= 16) return merged;
+    }
+  }
+  return merged;
+}
+
+function swapHorizontalSpatialTerms(text: string): string {
+  return text
+    .replace(/\bleft-hand\b/gi, '__TMP_RIGHT_HAND__')
+    .replace(/\bright-hand\b/gi, 'left-hand')
+    .replace(/__TMP_RIGHT_HAND__/g, 'right-hand')
+    .replace(/\bleft\b/gi, '__TMP_RIGHT__')
+    .replace(/\bright\b/gi, 'left')
+    .replace(/__TMP_RIGHT__/g, 'right');
+}
+
+/**
+ * Deterministic layout-normalizing artboard remix used as instant fallback when Ollama is offline.
+ * Preserves every element and verbatim text string while mirroring/re-scaling boxes into a fresh,
+ * non-overlapping balanced layout and normalizing directional phrasing.
+ */
+export function buildDeterministicRemixedArtboard(params: {
+  readonly artboards: readonly ArtboardRemixSource[];
+  readonly remixDirection?: string;
+}): ArtboardRemixResult {
+  const primary = params.artboards[0];
+  if (!primary) {
+    const empty = buildDeterministicExpandedDraft({ prompt: 'Remixed studio scene' });
+    return {
+      remixedDraft: empty.expandedDraft,
+      suggestedTitle: 'Remixed Artboard',
+      summaryOfChanges: ['Created fresh remixed composition.'],
+      validation: empty.validation,
+      provider: 'deterministic-fallback',
+      model: 'qwen4:latest (local deterministic fallback)',
+    };
+  }
+
+  const mergedElements = collectMergedRemixElements(params.artboards);
+  const total = mergedElements.length;
+  const remixedElements: ElementFormDraft[] = mergedElements.map((el, idx) => {
+    const orig = parseElementBBox(el);
+    let nextBBox: IdeogramBBox;
+    if (orig) {
+      // Mirror horizontally & apply subtle scale/vertical rhythm shift so layout is genuinely recomposed
+      const origH = Math.max(80, orig[2] - orig[0]);
+      const origW = Math.max(90, orig[3] - orig[1]);
+      const mirroredX0 = Math.max(24, Math.min(976 - origW, 1000 - orig[3]));
+      const scaleFactor = idx === 0 ? 1.06 : 0.94;
+      const nextW = Math.max(90, Math.min(920, Math.round(origW * scaleFactor)));
+      const nextH = Math.max(80, Math.min(880, Math.round(origH * scaleFactor)));
+      const verticalShift =
+        el.type === 'text' ? (orig[0] < 400 ? 35 : -35) : idx % 2 === 0 ? -24 : 28;
+      const y0 = Math.max(24, Math.min(976 - nextH, orig[0] + verticalShift));
+      const x0 = Math.max(24, Math.min(976 - nextW, mirroredX0));
+      nextBBox = clampValidBBox([y0, x0, y0 + nextH, x0 + nextW]);
+    } else {
+      const col = idx % Math.max(1, Math.min(3, total));
+      const row = Math.floor(idx / 3);
+      const x0 = 60 + col * 300;
+      const y0 = el.type === 'text' ? 60 + row * 180 : 180 + row * 280;
+      nextBBox = clampValidBBox([y0, x0, Math.min(940, y0 + 280), Math.min(940, x0 + 260)]);
+    }
+
+    const updatedDesc = swapHorizontalSpatialTerms(el.desc);
+    return {
+      ...structuredClone(el),
+      id: `el-remix-${idx + 1}`,
+      bboxEnabled: true,
+      yMin: String(nextBBox[0]),
+      xMin: String(nextBBox[1]),
+      yMax: String(nextBBox[2]),
+      xMax: String(nextBBox[3]),
+      desc: updatedDesc,
+    };
+  });
+
+  const mergedColors = Array.from(
+    new Set(params.artboards.flatMap((a) => a.draft.caption.colorPalette.map(normalizeHexColor))),
+  ).slice(0, 16);
+
+  const baseDesc = swapHorizontalSpatialTerms(primary.draft.caption.highLevelDescription);
+  const remixNote =
+    params.artboards.length > 1
+      ? ` Re-composed combining elements from ${params.artboards.length} artboards with fresh spatial balance.`
+      : params.remixDirection?.trim()
+        ? ` ${params.remixDirection.trim().replace(/\.$/, '')}.`
+        : '';
+
+  const remixedDraft: IdeogramFormDraft = {
+    ...structuredClone(primary.draft),
+    operation: 'generate',
+    generation: {
+      ...primary.draft.generation,
+      seed: '',
+    },
+    caption: {
+      ...primary.draft.caption,
+      highLevelDescription: `${baseDesc.trim().replace(/\.$/, '')}.${remixNote}`.trim(),
+      colorPalette: mergedColors.length > 0 ? mergedColors : primary.draft.caption.colorPalette,
+      elements: remixedElements,
+    },
+  };
+
+  const validation = compileAndValidateFormDraft(remixedDraft);
+  const suggestedTitle =
+    params.artboards.length > 1
+      ? `${primary.title} + ${params.artboards.length - 1} Remix`
+      : `${primary.title} (Remix)`;
+
+  return {
+    remixedDraft,
+    suggestedTitle,
+    summaryOfChanges: [
+      `Preserved all ${remixedElements.length} element${remixedElements.length === 1 ? '' : 's'} and recomposed spatial bounding boxes.`,
+      'Normalized directional phrasing in scene and element descriptions to match the new layout.',
+    ],
+    validation,
+    provider: 'deterministic-fallback',
+    model: 'qwen4:latest (local deterministic fallback)',
+  };
+}
+
+/**
+ * Deterministic multi-field semantic/keyword/color scorer used as fast fallback when
+ * Ollama System 1 (`d1-omni:2b`) is offline.
+ */
+export function evaluateDeterministicArtboardSearch(
+  query: string,
+  artboards: readonly ArtboardSearchCandidate[],
+  threshold = 0.35,
+  modelLabel = 'd1-omni:2b (local semantic fallback)',
+): ArtboardSearchResponse {
+  const cleanQuery = query.trim().toLowerCase();
+  const queryTokens = tokenizeWords(cleanQuery);
+  const queryHexes = cleanQuery
+    .split(/\s+/)
+    .filter((tok) => tok.startsWith('#') && tok.length >= 4)
+    .map((tok) => tok.toUpperCase());
+
+  const matches: ArtboardSearchMatchResult[] = artboards.map((ab) => {
+    const titleLower = ab.title.toLowerCase();
+    const hldLower = ab.draft.caption.highLevelDescription.toLowerCase();
+    const bgLower = ab.draft.caption.background.toLowerCase();
+    const styleLower = [
+      ab.draft.caption.styleBranch,
+      ab.draft.caption.aesthetics,
+      ab.draft.caption.lighting,
+      ab.draft.caption.photo,
+      ab.draft.caption.medium,
+      ab.draft.caption.artStyle,
+    ]
+      .join(' ')
+      .toLowerCase();
+    const elementsText = ab.draft.caption.elements
+      .map((el) => `${el.type} ${el.text} ${el.desc}`)
+      .join(' ')
+      .toLowerCase();
+    const tagsLower = (ab.tags ?? []).join(' ').toLowerCase();
+    const allHexes = new Set<string>([
+      ...ab.draft.caption.colorPalette.map((c) => c.toUpperCase()),
+      ...ab.draft.caption.elements.flatMap((el) => el.colorPalette.map((c) => c.toUpperCase())),
+    ]);
+    const corpus = `${titleLower} ${tagsLower} ${hldLower} ${styleLower} ${bgLower} ${elementsText}`;
+
+    const matchedTerms: string[] = [];
+    let score = 0;
+
+    if (cleanQuery.length >= 2 && corpus.includes(cleanQuery)) {
+      score += 0.55;
+      matchedTerms.push(cleanQuery);
+    }
+
+    if (queryTokens.length > 0) {
+      let tokenHits = 0;
+      for (const tok of queryTokens) {
+        if (titleLower.includes(tok) || tagsLower.includes(tok)) {
+          tokenHits += 1.25;
+          if (!matchedTerms.includes(tok)) matchedTerms.push(tok);
+        } else if (elementsText.includes(tok) || hldLower.includes(tok)) {
+          tokenHits += 1;
+          if (!matchedTerms.includes(tok)) matchedTerms.push(tok);
+        } else if (styleLower.includes(tok) || bgLower.includes(tok)) {
+          tokenHits += 0.85;
+          if (!matchedTerms.includes(tok)) matchedTerms.push(tok);
+        }
+      }
+      score += Math.min(0.65, (tokenHits / queryTokens.length) * 0.65);
+    }
+
+    for (const hex of queryHexes) {
+      if ([...allHexes].some((h) => h.startsWith(hex))) {
+        score += 0.5;
+        matchedTerms.push(hex);
+      }
+    }
+
+    const clamped = Math.max(0, Math.min(1, Number(score.toFixed(4))));
+    return {
+      artboardId: ab.id,
+      score: clamped,
+      matched: clamped >= threshold,
+      reason:
+        matchedTerms.length > 0
+          ? `Matched: ${matchedTerms.slice(0, 4).join(', ')}`
+          : 'No matching terms',
+      matchedTerms: matchedTerms.slice(0, 6),
+    };
+  });
+
+  matches.sort((a, b) => b.score - a.score);
+  return {
+    query: query.trim(),
+    matches,
+    provider: 'heuristic-fallback',
+    model: modelLabel,
   };
 }
