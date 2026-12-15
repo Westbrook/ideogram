@@ -160,6 +160,8 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
     />
     <title>Ideogram 4.6 Dev Prompt &amp; Generation Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
         try {
@@ -225,6 +227,8 @@ export async function renderCanvasStudioHtmlDocument(
     />
     <title>Ideogram 4.6 Dev Canvas Design Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
         try {
@@ -307,6 +311,8 @@ export async function renderBoardsStudioHtmlDocument(
     />
     <title>Ideogram 4.6 Dev Multi-Canvas Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
         try {
@@ -386,6 +392,8 @@ export async function renderGenerationsHtmlDocument(
     />
     <title>Ideogram 4.6 Dev Generations Gallery</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (function () {
         try {
