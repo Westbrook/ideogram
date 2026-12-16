@@ -13,6 +13,7 @@ import type {
   StyleBranch,
 } from '../schema/ideogram-types.js';
 import type { StudioAppearancePreference } from '../theme/studio-theme.js';
+import type { AbstractFrameMeta, TabletopSectionRecord } from './abstract-scene-model.js';
 import { updateUiPrefsCookieInBrowser } from './ui-prefs-cookie.js';
 
 export type StudioSurface = 'form' | 'canvas' | 'boards';
@@ -160,6 +161,7 @@ export interface BoardArtboardRecord {
   readonly latestSeed: number | null;
   readonly paletteItemIds: readonly string[];
   readonly remixedFromArtboardId?: string;
+  readonly abstractMeta?: AbstractFrameMeta;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -169,6 +171,7 @@ export interface MultiBoardCanvasDocument {
   readonly name: string;
   readonly description: string;
   readonly artboards: readonly BoardArtboardRecord[];
+  readonly sections?: readonly TabletopSectionRecord[];
   readonly viewport: {
     readonly zoom: number;
     readonly panX: number;
@@ -265,6 +268,7 @@ export interface ActiveCanvasSessionRecord {
     | 'raw-placeholder'
     | 'wireframe-only';
   readonly referenceAssets: readonly PersistedReferenceAssetMeta[];
+  readonly abstractMeta?: AbstractFrameMeta;
 }
 
 const DB_NAME = 'ideogram-studio-workspace';

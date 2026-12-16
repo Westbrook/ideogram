@@ -333,3 +333,24 @@ export function buildElementsHref(tab: ElementsTab, ref?: ElementsEntityRef): st
   if (ref) params.set('focus', buildElementsEntityKey(ref));
   return `/elements?${params.toString()}`;
 }
+
+export function buildCanvasProHref(params?: {
+  readonly generationId?: string | null;
+  readonly canvasId?: string | null;
+  readonly artboardId?: string | null;
+}): string {
+  const search = new URLSearchParams();
+  if (params?.generationId) search.set('generationId', params.generationId);
+  if (params?.canvasId) search.set('canvasId', params.canvasId);
+  if (params?.artboardId) search.set('artboardId', params.artboardId);
+  const qs = search.toString();
+  return qs ? `/canvas-pro?${qs}` : '/canvas-pro';
+}
+
+export function buildBoardsProHref(canvasId?: string | null, artboardId?: string | null): string {
+  const search = new URLSearchParams();
+  if (canvasId) search.set('canvasId', canvasId);
+  if (artboardId) search.set('artboardId', artboardId);
+  const qs = search.toString();
+  return qs ? `/boards-pro?${qs}` : '/boards-pro';
+}
