@@ -16,10 +16,17 @@ import type {
   IdeogramUploadedFileMeta,
   InstructionChangeType,
   InstructionEntryFormDraft,
+  MegapixelTier,
   PromptValidationResult,
+  SnapbackConfig,
   StyleBranch,
 } from '../schema/ideogram-types.js';
-import { ASPECT_RATIO_PRESETS, DEFAULT_ELEMENT_TYPOGRAPHY } from '../schema/ideogram-types.js';
+import {
+  ASPECT_RATIO_PRESETS,
+  computeAlignedDimensionsForTier,
+  DEFAULT_ELEMENT_TYPOGRAPHY,
+  DEFAULT_SNAPBACK_CONFIG,
+} from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
 import { createFocusedPhotoStudioDraft, IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 
@@ -214,6 +221,9 @@ export class IdeogramStudioStore {
         generation: Object.freeze({
           model: String(this.#generation.model),
           aspectPreset: this.#generation.aspectPreset as AspectRatioPreset,
+          ...(this.#generation.megapixelTier
+            ? { megapixelTier: this.#generation.megapixelTier }
+            : {}),
           width: String(this.#generation.width),
           height: String(this.#generation.height),
           steps: String(this.#generation.steps),
@@ -224,6 +234,7 @@ export class IdeogramStudioStore {
           negativePrompt: String(this.#generation.negativePrompt),
           apiStyleType: this.#generation.apiStyleType as IdeogramApiStyleType,
           imageWeight: String(this.#generation.imageWeight),
+          ...(this.#generation.snapback ? { snapback: this.#generation.snapback } : {}),
         }),
         caption: Object.freeze({
           highLevelDescription: this.#captionMeta.highLevelDescription,
@@ -405,12 +416,39 @@ export class IdeogramStudioStore {
     if (this.#generation.aspectPreset === preset) return;
     this.#notifyBeforeMutate('aspect', `Change aspect ratio to ${preset}`, false);
     this.#generation.aspectPreset = preset;
-    const match = ASPECT_RATIO_PRESETS.find((item) => item.preset === preset);
-    if (match) {
-      this.#generation.width = String(match.width);
-      this.#generation.height = String(match.height);
+    if (preset !== 'custom') {
+      const tier = (this.#generation.megapixelTier as MegapixelTier | undefined) ?? '1mp';
+      const dims = computeAlignedDimensionsForTier(preset, tier);
+      this.#generation.width = String(dims.width);
+      this.#generation.height = String(dims.height);
       this.#formRevision.set(this.#formRevision.get() + 1);
     }
+  }
+
+  setMegapixelTier(tier: MegapixelTier): void {
+    this.#notifyBeforeMutate(
+      'megapixel-tier',
+      `Switch resolution tier to ${tier.toUpperCase()}`,
+      false,
+    );
+    this.#generation.megapixelTier = tier;
+    const preset = this.#generation.aspectPreset as AspectRatioPreset;
+    if (preset !== 'custom') {
+      const dims = computeAlignedDimensionsForTier(preset, tier);
+      this.#generation.width = String(dims.width);
+      this.#generation.height = String(dims.height);
+      this.#formRevision.set(this.#formRevision.get() + 1);
+    }
+  }
+
+  setSnapback(patch: Partial<SnapbackConfig>): void {
+    this.#notifyBeforeMutate('snapback', 'Update Snapback preservation settings', false);
+    const current =
+      (this.#generation.snapback as SnapbackConfig | undefined) ?? DEFAULT_SNAPBACK_CONFIG;
+    this.#generation.snapback = Object.freeze({
+      ...current,
+      ...patch,
+    });
   }
 
   setDimensions(width: string, height: string): void {

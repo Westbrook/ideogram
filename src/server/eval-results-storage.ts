@@ -1,0 +1,214 @@
+/**
+ * Disk persistence manager for `<repo>/evals-results/` (JSON manifests/baselines in Git text,
+ * PNG trial outputs tracked via Git LFS in `.gitattributes`).
+ *
+ * Gracefully degrades to read-only no-op on serverless platforms (e.g., Netlify Functions)
+ * while writing structured run artifacts directly on local dev/standalone Node servers.
+ */
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import type { EvalRunRecord, EvalSuiteBaseline, EvalTrialRecord } from '../state/eval-metrics.js';
+
+export interface EvalResultsIndex {
+  readonly version: 1;
+  readonly updatedAt: string;
+  readonly runs: readonly {
+    readonly runId: string;
+    readonly dirName: string;
+    readonly startedAt: string;
+    readonly completedAt?: string;
+    readonly status: EvalRunRecord['status'];
+    readonly suiteIds: readonly string[];
+    readonly trialCount: number;
+    readonly modelLabel: string;
+  }[];
+  readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
+}
+
+function sanitizeSegment(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'item';
+}
+
+export class EvalResultsStorage {
+  readonly rootDir: string;
+
+  constructor(rootDir?: string) {
+    this.rootDir = resolve(rootDir ?? process.env.IDEOGRAM_EVALS_DIR ?? 'evals-results');
+  }
+
+  get indexPath(): string {
+    return join(this.rootDir, 'index.json');
+  }
+
+  get baselinesDir(): string {
+    return join(this.rootDir, 'baselines');
+  }
+
+  get runsDir(): string {
+    return join(this.rootDir, 'runs');
+  }
+
+  async readIndex(): Promise<EvalResultsIndex> {
+    try {
+      const raw = await readFile(this.indexPath, 'utf8');
+      const parsed = JSON.parse(raw) as EvalResultsIndex;
+      if (parsed && Array.isArray(parsed.runs)) {
+        return parsed;
+      }
+    } catch {
+      // Directory or index.json may not exist yet
+    }
+    return {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      runs: [],
+      baselines: {},
+    };
+  }
+
+  async listRuns(limit = 30): Promise<{
+    readonly runs: readonly EvalRunRecord[];
+    readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
+  }> {
+    const index = await this.readIndex();
+    const runs: EvalRunRecord[] = [];
+    for (const entry of index.runs.slice(0, limit)) {
+      try {
+        const summaryRaw = await readFile(
+          join(this.runsDir, entry.dirName, 'summary.json'),
+          'utf8',
+        );
+        const parsed = JSON.parse(summaryRaw) as EvalRunRecord;
+        if (parsed && parsed.runId) {
+          runs.push(parsed);
+        }
+      } catch {
+        // Skip missing/corrupted run dir
+      }
+    }
+
+    // Also pick up any standalone baseline files in baselines/
+    const baselines: Record<string, EvalSuiteBaseline> = { ...index.baselines };
+    try {
+      const files = await readdir(this.baselinesDir);
+      for (const file of files) {
+        if (!file.endsWith('.baseline.json')) continue;
+        try {
+          const raw = await readFile(join(this.baselinesDir, file), 'utf8');
+          const parsed = JSON.parse(raw) as EvalSuiteBaseline;
+          if (parsed?.suiteId) {
+            baselines[parsed.suiteId] = parsed;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // baselines dir not created yet
+    }
+
+    return { runs, baselines };
+  }
+
+  async saveRun(
+    run: EvalRunRecord,
+    trialImagesBase64?: Readonly<Record<string, string>>,
+  ): Promise<{ readonly persistedToDisk: boolean; readonly diskPath?: string }> {
+    try {
+      const ts = run.startedAt.replace(/[:.]/g, '-').slice(0, 19);
+      const dirName = `${ts}_${sanitizeSegment(run.runId)}`;
+      const runDir = join(this.runsDir, dirName);
+      const trialsDir = join(runDir, 'trials');
+      await mkdir(trialsDir, { recursive: true });
+
+      const updatedTrials: EvalTrialRecord[] = [];
+      for (const trial of run.trials) {
+        const stem = `${sanitizeSegment(trial.caseId)}__${sanitizeSegment(trial.strategyId)}__seed-${trial.seed}`;
+        let diskImagePath = trial.diskImagePath;
+        const b64 = trialImagesBase64?.[trial.id];
+        if (b64) {
+          const cleanB64 = b64.includes(',') ? (b64.split(',')[1] ?? '') : b64;
+          if (cleanB64) {
+            const pngPath = join(trialsDir, `${stem}.png`);
+            await writeFile(pngPath, Buffer.from(cleanB64, 'base64'));
+            diskImagePath = `evals-results/runs/${dirName}/trials/${stem}.png`;
+          }
+        }
+
+        const finalTrial: EvalTrialRecord = {
+          ...trial,
+          ...(diskImagePath ? { diskImagePath } : {}),
+        };
+        updatedTrials.push(finalTrial);
+        await writeFile(
+          join(trialsDir, `${stem}.json`),
+          `${JSON.stringify(finalTrial, null, 2)}\n`,
+          'utf8',
+        );
+      }
+
+      const persistedRun: EvalRunRecord = {
+        ...run,
+        trials: updatedTrials,
+        persistedToDisk: true,
+        diskPath: `evals-results/runs/${dirName}`,
+      };
+      await writeFile(
+        join(runDir, 'summary.json'),
+        `${JSON.stringify(persistedRun, null, 2)}\n`,
+        'utf8',
+      );
+
+      const index = await this.readIndex();
+      const filtered = index.runs.filter((item) => item.runId !== run.runId);
+      const nextIndex: EvalResultsIndex = {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        runs: [
+          {
+            runId: run.runId,
+            dirName,
+            startedAt: run.startedAt,
+            completedAt: run.completedAt,
+            status: run.status,
+            suiteIds: run.suiteIds,
+            trialCount: updatedTrials.length,
+            modelLabel: run.modelLabel,
+          },
+          ...filtered,
+        ].slice(0, 100),
+        baselines: index.baselines,
+      };
+      await writeFile(this.indexPath, `${JSON.stringify(nextIndex, null, 2)}\n`, 'utf8');
+
+      return { persistedToDisk: true, diskPath: `evals-results/runs/${dirName}` };
+    } catch {
+      return { persistedToDisk: false };
+    }
+  }
+
+  async saveBaseline(baseline: EvalSuiteBaseline): Promise<{ readonly persistedToDisk: boolean }> {
+    try {
+      await mkdir(this.baselinesDir, { recursive: true });
+      const filePath = join(
+        this.baselinesDir,
+        `${sanitizeSegment(baseline.suiteId)}.baseline.json`,
+      );
+      await writeFile(filePath, `${JSON.stringify(baseline, null, 2)}\n`, 'utf8');
+
+      const index = await this.readIndex();
+      const nextIndex: EvalResultsIndex = {
+        ...index,
+        updatedAt: new Date().toISOString(),
+        baselines: {
+          ...index.baselines,
+          [baseline.suiteId]: baseline,
+        },
+      };
+      await writeFile(this.indexPath, `${JSON.stringify(nextIndex, null, 2)}\n`, 'utf8');
+      return { persistedToDisk: true };
+    } catch {
+      return { persistedToDisk: false };
+    }
+  }
+}

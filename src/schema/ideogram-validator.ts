@@ -702,21 +702,40 @@ export function compileAndValidateFormDraft(draft: IdeogramFormDraft): PromptVal
   const rawImageWeight = draft.generation.imageWeight.trim();
   const imageWeight = rawImageWeight === '' ? undefined : parseStrictInt(rawImageWeight);
 
-  if (width === null || width < 256 || width > 2048) {
+  if (width === null || width < 256 || width > 4096) {
     preValidationErrors.push({
       fieldId: 'field-generation-width',
       path: 'generation.width',
       severity: 'error',
-      message: 'Width must be an integer between 256 and 2048 pixels.',
+      message: 'Width must be an integer between 256 and 4096 pixels.',
     });
   }
-  if (height === null || height < 256 || height > 2048) {
+  if (height === null || height < 256 || height > 4096) {
     preValidationErrors.push({
       fieldId: 'field-generation-height',
       path: 'generation.height',
       severity: 'error',
-      message: 'Height must be an integer between 256 and 2048 pixels.',
+      message: 'Height must be an integer between 256 and 4096 pixels.',
     });
+  }
+  if (width !== null && height !== null && width >= 256 && height >= 256) {
+    const ratio = Math.max(width / height, height / width);
+    if (ratio > 6) {
+      preValidationErrors.push({
+        fieldId: 'field-generation-width',
+        path: 'generation.aspect',
+        severity: 'error',
+        message: `Aspect ratio (${width}×${height}) exceeds Ideogram 4.6's 6:1 maximum ratio.`,
+      });
+    }
+    if (width * height > 4096 * 4096) {
+      preValidationErrors.push({
+        fieldId: 'field-generation-width',
+        path: 'generation.area',
+        severity: 'error',
+        message: `Total pixel area (${width}×${height}) exceeds Ideogram 4.6's 4K (4096×4096) limit.`,
+      });
+    }
   }
   if (steps === null || steps < 1 || steps > 48) {
     preValidationErrors.push({
@@ -783,6 +802,29 @@ export function compileAndValidateFormDraft(draft: IdeogramFormDraft): PromptVal
       },
     } satisfies IdeogramInstructionCaptionEnvelope;
     captionPayload = orderedInstruction;
+
+    const refCount =
+      draft.attachments.referenceImages.length +
+      draft.attachments.styleReferenceImages.length +
+      draft.attachments.characterReferenceImages.length;
+    if (refCount > 0) {
+      const combinedText = [
+        orderedInstruction.instruction_caption.high_level_instruction,
+        ...orderedInstruction.instruction_caption.content_change_instructions.map((e) => e.desc),
+        ...orderedInstruction.instruction_caption.content_that_stay_the_same.map((e) => e.desc),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!combinedText.includes('image 1')) {
+        preValidationWarnings.push({
+          fieldId: 'field-high-level-instruction',
+          path: 'instruction_caption',
+          severity: 'warning',
+          message:
+            'Reference images are attached: Ideogram 4.6 edits work best when you name references by position ("image 1", "image 2", …).',
+        });
+      }
+    }
   } else {
     // Construct strictly ordered Text-to-Image caption
     const orderedRoot: Record<string, unknown> = {
@@ -851,6 +893,10 @@ export function compileAndValidateFormDraft(draft: IdeogramFormDraft): PromptVal
           steps,
           ...(seed !== undefined && seed !== null ? { seed } : {}),
           magicPrompt: false,
+          ...(draft.generation.megapixelTier
+            ? { megapixelTier: draft.generation.megapixelTier }
+            : {}),
+          ...(draft.generation.snapback ? { snapback: draft.generation.snapback } : {}),
           extendedApi: {
             aspectPreset: draft.generation.aspectPreset as AspectRatioPreset,
             renderingSpeed: draft.generation.renderingSpeed,

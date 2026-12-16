@@ -10,6 +10,7 @@ export interface IdeogramOperationSpec {
   readonly label: string;
   readonly summary: string;
   readonly localDiffusionBearSupport: 'full' | 'caption-compile';
+  readonly localComfyUiSupport: 'full' | 'caption-compile';
   readonly acceptsFiles: boolean;
 }
 
@@ -19,6 +20,7 @@ export const DEFAULT_IDEOGRAM_OPERATION: IdeogramOperationSpec = Object.freeze({
   summary:
     'Generate a new image from your scene description, visual style, colors, and canvas boxes.',
   localDiffusionBearSupport: 'full',
+  localComfyUiSupport: 'full',
   acceptsFiles: false,
 });
 
@@ -26,16 +28,20 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
   DEFAULT_IDEOGRAM_OPERATION,
   {
     id: 'edit',
-    label: 'Edit Existing Image',
-    summary: 'Make targeted changes to a reference image while preserving everything else.',
+    label: 'Precise Edit (Snapback)',
+    summary:
+      'Make targeted changes to a reference image (image 1) using Ideogram 4.6 instruction captions and Snapback pixel preservation.',
     localDiffusionBearSupport: 'caption-compile',
+    localComfyUiSupport: 'full',
     acceptsFiles: true,
   },
   {
     id: 'remix',
-    label: 'Remix Image',
-    summary: 'Reimagine an existing image with a new look or layout while keeping its structure.',
+    label: 'Multi-Ref Compose',
+    summary:
+      'Combine subjects, products, or styles from one or more reference images (image 1..N) into a fresh composition.',
     localDiffusionBearSupport: 'caption-compile',
+    localComfyUiSupport: 'full',
     acceptsFiles: true,
   },
   {
@@ -43,6 +49,7 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     label: 'Reframe / Expand Canvas',
     summary: 'Expand an existing image smoothly into a new width, height, or aspect ratio.',
     localDiffusionBearSupport: 'caption-compile',
+    localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
@@ -50,6 +57,7 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     label: 'Upscale & Sharpen',
     summary: 'Increase image resolution and refine fine details while preserving composition.',
     localDiffusionBearSupport: 'caption-compile',
+    localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
   {
@@ -57,11 +65,17 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     label: 'Describe Image',
     summary: 'Analyze an uploaded image to draft a matching scene description.',
     localDiffusionBearSupport: 'caption-compile',
+    localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
 ]);
 
-/** Operations supported directly by Ideogram 4.6 Dev via local DiffusionBear. */
+/** Operations supported directly by Ideogram 4.6 Dev via local ComfyUI 0.48+. */
+export const COMFYUI_SUPPORTED_OPERATIONS: readonly IdeogramOperationSpec[] = Object.freeze(
+  IDEOGRAM_OPERATIONS.filter((op) => op.localComfyUiSupport === 'full'),
+);
+
+/** Legacy DiffusionBear supported operations (kept until Phase 6 DiffusionBear removal). */
 export const DIFFUSIONBEAR_SUPPORTED_OPERATIONS: readonly IdeogramOperationSpec[] = Object.freeze(
   IDEOGRAM_OPERATIONS.filter((op) => op.localDiffusionBearSupport === 'full'),
 );
@@ -123,7 +137,18 @@ export type InstructionChangeType =
   | 'object_replace'
   | 'object_add'
   | 'object_remove'
+  | 'object_reference:object_same'
+  | 'object_reference:object_modify'
+  | 'character_reference:character_same'
+  | 'character_reference:character_modify'
   | 'text_replace'
+  | 'text_reference:text_modify'
+  | 'text_reference:text_same'
+  | 'background_variation'
+  | 'background_reference'
+  | 'style_transfer'
+  | 'style_reference'
+  | 'color_palette'
   | 'style_change'
   | 'preserve';
 
@@ -148,24 +173,148 @@ export type IdeogramCaptionPayload =
   | IdeogramTextToImageCaption
   | IdeogramInstructionCaptionEnvelope;
 
-export type AspectRatioPreset = '1:1' | '16:9' | '9:16' | '4:3' | '3:4' | '3:2' | '2:3' | 'custom';
+export type AspectRatioPreset =
+  | '1:1'
+  | '16:9'
+  | '9:16'
+  | '4:3'
+  | '3:4'
+  | '3:2'
+  | '2:3'
+  | '21:9'
+  | '3:1'
+  | 'custom';
+
+export type MegapixelTier = '1mp' | '2mp' | '4mp';
+
+export type SnapbackMaskSource = 'auto' | 'selected-bboxes' | 'uploaded-mask';
+
+/**
+ * Configuration for ComfyUI's built-in `Ideogram46Snapback` postprocessing node,
+ * which restores untouched pixels from `image 1` so multi-turn edits never drift.
+ */
+export interface SnapbackConfig {
+  readonly enabled: boolean;
+  readonly changeThreshold: number;
+  readonly blur: number;
+  readonly feather: number;
+  readonly shadeMatch: boolean;
+  readonly maskSource: SnapbackMaskSource;
+}
+
+export const DEFAULT_SNAPBACK_CONFIG: SnapbackConfig = Object.freeze({
+  enabled: true,
+  changeThreshold: 15,
+  blur: 8,
+  feather: 60,
+  shadeMatch: true,
+  maskSource: 'auto',
+});
 
 export interface AspectRatioDimension {
   readonly preset: Exclude<AspectRatioPreset, 'custom'>;
   readonly label: string;
   readonly width: number;
   readonly height: number;
+  readonly ratioW: number;
+  readonly ratioH: number;
 }
 
 export const ASPECT_RATIO_PRESETS: readonly AspectRatioDimension[] = Object.freeze([
-  { preset: '1:1', label: '1:1 Square (1024 × 1024)', width: 1024, height: 1024 },
-  { preset: '16:9', label: '16:9 Widescreen (1344 × 768)', width: 1344, height: 768 },
-  { preset: '9:16', label: '9:16 Vertical (768 × 1344)', width: 768, height: 1344 },
-  { preset: '4:3', label: '4:3 Landscape (1152 × 896)', width: 1152, height: 896 },
-  { preset: '3:4', label: '3:4 Portrait (896 × 1152)', width: 896, height: 1152 },
-  { preset: '3:2', label: '3:2 Classic 35mm (1216 × 832)', width: 1216, height: 832 },
-  { preset: '2:3', label: '2:3 Poster Portrait (832 × 1216)', width: 832, height: 1216 },
+  {
+    preset: '1:1',
+    label: '1:1 Square (1024 × 1024)',
+    width: 1024,
+    height: 1024,
+    ratioW: 1,
+    ratioH: 1,
+  },
+  {
+    preset: '16:9',
+    label: '16:9 Widescreen (1344 × 768)',
+    width: 1344,
+    height: 768,
+    ratioW: 16,
+    ratioH: 9,
+  },
+  {
+    preset: '9:16',
+    label: '9:16 Vertical (768 × 1344)',
+    width: 768,
+    height: 1344,
+    ratioW: 9,
+    ratioH: 16,
+  },
+  {
+    preset: '4:3',
+    label: '4:3 Landscape (1152 × 896)',
+    width: 1152,
+    height: 896,
+    ratioW: 4,
+    ratioH: 3,
+  },
+  {
+    preset: '3:4',
+    label: '3:4 Portrait (896 × 1152)',
+    width: 896,
+    height: 1152,
+    ratioW: 3,
+    ratioH: 4,
+  },
+  {
+    preset: '3:2',
+    label: '3:2 Classic 35mm (1216 × 832)',
+    width: 1216,
+    height: 832,
+    ratioW: 3,
+    ratioH: 2,
+  },
+  {
+    preset: '2:3',
+    label: '2:3 Poster Portrait (832 × 1216)',
+    width: 832,
+    height: 1216,
+    ratioW: 2,
+    ratioH: 3,
+  },
+  {
+    preset: '21:9',
+    label: '21:9 Cinema Ultrawide (1536 × 672)',
+    width: 1536,
+    height: 672,
+    ratioW: 21,
+    ratioH: 9,
+  },
+  {
+    preset: '3:1',
+    label: '3:1 Wide Banner (1728 × 576)',
+    width: 1728,
+    height: 576,
+    ratioW: 3,
+    ratioH: 1,
+  },
 ]);
+
+/**
+ * Computes 32px-aligned ComfyUI Ideogram 4.6 dimensions for a given aspect ratio preset
+ * and megapixel tier (`1mp`, `2mp`, `4mp`), clamped to `[256..4096]`.
+ */
+export function computeAlignedDimensionsForTier(
+  preset: Exclude<AspectRatioPreset, 'custom'>,
+  tier: MegapixelTier,
+): { readonly width: number; readonly height: number } {
+  const entry =
+    ASPECT_RATIO_PRESETS.find((item) => item.preset === preset) ?? ASPECT_RATIO_PRESETS[0]!;
+  if (tier === '1mp') {
+    return { width: entry.width, height: entry.height };
+  }
+  const targetPixels = tier === '4mp' ? 4_000_000 : 2_000_000;
+  const aspect = entry.ratioW / entry.ratioH;
+  const rawW = Math.sqrt(targetPixels * aspect);
+  const rawH = Math.sqrt(targetPixels / aspect);
+  const align32 = (n: number): number => Math.max(256, Math.min(4096, Math.round(n / 32) * 32));
+  return { width: align32(rawW), height: align32(rawH) };
+}
 
 export type IdeogramRenderingSpeed = 'DEFAULT' | 'TURBO' | 'QUALITY';
 
@@ -279,6 +428,7 @@ export interface IdeogramFormDraft {
   readonly generation: {
     readonly model: string;
     readonly aspectPreset: AspectRatioPreset;
+    readonly megapixelTier?: MegapixelTier;
     readonly width: string;
     readonly height: string;
     readonly steps: string;
@@ -289,6 +439,7 @@ export interface IdeogramFormDraft {
     readonly negativePrompt: string;
     readonly apiStyleType: IdeogramApiStyleType;
     readonly imageWeight: string;
+    readonly snapback?: SnapbackConfig;
   };
   readonly caption: {
     readonly highLevelDescription: string;
@@ -316,7 +467,6 @@ export interface IdeogramFormDraft {
 
 /**
  * Validated generation envelope sent outside the JSON prompt caption.
- * Local DiffusionBear receives only { model, prompt, width, height, steps, seed? }.
  */
 export interface ValidatedGenerationEnvelope {
   readonly model: string;
@@ -325,6 +475,8 @@ export interface ValidatedGenerationEnvelope {
   readonly steps: number;
   readonly seed?: number;
   readonly magicPrompt: false;
+  readonly megapixelTier?: MegapixelTier;
+  readonly snapback?: SnapbackConfig;
   readonly extendedApi: {
     readonly aspectPreset: AspectRatioPreset;
     readonly renderingSpeed: IdeogramRenderingSpeed;
@@ -374,11 +526,28 @@ export interface DiffusionBearModelInfo {
   readonly supportsMagicPrompt: boolean;
 }
 
+export interface ComfyUiCapabilityStatus {
+  readonly reachable: boolean;
+  readonly baseUrl: string;
+  readonly hasIdeogram4Scheduler: boolean;
+  readonly hasReferenceMultiLatent: boolean;
+  readonly hasSnapbackNode: boolean;
+  readonly hasMagicPromptNode: boolean;
+  readonly hasMagicPromptLora: boolean;
+  readonly diffusionModels: readonly string[];
+  readonly textEncoders: readonly string[];
+  readonly vaes: readonly string[];
+  readonly loras: readonly string[];
+  readonly missingAssets: readonly string[];
+}
+
 export interface DiffusionBearModelsStatus {
   readonly reachable: boolean;
   readonly baseUrl: string;
   readonly recommendedModel: string;
   readonly models: readonly DiffusionBearModelInfo[];
+  readonly activeBackend?: 'comfyui' | 'diffusionbear';
+  readonly comfyUi?: ComfyUiCapabilityStatus;
   readonly ideogramApiConfigured?: boolean;
   readonly error?: string;
 }
@@ -410,7 +579,9 @@ export interface IdeogramIntrospectionPackage {
   readonly height: number;
   readonly steps: number;
   readonly operation: IdeogramOperation;
-  readonly sourceProvider?: 'diffusionbear' | 'ideogram-api';
+  readonly sourceProvider?: 'comfyui' | 'diffusionbear' | 'ideogram-api';
+  readonly referenceSourceIds?: readonly string[];
+  readonly snapbackUsed?: boolean;
   readonly styleBranch?: StyleBranch;
   readonly stats: PromptBudgetStats;
   readonly prettyPrompt: string;

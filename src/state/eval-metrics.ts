@@ -1,0 +1,845 @@
+/**
+ * Core evaluation domain types, unbiased `pass@k` / `pass^k` statistical estimators,
+ * Winner/Loser strategy ranking, and the seeded Ideogram 4.6 Dev + ComfyUI + Pro UX suite catalog.
+ *
+ * Strictly SSR-safe: zero browser or Node filesystem globals.
+ */
+import type { IdeogramBBox, MegapixelTier } from '../schema/ideogram-types.js';
+
+export type EvalStimulusMode =
+  | 'static-json'
+  | 'compiler-edit'
+  | 'comfy-magic-prompt'
+  | 'ollama-qwen4';
+
+export type EvalTopology =
+  | 'single-quality'
+  | 'before-after-edit'
+  | 'multi-turn-edit'
+  | 'strategy-shootout';
+
+export type EvalBatchMode = 'preflight-only' | 'vram-two-phase' | 'progressive-k' | 'cache-resume';
+
+export type EvalSeedPolicy = 'canonical-bank' | 'random';
+
+export type EvalRunPresetId = 'smoke' | 'standard' | 'deep' | 'custom';
+
+export interface EvalRunConfig {
+  readonly presetId: EvalRunPresetId;
+  readonly trialsN: number;
+  readonly targetK: number;
+  readonly seedPolicy: EvalSeedPolicy;
+  readonly batchMode: EvalBatchMode;
+  readonly megapixelTier: MegapixelTier;
+}
+
+export const CANONICAL_SEED_BANK: readonly number[] = Object.freeze([
+  1104, 4208, 8821, 9407, 15319, 21943, 30491, 44109, 58217, 73103,
+]);
+
+export const EVAL_RUN_PRESETS: readonly {
+  readonly id: Exclude<EvalRunPresetId, 'custom'>;
+  readonly label: string;
+  readonly trialsN: number;
+  readonly targetK: number;
+  readonly seedPolicy: EvalSeedPolicy;
+}[] = Object.freeze([
+  { id: 'smoke', label: 'Smoke (n=1, k=1)', trialsN: 1, targetK: 1, seedPolicy: 'canonical-bank' },
+  {
+    id: 'standard',
+    label: 'Standard (n=3, k=3)',
+    trialsN: 3,
+    targetK: 3,
+    seedPolicy: 'canonical-bank',
+  },
+  { id: 'deep', label: 'Deep (n=5, k=3)', trialsN: 5, targetK: 3, seedPolicy: 'random' },
+]);
+
+export interface EvalStrategySpec {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly stimulus: EvalStimulusMode;
+  readonly usesSnapback?: boolean;
+  readonly usesBBoxMask?: boolean;
+  readonly usesReferenceMultiLatent?: boolean;
+  readonly usesMagicPromptLora?: boolean;
+  readonly targetElementCount?: number;
+  readonly samplePromptJson?: string;
+}
+
+export interface EvalCaseSpec {
+  readonly id: string;
+  readonly suiteId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly topology: EvalTopology;
+  readonly targetAssertions: readonly string[];
+  readonly strategies: readonly EvalStrategySpec[];
+  readonly referenceBBoxes?: readonly IdeogramBBox[];
+}
+
+export interface EvalSuiteSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly category: 'core' | 'comfyui' | 'pro-ux';
+  readonly summary: string;
+  readonly cases: readonly EvalCaseSpec[];
+}
+
+export interface EvalPixelAuditMetrics {
+  readonly width: number;
+  readonly height: number;
+  readonly meanLuminance: number;
+  readonly deepShadowLt40Pct: number;
+  readonly highlightGt200Pct: number;
+  readonly globalPaletteHitPct: number | null;
+  readonly perBBoxHitPct: readonly number[];
+  readonly outsideBBoxPsnrDb?: number | null;
+  readonly outsideBBoxMeanAbsDiff?: number | null;
+  readonly insideBBoxMeanAbsDiff?: number | null;
+}
+
+export interface EvalTrialRecord {
+  readonly id: string;
+  readonly runId: string;
+  readonly suiteId: string;
+  readonly caseId: string;
+  readonly strategyId: string;
+  readonly trialIndex: number;
+  readonly seed: number;
+  readonly stimulus: EvalStimulusMode;
+  readonly status: 'passed' | 'failed' | 'preflight-only' | 'error';
+  readonly schemaValid: boolean;
+  readonly coherencyConflictCount: number;
+  readonly compactChars: number;
+  readonly estimatedTokens: number;
+  readonly durationMs: number;
+  readonly cacheHit: boolean;
+  readonly compositeScore: number; // 0..100
+  readonly compiledPrompt: string;
+  readonly imageUrl?: string;
+  readonly diskImagePath?: string;
+  readonly pixelAudit?: EvalPixelAuditMetrics | null;
+  readonly humanVote?: 'pass' | 'fail' | null;
+  readonly error?: string | null;
+  readonly completedAt: string;
+}
+
+export type EvalVerdictBadge = 'winner' | 'loser' | 'regression' | 'neutral';
+
+export interface EvalStrategySummary {
+  readonly suiteId: string;
+  readonly caseId: string;
+  readonly strategyId: string;
+  readonly strategyLabel: string;
+  readonly stimulus: EvalStimulusMode;
+  readonly trialsN: number;
+  readonly passedC: number;
+  readonly targetK: number;
+  readonly passAt1: number;
+  readonly passAtK: number;
+  readonly passPowK: number;
+  readonly avgCompositeScore: number;
+  readonly avgCompactChars: number;
+  readonly avgDurationMs: number;
+  readonly deltaPassPowKVsBaseline: number | null;
+  readonly verdict: EvalVerdictBadge;
+}
+
+export interface EvalRunRecord {
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly completedAt?: string;
+  readonly status: 'running' | 'paused' | 'completed' | 'cancelled';
+  readonly suiteIds: readonly string[];
+  readonly config: EvalRunConfig;
+  readonly modelLabel: string;
+  readonly trials: readonly EvalTrialRecord[];
+  readonly summaries: readonly EvalStrategySummary[];
+  readonly persistedToDisk?: boolean;
+  readonly diskPath?: string;
+}
+
+export interface EvalSuiteBaseline {
+  readonly suiteId: string;
+  readonly pinnedAt: string;
+  readonly sourceRunId: string;
+  readonly strategyPassPowK: Readonly<Record<string, number>>;
+  readonly strategyComposite: Readonly<Record<string, number>>;
+}
+
+/**
+ * Unbiased combinatorial estimator for pass@k:
+ *   pass@k = 1 - C(n - c, k) / C(n, k)
+ * Uses an overflow-safe iterative product over i = 0..k-1.
+ */
+export function computePassAtK(n: number, c: number, k: number): number {
+  if (n <= 0 || k <= 0) return 0;
+  const clampedC = Math.max(0, Math.min(n, Math.floor(c)));
+  const effK = Math.max(1, Math.min(n, Math.floor(k)));
+  if (clampedC === 0) return 0;
+  if (n - clampedC < effK) return 1;
+
+  let failProb = 1;
+  for (let i = 0; i < effK; i += 1) {
+    failProb *= (n - clampedC - i) / (n - i);
+  }
+  return Math.max(0, Math.min(1, 1 - failProb));
+}
+
+/**
+ * Consistency estimator for pass^k:
+ *   pass^k = (c / n)^k
+ * Measures consecutive single-shot edit reliability (e.g., Canvas Pro direct manipulation).
+ */
+export function computePassPowK(n: number, c: number, k: number): number {
+  if (n <= 0 || k <= 0) return 0;
+  const clampedC = Math.max(0, Math.min(n, Math.floor(c)));
+  const rate = clampedC / n;
+  return Math.max(0, Math.min(1, rate ** Math.max(1, Math.floor(k))));
+}
+
+/**
+ * Computes per-strategy reliability summaries (`pass@1`, `pass@k`, `pass^k`) and assigns
+ * explicit Winner / Loser / Regression badges across competing strategies in each case.
+ */
+export function summarizeEvalTrials(
+  trials: readonly EvalTrialRecord[],
+  targetK: number,
+  suites: readonly EvalSuiteSpec[],
+  baselines?: Readonly<Record<string, EvalSuiteBaseline>>,
+): EvalStrategySummary[] {
+  const strategyLookup = new Map<string, EvalStrategySpec>();
+  for (const suite of suites) {
+    for (const c of suite.cases) {
+      for (const s of c.strategies) {
+        strategyLookup.set(`${suite.id}::${c.id}::${s.id}`, s);
+      }
+    }
+  }
+
+  const groups = new Map<string, EvalTrialRecord[]>();
+  for (const t of trials) {
+    const key = `${t.suiteId}::${t.caseId}::${t.strategyId}`;
+    const list = groups.get(key) ?? [];
+    list.push(t);
+    groups.set(key, list);
+  }
+
+  const rawSummaries: Array<Omit<EvalStrategySummary, 'verdict'>> = [];
+  for (const [key, group] of groups.entries()) {
+    const first = group[0]!;
+    const spec = strategyLookup.get(key);
+    const n = group.length;
+    const c = group.filter((t) => t.status === 'passed' || t.status === 'preflight-only').length;
+    const effK = Math.max(1, Math.min(n, targetK));
+    const passAt1 = computePassAtK(n, c, 1);
+    const passAtK = computePassAtK(n, c, effK);
+    const passPowK = computePassPowK(n, c, effK);
+    const avgCompositeScore = group.reduce((sum, t) => sum + t.compositeScore, 0) / Math.max(1, n);
+    const avgCompactChars = Math.round(
+      group.reduce((sum, t) => sum + t.compactChars, 0) / Math.max(1, n),
+    );
+    const avgDurationMs = Math.round(
+      group.reduce((sum, t) => sum + t.durationMs, 0) / Math.max(1, n),
+    );
+
+    const baseline = baselines?.[first.suiteId];
+    const baselineKey = `${first.caseId}::${first.strategyId}`;
+    const basePassPowK = baseline?.strategyPassPowK[baselineKey];
+    const deltaPassPowKVsBaseline =
+      typeof basePassPowK === 'number' ? passPowK - basePassPowK : null;
+
+    rawSummaries.push({
+      suiteId: first.suiteId,
+      caseId: first.caseId,
+      strategyId: first.strategyId,
+      strategyLabel: spec?.label ?? first.strategyId,
+      stimulus: spec?.stimulus ?? first.stimulus,
+      trialsN: n,
+      passedC: c,
+      targetK: effK,
+      passAt1,
+      passAtK,
+      passPowK,
+      avgCompositeScore,
+      avgCompactChars,
+      avgDurationMs,
+      deltaPassPowKVsBaseline,
+    });
+  }
+
+  // Group by caseId to declare Winner & Loser within each shootout
+  const byCase = new Map<string, Array<Omit<EvalStrategySummary, 'verdict'>>>();
+  for (const item of rawSummaries) {
+    const caseKey = `${item.suiteId}::${item.caseId}`;
+    const list = byCase.get(caseKey) ?? [];
+    list.push(item);
+    byCase.set(caseKey, list);
+  }
+
+  const finalSummaries: EvalStrategySummary[] = [];
+  for (const group of byCase.values()) {
+    const sorted = [...group].sort((a, b) => {
+      if (b.passPowK !== a.passPowK) return b.passPowK - a.passPowK;
+      return b.avgCompositeScore - a.avgCompositeScore;
+    });
+    const best = sorted[0];
+    const worst = sorted[sorted.length - 1];
+
+    for (const item of group) {
+      let verdict: EvalVerdictBadge = 'neutral';
+      if (item.deltaPassPowKVsBaseline !== null && item.deltaPassPowKVsBaseline <= -0.1) {
+        verdict = 'regression';
+      } else if (group.length > 1 && best && worst && best.strategyId !== worst.strategyId) {
+        const bestScore = best.passPowK * 100 + best.avgCompositeScore;
+        const worstScore = worst.passPowK * 100 + worst.avgCompositeScore;
+        if (item.strategyId === best.strategyId && bestScore - worstScore >= 3) {
+          verdict = 'winner';
+        } else if (item.strategyId === worst.strategyId && bestScore - worstScore >= 3) {
+          verdict = 'loser';
+        }
+      } else if (item.passPowK >= 0.85 && item.avgCompositeScore >= 80) {
+        verdict = 'winner';
+      } else if (item.passPowK < 0.5) {
+        verdict = 'loser';
+      }
+      finalSummaries.push({ ...item, verdict });
+    }
+  }
+
+  return finalSummaries;
+}
+
+/**
+ * Deterministic content hash (FNV-1a 32-bit hex) for content-addressed render caching.
+ */
+export function computeTrialCacheKey(parts: {
+  readonly model: string;
+  readonly prompt: string;
+  readonly width: number;
+  readonly height: number;
+  readonly steps: number;
+  readonly seed: number;
+  readonly strategyId: string;
+}): string {
+  const input = JSON.stringify(parts);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `eval_${hash.toString(16).padStart(8, '0')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Seeded Evaluation Suites (6 Requested Core + 4 ComfyUI / Pro UX Suites)
+// ---------------------------------------------------------------------------
+
+const CERAMICS_GOLDEN_JSON = JSON.stringify({
+  high_level_description:
+    'Three-quarter 35mm documentary photograph of a sunlit ceramicist workbench with a stoneware carafe and dripper cone beside a linen towel.',
+  style_description: {
+    aesthetics:
+      'Tactile craft editorial realism, natural stoneware grain, subtle 35mm film texture.',
+    lighting: 'Directional morning window light from camera-left with defined cast shadows.',
+    photo: '35mm color negative film, 50mm f/1.8 lens, crisp foreground focus with soft bokeh.',
+    medium: 'photograph',
+    color_palette: ['#1B1613', '#4A382B', '#9E7B5B', '#D9C7B2', '#F4EFE6', '#3A5A40'],
+  },
+  compositional_deconstruction: {
+    background:
+      'Quiet limewashed ceramics studio with softly blurred wooden shelves and a raw oak workbench.',
+    elements: [
+      {
+        type: 'obj',
+        bbox: [290, 210, 840, 535],
+        desc: 'Wheel-thrown speckled buff stoneware pour-over carafe with satin sage-ash glaze collar.',
+        color_palette: ['#D9C7B2', '#3A5A40', '#4A382B'],
+      },
+      {
+        type: 'obj',
+        bbox: [460, 565, 825, 795],
+        desc: 'Fluted matte raw-clay V60 ceramic coffee dripper cone resting on a stoneware saucer.',
+        color_palette: ['#9E7B5B', '#D9C7B2', '#1B1613'],
+      },
+    ],
+  },
+});
+
+const DIVE_BAR_GOLDEN_JSON = JSON.stringify({
+  high_level_description:
+    'Low-key 35mm three-quarter photograph inside a wood-paneled dive bar: two friends sit on the left customer side of a dark counter with two pint glasses while a bartender stands behind brass taps.',
+  style_description: {
+    aesthetics:
+      'Gritty nocturnal 35mm documentary realism, warm amber tungsten glow, heavy shadows.',
+    lighting:
+      'Low-key overhead amber pendant pool with deep unlit barroom corners and red neon spill.',
+    photo: '35mm Kodak Vision3 500T film, 35mm f/1.4 lens, shallow depth of field.',
+    medium: 'photograph',
+    color_palette: ['#0E0907', '#1F140E', '#6B3A1E', '#D98B2B', '#E63946', '#F2E8D5'],
+  },
+  compositional_deconstruction: {
+    background:
+      'Dimly lit wood-paneled neighborhood bar interior with backlit bottle shelves and a warm red neon sign reading "COLD BEER" on the upper-right wall.',
+    elements: [
+      {
+        type: 'obj',
+        bbox: [180, 70, 940, 480],
+        desc: 'Two friends in worn denim and wool jackets seated side-by-side on the left customer side of the counter, laughing over two half-full amber pint glasses.',
+        color_palette: ['#1F140E', '#6B3A1E', '#D98B2B'],
+      },
+      {
+        type: 'text',
+        bbox: [90, 670, 230, 930],
+        text: 'COLD BEER',
+        desc: 'Glowing crimson neon tube sign reading "COLD BEER" mounted on the dark wood wall.',
+        color_palette: ['#E63946', '#0E0907'],
+      },
+    ],
+  },
+});
+
+export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
+  {
+    id: 'prompt-quality',
+    title: '1. Single JSON Prompt → Quality Image',
+    category: 'core',
+    summary:
+      'Validates baseline Ideogram 4.6 Dev adherence across 3/4 geometry, countable props, low-key shadow floors, and verbatim typography at 1 MP vs. 2 MP.',
+    cases: [
+      {
+        id: 'ceramics-editorial',
+        suiteId: 'prompt-quality',
+        title: 'Ceramics Workbench (1 MP vs. 2 MP Crisp Detail)',
+        description: 'Checks palette hit-%, spatial bbox placement, and material texture fidelity.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Carafe sits inside [290,210,840,535]',
+          'Dripper cone sits inside [460,565,825,795]',
+          'Palette hit >= 45% within #D9C7B2/#3A5A40/#9E7B5B',
+        ],
+        referenceBBoxes: [
+          [290, 210, 840, 535],
+          [460, 565, 825, 795],
+        ],
+        strategies: [
+          {
+            id: 'static-1mp',
+            label: 'Static Golden JSON (1 MP)',
+            description: '1024×1024 verbatim JSON caption, no Magic Prompt LoRA.',
+            stimulus: 'static-json',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'static-2mp',
+            label: 'Static Golden JSON (2 MP)',
+            description: '1408×1408 2 MP ComfyUI recommended resolution for crisp texture & type.',
+            stimulus: 'static-json',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+      {
+        id: 'dive-bar-lowkey-type',
+        suiteId: 'prompt-quality',
+        title: 'Low-Key Dive Bar + Verbatim Neon Copy',
+        description:
+          'Tests dark shadow-floor hexes (#0E0907) and exact "COLD BEER" text rendering.',
+        topology: 'single-quality',
+        targetAssertions: [
+          'Mean luminance < 90/255 (true low-key)',
+          'Sign reads verbatim "COLD BEER"',
+          'Both friends on left customer side of counter',
+        ],
+        referenceBBoxes: [
+          [180, 70, 940, 480],
+          [90, 670, 230, 930],
+        ],
+        strategies: [
+          {
+            id: 'dive-bar-golden',
+            label: 'Golden Low-Key JSON',
+            description: 'Anchored with #0E0907 shadow floor and single-ownership prop clauses.',
+            stimulus: 'static-json',
+            samplePromptJson: DIVE_BAR_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'element-scaling',
+    title: '2. LLM Scaling Elements (0 → N)',
+    category: 'core',
+    summary:
+      'Measures schema survival, <= 6,200 char budget, bbox IoU collisions, and visual quality as Ollama qwen4:latest scales a scene from 0 to 18 elements.',
+    cases: [
+      {
+        id: 'scale-0-to-18',
+        suiteId: 'element-scaling',
+        title: 'Element Density Sweep (N = 0, 3, 6, 12, 18)',
+        description:
+          'Finds the empirical knee where adding more elements degrades adherence or budget.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Valid sequential JSON grammar',
+          'Compact chars <= 6,200 (~2,048 tokens)',
+          'Zero bbox overlap collisions > 0.65 IoU',
+        ],
+        strategies: [
+          {
+            id: 'scale-n0',
+            label: 'N = 0 Elements (Narrative Only)',
+            description: 'Pure high_level_description + background with empty elements array.',
+            stimulus: 'ollama-qwen4',
+            targetElementCount: 0,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'scale-n3',
+            label: 'N = 3 Elements (Focused)',
+            description: '3 primary spatial elements with non-overlapping bboxes.',
+            stimulus: 'ollama-qwen4',
+            targetElementCount: 3,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'scale-n6',
+            label: 'N = 6 Elements (Balanced)',
+            description: '6 elements mixing subjects and typographic labels.',
+            stimulus: 'ollama-qwen4',
+            targetElementCount: 6,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'scale-n12',
+            label: 'N = 12 Elements (Dense Poster)',
+            description: '12 elements stressing encoder token budget and bbox separation.',
+            stimulus: 'ollama-qwen4',
+            targetElementCount: 12,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'palette-and-refs',
+    title: '3. Color Palette & Image Reference Consumption',
+    category: 'core',
+    summary:
+      'Compares global hexes, hierarchical per-element hexes, extracted image palettes, and native ComfyUI ReferenceMultiLatent style conditioning.',
+    cases: [
+      {
+        id: 'palette-conditioning-shootout',
+        suiteId: 'palette-and-refs',
+        title: 'Global vs. Hierarchical vs. ReferenceMultiLatent',
+        description: 'Measures target color accuracy without causing unintended scene bleed.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Global palette hit >= 50%',
+          'Per-element accent colors stay localized to their bbox',
+        ],
+        strategies: [
+          {
+            id: 'global-palette-only',
+            label: 'Global Palette Only',
+            description: '6 uppercase #RRGGBB hexes in style_description.color_palette only.',
+            stimulus: 'compiler-edit',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'hierarchical-palette',
+            label: 'Hierarchical (Global + 3 Element Hexes)',
+            description: 'Shadow/highlight anchors globally + 2–3 localized hexes per element.',
+            stimulus: 'compiler-edit',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'comfy-ref-latent-hybrid',
+            label: 'ComfyUI ReferenceMultiLatent + Palette',
+            description: 'Native style reference latent paired with uppercase #RRGGBB anchors.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'global-as-element-ref',
+    title: '4. Global References Mimicking Element References',
+    category: 'core',
+    summary:
+      'Tests binding a reference image (image 2) into one target [y_min, x_min, y_max, x_max] box without bleeding style or color into the rest of image 1.',
+    cases: [
+      {
+        id: 'localized-product-insertion',
+        suiteId: 'global-as-element-ref',
+        title: 'Place Reference Prop (image 2) Into Target Box of image 1',
+        description:
+          'Compares positional instruction_caption alone vs. BBox-Masked Ideogram46Snapback.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Prop from image 2 appears inside target bbox',
+          'Outside-bbox PSNR >= 38 dB (zero bleed)',
+        ],
+        referenceBBoxes: [[460, 565, 825, 795]],
+        strategies: [
+          {
+            id: 'positional-only',
+            label: 'Positional instruction_caption Only',
+            description: 'ReferenceMultiLatent(image 1, image 2) with positional wording only.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            samplePromptJson: JSON.stringify({
+              instruction_caption: {
+                high_level_instruction:
+                  'Place the speckled ceramic mug from image 2 onto the right side of the oak workbench in image 1.',
+                content_change_instructions: [
+                  {
+                    type: 'object_add',
+                    desc: 'Add the speckled ceramic mug from image 2 to the lower-right foreground of image 1.',
+                  },
+                ],
+                content_that_stay_the_same: [
+                  {
+                    type: 'preserve',
+                    desc: 'Keep the carafe, linen cloth, and limewashed studio wall from image 1 unchanged.',
+                  },
+                ],
+                style_change_instructions: [],
+                style_that_stay_the_same: [
+                  {
+                    type: 'style_reference',
+                    desc: 'Preserve the morning window lighting and 35mm film grain of image 1.',
+                  },
+                ],
+              },
+            }),
+          },
+          {
+            id: 'snapback-bbox-mask',
+            label: 'ReferenceMultiLatent + Snapback(BBox Mask)',
+            description:
+              'Clamps untouched pixels outside [460,565,825,795] strictly to image 1 via Ideogram46Snapback.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            usesSnapback: true,
+            usesBBoxMask: true,
+            samplePromptJson: JSON.stringify({
+              instruction_caption: {
+                high_level_instruction:
+                  'Place the speckled ceramic mug from image 2 inside the lower-right workbench area of image 1 while preserving all other pixels.',
+                content_change_instructions: [
+                  {
+                    type: 'object_add',
+                    desc: 'Place the speckled ceramic mug from image 2 in the lower-right counter area of image 1.',
+                  },
+                ],
+                content_that_stay_the_same: [
+                  {
+                    type: 'preserve',
+                    desc: 'Everything else in image 1 remains completely unchanged.',
+                  },
+                ],
+                style_change_instructions: [],
+                style_that_stay_the_same: [
+                  {
+                    type: 'style_reference',
+                    desc: 'Match the raking directional light and shadows of image 1.',
+                  },
+                ],
+              },
+            }),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'norm-remove-element',
+    title: '5. Normalization After Removing / Muting Element',
+    category: 'core',
+    summary:
+      'Measures ghost resurrection rate and untouched-scene preservation after deleting or muting a hero prop across raw removal, ledger scrub, qwen4 normalize, and ComfyUI Snapback edit.',
+    cases: [
+      {
+        id: 'remove-dripper-cone',
+        suiteId: 'norm-remove-element',
+        title: 'Remove Hero Prop Without Ghost Residue',
+        description: 'Compares 4 removal/normalization strategies on the same baseline prompt.',
+        topology: 'before-after-edit',
+        targetAssertions: [
+          'Removed element absent from high_level_description & background',
+          'Zero ghost object inside removed bbox',
+          'Remaining elements keep exact positions',
+        ],
+        referenceBBoxes: [[460, 565, 825, 795]],
+        strategies: [
+          {
+            id: 'raw-array-delete',
+            label: 'Raw Array Removal (Baseline Control)',
+            description: 'Deletes element from elements[] without scrubbing narrative mentions.',
+            stimulus: 'compiler-edit',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'ollama-normalize-remove',
+            label: 'Ollama qwen4 Normalize + Locked Seed',
+            description:
+              'Runs /api/ollama/normalize to scrub lingering mentions before T2I re-render.',
+            stimulus: 'ollama-qwen4',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'comfy-snapback-remove',
+            label: 'ComfyUI object_remove + Snapback(BBox Mask)',
+            description: 'Uses ReferenceMultiLatent(image 1) + masked Ideogram46Snapback.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            usesSnapback: true,
+            usesBBoxMask: true,
+            samplePromptJson: JSON.stringify({
+              instruction_caption: {
+                high_level_instruction:
+                  'Remove the fluted clay coffee dripper cone and saucer from the right side of image 1, revealing clean raw oak wood.',
+                content_change_instructions: [
+                  {
+                    type: 'object_remove',
+                    desc: 'Remove the fluted clay V60 dripper cone and saucer from image 1 and fill naturally with oak workbench grain.',
+                  },
+                ],
+                content_that_stay_the_same: [
+                  {
+                    type: 'preserve',
+                    desc: 'Keep the stoneware carafe on the left, linen towel, and sunlit background wall of image 1 identical.',
+                  },
+                ],
+                style_change_instructions: [],
+                style_that_stay_the_same: [
+                  {
+                    type: 'style_reference',
+                    desc: 'Maintain exact lighting and 35mm film grain of image 1.',
+                  },
+                ],
+              },
+            }),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'norm-edit-overall',
+    title: '6. Normalization After Editing Overall Prompt / Concept',
+    category: 'core',
+    summary:
+      'Tests whether rewriting the overarching Concept (e.g., sunlit morning → moody midnight neon) cleanly propagates lighting, palettes, and style branch while keeping bboxes valid.',
+    cases: [
+      {
+        id: 'day-to-midnight-rewrite',
+        suiteId: 'norm-edit-overall',
+        title: 'Concept Shift: Sunlit Morning → Moody Midnight Neon',
+        description: 'Compares Ollama qwen4 JSON normalization vs. ComfyUI Magic Prompt LoRA edit.',
+        topology: 'before-after-edit',
+        targetAssertions: [
+          'Lighting & palette shift to nocturnal shadow floor (< 85 mean luminance)',
+          'All element bboxes stay valid and preserved',
+        ],
+        strategies: [
+          {
+            id: 'ollama-overall-norm',
+            label: 'Ollama qwen4 Full JSON Normalize',
+            description:
+              'Propagates nocturnal lighting and dark hexes across style_description and elements.',
+            stimulus: 'ollama-qwen4',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+          {
+            id: 'comfy-magic-prompt-edit',
+            label: 'ComfyUI Ideogram46MagicPrompt LoRA (Vision)',
+            description:
+              'Visually inspects image 1 and drafts a style_transfer instruction_caption.',
+            stimulus: 'comfy-magic-prompt',
+            usesReferenceMultiLatent: true,
+            usesMagicPromptLora: true,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'comfy-snapback-multiturn',
+    title: '7. ComfyUI Multi-Turn Snapback Stability (Turns 1 → 5)',
+    category: 'comfyui',
+    summary:
+      'Proves untouched face/background pixels stay crisp (> 40 dB PSNR) across 5 sequential edits with Ideogram46Snapback vs. no-Snapback baseline.',
+    cases: [
+      {
+        id: 'five-turn-poster-chain',
+        suiteId: 'comfy-snapback-multiturn',
+        title: '5-Turn Sequential Edit Drift Benchmark',
+        description: 'Tracks cumulative outside-bbox drift across 5 stacked edits.',
+        topology: 'multi-turn-edit',
+        targetAssertions: ['Turn 5 outside-bbox PSNR >= 40 dB', 'Zero skin/background color shift'],
+        strategies: [
+          {
+            id: 'no-snapback',
+            label: 'No Snapback (Raw VAE Re-Encode)',
+            description: '5 sequential ReferenceMultiLatent passes without Ideogram46Snapback.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            usesSnapback: false,
+            samplePromptJson: DIVE_BAR_GOLDEN_JSON,
+          },
+          {
+            id: 'snapback-default',
+            label: 'Ideogram46Snapback (15 / 8 / 60)',
+            description: 'Official ComfyUI Snapback defaults with shade_match enabled.',
+            stimulus: 'compiler-edit',
+            usesReferenceMultiLatent: true,
+            usesSnapback: true,
+            samplePromptJson: DIVE_BAR_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pro-ux-abstraction',
+    title: '8. Pro Minimalist UX Self-Healing & Zero-Tax Parity',
+    category: 'pro-ux',
+    summary:
+      'Verifies that Canvas Pro & Boards Pro silently self-heal conflicting actions with 0 warnings and match hand-tuned expert API JSON within <= 5% pass^3.',
+    cases: [
+      {
+        id: 'pro-silent-self-heal',
+        suiteId: 'pro-ux-abstraction',
+        title: 'Messy Pro Edit Sequence → Zero Coherency Conflicts',
+        description:
+          'Tests typing "35mm photo" → clicking Risograph Print Look → Muting a hero Idea without manual JSON repair.',
+        topology: 'single-quality',
+        targetAssertions: [
+          'Compiled JSON passes strict sequential schema validation',
+          'Zero photo/art_style mutual-exclusivity conflicts',
+          'Muted Idea removed from compiled elements[]',
+        ],
+        strategies: [
+          {
+            id: 'abstract-scene-compiler',
+            label: 'AbstractScene Silent Compiler',
+            description:
+              'Runs compileAbstractSceneToDraft with automatic branch & mute resolution.',
+            stimulus: 'compiler-edit',
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+]);

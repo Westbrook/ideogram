@@ -6,8 +6,9 @@ import type {
   IdeogramUploadedFileMeta,
   InstructionChangeType,
   InstructionEntryFormDraft,
+  SnapbackConfig,
 } from '../../schema/ideogram-types.js';
-import { IDEOGRAM_OPERATIONS } from '../../schema/ideogram-types.js';
+import { DEFAULT_SNAPBACK_CONFIG, IDEOGRAM_OPERATIONS } from '../../schema/ideogram-types.js';
 import type { InstructionListKey } from '../../state/ideogram-store.js';
 import { observeAcceptedChange, observeLiveDraftInput } from '../change-events.js';
 
@@ -36,13 +37,25 @@ export interface InstructionSectionCallbacks {
     files: readonly File[],
   ) => void;
   readonly onMaskFileChange: (file: IdeogramUploadedFileMeta | null) => void;
+  readonly onSnapbackChange?: (patch: Partial<SnapbackConfig>) => void;
 }
 
 const CHANGE_TYPE_OPTIONS: readonly { value: InstructionChangeType; label: string }[] = [
   { value: 'object_replace', label: 'Object Replace' },
   { value: 'object_add', label: 'Object Add' },
   { value: 'object_remove', label: 'Object Remove' },
+  { value: 'object_reference:object_same', label: 'Object Ref (Keep Same)' },
+  { value: 'object_reference:object_modify', label: 'Object Ref (Modify)' },
+  { value: 'character_reference:character_same', label: 'Character Ref (Keep Same)' },
+  { value: 'character_reference:character_modify', label: 'Character Ref (Modify)' },
   { value: 'text_replace', label: 'Text Replace' },
+  { value: 'text_reference:text_modify', label: 'Text Ref (Modify)' },
+  { value: 'text_reference:text_same', label: 'Text Ref (Keep Same)' },
+  { value: 'background_variation', label: 'Background Variation' },
+  { value: 'background_reference', label: 'Background Ref' },
+  { value: 'style_transfer', label: 'Style Transfer' },
+  { value: 'style_reference', label: 'Style Ref' },
+  { value: 'color_palette', label: 'Color Palette' },
   { value: 'style_change', label: 'Style Change' },
   { value: 'preserve', label: 'Preserve' },
 ];
@@ -209,8 +222,15 @@ export function renderMediaAttachmentsSection(
     }
   };
 
+  const snapback = draft.generation.snapback ?? DEFAULT_SNAPBACK_CONFIG;
+
   const body = html`
     <div class="section-grid">
+      <p class="helper-note" style="margin:0;">
+        References are passed positionally to ComfyUI <code>ReferenceMultiLatent</code>:
+        <strong>image 1</strong> is the base image being edited; <strong>image 2..N</strong> supply
+        supplemental subjects, products, or style references.
+      </p>
       <div class="field-row-2 prop-grid-auto">
         <en-file-upload
           id="field-reference-images"
@@ -225,7 +245,7 @@ export function renderMediaAttachmentsSection(
               (files) => handleSlotChange('referenceImages', files),
             )}
         >
-          <span slot="label">Reference Images</span>
+          <span slot="label">Reference Images (image 1..N)</span>
           <span slot="description">PNG, JPEG, or WebP up to 10&nbsp;MB each.</span>
         </en-file-upload>
 
@@ -242,10 +262,53 @@ export function renderMediaAttachmentsSection(
                 callbacks.onMaskFileChange(files[0] ? (toUploadedMeta(files)[0] ?? null) : null),
             )}
         >
-          <span slot="label">Inpaint Mask (Optional)</span>
-          <span slot="description">Single mask image matching source dimensions.</span>
+          <span slot="label">Snapback Region Mask (Optional)</span>
+          <span slot="description">White regions keep edits; black regions restore image 1 verbatim.</span>
         </en-file-upload>
       </div>
+
+      ${
+        draft.operation === 'edit'
+          ? html`
+            <input type="hidden" name="snapback_present" value="1" />
+            <input
+              type="hidden"
+              name="snapback_enabled"
+              value=${snapback.enabled ? 'true' : 'false'}
+            />
+            <input type="hidden" name="snapback_threshold" value=${String(snapback.changeThreshold)} />
+            <input type="hidden" name="snapback_blur" value=${String(snapback.blur)} />
+            <input type="hidden" name="snapback_feather" value=${String(snapback.feather)} />
+            <input type="hidden" name="snapback_shade_match_present" value="1" />
+            <input
+              type="hidden"
+              name="snapback_shade_match"
+              value=${snapback.shadeMatch ? 'true' : 'false'}
+            />
+            <input type="hidden" name="snapback_mask_source" value=${snapback.maskSource} />
+            <div
+              style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;padding:0.65rem 0.75rem;border-radius:8px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));"
+            >
+              <en-switch
+                id="field-snapback-enabled"
+                size="small"
+                ?checked=${snapback.enabled}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { checked: boolean }) => host.checked,
+                    (checked) => callbacks.onSnapbackChange?.({ enabled: checked }),
+                  )}
+              >
+                Snapback Pixel Preservation (Zero-Drift Multi-Turn Edits)
+              </en-switch>
+              <en-badge variant=${snapback.enabled ? 'success' : 'neutral'}>
+                Threshold ${snapback.changeThreshold} · Feather ${snapback.feather}px · Shade Match ${snapback.shadeMatch ? 'On' : 'Off'}
+              </en-badge>
+            </div>
+          `
+          : nothing
+      }
 
       <en-accordion id="extended-media-accordion">
         <en-accordion-item value="style-and-character-refs">

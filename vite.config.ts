@@ -27,6 +27,9 @@ const SSR_PAGE_PATHS = new Set<string>([
   '/generations',
   '/generations/',
   '/generations.html',
+  '/evals',
+  '/evals/',
+  '/evals.html',
 ]);
 
 function ideogramNetlifyEmulationPlugin(): Plugin {
@@ -55,6 +58,7 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
             generationsClientScriptSrc: '/src/client/generations-main.ts',
             canvasProClientScriptSrc: '/src/client/canvas-pro-main.ts',
             boardsProClientScriptSrc: '/src/client/boards-pro-main.ts',
+            evalsClientScriptSrc: '/src/client/evals-main.ts',
           });
           const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173');
           const webRes = await handler(webReq);
@@ -91,6 +95,7 @@ export default defineConfig({
         generations: resolve(import.meta.dirname, 'generations.html'),
         canvasPro: resolve(import.meta.dirname, 'canvas-pro.html'),
         boardsPro: resolve(import.meta.dirname, 'boards-pro.html'),
+        evals: resolve(import.meta.dirname, 'evals.html'),
       },
     },
   },

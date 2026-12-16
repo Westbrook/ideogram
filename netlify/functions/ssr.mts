@@ -22,6 +22,8 @@ async function getHandler() {
         canvasProExtraHeadTags: assets.canvasProExtraHeadTags,
         boardsProClientScriptSrc: assets.boardsProClientScriptSrc,
         boardsProExtraHeadTags: assets.boardsProExtraHeadTags,
+        evalsClientScriptSrc: assets.evalsClientScriptSrc,
+        evalsExtraHeadTags: assets.evalsExtraHeadTags,
       });
     })();
   }
@@ -48,5 +50,7 @@ export const config: Config = {
     '/elements.html',
     '/generations',
     '/generations.html',
+    '/evals',
+    '/evals.html',
   ],
 };

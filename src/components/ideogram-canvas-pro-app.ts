@@ -37,10 +37,10 @@ import {
   listSharedPaletteItems,
   listStoredGenerations,
   loadActiveCanvasSession,
-  saveActiveCanvasSession,
-  saveSharedPaletteItem,
   type SharedPaletteItem,
   type StylePaletteAssetItem,
+  saveActiveCanvasSession,
+  saveSharedPaletteItem,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
 
@@ -50,6 +50,7 @@ export class IdeogramCanvasProApp extends LitElement {
     ideaPaletteOpen: { state: true },
     ideaPalettePinned: { state: true },
     peeling: { state: true },
+    refineWithSnapback: { state: true },
     toastMessage: { state: true },
     boardSyncState: { state: true },
   };
@@ -58,6 +59,7 @@ export class IdeogramCanvasProApp extends LitElement {
   declare ideaPaletteOpen: boolean;
   declare ideaPalettePinned: boolean;
   declare peeling: boolean;
+  declare refineWithSnapback: boolean;
   declare toastMessage: string | null;
   declare boardSyncState: BoardLinkSyncState;
 
@@ -75,6 +77,7 @@ export class IdeogramCanvasProApp extends LitElement {
     this.ideaPaletteOpen = false;
     this.ideaPalettePinned = false;
     this.peeling = false;
+    this.refineWithSnapback = false;
     this.toastMessage = null;
     this.boardSyncState = 'synced';
   }
@@ -451,7 +454,90 @@ export class IdeogramCanvasProApp extends LitElement {
     this.#store.setError(null);
 
     try {
-      const formData = serializeDraftToFormData(snap.draft);
+      let draftToSubmit = snap.draft;
+      let refFiles: File[] = [];
+
+      if (this.refineWithSnapback && snap.activeTake?.imageUrl) {
+        try {
+          const imgRes = await fetch(snap.activeTake.imageUrl);
+          if (imgRes.ok) {
+            const blob = await imgRes.blob();
+            if (blob.size > 0) {
+              refFiles = [
+                new File([blob], `${snap.activeTake.id}.png`, {
+                  type: blob.type || 'image/png',
+                }),
+              ];
+              const selectedIdea = snap.selectedIdeaId
+                ? snap.scene.ideas.find((i) => i.id === snap.selectedIdeaId)
+                : null;
+              const changeDesc = selectedIdea
+                ? selectedIdea.kind === 'copy'
+                  ? `Update the text in image 1 to read "${selectedIdea.copyText ?? selectedIdea.label}" (${selectedIdea.description || 'matching the layout'}).`
+                  : `Modify the ${selectedIdea.label} region in image 1: ${selectedIdea.description || selectedIdea.label}.`
+                : `Apply the requested refinement to image 1: ${snap.scene.concept}.`;
+              draftToSubmit = {
+                ...snap.draft,
+                operation: 'edit',
+                generation: {
+                  ...snap.draft.generation,
+                  snapback: {
+                    enabled: true,
+                    changeThreshold: 15,
+                    blur: 8,
+                    feather: 60,
+                    shadeMatch: true,
+                    maskSource: selectedIdea ? 'selected-bboxes' : 'auto',
+                  },
+                },
+                instruction: {
+                  highLevelInstruction: changeDesc,
+                  contentChanges: [
+                    {
+                      id: 'pro-refine-1',
+                      type:
+                        selectedIdea?.kind === 'copy'
+                          ? 'text_reference:text_modify'
+                          : 'object_reference:object_modify',
+                      desc: changeDesc,
+                    },
+                  ],
+                  contentPreserved: [
+                    {
+                      id: 'pro-preserve-1',
+                      type: 'preserve',
+                      desc: 'Keep every untouched subject, background detail, lighting, and framing from image 1 identical.',
+                    },
+                  ],
+                  styleChanges: [],
+                  stylePreserved: [
+                    {
+                      id: 'pro-style-preserve-1',
+                      type: 'style_reference',
+                      desc: 'Preserve the visual look, texture, and palette of image 1 outside the edited region.',
+                    },
+                  ],
+                },
+              };
+            }
+          }
+        } catch {
+          // Fall back to fresh T2I take if image fetch fails
+        }
+      }
+
+      const formData = serializeDraftToFormData(draftToSubmit, {
+        ...(refFiles.length > 0
+          ? {
+              files: {
+                referenceImages: refFiles,
+                maskImage: null,
+                styleReferenceImages: [],
+                characterReferenceImages: [],
+              },
+            }
+          : {}),
+      });
 
       const res = await fetch('/api/generate', {
         method: 'POST',
@@ -490,18 +576,13 @@ export class IdeogramCanvasProApp extends LitElement {
         throw new Error('Render timed out before returning an image.');
       }
 
-      const stored = await archiveGenerationToStorage(
-        finalPkg,
-        snap.draft,
-        'canvas',
-        {
-          surface: 'canvas',
-          ...(this.#boardLink ? this.#boardLink.provenance : {}),
-          paletteItemsUsed: [],
-          colorsUsed: extractDraftColors(snap.draft),
-          paletteColorsUsed: [...snap.draft.caption.colorPalette],
-        },
-      );
+      const stored = await archiveGenerationToStorage(finalPkg, snap.draft, 'canvas', {
+        surface: 'canvas',
+        ...(this.#boardLink ? this.#boardLink.provenance : {}),
+        paletteItemsUsed: [],
+        colorsUsed: extractDraftColors(snap.draft),
+        paletteColorsUsed: [...snap.draft.caption.colorPalette],
+      });
 
       this.#store.prependTake({
         id: stored.id,
@@ -587,7 +668,9 @@ export class IdeogramCanvasProApp extends LitElement {
 
   protected override render(): TemplateResult {
     const snap = this.#store.snapshot.get();
-    const savedStyles = snap.paletteItems.filter((i): i is StylePaletteAssetItem => i.kind === 'style');
+    const savedStyles = snap.paletteItems.filter(
+      (i): i is StylePaletteAssetItem => i.kind === 'style',
+    );
     const savedPalettes = snap.paletteItems.filter((i) => i.kind === 'color-palette');
     const savedBackgrounds = snap.paletteItems.filter((i) => i.kind === 'background');
 
@@ -656,6 +739,22 @@ export class IdeogramCanvasProApp extends LitElement {
             </en-button>
           </en-button-group>
 
+          ${
+            snap.activeTake
+              ? html`
+                <en-toggle-button
+                  id="canvas-pro-refine-toggle"
+                  size="small"
+                  ?pressed=${this.refineWithSnapback}
+                  @en-change=${() => {
+                    this.refineWithSnapback = !this.refineWithSnapback;
+                  }}
+                >
+                  ${this.refineWithSnapback ? 'Refine: Snapback On' : 'Fresh Take'}
+                </en-toggle-button>
+              `
+              : nothing
+          }
           <en-button
             id="canvas-pro-overflow-btn"
             size="small"

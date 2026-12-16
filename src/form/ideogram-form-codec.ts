@@ -9,9 +9,16 @@ import type {
   IdeogramUploadedFileMeta,
   InstructionChangeType,
   InstructionEntryFormDraft,
+  MegapixelTier,
+  SnapbackConfig,
+  SnapbackMaskSource,
   StyleBranch,
 } from '../schema/ideogram-types.js';
-import { ASPECT_RATIO_PRESETS, IDEOGRAM_OPERATIONS } from '../schema/ideogram-types.js';
+import {
+  ASPECT_RATIO_PRESETS,
+  DEFAULT_SNAPBACK_CONFIG,
+  IDEOGRAM_OPERATIONS,
+} from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
 
 export interface ParsedIdeogramFormSubmission {
@@ -43,7 +50,18 @@ const VALID_INSTRUCTION_TYPES = new Set<string>([
   'object_replace',
   'object_add',
   'object_remove',
+  'object_reference:object_same',
+  'object_reference:object_modify',
+  'character_reference:character_same',
+  'character_reference:character_modify',
   'text_replace',
+  'text_reference:text_modify',
+  'text_reference:text_same',
+  'background_variation',
+  'background_reference',
+  'style_transfer',
+  'style_reference',
+  'color_palette',
   'style_change',
   'preserve',
 ]);
@@ -426,9 +444,56 @@ export function parseIdeogramFormData(formData: FormData): ParsedIdeogramFormSub
     ? (rawApiStyle as IdeogramApiStyleType)
     : 'AUTO';
 
+  const rawTier = readString(formData, 'megapixel_tier', '').trim().toLowerCase();
+  const megapixelTier: MegapixelTier | undefined =
+    rawTier === '1mp' || rawTier === '2mp' || rawTier === '4mp' ? rawTier : undefined;
+
+  const hasSnapbackFields =
+    formData.has('snapback_enabled') ||
+    formData.has('snapback_present') ||
+    formData.has('snapback_threshold');
+  let snapback: SnapbackConfig | undefined;
+  if (hasSnapbackFields) {
+    const enabled = parseBooleanField(
+      formData,
+      'snapback_enabled',
+      'snapback_present',
+      DEFAULT_SNAPBACK_CONFIG.enabled,
+    );
+    const parseNum = (key: string, fallback: number): number => {
+      const parsed = Number.parseFloat(readString(formData, key, ''));
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    const rawMaskSource = readString(formData, 'snapback_mask_source', '').trim();
+    const maskSource: SnapbackMaskSource =
+      rawMaskSource === 'selected-bboxes' || rawMaskSource === 'uploaded-mask'
+        ? rawMaskSource
+        : 'auto';
+    snapback = Object.freeze({
+      enabled,
+      changeThreshold: Math.max(
+        0,
+        Math.min(255, parseNum('snapback_threshold', DEFAULT_SNAPBACK_CONFIG.changeThreshold)),
+      ),
+      blur: Math.max(0, Math.min(64, parseNum('snapback_blur', DEFAULT_SNAPBACK_CONFIG.blur))),
+      feather: Math.max(
+        0,
+        Math.min(512, parseNum('snapback_feather', DEFAULT_SNAPBACK_CONFIG.feather)),
+      ),
+      shadeMatch: parseBooleanField(
+        formData,
+        'snapback_shade_match',
+        'snapback_shade_match_present',
+        DEFAULT_SNAPBACK_CONFIG.shadeMatch,
+      ),
+      maskSource,
+    });
+  }
+
   const generation: IdeogramFormDraft['generation'] = Object.freeze({
     model,
     aspectPreset,
+    ...(megapixelTier ? { megapixelTier } : {}),
     width,
     height,
     steps,
@@ -439,10 +504,11 @@ export function parseIdeogramFormData(formData: FormData): ParsedIdeogramFormSub
     negativePrompt: readString(formData, 'negative_prompt', ''),
     apiStyleType,
     imageWeight: readString(formData, 'image_weight', '').trim(),
+    ...(snapback ? { snapback } : {}),
   });
 
   const referenceImages = extractFiles(formData, 'reference_images');
-  const maskFiles = extractFiles(formData, 'mask');
+  const maskFiles = [...extractFiles(formData, 'mask'), ...extractFiles(formData, 'mask_image')];
   const maskImage = maskFiles[0] ?? null;
   const styleReferenceImages = extractFiles(formData, 'style_reference_images');
   const characterReferenceImages = extractFiles(formData, 'character_reference_images');
@@ -564,6 +630,23 @@ export function serializeDraftToFormData(
   fd.set('negative_prompt', draft.generation.negativePrompt);
   fd.set('style_type', draft.generation.apiStyleType);
   fd.set('image_weight', draft.generation.imageWeight);
+  if (draft.generation.megapixelTier) {
+    fd.set('megapixel_tier', draft.generation.megapixelTier);
+  }
+  if (draft.generation.snapback) {
+    fd.set('snapback_present', '1');
+    if (draft.generation.snapback.enabled) {
+      fd.set('snapback_enabled', 'true');
+    }
+    fd.set('snapback_threshold', String(draft.generation.snapback.changeThreshold));
+    fd.set('snapback_blur', String(draft.generation.snapback.blur));
+    fd.set('snapback_feather', String(draft.generation.snapback.feather));
+    fd.set('snapback_shade_match_present', '1');
+    if (draft.generation.snapback.shadeMatch) {
+      fd.set('snapback_shade_match', 'true');
+    }
+    fd.set('snapback_mask_source', draft.generation.snapback.maskSource);
+  }
 
   fd.set('high_level_description', draft.caption.highLevelDescription);
   fd.set('style_enabled_present', '1');

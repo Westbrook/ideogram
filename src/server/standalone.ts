@@ -63,6 +63,8 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
   readonly canvasProExtraHeadTags: string;
   readonly boardsProClientScriptSrc: string;
   readonly boardsProExtraHeadTags: string;
+  readonly evalsClientScriptSrc: string;
+  readonly evalsExtraHeadTags: string;
 }> {
   const candidates = [
     resolve(clientDistDir, '.vite/manifest.json'),
@@ -86,6 +88,7 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
         manifest['canvas-pro.html'] ?? manifest['src/client/canvas-pro-main.ts'];
       const boardsProEntry =
         manifest['boards-pro.html'] ?? manifest['src/client/boards-pro-main.ts'];
+      const evalsEntry = manifest['evals.html'] ?? manifest['src/client/evals-main.ts'];
 
       if (mainEntry) {
         return {
@@ -117,6 +120,8 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
           boardsProExtraHeadTags: boardsProEntry
             ? collectEntryCssLinks(manifest, boardsProEntry)
             : '',
+          evalsClientScriptSrc: evalsEntry ? `/${evalsEntry.file}` : '/src/client/evals-main.ts',
+          evalsExtraHeadTags: evalsEntry ? collectEntryCssLinks(manifest, evalsEntry) : '',
         };
       }
     } catch {
@@ -137,6 +142,8 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
     canvasProExtraHeadTags: '',
     boardsProClientScriptSrc: '/src/client/boards-pro-main.ts',
     boardsProExtraHeadTags: '',
+    evalsClientScriptSrc: '/src/client/evals-main.ts',
+    evalsExtraHeadTags: '',
   };
 }
 
@@ -167,6 +174,9 @@ const SSR_HTML_PATHS = new Set<string>([
   '/generations',
   '/generations/',
   '/generations.html',
+  '/evals',
+  '/evals/',
+  '/evals.html',
 ]);
 
 export async function startIdeogramNodeServer(config?: StandaloneServerConfig): Promise<{
@@ -194,6 +204,8 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
     canvasProExtraHeadTags: config?.canvasProExtraHeadTags ?? assets.canvasProExtraHeadTags,
     boardsProClientScriptSrc: config?.boardsProClientScriptSrc ?? assets.boardsProClientScriptSrc,
     boardsProExtraHeadTags: config?.boardsProExtraHeadTags ?? assets.boardsProExtraHeadTags,
+    evalsClientScriptSrc: config?.evalsClientScriptSrc ?? assets.evalsClientScriptSrc,
+    evalsExtraHeadTags: config?.evalsExtraHeadTags ?? assets.evalsExtraHeadTags,
   });
 
   const host = config?.host ?? '127.0.0.1';

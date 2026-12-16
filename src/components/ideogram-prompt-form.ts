@@ -982,10 +982,18 @@ export class IdeogramPromptForm extends LitElement {
     const isBusy = runState.phase === 'submitting' || runState.phase === 'polling';
     const currentOp =
       IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation) ?? DEFAULT_IDEOGRAM_OPERATION;
+    const isComfyBackend = modelsStatus.activeBackend !== 'diffusionbear';
+    const runsLive = isComfyBackend
+      ? currentOp.localComfyUiSupport === 'full'
+      : currentOp.localDiffusionBearSupport === 'full';
     const primaryLabel = isBusy
       ? 'Generating Image…'
-      : currentOp.localDiffusionBearSupport === 'full'
-        ? 'Generate Image'
+      : runsLive
+        ? draft.operation === 'edit'
+          ? 'Run Precise Edit'
+          : draft.operation === 'remix'
+            ? 'Compose References'
+            : 'Generate Image'
         : 'Compile & Validate API Form Payload';
 
     const advisories = analyzePromptCoherency(draft, this.coherencyLedger);
@@ -1243,6 +1251,7 @@ export class IdeogramPromptForm extends LitElement {
           onOperationChange: (op) => this.#store.setOperation(op),
           onModelChange: (model) => this.#store.setModel(model),
           onAspectPresetChange: (preset) => this.#store.setAspectPreset(preset),
+          onMegapixelTierChange: (tier) => this.#store.setMegapixelTier(tier),
           onDimensionsChange: (w, h) => this.#store.setDimensions(w, h),
           onStepsChange: (steps) => this.#store.setSteps(steps),
           onSeedChange: (seed) => this.#store.setSeed(seed),
@@ -1261,6 +1270,7 @@ export class IdeogramPromptForm extends LitElement {
           },
           onFilesChange: (slot, files) => this.#store.setAttachmentFiles(slot, files),
           onMaskFileChange: (file) => this.#store.setMaskFile(file),
+          onSnapbackChange: (patch) => this.#store.setSnapback(patch),
         })}
 
         ${

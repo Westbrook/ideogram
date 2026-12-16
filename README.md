@@ -83,38 +83,44 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DIFFUSIONBEAR_BASE_URL` | `http://127.0.0.1:8001` | Base URL for the DiffusionBear HTTP API (configurable for tunnels or remote hosts). |
-| `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token (`dbk_...`) when DiffusionBear remote/API-key mode is enabled. |
-| `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID sent as `model` (leave blank to auto-detect an installed `ideogram-4.6` model). |
+| `LOCAL_IMAGE_BACKEND` | `comfyui` | Active local execution engine: `comfyui` (default, ComfyUI ≥ 0.48.0 with `ideogram-ai/Ideogram-4.6-dev-Comfy`) or `diffusionbear` (temporary fallback). |
+| `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | Base URL for local or tunneled ComfyUI HTTP API. |
+| `COMFYUI_API_KEY` | *(empty)* | Optional Bearer token for authenticated ComfyUI tunnels. |
+| `COMFYUI_DIFFUSION_MODEL` | `ideogram_4.6_int8_convrot.safetensors` | Ideogram 4.6 Dev diffusion checkpoint (`int8_convrot` or `bf16`). |
+| `COMFYUI_TEXT_ENCODER` | `qwen3vl_8b_int8_convrot.safetensors` | Qwen3-VL-8B text encoder checkpoint paired with `ideogram4` CLIP type. |
+| `COMFYUI_VAE` | `flux2-vae.safetensors` | FLUX.2 VAE checkpoint required by `VAEDecode` and `ReferenceMultiLatent`. |
+| `COMFYUI_MAGIC_PROMPT_LORA` | `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` | Official Magic Prompt LoRA for vision-aware `Ideogram46MagicPrompt` rewriting. |
+| `DIFFUSIONBEAR_BASE_URL` | `http://127.0.0.1:8001` | Temporary legacy DiffusionBear fallback URL (only used when `LOCAL_IMAGE_BACKEND=diffusionbear`). |
+| `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token for legacy DiffusionBear fallback. |
+| `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID for legacy DiffusionBear fallback. |
 | `IDEOGRAM_OUTPUT_DIR` | *(empty)* | Optional writable local directory where `.png`, `.prompt.json`, and `.meta.json` sidecars are saved. |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Base URL for local or tunneled Ollama HTTP APIs. |
 | `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, Magic Items/Text, and Multi-Artboard Remixing. |
 | `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used for prompt-placeholder equivalence and semantic artboard search. |
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
-| `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of `edit`, `remix`, `reframe`, `upscale`, and `describe` operations (including hosted Netlify Functions). When unset, extended operations validate and return a ready-to-export request payload. |
+| `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of cloud-only operations (`reframe`, `upscale`, `describe`). |
 | `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |
 | `PORT` | `4321` | Listening port for `npm start`. |
 
 ## HTTP & Form Endpoints
 
 - `GET /` — Server-rendered Form Studio HTML document with Declarative Shadow DOM and `@en-reve/tokens/default.css`.
-- `GET /canvas` — Server-rendered single-window WebGPU Canvas Design Studio HTML document with Declarative Shadow DOM, cohesive active-session persistence across refreshes, and toggleable canvas labels (`L`) / preview text (`G`).
-- `GET /boards` — Server-rendered single-window Multi-Document Canvas Studio HTML document with Shared Asset Palette, AI Remix, System 1 search, and batch generation.
-- `GET /generations` — Server-rendered Standalone Generations Gallery displaying all generations across Form, Canvas, and Multi-Canvas surfaces with expandable provenance & palette metadata.
-- `GET /api/models` — Discovers installed models on the configured DiffusionBear endpoint and reports whether server-side `IDEOGRAM_API_KEY` execution is configured (`ideogramApiConfigured`).
-- `GET /api/ollama/status` — Checks Ollama reachability and installed `qwen4:latest` / `d1-omni:2b` models.
-- `POST /api/ollama/similarity` — Evaluates prompt equivalence between a previous generation and the current draft via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic structural fallback.
-- `POST /api/ollama/search-artboards` — Evaluates semantic relevance of artboards on a Multi-Canvas board against a natural-language or hex-color query via Ollama `d1-omni:2b` (`POST /v1/systemone`) with deterministic multi-field fallback.
-- `POST /api/ollama/remix-artboard` — Remixes one or multiple artboards via Ollama `qwen4:latest` (`POST /api/chat`), preserving all subjects, text, and style while moving/resizing bounding boxes and normalizing spatial phrasing into a new artboard.
-- `POST /api/ollama/normalize` — Normalizes interrelated Ideogram 4.6 Dev JSON fields via Ollama `qwen4:latest` (`POST /api/chat`) and validates sequential grammar compliance (also triggered proactively in the background for one-click Accept/Dismiss proposals).
-- `POST /api/ollama/resolve-issues` — Resolves one or all blocking Ideogram 4.6 Dev validation errors via Ollama `qwen4:latest` by expanding existing prompt context.
-- `POST /api/ollama/expand-prompt` — Expands a short natural-language idea (`Start from Prompt`) into a validated Ideogram 4.6 Dev structured JSON draft with positioned boxes.
-- `POST /api/ollama/magic-element` — Generates a Magic Item (`obj`) or Magic Text (`text`) element via Ollama `qwen4:latest`, deriving size/position on 1-click or honoring a dragged canvas `bbox` (with offline deterministic local fallback).
-- `POST /api/ollama/sync-typography` — Translates visual typography controls (font family, size, bold/italic/caps/underline, alignment, tracking, and surface finish) into natural-language Ideogram 4.6 Dev typography prompting in `element.desc` via Ollama `qwen4:latest`.
-- `POST /api/validate` — Validates a `multipart/form-data`, `application/x-www-form-urlencoded`, or JSON prompt submission against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
-- `POST /api/generate` — Accepts a form-based generation request (`multipart/form-data` or `application/x-www-form-urlencoded`) with real hydrated reference image bytes, validates the structured caption, submits `Create` (`generate`) jobs to DiffusionBear (`POST /api/generate`), and either executes extended operations (`edit`, `remix`, `reframe`, `upscale`, `describe`) directly against the Ideogram API when `IDEOGRAM_API_KEY` is configured or compiles a ready-to-export validated request (`status: "compiled"`).
-- `GET /api/jobs/:jobId` — Polls DiffusionBear job progress (`step`, `steps`, `etaSeconds`) and completion metadata (`imageId`, `seed`).
-- `GET /api/images/:imageId/file` — Streams generated PNG bytes from DiffusionBear or the server-side Ideogram API image proxy cache.
+- `GET /canvas` — Server-rendered single-window WebGPU Canvas Design Studio HTML document.
+- `GET /boards` — Server-rendered single-window Multi-Document Canvas Studio HTML document.
+- `GET /canvas-pro` — Server-rendered minimalist Canvas Pro studio with Refine (Snapback) mode.
+- `GET /boards-pro` — Server-rendered minimalist Boards Pro tabletop.
+- `GET /elements` (alias `GET /generations`) — Server-rendered Elements & Generations Hub.
+- `GET /evals` — Standalone Prompt & Abstraction Evaluation Workbench (`pass@k` / `pass^k`, Winner/Loser `<en-chart>` analytics, 4 ComfyUI batch modes, `evals-results/` persistence with Git LFS PNG tracking, intentionally unlinked from studio nav while linking outbound to all 6 studio pages).
+- `GET /api/models` — Discovers ComfyUI 0.48+ nodes (`Ideogram4Scheduler`, `ReferenceMultiLatent`, `Ideogram46Snapback`, `Ideogram46MagicPrompt`) and installed Ideogram 4.6 weights (or legacy DiffusionBear models when configured).
+- `POST /api/comfy/magic-prompt` — Runs ComfyUI's vision-aware `Ideogram46MagicPrompt` LoRA node standalone (with optional `reference_images`) to draft structured JSON or `instruction_caption` prompts.
+- `GET /api/evals/runs` & `POST /api/evals/runs` — Reads and writes structured evaluation runs & trial PNGs to `evals-results/`.
+- `POST /api/evals/baselines/:suiteId` — Pins a suite's `pass^k` and composite baseline to `evals-results/baselines/<suiteId>.baseline.json`.
+- `POST /api/evals/audit` — Pure-TypeScript PNG decoder & spatial/palette/Snapback outside-bbox PSNR pixel auditor.
+- `GET /api/ollama/status`, `POST /api/ollama/*` — Ollama `qwen4:latest` & `d1-omni:2b` endpoints.
+- `POST /api/validate` — Validates structured JSON captions against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
+- `POST /api/generate` — Executes `generate` (T2I), `edit` (Multi-Ref + `Ideogram46Snapback` + optional BBox mask), and `remix` (Multi-Ref Compose) locally on ComfyUI 0.48+.
+- `GET /api/jobs/:jobId` — Polls ComfyUI `/history` & `/queue` (or legacy DiffusionBear) job status.
+- `GET /api/images/:imageId/file` — Streams generated PNG bytes from ComfyUI `/view`, DiffusionBear, or the Ideogram API proxy cache.
 
 ### Example CLI Form Submission
 

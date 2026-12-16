@@ -5,9 +5,11 @@ import type {
   DiffusionBearModelsStatus,
   IdeogramFormDraft,
   IdeogramOperation,
+  MegapixelTier,
 } from '../../schema/ideogram-types.js';
 import {
   ASPECT_RATIO_PRESETS,
+  COMFYUI_SUPPORTED_OPERATIONS,
   DEFAULT_IDEOGRAM_OPERATION,
   IDEOGRAM_OPERATIONS,
 } from '../../schema/ideogram-types.js';
@@ -17,6 +19,7 @@ export interface GenerationSectionCallbacks {
   readonly onOperationChange: (op: IdeogramOperation) => void;
   readonly onModelChange: (model: string) => void;
   readonly onAspectPresetChange: (preset: AspectRatioPreset) => void;
+  readonly onMegapixelTierChange?: (tier: MegapixelTier) => void;
   readonly onDimensionsChange: (width: string, height: string) => void;
   readonly onStepsChange: (steps: string) => void;
   readonly onSeedChange: (seed: string) => void;
@@ -42,14 +45,17 @@ export function renderGenerationSection(
   const bare = options?.bare ?? false;
   const currentOp =
     IDEOGRAM_OPERATIONS.find((item) => item.id === draft.operation) ?? DEFAULT_IDEOGRAM_OPERATION;
+  const isComfyBackend = modelsStatus.activeBackend !== 'diffusionbear';
 
   const modelChoices =
     modelsStatus.models.length > 0
       ? modelsStatus.models
       : [
           {
-            id: 'ideogram-4.6-dev-fp8',
-            label: 'Ideogram 4.6 Dev Q4 8.7B',
+            id: isComfyBackend ? 'ideogram_4.6_int8_convrot.safetensors' : 'ideogram-4.6-dev-fp8',
+            label: isComfyBackend
+              ? 'Ideogram 4.6 Dev (ComfyUI int8 convrot)'
+              : 'Ideogram 4.6 Dev Q4 8.7B',
             installed: true,
             defaultSteps: 12,
             maxSteps: 48,
@@ -63,17 +69,21 @@ export function renderGenerationSection(
   const hasCurrentModel = modelChoices.some((m) => m.id === draft.generation.model);
 
   const runsLive =
-    currentOp.localDiffusionBearSupport === 'full' || Boolean(modelsStatus.ideogramApiConfigured);
+    (isComfyBackend
+      ? currentOp.localComfyUiSupport === 'full'
+      : currentOp.localDiffusionBearSupport === 'full') ||
+    Boolean(modelsStatus.ideogramApiConfigured);
 
   const statusBadge = html`
     <en-badge variant=${runsLive ? 'success' : 'accent'}>
-      ${runsLive ? 'Direct generation' : 'Export only'}
+      ${runsLive ? (isComfyBackend ? 'ComfyUI local' : 'Direct generation') : 'Export only'}
     </en-badge>
   `;
 
   const parsedSteps = Number.parseInt(draft.generation.steps, 10);
   const qualityPresetValue =
     parsedSteps === 8 ? '8' : parsedSteps === 12 ? '12' : parsedSteps === 24 ? '24' : '';
+  const activeTier: MegapixelTier = draft.generation.megapixelTier ?? '1mp';
   const hasLockedComposition = draft.generation.seed.trim().length > 0;
 
   const body = html`
@@ -89,17 +99,36 @@ export function renderGenerationSection(
             `
             : nothing
         }
-        <input type="hidden" name="operation" value="generate" />
         <div class="field-row-2 prop-grid-selects">
           ${keyed(
             formRevision,
             html`
               <en-select
+                id="field-operation"
+                name="operation"
+                label="Workflow Mode"
+                value=${draft.operation}
+                description="ComfyUI Ideogram 4.6 runs Create, Precise Edit (Snapback), and Multi-Ref Compose locally."
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => callbacks.onOperationChange(val as IdeogramOperation),
+                  )}
+              >
+                ${COMFYUI_SUPPORTED_OPERATIONS.map(
+                  (op) => html`
+                    <en-select-option value=${op.id}>${op.label}</en-select-option>
+                  `,
+                )}
+              </en-select>
+
+              <en-select
                 id="field-generation-model"
                 name="model"
                 label="Image Model"
                 value=${draft.generation.model}
-                description="Choose which installed model renders your image."
+                description="Choose which installed Ideogram 4.6 checkpoint renders your image."
                 @en-change=${(event: Event) =>
                   observeAcceptedChange(
                     event,
@@ -170,8 +199,8 @@ export function renderGenerationSection(
                       name="width"
                       label="Width (px)"
                       min="256"
-                      max="2048"
-                      step="64"
+                      max="4096"
+                      step="32"
                       required
                       value=${draft.generation.width}
                       decrement-label="Decrease image width"
@@ -193,8 +222,8 @@ export function renderGenerationSection(
                       name="height"
                       label="Height (px)"
                       min="256"
-                      max="2048"
-                      step="64"
+                      max="4096"
+                      step="32"
                       required
                       value=${draft.generation.height}
                       decrement-label="Decrease image height"
@@ -214,6 +243,32 @@ export function renderGenerationSection(
                   : html`
                     <input type="hidden" name="width" value=${draft.generation.width} />
                     <input type="hidden" name="height" value=${draft.generation.height} />
+                    <input type="hidden" name="megapixel_tier" value=${activeTier} />
+                    ${
+                      callbacks.onMegapixelTierChange
+                        ? html`
+                          <en-toggle-group
+                            id="field-megapixel-tier"
+                            joined
+                            size="small"
+                            label="Resolution Tier"
+                            .allowEmpty=${false}
+                            .items=${[
+                              { value: '1mp', label: '1 MP Fast' },
+                              { value: '2mp', label: '2 MP Crisp Type' },
+                              { value: '4mp', label: '4 MP Ultra' },
+                            ]}
+                            .value=${[activeTier]}
+                            @en-change=${(
+                              event: CustomEvent<{ readonly proposed?: readonly string[] }>,
+                            ) => {
+                              const next = event.detail?.proposed?.[0] as MegapixelTier | undefined;
+                              if (next) callbacks.onMegapixelTierChange?.(next);
+                            }}
+                          ></en-toggle-group>
+                        `
+                        : nothing
+                    }
                   `
               }
             </div>
