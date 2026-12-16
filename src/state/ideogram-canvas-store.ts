@@ -50,6 +50,7 @@ import {
   type ActiveCanvasSessionRecord,
   type CanvasUiPreferences,
   DEFAULT_CANVAS_UI_PREFERENCES,
+  saveCanvasUiPreferences,
   type InspectorDockOrientation,
   type LeftPanelDisclosureMode,
   type PersistedReferenceAssetMeta,
@@ -1197,6 +1198,7 @@ export class IdeogramCanvasStore {
       inspectorRightSplitPct: this.#inspectorRightSplitPct.get(),
       inspectorBottomSplitPct: this.#inspectorBottomSplitPct.get(),
       inspectorCollapsed: this.#inspectorCollapsed.get(),
+      inspectorTab: this.#inspectorTab.get(),
       debugUiEnabled: this.#debugUiEnabled.get(),
       referenceStripHeightPx: this.#referenceStripHeightPx.get(),
       showBBoxTags: this.#showBBoxTags.get(),
@@ -1218,6 +1220,13 @@ export class IdeogramCanvasStore {
     this.#inspectorRightSplitPct.set(prefs.inspectorRightSplitPct);
     this.#inspectorBottomSplitPct.set(prefs.inspectorBottomSplitPct);
     this.#inspectorCollapsed.set(prefs.inspectorCollapsed);
+    if (
+      prefs.inspectorTab === 'design' ||
+      prefs.inspectorTab === 'envelope' ||
+      prefs.inspectorTab === 'json'
+    ) {
+      this.#inspectorTab.set(prefs.inspectorTab);
+    }
     this.#debugUiEnabled.set(prefs.debugUiEnabled);
     if (
       typeof prefs.referenceStripHeightPx === 'number' &&
@@ -1654,6 +1663,7 @@ export class IdeogramCanvasStore {
     if (this.#inspectorCollapsed.get()) {
       this.#inspectorCollapsed.set(false);
     }
+    saveCanvasUiPreferences(this.getUiPreferences());
   }
 
   select(target: CanvasSelectionTarget): void {
@@ -1666,6 +1676,7 @@ export class IdeogramCanvasStore {
     if (this.#inspectorCollapsed.get()) {
       this.#inspectorCollapsed.set(false);
     }
+    saveCanvasUiPreferences(this.getUiPreferences());
   }
 
   selectLocation(location: CoherencyTargetLocation): void {

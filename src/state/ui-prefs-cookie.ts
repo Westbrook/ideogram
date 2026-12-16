@@ -43,6 +43,7 @@ interface CompactCookieWire {
     readonly ip?: number;
     readonly bp?: number;
     readonly ic?: 0 | 1;
+    readonly it?: 'design' | 'envelope' | 'json';
     readonly db?: 0 | 1;
     readonly rs?: number;
     readonly bt?: 0 | 1;
@@ -117,6 +118,11 @@ export function serializeUiPrefsCookieValue(state: UiPrefsCookieState): string {
         ? { bp: clampInt(c.inspectorBottomSplitPct, 32, 82) }
         : {}),
       ...(typeof c.inspectorCollapsed === 'boolean' ? { ic: c.inspectorCollapsed ? 1 : 0 } : {}),
+      ...(c.inspectorTab === 'design' ||
+      c.inspectorTab === 'envelope' ||
+      c.inspectorTab === 'json'
+        ? { it: c.inspectorTab }
+        : {}),
       ...(typeof c.debugUiEnabled === 'boolean' ? { db: c.debugUiEnabled ? 1 : 0 } : {}),
       ...(c.referenceStripHeightPx !== undefined
         ? { rs: clampInt(c.referenceStripHeightPx, 128, 380) }
@@ -186,6 +192,7 @@ export function parseUiPrefsCookieValue(rawValue: string | null | undefined): Ui
         inspectorRightSplitPct?: number;
         inspectorBottomSplitPct?: number;
         inspectorCollapsed?: boolean;
+        inspectorTab?: 'design' | 'envelope' | 'json';
         debugUiEnabled?: boolean;
         referenceStripHeightPx?: number;
         showBBoxTags?: boolean;
@@ -199,6 +206,7 @@ export function parseUiPrefsCookieValue(rawValue: string | null | undefined): Ui
       if (ip !== undefined) out.inspectorRightSplitPct = ip;
       if (bp !== undefined) out.inspectorBottomSplitPct = bp;
       if (c.ic === 0 || c.ic === 1) out.inspectorCollapsed = c.ic === 1;
+      if (c.it === 'design' || c.it === 'envelope' || c.it === 'json') out.inspectorTab = c.it;
       if (c.db === 0 || c.db === 1) out.debugUiEnabled = c.db === 1;
       if (rs !== undefined) out.referenceStripHeightPx = rs;
       if (c.bt === 0 || c.bt === 1) out.showBBoxTags = c.bt === 1;

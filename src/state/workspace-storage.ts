@@ -190,6 +190,7 @@ export interface CanvasUiPreferences {
   readonly inspectorRightSplitPct: number;
   readonly inspectorBottomSplitPct: number;
   readonly inspectorCollapsed: boolean;
+  readonly inspectorTab: 'design' | 'envelope' | 'json';
   readonly debugUiEnabled: boolean;
   readonly referenceStripHeightPx: number;
   readonly showBBoxTags: boolean;
@@ -206,6 +207,7 @@ export const DEFAULT_CANVAS_UI_PREFERENCES: CanvasUiPreferences = Object.freeze(
   inspectorRightSplitPct: 72,
   inspectorBottomSplitPct: 60,
   inspectorCollapsed: false,
+  inspectorTab: 'design',
   debugUiEnabled: false,
   referenceStripHeightPx: 184,
   showBBoxTags: true,
@@ -675,6 +677,12 @@ export function loadCanvasUiPreferences(): CanvasUiPreferences {
         typeof parsed.inspectorCollapsed === 'boolean'
           ? parsed.inspectorCollapsed
           : DEFAULT_CANVAS_UI_PREFERENCES.inspectorCollapsed,
+      inspectorTab:
+        parsed.inspectorTab === 'design' ||
+        parsed.inspectorTab === 'envelope' ||
+        parsed.inspectorTab === 'json'
+          ? parsed.inspectorTab
+          : DEFAULT_CANVAS_UI_PREFERENCES.inspectorTab,
       debugUiEnabled:
         typeof parsed.debugUiEnabled === 'boolean'
           ? parsed.debugUiEnabled

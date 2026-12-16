@@ -7,7 +7,6 @@ import {
   type CompiledApiEnvelopeRecord,
   type DiffusionBearModelsStatus,
   type GenerationJobStatusResponse,
-  IDEOGRAM_OPERATIONS,
   type IdeogramBBox,
   type IdeogramCaptionPayload,
   type IdeogramFormDraft,
@@ -68,6 +67,7 @@ import {
   savePromptToStorage,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
+import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
@@ -153,15 +153,6 @@ const WORKFLOW_OPERATION_LABELS: Readonly<Record<IdeogramOperation, string>> = O
   reframe: 'Reframe',
   upscale: 'Upscale',
   describe: 'Describe',
-});
-
-const WORKFLOW_OPERATION_OUTCOMES: Readonly<Record<IdeogramOperation, string>> = Object.freeze({
-  generate: 'Generate a brand-new image from your scene description, style, and canvas layout.',
-  edit: 'Change specific parts of a base image while keeping everything else intact.',
-  remix: 'Reimagine an existing image in a new style or layout while keeping its structure.',
-  reframe: 'Expand an existing image cleanly into a wider, taller, or new aspect ratio.',
-  upscale: 'Increase resolution and sharpen fine detail on an existing image.',
-  describe: 'Analyze an image to draft a starting scene description.',
 });
 
 const WORKFLOW_LIVE_CTA_LABELS: Readonly<Record<IdeogramOperation, string>> = Object.freeze({
@@ -1527,6 +1518,10 @@ export class IdeogramCanvasApp extends LitElement {
     this.#prefsHydrated = true;
     this.#store.hydrateUiPreferences(prefs);
     this.#syncPrepaintPanelVars(prefs);
+    updateUiPrefsCookieInBrowser({
+      appearance: prefs.appearance,
+      canvas: prefs,
+    });
     await this.#refreshWorkspaceStorage(true);
   }
 
@@ -3664,26 +3659,6 @@ export class IdeogramCanvasApp extends LitElement {
               <en-segmented-item value="art_style">Art &amp; Design</en-segmented-item>
             </en-segmented-control>
 
-            <en-select
-              id="new-gen-operation-select"
-              label="Workflow Mode"
-              value=${this.newGenOperation}
-              @en-change=${(ev: Event) =>
-                observeAcceptedChange(
-                  ev,
-                  (host: HTMLElement & { value: string }) => host.value,
-                  (val) => {
-                    this.newGenOperation = val as IdeogramOperation;
-                  },
-                )}
-            >
-              ${IDEOGRAM_OPERATIONS.map(
-                (op) => html`
-                  <en-select-option value=${op.id}>${op.label}</en-select-option>
-                `,
-              )}
-            </en-select>
-
             ${(() => {
               const parsedNewSteps = Number.parseInt(this.newGenSteps, 10);
               const newQualityPreset =
@@ -4856,7 +4831,6 @@ export class IdeogramCanvasApp extends LitElement {
 
     const activeOperation = studio.draft.operation;
     const ideogramApiConfigured = Boolean(studio.modelsStatus.ideogramApiConfigured);
-    const workflowModeLabel = WORKFLOW_OPERATION_LABELS[activeOperation];
     const generateCtaLabel = isBusy
       ? 'Generating…'
       : activeOperation === 'generate' || ideogramApiConfigured
@@ -5070,78 +5044,6 @@ export class IdeogramCanvasApp extends LitElement {
           </div>
 
           <en-button
-            id="workflow-mode-trigger"
-            class="mobile-hide-chrome"
-            variant="secondary"
-            size="small"
-          >
-            ${renderStudioIcon('sliders', { slot: 'prefix' })}
-            <span slot="label"><span class="desktop-only-chrome">Mode: </span>${workflowModeLabel}</span>
-            <en-icon slot="suffix" name="chevron-down" size="inherit"></en-icon>
-          </en-button>
-
-          <en-popover
-            id="workflow-mode-popover"
-            for="workflow-mode-trigger"
-            label="Choose What You Want to Do"
-            arrow
-          >
-            <div class="workflow-popover-list" data-testid="workflow-mode-popover-list">
-              ${IDEOGRAM_OPERATIONS.map((op) => {
-                const isActiveOp = activeOperation === op.id;
-                const runsLive = op.id === 'generate' || ideogramApiConfigured;
-                return html`
-                  <button
-                    type="button"
-                    id=${`workflow-switch-${op.id}`}
-                    class="workflow-option-row"
-                    data-active=${isActiveOp ? 'true' : 'false'}
-                    aria-pressed=${isActiveOp ? 'true' : 'false'}
-                    @click=${() => {
-                      if (op.id === 'edit' && snap.editDelta.totalEdits > 0) {
-                        this.#store.syncSpatialEditsToInstructionCaption({ switchToEdit: true });
-                      } else {
-                        this.#store.studioStore.setOperation(op.id);
-                      }
-                      this.#closeDrawer('workflow-mode-popover');
-                    }}
-                  >
-                    <span class="workflow-option-copy">
-                      <span class="workflow-option-title">
-                        ${WORKFLOW_OPERATION_LABELS[op.id]}
-                        ${
-                          runsLive
-                            ? nothing
-                            : html`<en-badge variant="neutral" style="margin-inline-start:0.35rem;">Export only</en-badge>`
-                        }
-                      </span>
-                      <span class="workflow-option-desc">
-                        ${WORKFLOW_OPERATION_OUTCOMES[op.id]}
-                      </span>
-                    </span>
-                    <span class="workflow-option-pill" aria-hidden="true">
-                      ${isActiveOp ? 'Active' : 'Use'}
-                    </span>
-                  </button>
-                `;
-              })}
-              ${
-                !ideogramApiConfigured
-                  ? html`
-                    <p
-                      class="workflow-option-desc"
-                      style="margin:0.35rem 0.25rem 0.1rem;font-size:0.7rem;"
-                      data-testid="workflow-export-only-hint"
-                    >
-                      Connect an Ideogram account key in settings to run Export only modes directly.
-                    </p>
-                  `
-                  : nothing
-              }
-            </div>
-          </en-popover>
-
-          <en-button
             id="canvas-generate-button"
             variant="primary"
             size="small"
@@ -5178,7 +5080,7 @@ export class IdeogramCanvasApp extends LitElement {
         class="workspace"
         data-left-mode=${leftPanelMode}
         style=${
-          this.#prefsHydrated
+          this.#prefsHydrated || Boolean(this.bootstrap?.initialUiPrefs)
             ? `--left-split-pct:${leftSplitPct}%;--inspector-right-pct:${inspectorRightSplitPct}%;--inspector-bottom-pct:${inspectorBottomSplitPct}%;`
             : ''
         }
