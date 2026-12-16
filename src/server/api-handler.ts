@@ -40,9 +40,12 @@ import {
 import {
   type RenderBoardsDocumentOptions,
   type RenderCanvasDocumentOptions,
+  type RenderCanvasProDocumentOptions,
   type RenderDocumentOptions,
   type RenderGenerationsDocumentOptions,
+  renderBoardsProHtmlDocument,
   renderBoardsStudioHtmlDocument,
+  renderCanvasProHtmlDocument,
   renderCanvasStudioHtmlDocument,
   renderGenerationsHtmlDocument,
   renderStudioHtmlDocument,
@@ -60,6 +63,10 @@ export interface IdeogramServerOptions {
   readonly boardsExtraHeadTags?: string;
   readonly generationsClientScriptSrc?: string;
   readonly generationsExtraHeadTags?: string;
+  readonly canvasProClientScriptSrc?: string;
+  readonly canvasProExtraHeadTags?: string;
+  readonly boardsProClientScriptSrc?: string;
+  readonly boardsProExtraHeadTags?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -180,6 +187,20 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       ...docOpts,
     });
 
+  const renderCanvasProDoc = (docOpts?: RenderCanvasProDocumentOptions): Promise<string> =>
+    renderCanvasProHtmlDocument({
+      clientScriptSrc: options?.canvasProClientScriptSrc,
+      extraHeadTags: options?.canvasProExtraHeadTags,
+      ...docOpts,
+    });
+
+  const renderBoardsProDoc = (docOpts?: RenderBoardsDocumentOptions): Promise<string> =>
+    renderBoardsProHtmlDocument({
+      clientScriptSrc: options?.boardsProClientScriptSrc,
+      extraHeadTags: options?.boardsProExtraHeadTags,
+      ...docOpts,
+    });
+
   return async function handleIdeogramRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -229,6 +250,47 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         ollamaClient.getStatus(800),
       ]);
       const html = await renderBoardsDoc({
+        initialAppearance: uiPrefsCookie.appearance,
+        bootstrap: {
+          modelsStatus,
+          ollamaStatus,
+          initialCanvasId: url.searchParams.get('canvasId') ?? undefined,
+          initialArtboardId: url.searchParams.get('artboardId') ?? undefined,
+          initialUiPrefs: uiPrefsCookie.boards,
+          initialZoom: uiPrefsCookie.boardsZoom,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
+    // 1c-pro. SSR Canvas Pro (`GET /canvas-pro`)
+    if (
+      method === 'GET' &&
+      (pathname === '/canvas-pro' || pathname === '/canvas-pro/' || pathname === '/canvas-pro.html')
+    ) {
+      const modelsStatus = await listModelsWithCapabilities(800);
+      const html = await renderCanvasProDoc({
+        initialAppearance: uiPrefsCookie.appearance,
+        bootstrap: {
+          modelsStatus,
+          initialGenerationId: url.searchParams.get('generationId') ?? undefined,
+          initialCanvasId: url.searchParams.get('canvasId') ?? undefined,
+          initialArtboardId: url.searchParams.get('artboardId') ?? undefined,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
+    // 1c-boards-pro. SSR Boards Pro (`GET /boards-pro`)
+    if (
+      method === 'GET' &&
+      (pathname === '/boards-pro' || pathname === '/boards-pro/' || pathname === '/boards-pro.html')
+    ) {
+      const [modelsStatus, ollamaStatus] = await Promise.all([
+        listModelsWithCapabilities(800),
+        ollamaClient.getStatus(800),
+      ]);
+      const html = await renderBoardsProDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,

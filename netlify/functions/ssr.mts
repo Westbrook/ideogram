@@ -18,6 +18,10 @@ async function getHandler() {
         boardsExtraHeadTags: assets.boardsExtraHeadTags,
         generationsClientScriptSrc: assets.generationsClientScriptSrc,
         generationsExtraHeadTags: assets.generationsExtraHeadTags,
+        canvasProClientScriptSrc: assets.canvasProClientScriptSrc,
+        canvasProExtraHeadTags: assets.canvasProExtraHeadTags,
+        boardsProClientScriptSrc: assets.boardsProClientScriptSrc,
+        boardsProExtraHeadTags: assets.boardsProExtraHeadTags,
       });
     })();
   }
@@ -36,6 +40,10 @@ export const config: Config = {
     '/canvas.html',
     '/boards',
     '/boards.html',
+    '/canvas-pro',
+    '/canvas-pro.html',
+    '/boards-pro',
+    '/boards-pro.html',
     '/elements',
     '/elements.html',
     '/generations',

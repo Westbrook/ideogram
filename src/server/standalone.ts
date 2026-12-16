@@ -59,6 +59,10 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
   readonly boardsExtraHeadTags: string;
   readonly generationsClientScriptSrc: string;
   readonly generationsExtraHeadTags: string;
+  readonly canvasProClientScriptSrc: string;
+  readonly canvasProExtraHeadTags: string;
+  readonly boardsProClientScriptSrc: string;
+  readonly boardsProExtraHeadTags: string;
 }> {
   const candidates = [
     resolve(clientDistDir, '.vite/manifest.json'),
@@ -78,6 +82,10 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
       const boardsEntry = manifest['boards.html'] ?? manifest['src/client/boards-main.ts'];
       const generationsEntry =
         manifest['generations.html'] ?? manifest['src/client/generations-main.ts'];
+      const canvasProEntry =
+        manifest['canvas-pro.html'] ?? manifest['src/client/canvas-pro-main.ts'];
+      const boardsProEntry =
+        manifest['boards-pro.html'] ?? manifest['src/client/boards-pro-main.ts'];
 
       if (mainEntry) {
         return {
@@ -97,6 +105,18 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
           generationsExtraHeadTags: generationsEntry
             ? collectEntryCssLinks(manifest, generationsEntry)
             : '',
+          canvasProClientScriptSrc: canvasProEntry
+            ? `/${canvasProEntry.file}`
+            : '/src/client/canvas-pro-main.ts',
+          canvasProExtraHeadTags: canvasProEntry
+            ? collectEntryCssLinks(manifest, canvasProEntry)
+            : '',
+          boardsProClientScriptSrc: boardsProEntry
+            ? `/${boardsProEntry.file}`
+            : '/src/client/boards-pro-main.ts',
+          boardsProExtraHeadTags: boardsProEntry
+            ? collectEntryCssLinks(manifest, boardsProEntry)
+            : '',
         };
       }
     } catch {
@@ -113,6 +133,10 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
     boardsExtraHeadTags: '',
     generationsClientScriptSrc: '/src/client/generations-main.ts',
     generationsExtraHeadTags: '',
+    canvasProClientScriptSrc: '/src/client/canvas-pro-main.ts',
+    canvasProExtraHeadTags: '',
+    boardsProClientScriptSrc: '/src/client/boards-pro-main.ts',
+    boardsProExtraHeadTags: '',
   };
 }
 
@@ -131,6 +155,12 @@ const SSR_HTML_PATHS = new Set<string>([
   '/boards',
   '/boards/',
   '/boards.html',
+  '/canvas-pro',
+  '/canvas-pro/',
+  '/canvas-pro.html',
+  '/boards-pro',
+  '/boards-pro/',
+  '/boards-pro.html',
   '/elements',
   '/elements/',
   '/elements.html',
@@ -160,6 +190,10 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
     generationsClientScriptSrc:
       config?.generationsClientScriptSrc ?? assets.generationsClientScriptSrc,
     generationsExtraHeadTags: config?.generationsExtraHeadTags ?? assets.generationsExtraHeadTags,
+    canvasProClientScriptSrc: config?.canvasProClientScriptSrc ?? assets.canvasProClientScriptSrc,
+    canvasProExtraHeadTags: config?.canvasProExtraHeadTags ?? assets.canvasProExtraHeadTags,
+    boardsProClientScriptSrc: config?.boardsProClientScriptSrc ?? assets.boardsProClientScriptSrc,
+    boardsProExtraHeadTags: config?.boardsProExtraHeadTags ?? assets.boardsProExtraHeadTags,
   });
 
   const host = config?.host ?? '127.0.0.1';

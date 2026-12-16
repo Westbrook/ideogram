@@ -8,6 +8,7 @@ import '@en-reve/ssr/install.js';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
+import type { IdeogramCanvasProBootstrap } from '../state/ideogram-canvas-pro-store.js';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
 import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
@@ -432,6 +433,145 @@ export async function renderGenerationsHtmlDocument(
   <body>
     <div id="app">${rendered.markup}</div>
     <script id="ideogram-generations-bootstrap" type="application/json">${bootstrapJson}</script>
+    <script type="module" src="${scriptSrc}"></script>
+  </body>
+</html>`;
+}
+
+export interface RenderCanvasProDocumentOptions {
+  readonly bootstrap?: IdeogramCanvasProBootstrap;
+  readonly clientScriptSrc?: string;
+  readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
+}
+
+export async function renderCanvasProComponentMarkup(
+  bootstrap?: IdeogramCanvasProBootstrap,
+): Promise<{ readonly markup: string; readonly renderedTags: readonly string[] }> {
+  const [{ renderToString }, { canvasProRootTemplate }] = await Promise.all([
+    import('@en-reve/ssr'),
+    import('../components/define-canvas-pro.js'),
+  ]);
+
+  const tags = new Set<string>();
+  const markup = await renderToString(canvasProRootTemplate(bootstrap), {
+    onCustomElementRendered: (tagName: string) => tags.add(tagName),
+  });
+
+  return { markup, renderedTags: [...tags].sort() };
+}
+
+export async function renderCanvasProHtmlDocument(
+  options?: RenderCanvasProDocumentOptions,
+): Promise<string> {
+  const [tokensCss, rendered] = await Promise.all([
+    loadEnReveDefaultTokensCss(),
+    renderCanvasProComponentMarkup(options?.bootstrap),
+  ]);
+  const studioThemeCss = getIdeogramStudioThemeCss();
+  const scriptSrc = options?.clientScriptSrc ?? '/src/client/canvas-pro-main.ts';
+  const extraHead = options?.extraHeadTags ?? '';
+  const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
+
+  return `<!doctype html>
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
+    <meta name="description" content="Canvas Pro — full-bleed, artwork-first creative image composition studio." />
+    <title>Ideogram Studio — Canvas Pro</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
+    <style>
+      html, body, #app {
+        margin: 0;
+        padding: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        min-block-size: 100dvh;
+        max-block-size: 100dvh;
+        overflow: hidden;
+        background: var(--en-color-canvas, Canvas);
+        color: var(--en-color-text, CanvasText);
+      }
+    </style>
+    ${extraHead}
+  </head>
+  <body>
+    <div id="app">${rendered.markup}</div>
+    <script id="ideogram-canvas-pro-bootstrap" type="application/json">${bootstrapJson}</script>
+    <script type="module" src="${scriptSrc}"></script>
+  </body>
+</html>`;
+}
+
+export async function renderBoardsProComponentMarkup(
+  bootstrap?: IdeogramBoardsInitialBootstrap,
+): Promise<{ readonly markup: string; readonly renderedTags: readonly string[] }> {
+  const [{ renderToString }, { boardsProRootTemplate }] = await Promise.all([
+    import('@en-reve/ssr'),
+    import('../components/define-boards-pro.js'),
+  ]);
+
+  const tags = new Set<string>();
+  const markup = await renderToString(boardsProRootTemplate(bootstrap), {
+    onCustomElementRendered: (tagName: string) => tags.add(tagName),
+  });
+
+  return { markup, renderedTags: [...tags].sort() };
+}
+
+export async function renderBoardsProHtmlDocument(
+  options?: RenderBoardsDocumentOptions,
+): Promise<string> {
+  const [tokensCss, rendered] = await Promise.all([
+    loadEnReveDefaultTokensCss(),
+    renderBoardsProComponentMarkup(options?.bootstrap),
+  ]);
+  const studioThemeCss = getIdeogramStudioThemeCss();
+  const scriptSrc = options?.clientScriptSrc ?? '/src/client/boards-pro-main.ts';
+  const extraHead = options?.extraHeadTags ?? '';
+  const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
+
+  return `<!doctype html>
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
+    <meta name="description" content="Boards Pro — minimalist multi-frame creative tabletop for Make, Remix, Compare, and Learn." />
+    <title>Ideogram Studio — Boards Pro</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
+    <style>
+      html, body, #app {
+        margin: 0;
+        padding: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        min-block-size: 100dvh;
+        max-block-size: 100dvh;
+        overflow: hidden;
+        background: var(--en-color-canvas, Canvas);
+        color: var(--en-color-text, CanvasText);
+      }
+    </style>
+    ${extraHead}
+  </head>
+  <body>
+    <div id="app">${rendered.markup}</div>
+    <script id="ideogram-boards-pro-bootstrap" type="application/json">${bootstrapJson}</script>
     <script type="module" src="${scriptSrc}"></script>
   </body>
 </html>`;
