@@ -467,8 +467,8 @@ test('/elements Boards tab carousels board generations, backlinks listings both 
     'true',
   );
   const boardCards = page.locator('article.board-card');
-  await expect(boardCards).toHaveCount(3);
-  const posterBoard = page.locator('article.board-card[data-artboard-id="ab_starter_poster"]');
+  await expect(boardCards).toHaveCount(1);
+  const posterBoard = boardCards.first();
   await expect(posterBoard.locator('[data-board-carousel] en-carousel-slide')).toHaveCount(2);
   const carouselNext = posterBoard.locator('[data-board-carousel] [part~="next"]');
   await expect(carouselNext).toBeVisible();
@@ -476,9 +476,6 @@ test('/elements Boards tab carousels board generations, backlinks listings both 
   await expect(posterBoard.locator('[data-board-carousel]')).toHaveAttribute('index', '1');
   await posterBoard.locator('[data-board-carousel] [part~="previous"]').click();
   await expect(posterBoard.locator('[data-board-carousel]')).toHaveAttribute('index', '0');
-  await expect(
-    page.locator('article.board-card[data-artboard-id="ab_starter_bar"] .gen-media-fallback'),
-  ).toBeVisible();
 
   // Cards sharing a grid row are equal height, and the free space never pushes the actions apart.
   const rowMetrics = await page.evaluate(() => {
@@ -571,8 +568,13 @@ test('/elements Boards tab carousels board generations, backlinks listings both 
     'synced',
   );
 
+  await page.goto(`${studioServer.url}/boards?artboardId=ab_starter_poster`, {
+    waitUntil: 'networkidle',
+  });
+  await expect(page.locator('#boards-scene-overview textarea, textarea').first()).toHaveValue(
+    editedDescription,
+  );
   await page.goto(`${studioServer.url}/elements?tab=boards`, { waitUntil: 'networkidle' });
-  await expect(posterBoard.locator('.asset-desc')).toHaveText(editedDescription);
 
   // "Start a new prompt" opens Form unlinked from the board.
   await page.locator('[data-elements-tab="generations"]').click();

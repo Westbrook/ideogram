@@ -38,7 +38,6 @@ import {
 import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
   appendArtboardToBoardCanvasInStorage,
-  type BoardArtboardRecord,
   deleteSharedPaletteItem,
   deleteStoredGenerationFromStorage,
   extractDraftColors,
@@ -95,11 +94,15 @@ interface CatalogAssetEntry {
 interface BoardCatalogEntry {
   readonly key: string;
   readonly canvas: MultiBoardCanvasDocument;
-  readonly artboard: BoardArtboardRecord;
   readonly generations: readonly StoredGenerationRecord[];
-  readonly remixedFrom: BoardLocation | null;
-  readonly remixes: readonly BoardLocation[];
+  readonly fallbackImages: readonly { readonly title: string; readonly url: string }[];
   readonly assets: readonly CatalogAssetEntry[];
+  readonly colors: readonly string[];
+  readonly tags: readonly string[];
+  readonly totalElements: number;
+  readonly totalTextElements: number;
+  readonly renderedArtboardsCount: number;
+  readonly styleLabels: readonly string[];
 }
 
 type ProvenanceDrawerTarget =
@@ -945,9 +948,7 @@ export class IdeogramGenerationsApp extends LitElement {
       return record ? { kind: 'generation', record } : null;
     }
     if (ref.kind === 'board') {
-      const entry = this.#buildBoardCatalog().find(
-        (b) => b.canvas.id === ref.canvasId && b.artboard.id === ref.artboardId,
-      );
+      const entry = this.#buildBoardCatalog().find((b) => b.canvas.id === ref.canvasId);
       return entry ? { kind: 'board', entry } : null;
     }
     const catalog = this.#buildCatalogAssets();
@@ -1028,17 +1029,9 @@ export class IdeogramGenerationsApp extends LitElement {
 
   #boardRef(location: {
     readonly canvas: { id: string };
-    readonly artboard: { id: string };
+    readonly artboard?: { id: string };
   }): ElementsEntityRef {
-    return { kind: 'board', canvasId: location.canvas.id, artboardId: location.artboard.id };
-  }
-
-  #findArtboardAnywhere(artboardId: string): BoardLocation | null {
-    for (const canvas of this.canvases) {
-      const artboard = canvas.artboards.find((a) => a.id === artboardId);
-      if (artboard) return { canvas, artboard };
-    }
-    return null;
+    return { kind: 'board', canvasId: location.canvas.id };
   }
 
   #buildBoardCatalog(assetEntries?: readonly CatalogAssetEntry[]): readonly BoardCatalogEntry[] {
@@ -1050,53 +1043,75 @@ export class IdeogramGenerationsApp extends LitElement {
       })();
     const entries: BoardCatalogEntry[] = [];
     for (const canvas of this.canvases) {
+      const genById = new Map<string, StoredGenerationRecord>();
+      const fallbackImages: { readonly title: string; readonly url: string }[] = [];
+      const colorSet = new Set<string>();
+      const tagSet = new Set<string>();
+      const styleSet = new Set<string>();
+      let totalElements = 0;
+      let totalTextElements = 0;
+      let renderedArtboardsCount = 0;
+
       for (const artboard of canvas.artboards) {
-        const remixedFrom = artboard.remixedFromArtboardId
-          ? this.#findArtboardAnywhere(artboard.remixedFromArtboardId)
-          : null;
-        const remixes: BoardLocation[] = [];
-        for (const other of this.canvases) {
-          for (const ab of other.artboards) {
-            if (ab.remixedFromArtboardId === artboard.id)
-              remixes.push({ canvas: other, artboard: ab });
-          }
+        const abGens = collectBoardGenerations(canvas.id, artboard, this.records);
+        for (const g of abGens) {
+          genById.set(g.id, g);
         }
-        entries.push({
-          key: buildElementsEntityKey({
-            kind: 'board',
-            canvasId: canvas.id,
-            artboardId: artboard.id,
-          }),
-          canvas,
-          artboard,
-          generations: collectBoardGenerations(canvas.id, artboard, this.records),
-          remixedFrom,
-          remixes,
-          assets: assets.filter((a) =>
-            a.usedInBoards.some((u) => u.canvasId === canvas.id && u.artboardId === artboard.id),
-          ),
-        });
+        if (abGens.length > 0 || artboard.latestImageUrl) {
+          renderedArtboardsCount += 1;
+        }
+        if (abGens.length === 0 && artboard.latestImageUrl) {
+          fallbackImages.push({ title: artboard.title, url: artboard.latestImageUrl });
+        }
+        const summary = summarizeBoardDraft(artboard.draft);
+        totalElements += summary.elementCount;
+        totalTextElements += summary.textElementCount;
+        styleSet.add(artboard.draft.caption.styleBranch === 'photo' ? 'Photo' : 'Art style');
+        for (const color of extractDraftColors(artboard.draft)) {
+          colorSet.add(color);
+        }
+        for (const tag of artboard.tags) {
+          if (tag.trim()) tagSet.add(tag.trim());
+        }
       }
+
+      for (const rec of this.records) {
+        if (rec.provenance?.canvasId === canvas.id) {
+          genById.set(rec.id, rec);
+        }
+      }
+
+      const generations = [...genById.values()].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+
+      entries.push({
+        key: buildElementsEntityKey({ kind: 'board', canvasId: canvas.id }),
+        canvas,
+        generations,
+        fallbackImages,
+        assets: assets.filter((a) => a.usedInBoards.some((u) => u.canvasId === canvas.id)),
+        colors: [...colorSet],
+        tags: [...tagSet],
+        totalElements,
+        totalTextElements,
+        renderedArtboardsCount,
+        styleLabels: [...styleSet],
+      });
     }
     return entries;
   }
 
   #filterBoards(entries: readonly BoardCatalogEntry[]): readonly BoardCatalogEntry[] {
     const q = this.searchQuery.trim().toLowerCase();
-    const list = entries.filter(({ canvas, artboard }) => {
+    const list = entries.filter(({ canvas, tags, colors }) => {
       if (!q) return true;
-      const caption = artboard.draft.caption;
       return [
-        artboard.title,
         canvas.name,
         canvas.description,
-        ...artboard.tags,
-        caption.highLevelDescription,
-        caption.medium,
-        caption.aesthetics,
-        caption.background,
-        ...caption.colorPalette,
-        ...caption.elements.flatMap((el) => [el.desc, el.text]),
+        ...tags,
+        ...colors,
+        ...canvas.artboards.flatMap((ab) => [ab.title, ab.draft.caption.highLevelDescription]),
       ]
         .join(' ')
         .toLowerCase()
@@ -1104,8 +1119,8 @@ export class IdeogramGenerationsApp extends LitElement {
     });
     return [...list].sort((a, b) =>
       this.sortOrder === 'newest'
-        ? b.artboard.updatedAt.localeCompare(a.artboard.updatedAt)
-        : a.artboard.updatedAt.localeCompare(b.artboard.updatedAt),
+        ? b.canvas.updatedAt.localeCompare(a.canvas.updatedAt)
+        : a.canvas.updatedAt.localeCompare(b.canvas.updatedAt),
     );
   }
 
@@ -1718,13 +1733,34 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #renderBoardMedia(entry: BoardCatalogEntry): TemplateResult {
-    const { artboard, generations } = entry;
+    const { canvas, generations, fallbackImages } = entry;
     const withImages = generations.filter((g) => g.imageDataUrl || g.introspection.imageUrl);
     if (withImages.length === 0) {
-      const fallbackImg = artboard.latestImageUrl;
-      return fallbackImg
-        ? html`<img src=${fallbackImg} alt=${`Latest render of ${artboard.title}`} loading="lazy" />`
-        : html`<div class="gen-media-fallback">No generations yet</div>`;
+      if (fallbackImages.length === 0) {
+        return html`<div class="gen-media-fallback">No generations yet</div>`;
+      }
+      if (fallbackImages.length === 1 && fallbackImages[0]) {
+        return html`<img
+          src=${fallbackImages[0].url}
+          alt=${`Latest render in ${canvas.name}: ${fallbackImages[0].title}`}
+          loading="lazy"
+        />`;
+      }
+      return html`
+        <en-carousel
+          label=${`Generations in ${canvas.name}`}
+          controls="auto"
+          data-board-carousel
+        >
+          ${fallbackImages.map(
+            (img) => html`
+              <en-carousel-slide label=${img.title}>
+                <img src=${img.url} alt=${img.title} loading="lazy" />
+              </en-carousel-slide>
+            `,
+          )}
+        </en-carousel>
+      `;
     }
     const slide = (record: StoredGenerationRecord, index: number) => {
       const src = record.imageDataUrl || record.introspection.imageUrl;
@@ -1741,7 +1777,7 @@ export class IdeogramGenerationsApp extends LitElement {
     }
     return html`
       <en-carousel
-        label=${`Generations for ${artboard.title}`}
+        label=${`Generations in ${canvas.name}`}
         controls="auto"
         data-board-carousel
       >
@@ -1757,95 +1793,72 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #renderBoardCard(entry: BoardCatalogEntry): TemplateResult {
-    const { key, canvas, artboard, generations, remixedFrom, remixes } = entry;
-    const summary = summarizeBoardDraft(artboard.draft);
-    const description = artboard.draft.caption.highLevelDescription.trim();
-    const colors = extractDraftColors(artboard.draft);
-    const rendered = generations.length > 0 || Boolean(artboard.latestImageUrl);
+    const {
+      key,
+      canvas,
+      generations,
+      fallbackImages,
+      colors,
+      tags,
+      totalElements,
+      totalTextElements,
+      renderedArtboardsCount,
+      styleLabels,
+    } = entry;
+    const description = canvas.description.trim();
+    const hasRenders = generations.length > 0 || fallbackImages.length > 0;
+    const boardHref = `/boards?canvasId=${encodeURIComponent(canvas.id)}`;
 
     return html`
       <article
         class="gen-card board-card"
         data-board-key=${key}
         data-canvas-id=${canvas.id}
-        data-artboard-id=${artboard.id}
         data-entity-key=${key}
         data-focused=${this.focusedEntityKey === key ? 'true' : 'false'}
         tabindex="-1"
-        aria-label=${`Board ${artboard.title}`}
+        aria-label=${`Board ${canvas.name}`}
       >
         <div class="gen-media">${this.#renderBoardMedia(entry)}</div>
 
         <div class="gen-body">
           <div class="gen-title-row ${description ? '' : 'flex-anchor'}">
-            <h2 class="gen-title" title=${artboard.title}>${artboard.title}</h2>
-            <en-badge variant=${rendered ? 'success' : 'neutral'}>
-              ${rendered ? 'Rendered' : 'Draft'}
+            <h2 class="gen-title" title=${canvas.name}>${canvas.name}</h2>
+            <en-badge variant=${hasRenders ? 'success' : 'neutral'}>
+              ${
+                hasRenders
+                  ? `${generations.length || fallbackImages.length} rendered`
+                  : `${canvas.artboards.length} artboard${canvas.artboards.length === 1 ? '' : 's'}`
+              }
             </en-badge>
           </div>
 
           ${description ? html`<p class="asset-desc flex-anchor">${description}</p>` : nothing}
 
           <dl class="board-facts">
-            <dt>Canvas</dt>
-            <dd title=${canvas.name}>${canvas.name}</dd>
-            <dt>Size</dt>
-            <dd>${summary.sizeLabel}</dd>
-            <dt>Style</dt>
-            <dd title=${summary.styleLabel}>${summary.styleLabel}</dd>
-            <dt>Elements</dt>
+            <dt>Artboards</dt>
             <dd>
-              ${summary.elementCount}${
-                summary.textElementCount > 0 ? ` (${summary.textElementCount} text)` : ''
+              ${canvas.artboards.length}${
+                renderedArtboardsCount > 0 ? ` (${renderedArtboardsCount} rendered)` : ''
               }
             </dd>
             <dt>Generations</dt>
             <dd>${generations.length}</dd>
+            <dt>Elements</dt>
+            <dd>
+              ${totalElements}${totalTextElements > 0 ? ` (${totalTextElements} text)` : ''}
+            </dd>
+            <dt>Styles</dt>
+            <dd title=${styleLabels.join(', ') || 'None'}>${styleLabels.join(', ') || 'None'}</dd>
             <dt>Updated</dt>
-            <dd>${this.#formatTimestamp(artboard.updatedAt)}</dd>
+            <dd>${this.#formatTimestamp(canvas.updatedAt)}</dd>
           </dl>
 
           ${
-            remixedFrom || remixes.length > 0
-              ? html`
-                <div class="gen-summary-meta" data-board-lineage>
-                  ${
-                    remixedFrom
-                      ? html`<span>
-                          Remixed from
-                          ${this.#renderEntityLink(
-                            this.#boardRef(remixedFrom),
-                            remixedFrom.artboard.title,
-                            `View source board ${remixedFrom.artboard.title}`,
-                          )}
-                        </span>`
-                      : nothing
-                  }
-                  ${
-                    remixes.length > 0
-                      ? html`<span>
-                          Remixes:
-                          ${remixes.map(
-                            (remix, index) =>
-                              html`${index > 0 ? ', ' : ''}${this.#renderEntityLink(
-                                this.#boardRef(remix),
-                                remix.artboard.title,
-                                `View remix ${remix.artboard.title}`,
-                              )}`,
-                          )}
-                        </span>`
-                      : nothing
-                  }
-                </div>
-              `
-              : nothing
-          }
-
-          ${
-            artboard.tags.length > 0
+            tags.length > 0
               ? html`
                 <div class="tag-list" aria-label="Tags">
-                  ${artboard.tags.map((tag) => html`<en-badge variant="neutral">${tag}</en-badge>`)}
+                  ${tags.slice(0, 8).map((tag) => html`<en-badge variant="neutral">${tag}</en-badge>`)}
                 </div>
               `
               : nothing
@@ -1856,7 +1869,7 @@ export class IdeogramGenerationsApp extends LitElement {
               ? html`
                 <ideogram-color-strip
                   size="thin"
-                  label=${`Color palette for ${artboard.title}`}
+                  label=${`Color palette for ${canvas.name}`}
                   .colors=${colors.slice(0, 10)}
                 ></ideogram-color-strip>
               `
@@ -1872,7 +1885,7 @@ export class IdeogramGenerationsApp extends LitElement {
             >
               Provenance &amp; Details
             </en-button>
-            <a class="provenance-link" href=${buildBoardHref(canvas.id, artboard.id)}>
+            <a class="provenance-link" href=${boardHref}>
               Open board →
             </a>
           </div>
@@ -1882,30 +1895,47 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #renderBoardDrawerBody(entry: BoardCatalogEntry): TemplateResult {
-    const { canvas, artboard, generations, remixedFrom, remixes, assets } = entry;
-    const summary = summarizeBoardDraft(artboard.draft);
-    const colors = extractDraftColors(artboard.draft);
+    const { canvas, generations, assets, colors, totalElements, renderedArtboardsCount } = entry;
+    const boardHref = `/boards?canvasId=${encodeURIComponent(canvas.id)}`;
     return html`
       <div class="drawer-body">
         <div class="meta-section">
-          <span class="meta-label">Location</span>
+          <span class="meta-label">Board</span>
           <div class="meta-value">
-            <span>Canvas: <strong>${canvas.name}</strong></span>
-            <a class="provenance-link" href=${buildBoardHref(canvas.id, artboard.id)}>
+            <strong>${canvas.name}</strong>
+            <a class="provenance-link" href=${boardHref}>
               Open board →
             </a>
+          </div>
+          ${
+            canvas.description.trim()
+              ? html`<p class="asset-desc">${canvas.description.trim()}</p>`
+              : nothing
+          }
+          <div class="meta-value">
+            <span>${canvas.artboards.length} artboards (${renderedArtboardsCount} rendered)</span>
+            <span>· ${totalElements} elements</span>
+            <span>· Updated ${this.#formatTimestamp(canvas.updatedAt)}</span>
           </div>
         </div>
 
         <div class="meta-section">
-          <span class="meta-label">Prompt summary</span>
-          <p class="asset-desc">
-            ${artboard.draft.caption.highLevelDescription.trim() || 'No high-level description yet.'}
-          </p>
-          <div class="meta-value">
-            <span>${summary.sizeLabel}</span>
-            <span>· ${summary.styleLabel}</span>
-            <span>· ${summary.elementCount} elements</span>
+          <span class="meta-label">Artboards (${canvas.artboards.length})</span>
+          <div class="reverse-usage-list">
+            ${canvas.artboards.map((ab) => {
+              const abSummary = summarizeBoardDraft(ab.draft);
+              return html`
+                <div class="reverse-usage-row">
+                  <span>
+                    <strong>${ab.title}</strong>
+                    · ${abSummary.sizeLabel} · ${abSummary.elementCount} elements
+                  </span>
+                  <a class="provenance-link" href=${buildBoardHref(canvas.id, ab.id)}>
+                    Open →
+                  </a>
+                </div>
+              `;
+            })}
           </div>
         </div>
 
@@ -1913,10 +1943,10 @@ export class IdeogramGenerationsApp extends LitElement {
           colors.length > 0
             ? html`
               <div class="meta-section">
-                <span class="meta-label">Colors (click swatch to copy)</span>
+                <span class="meta-label">Board colors (click swatch to copy)</span>
                 <ideogram-color-strip
                   size="medium"
-                  label=${`${artboard.title} colors`}
+                  label=${`${canvas.name} colors`}
                   .colors=${colors}
                 ></ideogram-color-strip>
               </div>
@@ -1928,7 +1958,7 @@ export class IdeogramGenerationsApp extends LitElement {
           <span class="meta-label">Generations (${generations.length})</span>
           ${
             generations.length === 0
-              ? html`<div class="meta-value">This board has not been rendered yet.</div>`
+              ? html`<div class="meta-value">This board has no generated images yet.</div>`
               : html`
                 <div class="reverse-usage-list">
                   ${generations.map(
@@ -1977,44 +2007,6 @@ export class IdeogramGenerationsApp extends LitElement {
               `
           }
         </div>
-
-        ${
-          remixedFrom || remixes.length > 0
-            ? html`
-              <div class="meta-section">
-                <span class="meta-label">Lineage</span>
-                <div class="reverse-usage-list">
-                  ${
-                    remixedFrom
-                      ? html`
-                        <div class="reverse-usage-row">
-                          <span>Remixed from <strong>${remixedFrom.artboard.title}</strong></span>
-                          ${this.#renderEntityLink(
-                            this.#boardRef(remixedFrom),
-                            'View board',
-                            `View board ${remixedFrom.artboard.title}`,
-                          )}
-                        </div>
-                      `
-                      : nothing
-                  }
-                  ${remixes.map(
-                    (remix) => html`
-                      <div class="reverse-usage-row">
-                        <span>Remix: <strong>${remix.artboard.title}</strong></span>
-                        ${this.#renderEntityLink(
-                          this.#boardRef(remix),
-                          'View board',
-                          `View board ${remix.artboard.title}`,
-                        )}
-                      </div>
-                    `,
-                  )}
-                </div>
-              </div>
-            `
-            : nothing
-        }
       </div>
     `;
   }
@@ -2317,7 +2309,7 @@ export class IdeogramGenerationsApp extends LitElement {
         : target?.kind === 'asset'
           ? target.entry.item.name
           : target?.kind === 'board'
-            ? target.entry.artboard.title
+            ? target.entry.canvas.name
             : 'Provenance & Details';
 
     return html`

@@ -300,12 +300,14 @@ export type ElementsTab =
 
 export type ElementsEntityRef =
   | { readonly kind: 'generation'; readonly id: string }
-  | { readonly kind: 'board'; readonly canvasId: string; readonly artboardId: string }
+  | { readonly kind: 'board'; readonly canvasId: string; readonly artboardId?: string }
   | { readonly kind: 'asset'; readonly id: string };
 
 /** Stable in-page key for any `/elements` listing (used for backlinks and `?focus=`). */
 export function buildElementsEntityKey(ref: ElementsEntityRef): string {
-  if (ref.kind === 'board') return `board:${ref.canvasId}~${ref.artboardId}`;
+  if (ref.kind === 'board') {
+    return ref.artboardId ? `board:${ref.canvasId}~${ref.artboardId}` : `board:${ref.canvasId}`;
+  }
   return `${ref.kind}:${ref.id}`;
 }
 
@@ -319,7 +321,8 @@ export function parseElementsEntityKey(raw: string | null | undefined): Elements
   if (kind === 'generation' || kind === 'asset') return { kind, id: rest };
   if (kind === 'board') {
     const tilde = rest.indexOf('~');
-    if (tilde <= 0 || tilde === rest.length - 1) return null;
+    if (tilde < 0) return { kind, canvasId: rest };
+    if (tilde === 0 || tilde === rest.length - 1) return null;
     return { kind, canvasId: rest.slice(0, tilde), artboardId: rest.slice(tilde + 1) };
   }
   return null;

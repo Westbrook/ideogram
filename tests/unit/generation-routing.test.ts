@@ -205,7 +205,11 @@ describe('/elements backlinks and board catalog', () => {
     for (const ref of refs) {
       expect(parseElementsEntityKey(buildElementsEntityKey(ref))).toEqual(ref);
     }
-    expect(parseElementsEntityKey('board:missing-artboard')).toBeNull();
+    expect(parseElementsEntityKey('board:canvas_1')).toEqual({
+      kind: 'board',
+      canvasId: 'canvas_1',
+    });
+    expect(parseElementsEntityKey('board:canvas_1~')).toBeNull();
     expect(parseElementsEntityKey('unknown:x')).toBeNull();
     expect(parseElementsEntityKey(null)).toBeNull();
   });
