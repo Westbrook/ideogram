@@ -61,6 +61,11 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
   },
 ]);
 
+/** Operations supported directly by Ideogram 4.6 Dev via local DiffusionBear. */
+export const DIFFUSIONBEAR_SUPPORTED_OPERATIONS: readonly IdeogramOperationSpec[] = Object.freeze(
+  IDEOGRAM_OPERATIONS.filter((op) => op.localDiffusionBearSupport === 'full'),
+);
+
 export type StyleBranch = 'photo' | 'art_style';
 
 export type IdeogramElementType = 'obj' | 'text';

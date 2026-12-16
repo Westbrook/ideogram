@@ -89,28 +89,11 @@ export function renderGenerationSection(
             `
             : nothing
         }
+        <input type="hidden" name="operation" value="generate" />
         <div class="field-row-2 prop-grid-selects">
           ${keyed(
             formRevision,
             html`
-              <en-select
-                id="field-operation"
-                name="operation"
-                label="What to Do"
-                value=${draft.operation}
-                description=${currentOp.summary}
-                @en-change=${(event: Event) =>
-                  observeAcceptedChange(
-                    event,
-                    (host: HTMLElement & { value: string }) => host.value,
-                    (val) => callbacks.onOperationChange(val as IdeogramOperation),
-                  )}
-              >
-                ${IDEOGRAM_OPERATIONS.map(
-                  (op) => html`<en-select-option value=${op.id}>${op.label}</en-select-option>`,
-                )}
-              </en-select>
-
               <en-select
                 id="field-generation-model"
                 name="model"
