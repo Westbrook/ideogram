@@ -1732,4 +1732,72 @@ export class IdeogramBoardsStore {
       },
     });
   }
+
+  updateArtboardAbstractMeta(
+    artboardId: string,
+    label: string,
+    updater: (prev: NonNullable<BoardArtboardRecord['abstractMeta']>) => NonNullable<BoardArtboardRecord['abstractMeta']>,
+  ): void {
+    this.#mutateActiveCanvas(label, (doc) => ({
+      ...doc,
+      artboards: doc.artboards.map((ab) =>
+        ab.id === artboardId
+          ? {
+              ...ab,
+              abstractMeta: updater(ab.abstractMeta ?? {}),
+              updatedAt: new Date().toISOString(),
+            }
+          : ab,
+      ),
+    }));
+  }
+
+  addArtboardsBatch(
+    label: string,
+    newArtboards: readonly BoardArtboardRecord[],
+  ): void {
+    if (newArtboards.length === 0) return;
+    this.#mutateActiveCanvas(label, (doc) => ({
+      ...doc,
+      artboards: [...doc.artboards, ...newArtboards],
+    }));
+    this.#selectedArtboardIds.set(newArtboards.map((a) => a.id));
+    this.announce(`Created ${newArtboards.length} frame${newArtboards.length === 1 ? '' : 's'}.`);
+  }
+
+  packArtboardsIntoGrid(columns = 3, gap = 72): void {
+    const canvas = this.activeCanvas.get();
+    const targetIds =
+      this.#selectedArtboardIds.get().length >= 2
+        ? new Set(this.#selectedArtboardIds.get())
+        : null;
+    const items = targetIds
+      ? canvas.artboards.filter((a) => targetIds.has(a.id))
+      : canvas.artboards;
+    if (items.length === 0) return;
+
+    const originX = Math.min(...items.map((a) => a.x));
+    const originY = Math.min(...items.map((a) => a.y));
+    const colWidth = 420 + gap;
+    const rowHeight = 520 + gap;
+
+    const posById = new Map<string, { readonly x: number; readonly y: number }>();
+    items.forEach((ab, idx) => {
+      const col = idx % columns;
+      const row = Math.floor(idx / columns);
+      posById.set(ab.id, {
+        x: Math.round(originX + col * colWidth),
+        y: Math.round(originY + row * rowHeight),
+      });
+    });
+
+    this.#mutateActiveCanvas('Tidy grid', (doc) => ({
+      ...doc,
+      artboards: doc.artboards.map((ab) => {
+        const pos = posById.get(ab.id);
+        return pos ? { ...ab, x: pos.x, y: pos.y } : ab;
+      }),
+    }));
+    this.announce('Arranged frames into a tidy grid.');
+  }
 }
