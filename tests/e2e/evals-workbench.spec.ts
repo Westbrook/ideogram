@@ -25,14 +25,21 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await page.goto(`${base}/canvas-pro`);
     await expect(page.locator('a[href="/evals"]')).toHaveCount(0);
 
-    // 2. Load /evals and verify outbound links to all 6 studio surfaces
+    // 2. Load /evals and verify single render + outbound links to all 6 studio surfaces
     await page.goto(`${base}/evals`);
     const evalsApp = page.locator('ideogram-evals-app');
+    await expect(evalsApp).toHaveCount(1);
     await expect(evalsApp).toBeVisible();
 
     for (const href of ['/canvas-pro', '/boards-pro', '/', '/canvas', '/boards', '/elements']) {
       await expect(evalsApp.locator(`a.outbound-link[href="${href}"]`)).toBeVisible();
     }
+
+    // 2b. Verify Configuration Guide drawer opens and closes
+    await evalsApp.locator('#evals-config-guide-btn').click();
+    await expect(evalsApp.locator('#evals-config-guide-drawer')).toHaveAttribute('open', '');
+    await page.keyboard.press('Escape');
+    await expect(evalsApp.locator('#evals-config-guide-drawer')).not.toHaveAttribute('open', '');
 
     // 3. Intercept disk write so E2E does not dirty repo evals-results/
     await page.route('**/api/evals/runs', async (route) => {
@@ -47,23 +54,38 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
       await route.continue();
     });
 
-    // 4. Run preflight suite and verify results table, Winners/Losers, and native <en-chart>
+    // 4. Run suite and verify results table, actionable verdict, Winners/Losers, and <en-chart>
     const runBtn = evalsApp.locator('#evals-run-suite-btn');
     await expect(runBtn).toBeVisible();
     await runBtn.click();
 
     await expect(evalsApp.locator('[data-testid="evals-results-table"]')).toBeVisible({
-      timeout: 15000,
+      timeout: 20000,
     });
+    await expect(evalsApp.locator('#evals-actionable-verdict')).toBeVisible();
     await expect(evalsApp.locator('[data-testid="evals-winners-card"]')).toBeVisible();
     await expect(evalsApp.locator('#evals-shootout-chart')).toBeVisible();
 
-    // 5. Open Trial Inspector <en-drawer>
-    await evalsApp.locator('[data-testid="evals-results-table"] en-button').first().click();
+    // 5. Open Trial Inspector <en-drawer>, close it, and verify Inspect works a SECOND time
+    const firstInspectBtn = evalsApp.locator('[data-testid="evals-inspect-btn"]').first();
+    await firstInspectBtn.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await page.keyboard.press('Escape');
+    await expect(evalsApp.locator('#evals-trial-drawer')).not.toHaveAttribute('open', '');
+
+    await firstInspectBtn.click();
     await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
 
-    // 6. Accessibility check with axe-core
+    // 6. Accessibility check with axe-core while inspector drawer is open
     const axeResults = await new AxeBuilder({ page }).analyze();
     expect(axeResults.violations).toEqual([]);
+
+    // 7. Click "Open in Canvas Pro" and verify session handoff to /canvas-pro
+    await evalsApp.locator('#evals-open-canvas-pro-btn').click();
+    await page.waitForURL('**/canvas-pro');
+    const savedSession = await page.evaluate(() =>
+      window.localStorage.getItem('ideogram:canvas-active-session:v1'),
+    );
+    expect(savedSession).toBeTruthy();
   });
 });

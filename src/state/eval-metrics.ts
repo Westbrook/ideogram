@@ -115,9 +115,15 @@ export interface EvalTrialRecord {
   readonly compactChars: number;
   readonly estimatedTokens: number;
   readonly durationMs: number;
+  readonly llmDurationMs?: number;
+  readonly renderDurationMs?: number;
+  readonly llmProvider?: string;
+  readonly llmSummary?: string;
   readonly cacheHit: boolean;
   readonly compositeScore: number; // 0..100
+  readonly beforePrompt?: string;
   readonly compiledPrompt: string;
+  readonly beforeImageUrl?: string;
   readonly imageUrl?: string;
   readonly diskImagePath?: string;
   readonly pixelAudit?: EvalPixelAuditMetrics | null;

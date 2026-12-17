@@ -1,19 +1,59 @@
-import '@en-reve/tokens/default.css';
 import '@lit-labs/ssr-client/lit-element-hydrate-support.js';
-import { registerEvalsElements } from '../components/define-evals.js';
-import type { IdeogramEvalsApp } from '../components/ideogram-evals-app.js';
+import { hydrate } from '@lit-labs/ssr-client';
+import { render } from 'lit';
+import { evalsRootTemplate } from '../components/define-evals.js';
 import type { IdeogramEvalsBootstrap } from '../state/ideogram-evals-store.js';
-import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
+import { loadCanvasUiPreferences } from '../state/workspace-storage.js';
+import { installIdeogramStudioThemeInBrowser } from '../theme/studio-theme.js';
 
-registerEvalsElements();
-applyStudioAppearanceInBrowser('auto');
-
-const app = document.querySelector<IdeogramEvalsApp>('ideogram-evals-app');
-const bootstrapEl = document.getElementById('ideogram-evals-bootstrap');
-if (app && bootstrapEl?.textContent) {
+function readEvalsBootstrap(): IdeogramEvalsBootstrap | undefined {
+  const script = document.getElementById('ideogram-evals-bootstrap');
+  if (!script?.textContent) return undefined;
   try {
-    app.bootstrap = JSON.parse(bootstrapEl.textContent) as IdeogramEvalsBootstrap;
+    return JSON.parse(script.textContent) as IdeogramEvalsBootstrap;
   } catch {
-    // Ignore malformed bootstrap
+    return undefined;
   }
 }
+
+function hasLitHydrationMarkers(container: Element): boolean {
+  for (const node of container.childNodes) {
+    if (node.nodeType === Node.COMMENT_NODE && (node.textContent ?? '').includes('lit-part')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function mountEvalsWorkbench(): void {
+  const appearance = loadCanvasUiPreferences().appearance;
+  if (!document.getElementById('en-reve-default-tokens')) {
+    void import('@en-reve/tokens/default.css').then(() => {
+      installIdeogramStudioThemeInBrowser(appearance);
+    });
+  }
+  installIdeogramStudioThemeInBrowser(appearance);
+
+  const container = document.getElementById('app') ?? document.body;
+  if (container.dataset.evalsMounted === '1') {
+    return;
+  }
+  container.dataset.evalsMounted = '1';
+
+  const bootstrap = readEvalsBootstrap();
+  const hasServerRenderedChild = container.querySelector('ideogram-evals-app') !== null;
+
+  if (hasServerRenderedChild && hasLitHydrationMarkers(container)) {
+    try {
+      hydrate(evalsRootTemplate(bootstrap), container);
+      return;
+    } catch {
+      // Fall through to clean client render
+    }
+  }
+
+  container.replaceChildren();
+  render(evalsRootTemplate(bootstrap), container);
+}
+
+mountEvalsWorkbench();

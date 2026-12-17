@@ -1,17 +1,37 @@
 /**
  * Signal-backed reactive state store and batch runner for the `/evals` workbench.
+ * Executes real non-deterministic LLM tool calls (Ollama `qwen4:latest`, ComfyUI `Ideogram46MagicPrompt`),
+ * renders Before & After images via local ComfyUI (`POST /api/generate` + `/api/jobs/:id`),
+ * audits output PNGs (`POST /api/evals/audit`), and checkpoints results to `evals-results/`.
+ *
  * Strictly SSR-safe: never touches `window`, `document`, or `indexedDB` at module evaluation.
  */
 import { Signal } from 'signal-polyfill';
-import type { DiffusionBearModelsStatus } from '../schema/ideogram-types.js';
-import { validateCaptionPayload } from '../schema/ideogram-validator.js';
-import type { OllamaServiceStatus } from '../server/ollama-client.js';
+import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import type {
+  DiffusionBearModelsStatus,
+  GenerationJobStatusResponse,
+  IdeogramBBox,
+  IdeogramFormDraft,
+  IdeogramTextToImageCaption,
+} from '../schema/ideogram-types.js';
+import {
+  compileAndValidateFormDraft,
+  validateCaptionPayload,
+} from '../schema/ideogram-validator.js';
+import type {
+  MagicElementResult,
+  OllamaServiceStatus,
+  PromptExpansionResult,
+  PromptNormalizationResult,
+} from '../server/ollama-client.js';
 import {
   CANONICAL_SEED_BANK,
   computeTrialCacheKey,
   EVAL_RUN_PRESETS,
   type EvalBatchMode,
   type EvalCaseSpec,
+  type EvalPixelAuditMetrics,
   type EvalRunConfig,
   type EvalRunPresetId,
   type EvalRunRecord,
@@ -25,6 +45,12 @@ import {
   SEEDED_EVAL_SUITES,
   summarizeEvalTrials,
 } from './eval-metrics.js';
+import { createFocusedPhotoStudioDraft } from './ideogram-presets.js';
+import {
+  analyzePromptCoherency,
+  buildRemovedElementRecord,
+  createLedgerFromDraft,
+} from './prompt-coherency.js';
 
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
@@ -39,6 +65,8 @@ export interface EvalRunnerProgress {
   readonly totalTrials: number;
   readonly cacheHits: number;
   readonly currentLabel: string;
+  readonly stageLabel: string;
+  readonly startedAtMs: number;
 }
 
 export interface IdeogramEvalsSnapshot {
@@ -57,6 +85,7 @@ export interface IdeogramEvalsSnapshot {
   readonly filteredCases: readonly EvalCaseSpec[];
   readonly runnerProgress: EvalRunnerProgress;
   readonly inspectedKey: string | null;
+  readonly generatingTrialId: string | null;
   readonly statusMessage: string | null;
 }
 
@@ -69,13 +98,36 @@ interface ScheduledTrialWork {
 }
 
 const DEFAULT_CONFIG: EvalRunConfig = Object.freeze({
-  presetId: 'standard',
-  trialsN: 3,
-  targetK: 3,
+  presetId: 'smoke',
+  trialsN: 1,
+  targetK: 1,
   seedPolicy: 'canonical-bank',
-  batchMode: 'preflight-only',
+  batchMode: 'vram-two-phase',
   megapixelTier: '1mp',
 });
+
+function draftFromPromptJson(rawJson: string): IdeogramFormDraft {
+  const fd = new FormData();
+  fd.set('prompt_json', rawJson);
+  const parsed = parseIdeogramFormData(fd);
+  return parsed.draft;
+}
+
+async function fetchImageAsBase64(imageUrl: string): Promise<string | null> {
+  if (typeof fetch === 'undefined') return null;
+  try {
+    const res = await fetch(imageUrl);
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < buf.length; i += 1) {
+      binary += String.fromCharCode(buf[i] ?? 0);
+    }
+    return btoa(binary);
+  } catch {
+    return null;
+  }
+}
 
 export class IdeogramEvalsStore {
   readonly #suites = new Signal.State<readonly EvalSuiteSpec[]>(SEEDED_EVAL_SUITES);
@@ -94,11 +146,15 @@ export class IdeogramEvalsStore {
     totalTrials: 0,
     cacheHits: 0,
     currentLabel: '',
+    stageLabel: '',
+    startedAtMs: 0,
   });
   readonly #inspectedKey = new Signal.State<string | null>(null);
+  readonly #generatingTrialId = new Signal.State<string | null>(null);
   readonly #statusMessage = new Signal.State<string | null>(null);
 
   readonly #trialCache = new Map<string, EvalTrialRecord>();
+  readonly #beforeImageCache = new Map<string, string>();
   #pauseRequested = false;
   #cancelRequested = false;
 
@@ -172,6 +228,7 @@ export class IdeogramEvalsStore {
       filteredCases: this.filteredCases.get(),
       runnerProgress: this.#runnerProgress.get(),
       inspectedKey: this.#inspectedKey.get(),
+      generatingTrialId: this.#generatingTrialId.get(),
       statusMessage: this.#statusMessage.get(),
     }));
   }
@@ -265,6 +322,17 @@ export class IdeogramEvalsStore {
     }
   }
 
+  resumeRun(): void {
+    if (this.#runnerProgress.get().phase === 'paused') {
+      this.#pauseRequested = false;
+      this.#runnerProgress.set({
+        ...this.#runnerProgress.get(),
+        phase: 'running',
+      });
+      this.#statusMessage.set('Resumed batch execution.');
+    }
+  }
+
   cancelRun(): void {
     this.#cancelRequested = true;
     this.#pauseRequested = false;
@@ -282,6 +350,10 @@ export class IdeogramEvalsStore {
           }
         : t,
     );
+    this.#updateActiveRunTrials(active, updatedTrials);
+  }
+
+  #updateActiveRunTrials(active: EvalRunRecord, updatedTrials: readonly EvalTrialRecord[]): void {
     const updatedSummaries = summarizeEvalTrials(
       updatedTrials,
       active.config.targetK,
@@ -295,6 +367,89 @@ export class IdeogramEvalsStore {
     };
     this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
     void this.#persistRunToServer(nextRun);
+  }
+
+  /**
+   * Generates (or regenerates) ComfyUI images directly for an inspected trial — rendering both
+   * Before (if present) and After images and auditing pixel adherence + outside-bbox PSNR.
+   */
+  async generateImagesForTrial(trialId: string): Promise<void> {
+    const active = this.activeRun.get();
+    if (!active || this.#generatingTrialId.get()) return;
+    const trial = active.trials.find((t) => t.id === trialId);
+    if (!trial) return;
+
+    this.#generatingTrialId.set(trialId);
+    this.#statusMessage.set(
+      `Rendering ComfyUI image(s) for Trial #${trial.trialIndex + 1} (Seed ${trial.seed})…`,
+    );
+
+    try {
+      const dim =
+        active.config.megapixelTier === '4mp'
+          ? 2048
+          : active.config.megapixelTier === '2mp'
+            ? 1408
+            : 1024;
+      const startMs = Date.now();
+
+      let beforeImageUrl = trial.beforeImageUrl;
+      if (trial.beforePrompt && trial.beforePrompt !== trial.compiledPrompt && !beforeImageUrl) {
+        const beforeRes = await this.#renderViaComfy({
+          compactPrompt: JSON.stringify(JSON.parse(trial.beforePrompt)),
+          model: active.modelLabel,
+          width: dim,
+          height: dim,
+          seed: trial.seed,
+          operation: 'generate',
+        });
+        if (beforeRes.imageUrl) {
+          beforeImageUrl = beforeRes.imageUrl;
+        }
+      }
+
+      const parsedAfter = JSON.parse(trial.compiledPrompt) as Record<string, unknown>;
+      const isInstruction = 'instruction_caption' in parsedAfter;
+      const afterRes = await this.#renderViaComfy({
+        compactPrompt: JSON.stringify(parsedAfter),
+        model: active.modelLabel,
+        width: dim,
+        height: dim,
+        seed: trial.seed,
+        operation: isInstruction ? 'edit' : 'generate',
+        referenceImageUrl: isInstruction ? beforeImageUrl : undefined,
+      });
+
+      if (!afterRes.imageUrl) {
+        throw new Error(afterRes.error ?? 'ComfyUI did not return an image.');
+      }
+
+      const audit = await this.#auditImages(afterRes.imageUrl, beforeImageUrl, parsedAfter);
+      const renderDurationMs = Date.now() - startMs;
+
+      const updatedTrials = active.trials.map((t) =>
+        t.id === trialId
+          ? {
+              ...t,
+              beforeImageUrl: beforeImageUrl ?? t.beforeImageUrl,
+              imageUrl: afterRes.imageUrl,
+              pixelAudit: audit ?? t.pixelAudit,
+              renderDurationMs,
+              status: t.schemaValid ? ('passed' as const) : ('failed' as const),
+              error: null,
+            }
+          : t,
+      );
+      this.#updateActiveRunTrials(active, updatedTrials);
+      this.#statusMessage.set(
+        `Generated ComfyUI image for Trial #${trial.trialIndex + 1} in ${(renderDurationMs / 1000).toFixed(1)}s.`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to generate image via ComfyUI.';
+      this.#statusMessage.set(msg);
+    } finally {
+      this.#generatingTrialId.set(null);
+    }
   }
 
   async pinCurrentSuiteBaseline(suiteId: string): Promise<void> {
@@ -356,7 +511,6 @@ export class IdeogramEvalsStore {
         : Math.floor(Math.random() * 1_000_000);
 
     if (cfg.batchMode === 'progressive-k') {
-      // Breadth-first across trialIndex so Seed #1 completes for all strategies first
       for (let tIdx = 0; tIdx < cfg.trialsN; tIdx += 1) {
         for (const evalCase of cases) {
           const suite = suitesById.get(evalCase.suiteId);
@@ -367,7 +521,6 @@ export class IdeogramEvalsStore {
         }
       }
     } else if (cfg.batchMode === 'vram-two-phase') {
-      // Phase A: Ollama / MagicPrompt LLM strategies first; Phase B: Static/Compiler strategies
       const llmWork: ScheduledTrialWork[] = [];
       const staticWork: ScheduledTrialWork[] = [];
       for (const evalCase of cases) {
@@ -399,6 +552,13 @@ export class IdeogramEvalsStore {
     return queue;
   }
 
+  #setStage(stageLabel: string): void {
+    this.#runnerProgress.set({
+      ...this.#runnerProgress.get(),
+      stageLabel,
+    });
+  }
+
   async runSelectedSuite(): Promise<EvalRunRecord | null> {
     if (this.#runnerProgress.get().phase === 'running') return null;
     const work = this.#buildWorkQueue();
@@ -415,7 +575,7 @@ export class IdeogramEvalsStore {
     const startedAt = new Date().toISOString();
     const suiteIds = Array.from(new Set(work.map((w) => w.suite.id)));
     const modelLabel =
-      this.#modelsStatus.get()?.recommendedModel ?? 'ideogram_4.6_int8_convrot.safetensors';
+      this.#modelsStatus.get()?.recommendedModel ?? 'ideogram_4.6_bf16.safetensors';
 
     const trials: EvalTrialRecord[] = [];
     let cacheHits = 0;
@@ -439,6 +599,11 @@ export class IdeogramEvalsStore {
       totalTrials: work.length,
       cacheHits: 0,
       currentLabel: `Starting ${work.length} trial(s)…`,
+      stageLabel:
+        cfg.batchMode === 'preflight-only'
+          ? 'Preflight validation'
+          : 'Preparing LLM + ComfyUI pipeline',
+      startedAtMs: Date.now(),
     });
 
     for (let i = 0; i < work.length; i += 1) {
@@ -449,6 +614,7 @@ export class IdeogramEvalsStore {
 
       const item = work[i]!;
       this.#runnerProgress.set({
+        ...this.#runnerProgress.get(),
         phase: 'running',
         completedTrials: i,
         totalTrials: work.length,
@@ -497,13 +663,436 @@ export class IdeogramEvalsStore {
       totalTrials: work.length,
       cacheHits,
       currentLabel: '',
+      stageLabel: '',
+      startedAtMs: 0,
     });
+
+    const renderedCount = trials.filter((t) => Boolean(t.imageUrl)).length;
     this.#statusMessage.set(
       diskResult.persistedToDisk
-        ? `Completed ${trials.length} trial(s) and saved to ${diskResult.diskPath}.`
-        : `Completed ${trials.length} trial(s) (${cacheHits} cache hits).`,
+        ? `Completed ${trials.length} trial(s) (${renderedCount} images rendered) and saved to ${diskResult.diskPath}.`
+        : `Completed ${trials.length} trial(s) (${renderedCount} images rendered, ${cacheHits} cache hits).`,
     );
     return currentRun;
+  }
+
+  async #processPromptForStrategy(
+    item: ScheduledTrialWork,
+    cfg: EvalRunConfig,
+  ): Promise<{
+    readonly beforePrompt?: string;
+    readonly afterPrompt: string;
+    readonly llmProvider: string;
+    readonly llmDurationMs: number;
+    readonly llmSummary?: string;
+    readonly coherencyCount: number;
+  }> {
+    const t0 = Date.now();
+    const baseRaw = item.strategy.samplePromptJson ?? '{}';
+    const basePretty = (() => {
+      try {
+        return JSON.stringify(JSON.parse(baseRaw), null, 2);
+      } catch {
+        return baseRaw;
+      }
+    })();
+
+    // Fast path for static golden prompts
+    if (item.strategy.stimulus === 'static-json') {
+      return {
+        afterPrompt: basePretty,
+        llmProvider: 'static-json',
+        llmDurationMs: 0,
+        coherencyCount: 0,
+      };
+    }
+
+    // Deterministic compiler mutations (always record before -> after)
+    if (item.strategy.stimulus === 'compiler-edit') {
+      if (item.strategy.id === 'raw-array-delete') {
+        const baseDraft = draftFromPromptJson(baseRaw);
+        const mutated: IdeogramFormDraft = {
+          ...baseDraft,
+          caption: {
+            ...baseDraft.caption,
+            elements: baseDraft.caption.elements.slice(0, 1),
+          },
+        };
+        const removed = baseDraft.caption.elements[1];
+        const ledger = createLedgerFromDraft(baseDraft);
+        const advisories = analyzePromptCoherency(mutated, {
+          ...ledger,
+          removedElements: removed ? [buildRemovedElementRecord(removed, 1)] : [],
+        });
+        const compiled = compileAndValidateFormDraft(mutated);
+        return {
+          beforePrompt: basePretty,
+          afterPrompt: compiled.prettyPrompt,
+          llmProvider: 'compiler:raw-delete',
+          llmDurationMs: Date.now() - t0,
+          llmSummary: `Removed element without scrubbing narrative (${advisories.length} coherency conflict(s)).`,
+          coherencyCount: advisories.length,
+        };
+      }
+
+      if (item.strategy.id === 'global-palette-only') {
+        const baseDraft = draftFromPromptJson(baseRaw);
+        const stripped: IdeogramFormDraft = {
+          ...baseDraft,
+          caption: {
+            ...baseDraft.caption,
+            elements: baseDraft.caption.elements.map((el) => ({ ...el, colorPalette: [] })),
+          },
+        };
+        const compiled = compileAndValidateFormDraft(stripped);
+        return {
+          beforePrompt: basePretty,
+          afterPrompt: compiled.prettyPrompt,
+          llmProvider: 'compiler:global-palette-only',
+          llmDurationMs: Date.now() - t0,
+          llmSummary: 'Stripped per-element palettes to test global palette conditioning alone.',
+          coherencyCount: 0,
+        };
+      }
+
+      const baselineForBefore =
+        item.suite.id === 'global-as-element-ref' || item.suite.id === 'norm-remove-element'
+          ? compileAndValidateFormDraft(createFocusedPhotoStudioDraft()).prettyPrompt
+          : undefined;
+      return {
+        ...(baselineForBefore && baselineForBefore !== basePretty
+          ? { beforePrompt: baselineForBefore }
+          : {}),
+        afterPrompt: basePretty,
+        llmProvider: item.strategy.usesSnapback ? 'comfyui:snapback-compiler' : 'compiler',
+        llmDurationMs: Date.now() - t0,
+        coherencyCount: 0,
+      };
+    }
+
+    // ComfyUI Vision-Aware Magic Prompt LoRA
+    if (item.strategy.stimulus === 'comfy-magic-prompt' && typeof fetch !== 'undefined') {
+      this.#setStage(`Calling ComfyUI Ideogram46MagicPrompt LoRA (Seed ${item.seed})…`);
+      try {
+        const res = await fetch('/api/comfy/magic-prompt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            prompt:
+              'Moody midnight neon-lit ceramicist workbench with deep shadows, glowing cobalt and crimson highlights, stoneware carafe and dripper cone.',
+            width: cfg.megapixelTier === '2mp' ? 1408 : 1024,
+            height: cfg.megapixelTier === '2mp' ? 1408 : 1024,
+            seed: item.seed,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            readonly caption?: string;
+            readonly parsed?: unknown;
+          };
+          const afterText =
+            data.parsed && typeof data.parsed === 'object'
+              ? JSON.stringify(data.parsed, null, 2)
+              : (data.caption ?? basePretty);
+          return {
+            beforePrompt: basePretty,
+            afterPrompt: afterText,
+            llmProvider: 'comfyui:Ideogram46MagicPrompt',
+            llmDurationMs: Date.now() - t0,
+            llmSummary: 'Rewritten non-deterministically via ComfyUI Qwen3-VL Magic Prompt LoRA.',
+            coherencyCount: 0,
+          };
+        }
+      } catch {
+        // Fall through to basePretty with error note
+      }
+      return {
+        beforePrompt: basePretty,
+        afterPrompt: basePretty,
+        llmProvider: 'comfyui:Ideogram46MagicPrompt (offline fallback)',
+        llmDurationMs: Date.now() - t0,
+        llmSummary: 'ComfyUI Magic Prompt LoRA unavailable; kept baseline JSON.',
+        coherencyCount: 1,
+      };
+    }
+
+    // Live Ollama qwen4:latest non-deterministic LLM tool calls
+    if (item.strategy.stimulus === 'ollama-qwen4' && typeof fetch !== 'undefined') {
+      const baseDraft = draftFromPromptJson(baseRaw);
+
+      if (item.suite.id === 'element-scaling') {
+        const targetN = item.strategy.targetElementCount ?? 3;
+        this.#setStage(`Calling Ollama qwen4:latest (expand + scale to ${targetN} elements)…`);
+        try {
+          const expandRes = await fetch('/api/ollama/expand-prompt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              prompt: `Sunlit ceramicist workbench with ${targetN === 0 ? 'minimal vessels and no isolated props' : `${targetN} distinct craft objects and typographic studio labels`}, editorial 35mm photography (variation seed ${item.seed}).`,
+              styleBranch: 'photo',
+              aspectPreset: '1:1',
+              seed: String(item.seed),
+              allowFallback: true,
+            }),
+          });
+          let workingDraft = baseDraft;
+          let provider = 'ollama:qwen4';
+          if (expandRes.ok) {
+            const exp = (await expandRes.json()) as PromptExpansionResult;
+            if (exp.expandedDraft) {
+              workingDraft = exp.expandedDraft;
+              provider = `ollama:${exp.provider ?? 'qwen4'}`;
+            }
+          }
+
+          // Scale elements to targetN using live /api/ollama/magic-element
+          let elements = [...workingDraft.caption.elements];
+          if (targetN === 0) {
+            elements = [];
+          } else if (elements.length > targetN) {
+            elements = elements.slice(0, targetN);
+          } else {
+            const maxToAdd = Math.min(targetN - elements.length, 6);
+            for (let addIdx = 0; addIdx < maxToAdd; addIdx += 1) {
+              this.#setStage(
+                `Calling Ollama qwen4:latest magic-element (${elements.length + 1}/${targetN})…`,
+              );
+              const kind = addIdx % 3 === 2 ? 'text' : 'obj';
+              const magicRes = await fetch('/api/ollama/magic-element', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                  draft: { ...workingDraft, caption: { ...workingDraft.caption, elements } },
+                  kind,
+                  idea:
+                    kind === 'text'
+                      ? `STUDIO LOT 0${addIdx + 1}`
+                      : `Handcrafted ceramic studio prop #${addIdx + 1}`,
+                  allowFallback: true,
+                }),
+              });
+              if (magicRes.ok) {
+                const magic = (await magicRes.json()) as MagicElementResult;
+                if (magic.element) {
+                  elements.push({
+                    id: `eval-el-${elements.length + 1}`,
+                    type: magic.element.type,
+                    bboxEnabled: true,
+                    yMin: String(magic.element.bbox[0]),
+                    xMin: String(magic.element.bbox[1]),
+                    yMax: String(magic.element.bbox[2]),
+                    xMax: String(magic.element.bbox[3]),
+                    text: magic.element.text,
+                    desc: magic.element.desc,
+                    colorPalette: [...magic.element.colorPalette],
+                  });
+                }
+              }
+            }
+          }
+
+          const finalDraft: IdeogramFormDraft = {
+            ...workingDraft,
+            caption: { ...workingDraft.caption, elements },
+          };
+          const compiled = compileAndValidateFormDraft(finalDraft);
+          return {
+            beforePrompt: basePretty,
+            afterPrompt: compiled.prettyPrompt,
+            llmProvider: provider,
+            llmDurationMs: Date.now() - t0,
+            llmSummary: `Scaled from ${baseDraft.caption.elements.length} → ${elements.length} elements via ${provider}.`,
+            coherencyCount: compiled.warnings.length,
+          };
+        } catch {
+          // fallback below
+        }
+      }
+
+      if (item.suite.id === 'norm-remove-element' || item.suite.id === 'norm-edit-overall') {
+        const isRemove = item.suite.id === 'norm-remove-element';
+        this.#setStage(
+          isRemove
+            ? 'Calling Ollama qwen4:latest (/api/ollama/normalize after element removal)…'
+            : 'Calling Ollama qwen4:latest (/api/ollama/normalize after concept rewrite)…',
+        );
+        const removed = isRemove ? baseDraft.caption.elements[1] : undefined;
+        const mutatedDraft: IdeogramFormDraft = isRemove
+          ? {
+              ...baseDraft,
+              caption: {
+                ...baseDraft.caption,
+                elements: baseDraft.caption.elements.slice(0, 1),
+              },
+            }
+          : {
+              ...baseDraft,
+              caption: {
+                ...baseDraft.caption,
+                highLevelDescription:
+                  'Moody midnight neon-lit ceramicist workbench: one stoneware pour-over carafe and one dripper cone glow under deep cobalt and magenta neon reflections.',
+              },
+            };
+
+        const beforeMutatedPretty = compileAndValidateFormDraft(mutatedDraft).prettyPrompt;
+        try {
+          const normRes = await fetch('/api/ollama/normalize', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              draft: mutatedDraft,
+              removedElements: removed ? [buildRemovedElementRecord(removed, 1)] : [],
+              allowFallback: true,
+            }),
+          });
+          if (normRes.ok) {
+            const norm = (await normRes.json()) as PromptNormalizationResult;
+            if (norm.normalizedDraft) {
+              const compiled = compileAndValidateFormDraft(norm.normalizedDraft);
+              const remainingAdvisories = analyzePromptCoherency(
+                norm.normalizedDraft,
+                createLedgerFromDraft(norm.normalizedDraft),
+              );
+              return {
+                beforePrompt: isRemove ? basePretty : beforeMutatedPretty,
+                afterPrompt: compiled.prettyPrompt,
+                llmProvider: `ollama:${norm.provider ?? 'qwen4'}`,
+                llmDurationMs: Date.now() - t0,
+                llmSummary: norm.summaryOfChanges?.join(' ') || 'Normalized via Ollama.',
+                coherencyCount: remainingAdvisories.length,
+              };
+            }
+          }
+        } catch {
+          // fallback
+        }
+      }
+    }
+
+    return {
+      beforePrompt: basePretty,
+      afterPrompt: basePretty,
+      llmProvider: item.strategy.stimulus,
+      llmDurationMs: Date.now() - t0,
+      coherencyCount: 0,
+    };
+  }
+
+  async #renderViaComfy(params: {
+    readonly compactPrompt: string;
+    readonly model: string;
+    readonly width: number;
+    readonly height: number;
+    readonly seed: number;
+    readonly operation: 'generate' | 'edit' | 'remix';
+    readonly referenceImageUrl?: string;
+  }): Promise<{ readonly imageUrl?: string; readonly error?: string }> {
+    if (typeof fetch === 'undefined') return {};
+    try {
+      const fd = new FormData();
+      fd.set('operation', params.operation);
+      fd.set('model', params.model);
+      fd.set('width', String(params.width));
+      fd.set('height', String(params.height));
+      fd.set('steps', '12');
+      fd.set('seed', String(params.seed));
+      fd.set('wait', 'false');
+      fd.set('prompt_json', params.compactPrompt);
+
+      if (params.referenceImageUrl && params.operation !== 'generate') {
+        const refRes = await fetch(params.referenceImageUrl);
+        if (refRes.ok) {
+          const blob = await refRes.blob();
+          if (blob.size > 0) {
+            fd.append(
+              'reference_images',
+              new File([blob], `eval_before_${params.seed}.png`, {
+                type: blob.type || 'image/png',
+              }),
+            );
+          }
+        }
+      }
+
+      const submitRes = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: fd,
+      });
+      const submitData = (await submitRes.json()) as {
+        readonly status?: string;
+        readonly jobId?: string;
+        readonly result?: { readonly imageUrl?: string };
+        readonly error?: string;
+      };
+      if (!submitRes.ok) {
+        return { error: submitData.error ?? `ComfyUI returned HTTP ${submitRes.status}.` };
+      }
+      if (submitData.result?.imageUrl) {
+        return { imageUrl: submitData.result.imageUrl };
+      }
+      if (!submitData.jobId) {
+        return { error: 'No jobId returned from /api/generate.' };
+      }
+
+      // Poll /api/jobs/:jobId until done
+      for (let poll = 0; poll < 240; poll += 1) {
+        if (this.#cancelRequested) return { error: 'Cancelled' };
+        await new Promise((r) => setTimeout(r, 1200));
+        const pollRes = await fetch(`/api/jobs/${encodeURIComponent(submitData.jobId)}`);
+        if (!pollRes.ok) continue;
+        const pollData = (await pollRes.json()) as GenerationJobStatusResponse;
+        if (pollData.status === 'done' && pollData.imageUrl) {
+          return { imageUrl: pollData.imageUrl };
+        }
+        if (pollData.status === 'error' || pollData.status === 'cancelled') {
+          return { error: pollData.error ?? `Job ${submitData.jobId} failed.` };
+        }
+      }
+      return { error: 'Timed out waiting for ComfyUI render.' };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'ComfyUI render failed.' };
+    }
+  }
+
+  async #auditImages(
+    afterUrl: string,
+    beforeUrl: string | undefined,
+    parsedCaption: Record<string, unknown>,
+  ): Promise<EvalPixelAuditMetrics | null> {
+    if (typeof fetch === 'undefined') return null;
+    try {
+      const [afterB64, beforeB64] = await Promise.all([
+        fetchImageAsBase64(afterUrl),
+        beforeUrl ? fetchImageAsBase64(beforeUrl) : Promise.resolve(null),
+      ]);
+      if (!afterB64) return null;
+
+      const t2i = parsedCaption as Partial<IdeogramTextToImageCaption>;
+      const globalPalette = t2i.style_description?.color_palette ?? [];
+      const bboxes = (t2i.compositional_deconstruction?.elements ?? [])
+        .filter((el) => Array.isArray(el.bbox) && el.bbox.length === 4)
+        .map((el) => ({
+          bbox: el.bbox as IdeogramBBox,
+          colorPalette: el.color_palette,
+        }));
+
+      const res = await fetch('/api/evals/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          pngBase64: afterB64,
+          beforePngBase64: beforeB64,
+          globalPalette,
+          bboxes,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { readonly audit?: EvalPixelAuditMetrics };
+      return data.audit ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async #executeSingleTrial(
@@ -513,8 +1102,9 @@ export class IdeogramEvalsStore {
     modelLabel: string,
   ): Promise<EvalTrialRecord> {
     const startMs = Date.now();
-    const rawPrompt = item.strategy.samplePromptJson ?? '{}';
     const dim = cfg.megapixelTier === '4mp' ? 2048 : cfg.megapixelTier === '2mp' ? 1408 : 1024;
+    const rawPrompt = item.strategy.samplePromptJson ?? '{}';
+
     const cacheKey = computeTrialCacheKey({
       model: modelLabel,
       prompt: rawPrompt,
@@ -539,78 +1129,117 @@ export class IdeogramEvalsStore {
       }
     }
 
-    let parsed: unknown = {};
+    // 1. Run non-deterministic LLM / LoRA / Compiler prompt processing
+    const processed = await this.#processPromptForStrategy(item, cfg);
+
+    let parsedAfter: Record<string, unknown> = {};
     try {
-      parsed = JSON.parse(rawPrompt);
+      parsedAfter = JSON.parse(processed.afterPrompt) as Record<string, unknown>;
     } catch {
-      parsed = {};
+      parsedAfter = {};
     }
 
-    const validation = validateCaptionPayload(parsed);
+    const validation = validateCaptionPayload(parsedAfter);
     const schemaValid = validation.valid;
     const compactChars = validation.stats.compactChars;
     const estimatedTokens = validation.stats.estimatedTokens;
-    const coherencyConflictCount = validation.warnings.length;
+    const coherencyConflictCount = processed.coherencyCount + validation.warnings.length;
 
-    // Score deterministic preflight + strategy architectural capabilities
-    let score = schemaValid ? 78 : 20;
-    if (compactChars <= 6200) score += 8;
-    if (item.strategy.usesSnapback) score += 7;
-    if (item.strategy.usesBBoxMask) score += 5;
-    if (item.strategy.usesReferenceMultiLatent) score += 3;
-    if (item.strategy.id === 'raw-array-delete' || item.strategy.id === 'no-snapback') {
-      score = Math.max(30, score - 28);
-    }
-    score = Math.min(100, Math.max(0, score - coherencyConflictCount * 4));
-
+    let beforeImageUrl: string | undefined;
     let imageUrl: string | undefined;
-    let status: EvalTrialRecord['status'] =
-      cfg.batchMode === 'preflight-only'
+    let pixelAudit: EvalPixelAuditMetrics | null = null;
+    let renderDurationMs = 0;
+    let errorMsg: string | null = null;
+
+    // 2. Render Before & After images on ComfyUI whenever not preflight-only and ComfyUI is reachable
+    const comfyReachable = Boolean(this.#modelsStatus.get()?.reachable);
+    if (cfg.batchMode !== 'preflight-only' && comfyReachable && schemaValid) {
+      const renderStart = Date.now();
+
+      // Render Before baseline image (cached by prompt+seed) when there is a before/after prompt delta
+      if (processed.beforePrompt && processed.beforePrompt !== processed.afterPrompt) {
+        const beforeKey = computeTrialCacheKey({
+          model: modelLabel,
+          prompt: processed.beforePrompt,
+          width: dim,
+          height: dim,
+          steps: 12,
+          seed: item.seed,
+          strategyId: 'before-baseline',
+        });
+        const cachedBefore = this.#beforeImageCache.get(beforeKey);
+        if (cachedBefore) {
+          beforeImageUrl = cachedBefore;
+        } else {
+          this.#setStage(`Rendering Before image on ComfyUI (Seed ${item.seed})…`);
+          const beforeCompact = JSON.stringify(JSON.parse(processed.beforePrompt));
+          const beforeRes = await this.#renderViaComfy({
+            compactPrompt: beforeCompact,
+            model: modelLabel,
+            width: dim,
+            height: dim,
+            seed: item.seed,
+            operation: 'generate',
+          });
+          if (beforeRes.imageUrl) {
+            beforeImageUrl = beforeRes.imageUrl;
+            this.#beforeImageCache.set(beforeKey, beforeRes.imageUrl);
+          }
+        }
+      }
+
+      // Render After (processed) image
+      this.#setStage(`Rendering After image on ComfyUI (Seed ${item.seed})…`);
+      const isInstruction = 'instruction_caption' in parsedAfter;
+      const afterRes = await this.#renderViaComfy({
+        compactPrompt: validation.compactPrompt,
+        model: modelLabel,
+        width: dim,
+        height: dim,
+        seed: item.seed,
+        operation: isInstruction ? 'edit' : 'generate',
+        referenceImageUrl: isInstruction ? beforeImageUrl : undefined,
+      });
+      if (afterRes.imageUrl) {
+        imageUrl = afterRes.imageUrl;
+        this.#setStage('Auditing rendered pixels & palette coverage…');
+        pixelAudit = await this.#auditImages(imageUrl, beforeImageUrl, parsedAfter);
+      } else if (afterRes.error) {
+        errorMsg = afterRes.error;
+      }
+
+      renderDurationMs = Date.now() - renderStart;
+    }
+
+    // 3. Compute composite score from real schema + coherency + pixel audit metrics
+    let score = schemaValid ? 72 : 15;
+    if (compactChars <= 6200) score += 8;
+    if (pixelAudit) {
+      if (pixelAudit.globalPaletteHitPct !== null) {
+        score += Math.round((pixelAudit.globalPaletteHitPct / 100) * 15);
+      }
+      if (pixelAudit.outsideBBoxPsnrDb && pixelAudit.outsideBBoxPsnrDb >= 35) {
+        score += 5;
+      }
+    } else {
+      if (item.strategy.usesSnapback) score += 7;
+      if (item.strategy.usesBBoxMask) score += 5;
+      if (item.strategy.usesReferenceMultiLatent) score += 3;
+    }
+    if (item.strategy.id === 'raw-array-delete' || item.strategy.id === 'no-snapback') {
+      score = Math.max(25, score - 25);
+    }
+    score = Math.min(100, Math.max(0, score - coherencyConflictCount * 6));
+
+    const status: EvalTrialRecord['status'] = errorMsg
+      ? 'error'
+      : cfg.batchMode === 'preflight-only'
         ? schemaValid && score >= 65
           ? 'preflight-only'
           : 'failed'
         : schemaValid && score >= 65
           ? 'passed'
           : 'failed';
-    let errorMsg: string | null = null;
-
-    // When NOT preflight-only and ComfyUI is reachable, execute live generation against /api/generate
-    const comfyReachable = Boolean(this.#modelsStatus.get()?.reachable);
-    if (
-      cfg.batchMode !== 'preflight-only' &&
-      comfyReachable &&
-      schemaValid &&
-      typeof fetch !== 'undefined'
-    ) {
-      try {
-        const fd = new FormData();
-        fd.set('operation', item.strategy.usesReferenceMultiLatent ? 'edit' : 'generate');
-        fd.set('model', modelLabel);
-        fd.set('width', String(dim));
-        fd.set('height', String(dim));
-        fd.set('steps', '12');
-        fd.set('seed', String(item.seed));
-        fd.set('wait', 'true');
-        fd.set('prompt_json', validation.compactPrompt);
-        const res = await fetch('/api/generate', {
-          method: 'POST',
-          headers: { Accept: 'application/json' },
-          body: fd,
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            readonly result?: { readonly imageUrl?: string };
-          };
-          imageUrl = data.result?.imageUrl;
-          status = imageUrl ? 'passed' : status;
-        } else {
-          const err = (await res.json().catch(() => ({}))) as { readonly error?: string };
-          errorMsg = err.error ?? `Generation returned HTTP ${res.status}.`;
-        }
-      } catch (err) {
-        errorMsg = err instanceof Error ? err.message : 'Live ComfyUI trial failed.';
-      }
-    }
 
     const record: EvalTrialRecord = {
       id: `${runId}_${item.evalCase.id}_${item.strategy.id}_${item.trialIndex}`,
@@ -627,10 +1256,17 @@ export class IdeogramEvalsStore {
       compactChars,
       estimatedTokens,
       durationMs: Math.max(1, Date.now() - startMs),
+      llmDurationMs: processed.llmDurationMs,
+      renderDurationMs,
+      llmProvider: processed.llmProvider,
+      ...(processed.llmSummary ? { llmSummary: processed.llmSummary } : {}),
       cacheHit: false,
       compositeScore: score,
-      compiledPrompt: validation.prettyPrompt || rawPrompt,
+      ...(processed.beforePrompt ? { beforePrompt: processed.beforePrompt } : {}),
+      compiledPrompt: validation.prettyPrompt || processed.afterPrompt,
+      ...(beforeImageUrl ? { beforeImageUrl } : {}),
       ...(imageUrl ? { imageUrl } : {}),
+      ...(pixelAudit ? { pixelAudit } : {}),
       error: errorMsg,
       completedAt: new Date().toISOString(),
     };

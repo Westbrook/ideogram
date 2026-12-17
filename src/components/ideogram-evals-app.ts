@@ -7,8 +7,9 @@
  *   - Persists runs & baselines directly to `evals-results/` (Git LFS for PNGs, Git text for JSON)
  */
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
-import { barChart, type ChartDatum } from '@en-reve/primitives/templates/chart.js';
-import { css, html, LitElement, nothing } from 'lit';
+import type { ChartDatum, ChartModel, ChartRenderer } from '@en-reve/primitives/templates/chart.js';
+import { css, html, LitElement, nothing, svg } from 'lit';
+import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type { DiffusionBearModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import {
@@ -19,12 +20,14 @@ import {
   type EvalStimulusMode,
   type EvalStrategySummary,
   type EvalSuiteBaseline,
+  type EvalTrialRecord,
 } from '../state/eval-metrics.js';
 import {
   type IdeogramEvalsBootstrap,
   type IdeogramEvalsSnapshot,
   IdeogramEvalsStore,
 } from '../state/ideogram-evals-store.js';
+import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -36,12 +39,108 @@ const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: s
   { href: '/elements', label: 'Elements' },
 ];
 
+function semanticScoreColor(value: number): string {
+  if (value >= 80) return '#22c55e';
+  if (value >= 60) return '#60a5fa';
+  if (value >= 40) return '#f59e0b';
+  return '#f87171';
+}
+
+function truncateChartLabel(label: string, max = 18): string {
+  return label.length > max ? `${label.slice(0, max - 1)}…` : label;
+}
+
+const renderActionableBarChart: ChartRenderer = (model: ChartModel) => {
+  const width = 560;
+  const height = 220;
+  const padTop = 26;
+  const padRight = 16;
+  const padBottom = 46;
+  const padLeft = 36;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+  const count = Math.max(1, model.data.length);
+  const slotW = plotW / count;
+  const barW = Math.min(54, Math.max(18, slotW * 0.62));
+  const maxVal = Math.max(100, model.max);
+
+  return svg`
+    <svg
+      viewBox="0 0 ${width} ${height}"
+      role="img"
+      aria-hidden="true"
+      style="inline-size:100%;block-size:auto;display:block;overflow:visible;"
+    >
+      ${[0, 50, 100].map((tick) => {
+        const y = padTop + plotH - (tick / maxVal) * plotH;
+        return svg`
+          <line
+            x1=${padLeft}
+            y1=${y}
+            x2=${width - padRight}
+            y2=${y}
+            stroke="var(--en-color-line, currentColor)"
+            stroke-opacity="0.35"
+            stroke-dasharray=${tick === 0 ? '' : '3 3'}
+          ></line>
+          <text
+            x=${padLeft - 6}
+            y=${y + 4}
+            text-anchor="end"
+            font-size="10"
+            fill="var(--en-color-text-muted, currentColor)"
+          >${tick}%</text>
+        `;
+      })}
+      ${model.data.map((datum, index) => {
+        const clamped = Math.max(0, Math.min(maxVal, datum.value));
+        const barH = Math.max(clamped > 0 ? 4 : 2, (clamped / maxVal) * plotH);
+        const cx = padLeft + index * slotW + slotW / 2;
+        const x = cx - barW / 2;
+        const y = padTop + plotH - barH;
+        const fill = semanticScoreColor(clamped);
+        return svg`
+          <g>
+            <rect
+              x=${x}
+              y=${y}
+              width=${barW}
+              height=${barH}
+              rx="4"
+              fill=${fill}
+            >
+              <title>${datum.label}: ${Math.round(clamped)}%</title>
+            </rect>
+            <text
+              x=${cx}
+              y=${Math.max(14, y - 6)}
+              text-anchor="middle"
+              font-size="11"
+              font-weight="600"
+              fill="var(--en-color-text, currentColor)"
+            >${Math.round(clamped)}%</text>
+            <text
+              x=${cx}
+              y=${padTop + plotH + 18}
+              text-anchor="middle"
+              font-size="10"
+              fill="var(--en-color-text-muted, currentColor)"
+            >${truncateChartLabel(datum.label, count > 5 ? 12 : 18)}</text>
+          </g>
+        `;
+      })}
+    </svg>
+  `;
+};
+
 export class IdeogramEvalsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
+    configGuideOpen: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
+  declare configGuideOpen: boolean;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
@@ -49,6 +148,7 @@ export class IdeogramEvalsApp extends LitElement {
 
   constructor() {
     super();
+    this.configGuideOpen = false;
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
@@ -224,7 +324,67 @@ export class IdeogramEvalsApp extends LitElement {
       border-radius: 8px;
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       display: grid;
-      gap: 0.5rem;
+      gap: 0.55rem;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+      gap: 0.6rem;
+    }
+
+    .compare-pane {
+      display: grid;
+      gap: 0.3rem;
+      align-content: start;
+    }
+
+    .compare-label {
+      font-size: 0.72rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--en-color-text-muted, oklch(0.45 0 0));
+    }
+
+    .compare-img {
+      inline-size: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.08));
+    }
+
+    .guide-section {
+      display: grid;
+      gap: 0.35rem;
+      padding-block-end: 0.75rem;
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.14));
+    }
+
+    .guide-section:last-child {
+      border-block-end: none;
+    }
+
+    .guide-section h3 {
+      margin: 0;
+      font-size: 0.88rem;
+    }
+
+    .guide-section p,
+    .guide-section li {
+      margin: 0;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--en-color-text-muted, oklch(0.45 0 0));
+    }
+
+    .guide-section ul {
+      margin: 0.15rem 0 0;
+      padding-inline-start: 1.15rem;
+      display: grid;
+      gap: 0.25rem;
     }
 
     pre.json-preview {
@@ -289,6 +449,33 @@ export class IdeogramEvalsApp extends LitElement {
     URL.revokeObjectURL(url);
   }
 
+  #openTrialInSurface(trial: EvalTrialRecord, target: '/canvas-pro' | '/canvas'): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const fd = new FormData();
+      fd.set('prompt_json', trial.compiledPrompt);
+      const parsed = parseIdeogramFormData(fd);
+      saveActiveCanvasSession({
+        version: 1,
+        savedAt: new Date().toISOString(),
+        presetId: 'custom',
+        draft: parsed.draft,
+        activeFrameId: null,
+        activeSavedPromptId: null,
+        selectionKind: 'scene',
+        selectedElementId: null,
+        inspectorTab: 'design',
+        placeholderOverride: 'auto',
+        deconstructionMode: 'ghost-deconstruct',
+        referenceAssets: [],
+        abstractMeta: undefined,
+      });
+      window.location.assign(target);
+    } catch {
+      window.location.assign(target);
+    }
+  }
+
   #buildShootoutChartData(summaries: readonly EvalStrategySummary[]): ChartDatum[] {
     return summaries.slice(0, 10).map((s) => ({
       key: `${s.caseId}::${s.strategyId}`,
@@ -314,6 +501,63 @@ export class IdeogramEvalsApp extends LitElement {
       });
   }
 
+  #buildActionableSummary(
+    run: EvalRunRecord,
+    summaries: readonly EvalStrategySummary[],
+    baselines: Readonly<Record<string, EvalSuiteBaseline>>,
+  ): {
+    readonly variant: 'success' | 'warning' | 'danger' | 'info';
+    readonly headline: string;
+    readonly guidance: string;
+  } {
+    const regressions = summaries.filter((s) => s.verdict === 'regression');
+    const losers = summaries.filter((s) => s.verdict === 'loser');
+    const winners = summaries.filter((s) => s.verdict === 'winner');
+    const renderedCount = run.trials.filter((t) => Boolean(t.imageUrl)).length;
+    const llmCount = run.trials.filter(
+      (t) => t.llmProvider === 'ollama-qwen4' || t.llmProvider === 'comfy-magic-prompt',
+    ).length;
+    const totalSec = (run.trials.reduce((acc, t) => acc + t.durationMs, 0) / 1000).toFixed(1);
+    const hasPinnedBaseline = run.suiteIds.some((id) => Boolean(baselines[id]));
+
+    const worst = regressions[0];
+    if (worst) {
+      return {
+        variant: 'danger',
+        headline: `${regressions.length} regression(s) vs. pinned baseline — worst: ${worst.strategyLabel} (${Math.round(worst.passPowK * 100)}% pass^${worst.targetK}).`,
+        guidance: `Inspect the regressed trial's Before/After diff and generated images before shipping prompt or compiler changes (${llmCount} LLM runs, ${renderedCount} ComfyUI renders, ${totalSec}s).`,
+      };
+    }
+
+    if (losers.length > 0) {
+      const top = winners[0];
+      return {
+        variant: 'warning',
+        headline: top
+          ? `Winner: ${top.strategyLabel} (${Math.round(top.passPowK * 100)}% pass^${top.targetK}, ${Math.round(top.avgCompositeScore)}/100) · ${losers.length} strategy underperformed.`
+          : `${losers.length} strategy underperformed across ${run.trials.length} trial(s).`,
+        guidance:
+          renderedCount === 0
+            ? `No ComfyUI images rendered (${run.config.batchMode}). Switch to "VRAM Two-Phase" or click Inspect → "Generate Image(s) via ComfyUI" to visually verify quality.`
+            : `Compare Before/After images in Inspect to see why lower-scoring strategies lost (${llmCount} LLM runs, ${renderedCount} renders, ${totalSec}s).`,
+      };
+    }
+
+    const top = winners[0] ?? summaries[0];
+    return {
+      variant: renderedCount > 0 ? 'success' : 'info',
+      headline: top
+        ? `All ${summaries.length} strategies passed — top: ${top.strategyLabel} (${Math.round(top.passPowK * 100)}% pass^${top.targetK}, ${Math.round(top.avgCompositeScore)}/100).`
+        : `Completed ${run.trials.length} trial(s) in ${totalSec}s.`,
+      guidance:
+        renderedCount === 0
+          ? `Schema & LLM checks completed (${llmCount} LLM runs, ${totalSec}s). To compare actual image quality over time, ensure ComfyUI is reachable and run in "VRAM Two-Phase" mode or click Inspect → "Generate Image(s)".`
+          : hasPinnedBaseline
+            ? `Rendered ${renderedCount} image(s) with ${llmCount} LLM call(s) in ${totalSec}s. No regressions against your pinned baseline.`
+            : `Rendered ${renderedCount} image(s) with ${llmCount} LLM call(s) in ${totalSec}s. Click "Pin Baseline" on a suite row to lock these scores for future regression detection.`,
+    };
+  }
+
   protected override render() {
     const snap = this.#store.snapshot.get();
     void this.#observer;
@@ -324,12 +568,15 @@ export class IdeogramEvalsApp extends LitElement {
       searchQuery,
       config,
       modelsStatus,
+      ollamaStatus,
       runs,
+      baselines,
       activeRun,
       activeSummaries,
       filteredCases,
       runnerProgress,
       inspectedKey,
+      generatingTrialId,
       statusMessage,
     } = snap;
 
@@ -341,6 +588,10 @@ export class IdeogramEvalsApp extends LitElement {
     );
     const shootoutChartData = this.#buildShootoutChartData(activeSummaries);
     const trendChartData = this.#buildTrendChartData(runs);
+    const actionableVerdict =
+      activeRun && activeSummaries.length > 0
+        ? this.#buildActionableSummary(activeRun, activeSummaries, baselines)
+        : null;
 
     const inspectedSummary = inspectedKey
       ? (activeSummaries.find(
@@ -356,6 +607,11 @@ export class IdeogramEvalsApp extends LitElement {
               t.strategyId === inspectedSummary.strategyId,
           )
         : [];
+    const primaryInspectedTrial = inspectedTrials[0] ?? null;
+    const elapsedSec =
+      runnerProgress.startedAtMs > 0
+        ? Math.max(0, Math.round((Date.now() - runnerProgress.startedAtMs) / 1000))
+        : 0;
 
     return html`
       <header class="topbar" role="banner">
@@ -367,6 +623,9 @@ export class IdeogramEvalsApp extends LitElement {
                 ? `ComfyUI Connected · ${modelsStatus.recommendedModel}`
                 : 'ComfyUI Offline (Preflight Ready)'
             }
+          </en-badge>
+          <en-badge variant=${ollamaStatus?.reachable ? 'success' : 'neutral'}>
+            ${ollamaStatus?.reachable ? `Ollama Ready · ${ollamaStatus.normalizeModel}` : 'Ollama Offline'}
           </en-badge>
           <nav class="outbound-nav" aria-label="Studio surfaces">
             ${STUDIO_OUTBOUND_LINKS.map(
@@ -393,16 +652,31 @@ export class IdeogramEvalsApp extends LitElement {
               : nothing
           }
           ${
-            isRunning
+            isRunning || isPaused
               ? html`
-                <en-button
-                  id="evals-pause-btn"
-                  variant="secondary"
-                  size="small"
-                  @click=${() => this.#store.pauseRun()}
-                >
-                  Pause
-                </en-button>
+                ${
+                  isPaused
+                    ? html`
+                      <en-button
+                        id="evals-resume-btn"
+                        variant="primary"
+                        size="small"
+                        @click=${() => this.#store.resumeRun()}
+                      >
+                        Resume
+                      </en-button>
+                    `
+                    : html`
+                      <en-button
+                        id="evals-pause-btn"
+                        variant="secondary"
+                        size="small"
+                        @click=${() => this.#store.pauseRun()}
+                      >
+                        Pause
+                      </en-button>
+                    `
+                }
                 <en-button
                   id="evals-cancel-btn"
                   variant="ghost"
@@ -417,7 +691,6 @@ export class IdeogramEvalsApp extends LitElement {
                   id="evals-run-suite-btn"
                   variant="primary"
                   size="small"
-                  ?loading=${isPaused}
                   @click=${() => void this.#store.runSelectedSuite()}
                 >
                   <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
@@ -437,19 +710,31 @@ export class IdeogramEvalsApp extends LitElement {
                 Results persist to <code>evals-results/</code> (JSON in Git text, PNGs in Git LFS).
               </p>
             </div>
-            <en-toggle-group
-              id="evals-preset-group"
-              joined
-              size="small"
-              label="Run Preset"
-              .allowEmpty=${false}
-              .items=${EVAL_RUN_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
-              .value=${config.presetId === 'custom' ? [] : [config.presetId]}
-              @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
-                const next = e.detail?.proposed?.[0] as 'smoke' | 'standard' | 'deep' | undefined;
-                if (next) this.#store.applyPreset(next);
-              }}
-            ></en-toggle-group>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <en-toggle-group
+                id="evals-preset-group"
+                joined
+                size="small"
+                label="Run Preset"
+                .allowEmpty=${false}
+                .items=${EVAL_RUN_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+                .value=${config.presetId === 'custom' ? [] : [config.presetId]}
+                @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                  const next = e.detail?.proposed?.[0] as 'smoke' | 'standard' | 'deep' | undefined;
+                  if (next) this.#store.applyPreset(next);
+                }}
+              ></en-toggle-group>
+              <en-button
+                id="evals-config-guide-btn"
+                variant="ghost"
+                size="small"
+                @click=${() => {
+                  this.configGuideOpen = true;
+                }}
+              >
+                ? Config Guide
+              </en-button>
+            </div>
           </div>
 
           <div class="runner-grid">
@@ -546,8 +831,8 @@ export class IdeogramEvalsApp extends LitElement {
                     (val) => this.#store.setBatchMode(val as EvalBatchMode),
                   )}
               >
-                <en-select-option value="preflight-only">Preflight &amp; Schema Only (Fast)</en-select-option>
                 <en-select-option value="vram-two-phase">VRAM Two-Phase (All LLM → ComfyUI)</en-select-option>
+                <en-select-option value="preflight-only">Preflight &amp; Schema Only (Fast)</en-select-option>
                 <en-select-option value="progressive-k">Progressive k-Step Funnel</en-select-option>
                 <en-select-option value="cache-resume">Content-Addressed Cache &amp; Resume</en-select-option>
               </en-select>
@@ -610,8 +895,9 @@ export class IdeogramEvalsApp extends LitElement {
                     max=${String(Math.max(1, runnerProgress.totalTrials))}
                   ></en-progress-bar>
                   <p class="muted">
+                    <strong>${runnerProgress.stageLabel || 'Running…'}</strong> ·
                     ${runnerProgress.completedTrials} / ${runnerProgress.totalTrials} trials
-                    (${runnerProgress.cacheHits} cached) · ${runnerProgress.currentLabel}
+                    (${runnerProgress.cacheHits} cached) · ${elapsedSec}s · ${runnerProgress.currentLabel}
                   </p>
                 </div>
               `
@@ -624,6 +910,22 @@ export class IdeogramEvalsApp extends LitElement {
               : nothing
           }
         </en-card>
+
+        ${
+          actionableVerdict
+            ? html`
+              <en-alert
+                id="evals-actionable-verdict"
+                variant=${actionableVerdict.variant}
+              >
+                <strong>${actionableVerdict.headline}</strong>
+                <div style="margin-block-start:0.2rem;font-size:0.82rem;opacity:0.9;">
+                  ${actionableVerdict.guidance}
+                </div>
+              </en-alert>
+            `
+            : nothing
+        }
 
         ${
           activeSummaries.length > 0
@@ -676,7 +978,7 @@ export class IdeogramEvalsApp extends LitElement {
                     label="Strategy pass^k reliability comparison"
                     summary="Compares consecutive reliability pass^k percentage across evaluated prompting and ComfyUI strategies."
                     .data=${shootoutChartData}
-                    .renderer=${barChart}
+                    .renderer=${renderActionableBarChart}
                   ></en-chart>
                 </en-card>
 
@@ -687,7 +989,7 @@ export class IdeogramEvalsApp extends LitElement {
                     label="Historical run pass^k trend"
                     summary="Tracks mean pass^k reliability across consecutive evaluation runs stored in evals-results/."
                     .data=${trendChartData}
-                    .renderer=${barChart}
+                    .renderer=${renderActionableBarChart}
                   ></en-chart>
                 </en-card>
               </section>
@@ -758,6 +1060,10 @@ export class IdeogramEvalsApp extends LitElement {
                             : s.verdict === 'loser' || s.verdict === 'regression'
                               ? 'danger'
                               : 'neutral';
+                        const deltaText =
+                          typeof s.deltaPassPowKVsBaseline === 'number'
+                            ? `${s.deltaPassPowKVsBaseline >= 0 ? '+' : ''}${Math.round(s.deltaPassPowKVsBaseline * 100)}% vs base`
+                            : null;
                         return html`
                           <tr>
                             <td>
@@ -768,7 +1074,10 @@ export class IdeogramEvalsApp extends LitElement {
                             <td>${s.passedC} / ${s.trialsN}</td>
                             <td>${Math.round(s.passAt1 * 100)}%</td>
                             <td>${Math.round(s.passAtK * 100)}%</td>
-                            <td><strong>${Math.round(s.passPowK * 100)}%</strong></td>
+                            <td>
+                              <strong>${Math.round(s.passPowK * 100)}%</strong>
+                              ${deltaText ? html`<div class="muted">${deltaText}</div>` : nothing}
+                            </td>
                             <td>${Math.round(s.avgCompositeScore)} / 100</td>
                             <td>
                               <en-badge variant=${badgeVariant}>
@@ -783,10 +1092,11 @@ export class IdeogramEvalsApp extends LitElement {
                                 }
                               </en-badge>
                             </td>
-                            <td style="display:flex;gap:0.35rem;">
+                            <td style="display:flex;gap:0.35rem;flex-wrap:wrap;">
                               <en-button
                                 variant="secondary"
                                 size="small"
+                                data-testid="evals-inspect-btn"
                                 @click=${() => this.#store.setInspectedKey(rowKey)}
                               >
                                 Inspect
@@ -794,6 +1104,7 @@ export class IdeogramEvalsApp extends LitElement {
                               <en-button
                                 variant="ghost"
                                 size="small"
+                                title="Snapshot this suite's pass^k and composite scores to evals-results/baselines/ to detect regressions in future runs"
                                 @click=${() => void this.#store.pinCurrentSuiteBaseline(s.suiteId)}
                               >
                                 Pin Baseline
@@ -842,7 +1153,11 @@ export class IdeogramEvalsApp extends LitElement {
         placement="end"
         label=${inspectedSummary ? inspectedSummary.strategyLabel : 'Trial Inspector'}
         ?open=${inspectedSummary !== null}
-        @en-close=${() => this.#store.setInspectedKey(null)}
+        @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.#store.setInspectedKey(null);
+          }
+        }}
       >
         ${
           inspectedSummary
@@ -851,28 +1166,142 @@ export class IdeogramEvalsApp extends LitElement {
                 <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
                   <en-badge variant="accent">pass@${inspectedSummary.targetK}: ${Math.round(inspectedSummary.passAtK * 100)}%</en-badge>
                   <en-badge variant="success">pass^${inspectedSummary.targetK}: ${Math.round(inspectedSummary.passPowK * 100)}%</en-badge>
-                  <a class="outbound-link" href="/canvas-pro">Open in Canvas Pro →</a>
+                  ${
+                    primaryInspectedTrial
+                      ? html`
+                        <en-button
+                          id="evals-open-canvas-pro-btn"
+                          variant="secondary"
+                          size="small"
+                          @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas-pro')}
+                        >
+                          Open in Canvas Pro →
+                        </en-button>
+                        <en-button
+                          variant="ghost"
+                          size="small"
+                          @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas')}
+                        >
+                          API Canvas →
+                        </en-button>
+                      `
+                      : nothing
+                  }
                 </div>
-                ${inspectedTrials.map(
-                  (t) => html`
+                ${inspectedTrials.map((t) => {
+                  const hasDiff = Boolean(t.beforePrompt && t.beforePrompt !== t.compiledPrompt);
+                  const isGenerating = generatingTrialId === t.id;
+                  return html`
                     <div class="trial-card">
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                         <strong>Trial #${t.trialIndex + 1} · Seed ${t.seed}</strong>
                         <en-badge variant=${t.status === 'failed' || t.status === 'error' ? 'danger' : 'success'}>
                           ${t.status} · ${t.compositeScore}/100
                         </en-badge>
                       </div>
                       <p class="muted">
-                        ${t.compactChars} chars (~${t.estimatedTokens} tokens) · ${t.durationMs}ms
+                        ${t.compactChars} chars (~${t.estimatedTokens} tokens) · Total ${t.durationMs}ms
+                        ${t.llmProvider ? ` · LLM: ${t.llmProvider} (${t.llmDurationMs ?? 0}ms)` : ''}
+                        ${typeof t.renderDurationMs === 'number' && t.renderDurationMs > 0 ? ` · Render: ${t.renderDurationMs}ms` : ''}
                         ${t.cacheHit ? ' · Cached' : ''}
                       </p>
+                      ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
                       ${
-                        t.imageUrl
-                          ? html`<img src=${t.imageUrl} alt=${`Trial ${t.trialIndex + 1} output`} style="inline-size:100%;border-radius:6px;" />`
+                        t.pixelAudit
+                          ? html`
+                            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                              ${
+                                typeof t.pixelAudit.globalPaletteHitPct === 'number'
+                                  ? html`<en-badge variant="neutral">Palette Hit ${Math.round(t.pixelAudit.globalPaletteHitPct)}%</en-badge>`
+                                  : nothing
+                              }
+                              <en-badge variant="neutral">Mean Lum ${Math.round(t.pixelAudit.meanLuminance)}</en-badge>
+                              ${
+                                typeof t.pixelAudit.outsideBBoxPsnrDb === 'number'
+                                  ? html`<en-badge variant="accent">Outside-BBox PSNR ${t.pixelAudit.outsideBBoxPsnrDb.toFixed(1)} dB</en-badge>`
+                                  : nothing
+                              }
+                            </div>
+                          `
                           : nothing
                       }
-                      <pre class="json-preview" tabindex="0" aria-label="Compiled prompt JSON">${t.compiledPrompt}</pre>
-                      <div style="display:flex;gap:0.4rem;">
+                      ${
+                        t.beforeImageUrl || t.imageUrl
+                          ? html`
+                            <div class="compare-grid">
+                              ${
+                                t.beforeImageUrl
+                                  ? html`
+                                    <div class="compare-pane">
+                                      <span class="compare-label">Before (Input Prompt)</span>
+                                      <img
+                                        class="compare-img"
+                                        src=${t.beforeImageUrl}
+                                        alt=${`Trial ${t.trialIndex + 1} before output`}
+                                      />
+                                    </div>
+                                  `
+                                  : nothing
+                              }
+                              ${
+                                t.imageUrl
+                                  ? html`
+                                    <div class="compare-pane">
+                                      <span class="compare-label">
+                                        ${t.beforeImageUrl ? 'After (Processed Prompt)' : 'Generated Output'}
+                                      </span>
+                                      <img
+                                        class="compare-img"
+                                        src=${t.imageUrl}
+                                        alt=${`Trial ${t.trialIndex + 1} output`}
+                                      />
+                                    </div>
+                                  `
+                                  : nothing
+                              }
+                            </div>
+                          `
+                          : nothing
+                      }
+                      ${
+                        hasDiff && t.beforePrompt
+                          ? html`
+                            <div class="compare-grid">
+                              <div class="compare-pane">
+                                <span class="compare-label">Before (Input JSON)</span>
+                                <pre
+                                  class="json-preview"
+                                  tabindex="0"
+                                  aria-label="Before input prompt JSON"
+                                >${t.beforePrompt}</pre>
+                              </div>
+                              <div class="compare-pane">
+                                <span class="compare-label">After (Processed JSON)</span>
+                                <pre
+                                  class="json-preview"
+                                  tabindex="0"
+                                  aria-label="After processed prompt JSON"
+                                >${t.compiledPrompt}</pre>
+                              </div>
+                            </div>
+                          `
+                          : html`
+                            <pre
+                              class="json-preview"
+                              tabindex="0"
+                              aria-label="Compiled prompt JSON"
+                            >${t.compiledPrompt}</pre>
+                          `
+                      }
+                      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                        <en-button
+                          variant="primary"
+                          size="small"
+                          ?loading=${isGenerating}
+                          @click=${() => void this.#store.generateImagesForTrial(t.id)}
+                        >
+                          ${t.imageUrl ? 'Regenerate Image(s)' : 'Generate Image(s) via ComfyUI'}
+                        </en-button>
                         <en-button
                           variant=${t.humanVote === 'pass' ? 'primary' : 'secondary'}
                           size="small"
@@ -887,14 +1316,83 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           Mark Fail
                         </en-button>
+                        <en-button
+                          variant="ghost"
+                          size="small"
+                          @click=${() => this.#openTrialInSurface(t, '/canvas-pro')}
+                        >
+                          Load in Canvas Pro
+                        </en-button>
                       </div>
                     </div>
-                  `,
-                )}
+                  `;
+                })}
               </div>
             `
             : nothing
         }
+      </en-drawer>
+
+      <en-drawer
+        id="evals-config-guide-drawer"
+        placement="end"
+        label="Evaluation Configuration Guide"
+        ?open=${this.configGuideOpen}
+        @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.configGuideOpen = false;
+          }
+        }}
+      >
+        <div class="drawer-body">
+          <section class="guide-section">
+            <h3>Run Presets (Smoke · Standard · Deep)</h3>
+            <p>Quickly configure Trials (<code>n</code>) and Target (<code>k</code>) for your desired confidence level:</p>
+            <ul>
+              <li><strong>Smoke (n=1, k=1):</strong> Fast single-trial verification of LLM processing and ComfyUI rendering.</li>
+              <li><strong>Standard (n=5, k=3):</strong> Balanced reliability benchmark across 5 seeds.</li>
+              <li><strong>Deep (n=10, k=5):</strong> High-confidence regression testing before major prompt or compiler changes.</li>
+            </ul>
+          </section>
+
+          <section class="guide-section">
+            <h3>Trials (n) &amp; Target k (<code>pass@k</code> vs. <code>pass^k</code>)</h3>
+            <p>Non-deterministic LLM and diffusion runs vary across seeds. We report two complementary metrics:</p>
+            <ul>
+              <li><strong><code>pass@k</code> (Capability):</strong> Probability that <em>at least 1</em> of <code>k</code> trials succeeds. Useful for exploring creative ceiling.</li>
+              <li><strong><code>pass^k</code> (Consistency):</strong> Probability that <em>all k consecutive</em> trials succeed. This is the primary bar for Winners/Losers because production UX must work reliably every time.</li>
+            </ul>
+          </section>
+
+          <section class="guide-section">
+            <h3>Batching Modes</h3>
+            <ul>
+              <li><strong>VRAM Two-Phase (All LLM → ComfyUI) [Default]:</strong> Runs non-deterministic LLM tool calls (Ollama / Magic Prompt) and then renders Before &amp; After images through ComfyUI without thrashing GPU VRAM between models.</li>
+              <li><strong>Preflight &amp; Schema Only (Fast):</strong> Validates JSON ordering, character/token budget, and deterministic compiler rules without calling ComfyUI. Ideal for rapid CI checks.</li>
+              <li><strong>Progressive k-Step Funnel:</strong> Runs trial 1 first and promotes passing strategies to full <code>n</code> trials.</li>
+              <li><strong>Content-Addressed Cache &amp; Resume:</strong> Reuses cached results for identical prompt + seed + model hashes across interrupted runs.</li>
+            </ul>
+          </section>
+
+          <section class="guide-section">
+            <h3>Stimulus, Seed Policy &amp; Resolution</h3>
+            <ul>
+              <li><strong>Stimulus:</strong> Filter cases by <code>Static JSON</code>, <code>Compiler / Snapback</code>, <code>Comfy Magic Prompt LoRA</code>, or <code>Ollama qwen4</code>.</li>
+              <li><strong>Seed Policy:</strong> <code>Canonical Seed Bank</code> uses fixed seeds across runs so A/B comparisons isolate prompt changes; <code>Random Seeds</code> tests general robustness.</li>
+              <li><strong>Resolution:</strong> Choose <code>1 MP Fast</code> (quickest eval loop), <code>2 MP Crisp Type</code> (typography fidelity), or <code>4 MP Ultra</code>.</li>
+            </ul>
+          </section>
+
+          <section class="guide-section">
+            <h3>What does "Pin Baseline" do?</h3>
+            <p>
+              Clicking <strong>Pin Baseline</strong> saves the current suite's <code>pass^k</code> and composite scores to
+              <code>evals-results/baselines/&lt;suiteId&gt;.baseline.json</code> (committed as plain Git JSON).
+              Every future run automatically computes <code>Δ vs. Baseline</code> and flags a <strong>Regression</strong>
+              if a strategy's reliability drops below your pinned benchmark.
+            </p>
+          </section>
+        </div>
       </en-drawer>
     `;
   }
