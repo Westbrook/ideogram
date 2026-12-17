@@ -143,7 +143,8 @@ export class IdeogramEvalsApp extends LitElement {
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
-  #hydrated = false;
+  #bootstrapApplied = false;
+  #remoteRefreshStarted = false;
 
   constructor() {
     super();
@@ -398,16 +399,16 @@ export class IdeogramEvalsApp extends LitElement {
   `;
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('bootstrap') && this.bootstrap && !this.#hydrated) {
+    if (changed.has('bootstrap') && this.bootstrap && !this.#bootstrapApplied) {
+      this.#bootstrapApplied = true;
       this.#store = new IdeogramEvalsStore(this.bootstrap);
       this.#observer = new SignalController(this, () => this.#store.snapshot.get());
     }
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    if (typeof window !== 'undefined' && !this.#hydrated) {
-      this.#hydrated = true;
+  protected override firstUpdated(): void {
+    if (typeof window !== 'undefined' && !this.#remoteRefreshStarted) {
+      this.#remoteRefreshStarted = true;
       void this.#refreshBackendAndDiskState();
     }
   }
