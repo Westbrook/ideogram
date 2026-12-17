@@ -6,6 +6,7 @@ import {
   ComfyUiClient,
   decodeComfyImageId,
   encodeComfyImageId,
+  extractComfyExecutionError,
 } from '../../src/server/comfyui-client.js';
 import {
   buildIdeogramEditWorkflow,
@@ -189,6 +190,67 @@ describe('ComfyUI Ideogram-4.6-dev-Comfy workflow compiler & client', () => {
     const jobStatus = await client.getJobStatus('comfy_prompt_123');
     expect(jobStatus.status).toBe('done');
     expect(jobStatus.imageId).toBeTruthy();
+  });
+
+  it('auto-resolves installed bf16 checkpoints and unpacks ComfyUI execution_error details', async () => {
+    const errMsg = extractComfyExecutionError(
+      [
+        ['execution_start', { prompt_id: 'p1' }],
+        [
+          'execution_error',
+          {
+            node_id: '15',
+            node_type: 'Ideogram4Scheduler',
+            exception_type: 'RuntimeError',
+            exception_message: 'CUDA out of memory',
+          },
+        ],
+      ],
+      'fallback',
+    );
+    expect(errMsg).toBe(
+      'ComfyUI Ideogram4Scheduler (#15) failed — RuntimeError: CUDA out of memory',
+    );
+
+    const bf16Fetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/system_stats')) {
+        return new Response(JSON.stringify({ system: { comfyui_version: '0.48.0' } }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/object_info/UNETLoader')) {
+        return new Response(
+          JSON.stringify({
+            UNETLoader: { input: { required: { unet_name: [['ideogram_4.6_bf16.safetensors']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/CLIPLoader')) {
+        return new Response(
+          JSON.stringify({
+            CLIPLoader: { input: { required: { clip_name: [['qwen3vl_8b_bf16.safetensors']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/VAELoader')) {
+        return new Response(
+          JSON.stringify({
+            VAELoader: { input: { required: { vae_name: [['flux2-vae.safetensors']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    };
+
+    const client = new ComfyUiClient({ baseUrl: 'http://127.0.0.1:8188', fetchImpl: bf16Fetch });
+    const pair = await client.resolveInstalledModelPair('ideogram-4.6-dev-fp8');
+    expect(pair.diffusionModel).toBe('ideogram_4.6_bf16.safetensors');
+    expect(pair.textEncoder).toBe('qwen3vl_8b_bf16.safetensors');
+    expect(pair.vae).toBe('flux2-vae.safetensors');
   });
 });
 

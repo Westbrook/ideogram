@@ -123,6 +123,63 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 2_147_483_647);
 }
 
+/**
+ * Checks leading magic bytes for PNG, JPEG, WebP, GIF, or BMP so stale 64-byte
+ * zero placeholders or corrupt files are caught before ComfyUI's PIL.Image.open fails.
+ */
+export function hasValidImageMagicBytes(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 12) return false;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return true;
+  }
+  // GIF: GIF87a / GIF89a
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
+  // BMP: BM
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
+  return false;
+}
+
+export function extractComfyExecutionError(
+  messages: readonly unknown[] | undefined,
+  fallback: string,
+): string {
+  if (!Array.isArray(messages)) return fallback;
+  for (const item of messages) {
+    if (!Array.isArray(item) || item[0] !== 'execution_error') continue;
+    const payload = item[1];
+    if (!payload || typeof payload !== 'object') continue;
+    const rec = payload as Record<string, unknown>;
+    const nodeType = typeof rec.node_type === 'string' ? rec.node_type : '';
+    const nodeId = typeof rec.node_id === 'string' ? rec.node_id : '';
+    const excType = typeof rec.exception_type === 'string' ? rec.exception_type : '';
+    const excMsg = typeof rec.exception_message === 'string' ? rec.exception_message.trim() : '';
+    const nodeLabel = nodeType
+      ? `${nodeType}${nodeId ? ` (#${nodeId})` : ''}`
+      : nodeId
+        ? `#${nodeId}`
+        : 'node';
+    const detail = [excType, excMsg].filter(Boolean).join(': ');
+    if (detail) {
+      return `ComfyUI ${nodeLabel} failed — ${detail}`;
+    }
+  }
+  return fallback;
+}
+
 export class ComfyUiClient {
   readonly baseUrl: string;
   readonly #apiKey: string | undefined;
@@ -131,6 +188,7 @@ export class ComfyUiClient {
   readonly #fetch: typeof fetch;
   readonly #pollIntervalMs: number;
   readonly #jobSeedMap = new Map<string, number>();
+  #cachedCaps: { readonly at: number; readonly status: ComfyUiCapabilityStatus } | null = null;
 
   constructor(config?: ComfyUiClientConfig) {
     const rawBase = config?.baseUrl ?? process.env.COMFYUI_BASE_URL ?? 'http://127.0.0.1:8188';
@@ -336,6 +394,42 @@ export class ComfyUiClient {
     };
   }
 
+  async resolveInstalledModelPair(requestedModel?: string): Promise<ComfyIdeogramModelPair> {
+    const fallback = this.resolveModelPair(requestedModel);
+    const now = Date.now();
+    let cap =
+      this.#cachedCaps && now - this.#cachedCaps.at < 30_000 ? this.#cachedCaps.status : null;
+    if (!cap) {
+      cap = await this.inspectCapabilities(3500);
+      if (cap.reachable) {
+        this.#cachedCaps = { at: now, status: cap };
+      }
+    }
+    if (!cap.reachable) return fallback;
+
+    const pickInstalled = (preferred: string, available: readonly string[]): string => {
+      if (available.length === 0) return preferred;
+      if (available.includes(preferred)) return preferred;
+      return available[0] ?? preferred;
+    };
+
+    const diffusionModel = pickInstalled(fallback.diffusionModel, cap.diffusionModels);
+    const preferBf16Clip = diffusionModel.toLowerCase().includes('bf16');
+    const preferredClip = preferBf16Clip
+      ? (cap.textEncoders.find((c) => c.toLowerCase().includes('bf16')) ?? fallback.textEncoder)
+      : fallback.textEncoder;
+    const textEncoder = pickInstalled(preferredClip, cap.textEncoders);
+    const vae = pickInstalled(fallback.vae, cap.vaes);
+    const magicPromptLora = pickInstalled(fallback.magicPromptLora, cap.loras);
+
+    return {
+      diffusionModel,
+      textEncoder,
+      vae,
+      magicPromptLora,
+    };
+  }
+
   resolveModelPair(requestedModel?: string): ComfyIdeogramModelPair {
     const candidate = (requestedModel ?? '').trim();
     const isComfyFile = candidate.endsWith('.safetensors') || candidate.endsWith('.gguf');
@@ -354,11 +448,20 @@ export class ComfyUiClient {
   }
 
   async uploadImage(attachment: ComfyUiBinaryAttachment): Promise<ComfyUiUploadedImage> {
+    if (!hasValidImageMagicBytes(attachment.bytes)) {
+      throw new ComfyUiApiError(
+        `Reference image "${attachment.fileName}" does not contain valid PNG/JPEG/WebP image data (it may be a stale attachment from a previous session). Re-upload or re-select the image before running.`,
+        400,
+      );
+    }
     const form = new FormData();
     const copy = new Uint8Array(attachment.bytes.byteLength);
     copy.set(attachment.bytes);
     const blob = new Blob([copy], { type: attachment.mimeType || 'image/png' });
-    form.append('image', blob, attachment.fileName || `ref_${Date.now()}.png`);
+    const safeName = (attachment.fileName || 'ref.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const uniqueName = `studio_${Date.now().toString(36)}_${safeName}`;
+    form.append('image', blob, uniqueName);
+    form.append('subfolder', 'ideogram-studio');
     form.append('overwrite', 'true');
     form.append('type', 'input');
 
@@ -464,7 +567,7 @@ export class ComfyUiClient {
     readonly seed: number;
     readonly workflow: ComfyWorkflowGraph;
   }> {
-    const models = this.resolveModelPair(params.model);
+    const models = await this.resolveInstalledModelPair(params.model);
     const seed = params.seed !== undefined ? params.seed : randomSeed();
     const refs = params.referenceImages ?? [];
 
@@ -543,13 +646,14 @@ export class ComfyUiClient {
       uploadedRefs.push(up.name);
     }
 
+    const models = await this.resolveInstalledModelPair();
     const workflow = buildIdeogramMagicPromptWorkflow({
       shortPrompt: params.shortPrompt,
       width: params.width,
       height: params.height,
       seed: params.seed ?? randomSeed(),
       referenceImageNames: uploadedRefs,
-      models: this.defaultModels,
+      models,
     });
     const promptId = await this.#queueWorkflow(workflow);
 
@@ -572,9 +676,17 @@ export class ComfyUiClient {
           if (Array.isArray(textArr) && typeof textArr[0] === 'string') {
             return { caption: textArr[0], promptId };
           }
-          const status = entry.status as { status_str?: string } | undefined;
+          const status = entry.status as
+            | { readonly status_str?: string; readonly messages?: unknown[] }
+            | undefined;
           if (status?.status_str === 'error') {
-            throw new ComfyUiApiError(`ComfyUI Magic Prompt job ${promptId} failed.`, 502);
+            throw new ComfyUiApiError(
+              extractComfyExecutionError(
+                status.messages,
+                `ComfyUI Magic Prompt job ${promptId} failed.`,
+              ),
+              502,
+            );
           }
         }
       }
@@ -626,7 +738,10 @@ export class ComfyUiClient {
           imageId: null,
           imageUrl: null,
           seed: this.#jobSeedMap.get(jobId) ?? null,
-          error: `ComfyUI execution failed for prompt ${jobId}.`,
+          error: extractComfyExecutionError(
+            statusObj.messages,
+            `ComfyUI execution failed for prompt ${jobId}.`,
+          ),
         };
       }
 

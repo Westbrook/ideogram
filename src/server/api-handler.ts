@@ -1137,14 +1137,17 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         let snapbackUsed = false;
 
         if (activeBackend === 'comfyui') {
-          const files = extractAttachmentFiles(formData);
-          const orderedRefFiles = [
-            ...files.referenceImages,
-            ...files.characterReferenceImages,
-            ...files.styleReferenceImages,
-          ];
+          const isNetNewGenerate = submission.draft.operation === 'generate';
+          const files = isNetNewGenerate ? null : extractAttachmentFiles(formData);
+          const orderedRefFiles = files
+            ? [
+                ...files.referenceImages,
+                ...files.characterReferenceImages,
+                ...files.styleReferenceImages,
+              ]
+            : [];
           const refAttachments = await filesToComfyAttachments(orderedRefFiles);
-          const maskAttachment = files.maskImage
+          const maskAttachment = files?.maskImage
             ? ((await filesToComfyAttachments([files.maskImage]))[0] ?? null)
             : null;
           const elementBBoxes = submission.draft.caption.elements
