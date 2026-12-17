@@ -28,6 +28,7 @@ import type {
 import {
   CANONICAL_SEED_BANK,
   computeTrialCacheKey,
+  DEFAULT_EVAL_SUCCESS_CRITERIA,
   EVAL_RUN_PRESETS,
   type EvalBatchMode,
   type EvalCaseSpec,
@@ -35,10 +36,12 @@ import {
   type EvalRunConfig,
   type EvalRunPresetId,
   type EvalRunRecord,
+  type EvalScoreCheck,
   type EvalSeedPolicy,
   type EvalStimulusMode,
   type EvalStrategySpec,
   type EvalStrategySummary,
+  type EvalSuccessCriteria,
   type EvalSuiteBaseline,
   type EvalSuiteSpec,
   type EvalTrialRecord,
@@ -104,6 +107,7 @@ const DEFAULT_CONFIG: EvalRunConfig = Object.freeze({
   seedPolicy: 'canonical-bank',
   batchMode: 'vram-two-phase',
   megapixelTier: '1mp',
+  criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
 });
 
 function draftFromPromptJson(rawJson: string): IdeogramFormDraft {
@@ -259,6 +263,104 @@ export class IdeogramEvalsStore {
 
   setOllamaStatus(status: OllamaServiceStatus): void {
     this.#ollamaStatus.set(status);
+  }
+
+  updateCriteria(patch: Partial<EvalSuccessCriteria>): void {
+    const current = this.#config.get();
+    const nextCriteria: EvalSuccessCriteria = {
+      ...(current.criteria ?? DEFAULT_EVAL_SUCCESS_CRITERIA),
+      ...patch,
+    };
+    this.#config.set({
+      ...current,
+      criteria: nextCriteria,
+    });
+    // Live-reevaluate active run trials against the updated criteria
+    const active = this.activeRun.get();
+    if (!active) return;
+    const updatedTrials = active.trials.map((t) => {
+      if (t.status === 'error') return t;
+      const passes =
+        (!nextCriteria.requireSchemaValid || t.schemaValid) &&
+        t.coherencyConflictCount <= nextCriteria.maxCoherencyConflicts &&
+        t.compactChars <= nextCriteria.maxChars &&
+        t.compositeScore >= nextCriteria.minCompositeScore;
+      const nextStatus: EvalTrialRecord['status'] =
+        active.config.batchMode === 'preflight-only'
+          ? passes
+            ? 'preflight-only'
+            : 'failed'
+          : passes
+            ? 'passed'
+            : 'failed';
+      return { ...t, status: nextStatus };
+    });
+    const nextSummaries = summarizeEvalTrials(
+      updatedTrials,
+      active.config.targetK,
+      this.#suites.get(),
+      this.#baselines.get(),
+    );
+    const updatedRun: EvalRunRecord = {
+      ...active,
+      config: { ...active.config, criteria: nextCriteria },
+      trials: updatedTrials,
+      summaries: nextSummaries,
+    };
+    this.#runs.set(this.#runs.get().map((r) => (r.runId === active.runId ? updatedRun : r)));
+  }
+
+  addCustomStrategy(
+    suiteId: string,
+    caseId: string,
+    input: {
+      readonly label: string;
+      readonly description?: string;
+      readonly stimulus: EvalStimulusMode;
+      readonly samplePromptJson: string;
+    },
+  ): void {
+    const id = `custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const newStrategy: EvalStrategySpec = {
+      id,
+      label: input.label.trim() || 'Custom Prompt Variant',
+      description: input.description?.trim() || 'User-defined alternative prompt strategy.',
+      stimulus: input.stimulus,
+      samplePromptJson: input.samplePromptJson,
+    };
+    this.#suites.set(
+      this.#suites.get().map((suite) => {
+        if (suite.id !== suiteId) return suite;
+        return {
+          ...suite,
+          cases: suite.cases.map((c) => {
+            if (c.id !== caseId) return c;
+            return {
+              ...c,
+              strategies: [...c.strategies, newStrategy],
+            };
+          }),
+        };
+      }),
+    );
+    this.#statusMessage.set(`Added strategy "${newStrategy.label}" to ${caseId}.`);
+  }
+
+  async deleteRun(runId: string): Promise<void> {
+    const remaining = this.#runs.get().filter((r) => r.runId !== runId);
+    this.#runs.set(remaining);
+    if (this.#selectedRunId.get() === runId) {
+      this.#selectedRunId.set(remaining[0]?.runId ?? null);
+    }
+    this.#inspectedKey.set(null);
+    if (typeof fetch !== 'undefined') {
+      try {
+        await fetch(`/api/evals/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' });
+      } catch {
+        // Non-fatal
+      }
+    }
+    this.#statusMessage.set(`Deleted evaluation run ${runId}.`);
   }
 
   applyPreset(presetId: Exclude<EvalRunPresetId, 'custom'>): void {
@@ -1211,33 +1313,131 @@ export class IdeogramEvalsStore {
       renderDurationMs = Date.now() - renderStart;
     }
 
-    // 3. Compute composite score from real schema + coherency + pixel audit metrics
-    let score = schemaValid ? 72 : 15;
-    if (compactChars <= 6200) score += 8;
+    // 3. Compute transparent composite score & itemized breakdown from real schema + coherency + pixel audit metrics
+    const criteria = cfg.criteria ?? DEFAULT_EVAL_SUCCESS_CRITERIA;
+    const scoreBreakdown: EvalScoreCheck[] = [];
+
+    const schemaPts = schemaValid ? 55 : 15;
+    scoreBreakdown.push({
+      id: 'schema',
+      label: 'Schema & Key Order',
+      earned: schemaPts,
+      max: 55,
+      passed: schemaValid,
+      reason: schemaValid
+        ? 'Valid Ideogram 4.6 Dev sequential JSON grammar.'
+        : `Schema validation failed (${validation.errors.length} error${validation.errors.length === 1 ? '' : 's'}): ${validation.errors[0]?.message ?? 'invalid structure'}.`,
+    });
+
+    const budgetOk = compactChars <= criteria.maxChars;
+    const budgetPts = budgetOk ? 15 : 0;
+    scoreBreakdown.push({
+      id: 'budget',
+      label: 'Char / Token Budget',
+      earned: budgetPts,
+      max: 15,
+      passed: budgetOk,
+      reason: budgetOk
+        ? `${compactChars.toLocaleString()} / ${criteria.maxChars.toLocaleString()} chars (~${estimatedTokens} tokens).`
+        : `Exceeded limit: ${compactChars.toLocaleString()} > ${criteria.maxChars.toLocaleString()} chars.`,
+    });
+
+    const coherencyOk = coherencyConflictCount <= criteria.maxCoherencyConflicts;
+    const coherencyPts = Math.max(0, 15 - coherencyConflictCount * 5);
+    scoreBreakdown.push({
+      id: 'coherency',
+      label: 'Prompt Coherency',
+      earned: coherencyPts,
+      max: 15,
+      passed: coherencyOk,
+      reason:
+        coherencyConflictCount === 0
+          ? 'Zero stale or conflicting references.'
+          : `${coherencyConflictCount} coherency conflict(s) detected (max allowed: ${criteria.maxCoherencyConflicts}).`,
+    });
+
     if (pixelAudit) {
-      if (pixelAudit.globalPaletteHitPct !== null) {
-        score += Math.round((pixelAudit.globalPaletteHitPct / 100) * 15);
-      }
-      if (pixelAudit.outsideBBoxPsnrDb && pixelAudit.outsideBBoxPsnrDb >= 35) {
-        score += 5;
-      }
+      const palettePts =
+        pixelAudit.globalPaletteHitPct !== null
+          ? Math.round((pixelAudit.globalPaletteHitPct / 100) * 10)
+          : 5;
+      scoreBreakdown.push({
+        id: 'palette-audit',
+        label: 'Pixel Palette Adherence',
+        earned: palettePts,
+        max: 10,
+        passed: palettePts >= 6,
+        reason:
+          pixelAudit.globalPaletteHitPct !== null
+            ? `${Math.round(pixelAudit.globalPaletteHitPct)}% of rendered pixels matched target hex palette.`
+            : 'No target hex palette declared; neutral pixel audit.',
+      });
+      const psnrOk =
+        typeof pixelAudit.outsideBBoxPsnrDb === 'number'
+          ? pixelAudit.outsideBBoxPsnrDb >= 30
+          : true;
+      const psnrPts =
+        typeof pixelAudit.outsideBBoxPsnrDb === 'number'
+          ? pixelAudit.outsideBBoxPsnrDb >= 35
+            ? 5
+            : pixelAudit.outsideBBoxPsnrDb >= 28
+              ? 3
+              : 0
+          : 5;
+      scoreBreakdown.push({
+        id: 'locality-audit',
+        label: 'Edit Locality (Outside-BBox PSNR)',
+        earned: psnrPts,
+        max: 5,
+        passed: psnrOk,
+        reason:
+          typeof pixelAudit.outsideBBoxPsnrDb === 'number'
+            ? `Outside-BBox PSNR ${pixelAudit.outsideBBoxPsnrDb.toFixed(1)} dB (higher preserves unedited regions).`
+            : 'Single-pass generation (no locality comparison required).',
+      });
     } else {
-      if (item.strategy.usesSnapback) score += 7;
-      if (item.strategy.usesBBoxMask) score += 5;
-      if (item.strategy.usesReferenceMultiLatent) score += 3;
+      const featurePts =
+        (item.strategy.usesSnapback ? 7 : 0) +
+        (item.strategy.usesBBoxMask ? 5 : 0) +
+        (item.strategy.usesReferenceMultiLatent ? 3 : 0);
+      const preflightPts =
+        item.strategy.id === 'raw-array-delete' || item.strategy.id === 'no-snapback'
+          ? 0
+          : Math.min(15, 10 + featurePts);
+      scoreBreakdown.push({
+        id: 'strategy-controls',
+        label: 'Strategy Controls (Pre-Render)',
+        earned: preflightPts,
+        max: 15,
+        passed: preflightPts >= 10,
+        reason:
+          item.strategy.id === 'raw-array-delete' || item.strategy.id === 'no-snapback'
+            ? 'Control baseline intentionally omits Snapback / Coherency normalization.'
+            : 'No ComfyUI image audited yet; scored on structural & conditioning configuration.',
+      });
     }
-    if (item.strategy.id === 'raw-array-delete' || item.strategy.id === 'no-snapback') {
-      score = Math.max(25, score - 25);
-    }
-    score = Math.min(100, Math.max(0, score - coherencyConflictCount * 6));
+
+    const score = Math.min(
+      100,
+      Math.max(
+        0,
+        scoreBreakdown.reduce((acc, c) => acc + c.earned, 0),
+      ),
+    );
+
+    const meetsCriteria =
+      (!criteria.requireSchemaValid || schemaValid) &&
+      coherencyConflictCount <= criteria.maxCoherencyConflicts &&
+      compactChars <= criteria.maxChars &&
+      score >= criteria.minCompositeScore;
 
     const status: EvalTrialRecord['status'] = errorMsg
       ? 'error'
       : cfg.batchMode === 'preflight-only'
-        ? schemaValid && score >= 65
+        ? meetsCriteria
           ? 'preflight-only'
           : 'failed'
-        : schemaValid && score >= 65
+        : meetsCriteria
           ? 'passed'
           : 'failed';
 
@@ -1262,6 +1462,7 @@ export class IdeogramEvalsStore {
       ...(processed.llmSummary ? { llmSummary: processed.llmSummary } : {}),
       cacheHit: false,
       compositeScore: score,
+      scoreBreakdown,
       ...(processed.beforePrompt ? { beforePrompt: processed.beforePrompt } : {}),
       compiledPrompt: validation.prettyPrompt || processed.afterPrompt,
       ...(beforeImageUrl ? { beforeImageUrl } : {}),

@@ -5,7 +5,7 @@
  * Gracefully degrades to read-only no-op on serverless platforms (e.g., Netlify Functions)
  * while writing structured run artifacts directly on local dev/standalone Node servers.
  */
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { EvalRunRecord, EvalSuiteBaseline, EvalTrialRecord } from '../state/eval-metrics.js';
 
@@ -209,6 +209,28 @@ export class EvalResultsStorage {
       return { persistedToDisk: true };
     } catch {
       return { persistedToDisk: false };
+    }
+  }
+
+  async deleteRun(runId: string): Promise<{ readonly deleted: boolean }> {
+    try {
+      const index = await this.readIndex();
+      const target = index.runs.find((r) => r.runId === runId);
+      if (target) {
+        const runDir = join(this.runsDir, target.dirName);
+        await rm(runDir, { recursive: true, force: true });
+      }
+      const nextRuns = index.runs.filter((r) => r.runId !== runId);
+      const nextIndex: EvalResultsIndex = {
+        ...index,
+        updatedAt: new Date().toISOString(),
+        runs: nextRuns,
+      };
+      await mkdir(this.rootDir, { recursive: true });
+      await writeFile(this.indexPath, `${JSON.stringify(nextIndex, null, 2)}\n`, 'utf8');
+      return { deleted: true };
+    } catch {
+      return { deleted: false };
     }
   }
 }

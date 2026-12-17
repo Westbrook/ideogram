@@ -1,5 +1,6 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
+import './ideogram-expandable-image.js';
 import type {
   DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
@@ -867,14 +868,12 @@ export class IdeogramStudioApp extends LitElement {
                     return html`
                       <div class="archive-card">
                         <div class="generation-row">
-                          <img
+                          <ideogram-expandable-image
                             class="generation-thumb"
                             src=${thumbSrc}
-                            width="68"
-                            height="68"
-                            loading="lazy"
                             alt=${`Generation ${rec.id}`}
-                          />
+                            caption=${rec.introspection.imageId}
+                          ></ideogram-expandable-image>
                           <div style="display:grid;gap:0.35rem;min-inline-size:0;">
                             <div class="archive-card-head">
                               <p class="archive-card-title">${rec.introspection.imageId}</p>

@@ -31,6 +31,7 @@ export interface EvalRunConfig {
   readonly seedPolicy: EvalSeedPolicy;
   readonly batchMode: EvalBatchMode;
   readonly megapixelTier: MegapixelTier;
+  readonly criteria?: EvalSuccessCriteria;
 }
 
 export const CANONICAL_SEED_BANK: readonly number[] = Object.freeze([
@@ -100,6 +101,29 @@ export interface EvalPixelAuditMetrics {
   readonly insideBBoxMeanAbsDiff?: number | null;
 }
 
+export interface EvalScoreCheck {
+  readonly id: string;
+  readonly label: string;
+  readonly earned: number;
+  readonly max: number;
+  readonly passed: boolean;
+  readonly reason: string;
+}
+
+export interface EvalSuccessCriteria {
+  readonly minCompositeScore: number;
+  readonly requireSchemaValid: boolean;
+  readonly maxCoherencyConflicts: number;
+  readonly maxChars: number;
+}
+
+export const DEFAULT_EVAL_SUCCESS_CRITERIA: EvalSuccessCriteria = Object.freeze({
+  minCompositeScore: 70,
+  requireSchemaValid: true,
+  maxCoherencyConflicts: 0,
+  maxChars: 6200,
+});
+
 export interface EvalTrialRecord {
   readonly id: string;
   readonly runId: string;
@@ -121,6 +145,7 @@ export interface EvalTrialRecord {
   readonly llmSummary?: string;
   readonly cacheHit: boolean;
   readonly compositeScore: number; // 0..100
+  readonly scoreBreakdown?: readonly EvalScoreCheck[];
   readonly beforePrompt?: string;
   readonly compiledPrompt: string;
   readonly beforeImageUrl?: string;
@@ -477,53 +502,101 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
   },
   {
     id: 'element-scaling',
-    title: '2. LLM Scaling Elements (0 → N)',
+    title: '2. LLM Scaling Elements (Goal-Matched Approaches)',
     category: 'core',
     summary:
-      'Measures schema survival, <= 6,200 char budget, bbox IoU collisions, and visual quality as Ollama qwen4:latest scales a scene from 0 to 18 elements.',
+      'Compares competing prompting approaches within each target element-count goal (0, 4, or 12 elements) for schema survival, <= 6,200 char budget, and bbox separation.',
     cases: [
       {
-        id: 'scale-0-to-18',
+        id: 'scale-goal-0',
         suiteId: 'element-scaling',
-        title: 'Element Density Sweep (N = 0, 3, 6, 12, 18)',
+        title: 'Goal: 0 Elements (Pure Narrative Scene)',
         description:
-          'Finds the empirical knee where adding more elements degrades adherence or budget.',
+          'Compares approaches for producing a rich narrative scene with zero explicit element boxes.',
         topology: 'strategy-shootout',
         targetAssertions: [
           'Valid sequential JSON grammar',
           'Compact chars <= 6,200 (~2,048 tokens)',
-          'Zero bbox overlap collisions > 0.65 IoU',
+          '0 explicit elements (narrative + background carry the full scene)',
         ],
         strategies: [
           {
-            id: 'scale-n0',
-            label: 'N = 0 Elements (Narrative Only)',
-            description: 'Pure high_level_description + background with empty elements array.',
+            id: 'goal0-ollama-single-pass',
+            label: 'Ollama Single-Pass Narrative',
+            description:
+              'Expand directly into high_level_description + background with 0 elements.',
             stimulus: 'ollama-qwen4',
             targetElementCount: 0,
             samplePromptJson: CERAMICS_GOLDEN_JSON,
           },
           {
-            id: 'scale-n3',
-            label: 'N = 3 Elements (Focused)',
-            description: '3 primary spatial elements with non-overlapping bboxes.',
+            id: 'goal0-comfy-magic-prompt',
+            label: 'Comfy Magic Prompt LoRA (Narrative)',
+            description: 'Use Ideogram 4.6 Magic Prompt LoRA for pure narrative expansion.',
+            stimulus: 'comfy-magic-prompt',
+            usesMagicPromptLora: true,
+            targetElementCount: 0,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+      {
+        id: 'scale-goal-4',
+        suiteId: 'element-scaling',
+        title: 'Goal: 4 Elements (Balanced Editorial Grid)',
+        description:
+          'Compares single-pass LLM expansion vs. iterative Magic Element placement for a 4-element layout.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Valid sequential JSON grammar',
+          'Compact chars <= 6,200 (~2,048 tokens)',
+          '4 well-separated spatial elements (zero IoU > 0.65)',
+        ],
+        strategies: [
+          {
+            id: 'goal4-ollama-iterative',
+            label: 'Ollama Iterative Magic Placement',
+            description: 'Expand scene and iteratively place 4 non-overlapping spatial elements.',
             stimulus: 'ollama-qwen4',
-            targetElementCount: 3,
+            targetElementCount: 4,
             samplePromptJson: CERAMICS_GOLDEN_JSON,
           },
           {
-            id: 'scale-n6',
-            label: 'N = 6 Elements (Balanced)',
-            description: '6 elements mixing subjects and typographic labels.',
+            id: 'goal4-compiler-structured',
+            label: 'Deterministic Compiler Grid (4 Elements)',
+            description: 'Use deterministic non-overlapping bbox partitioning for 4 elements.',
+            stimulus: 'compiler-edit',
+            targetElementCount: 4,
+            samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+      {
+        id: 'scale-goal-12',
+        suiteId: 'element-scaling',
+        title: 'Goal: 12 Elements (Dense Poster Stress Test)',
+        description:
+          'Compares approaches for packing 12 distinct elements without blowing the 6,200 char budget.',
+        topology: 'strategy-shootout',
+        targetAssertions: [
+          'Valid sequential JSON grammar',
+          'Compact chars <= 6,200 (~2,048 tokens)',
+          'Dense 12-element layout with zero bbox overlap collisions',
+        ],
+        strategies: [
+          {
+            id: 'goal12-ollama-iterative',
+            label: 'Ollama Iterative Magic Placement (12)',
+            description: 'Iteratively add elements via Ollama while staying under token cap.',
             stimulus: 'ollama-qwen4',
-            targetElementCount: 6,
+            targetElementCount: 12,
             samplePromptJson: CERAMICS_GOLDEN_JSON,
           },
           {
-            id: 'scale-n12',
-            label: 'N = 12 Elements (Dense Poster)',
-            description: '12 elements stressing encoder token budget and bbox separation.',
-            stimulus: 'ollama-qwen4',
+            id: 'goal12-compiler-compact',
+            label: 'Deterministic Compact Grid (12)',
+            description: 'Deterministic compact element synthesis under tight char budget.',
+            stimulus: 'compiler-edit',
             targetElementCount: 12,
             samplePromptJson: CERAMICS_GOLDEN_JSON,
           },

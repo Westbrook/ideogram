@@ -43,6 +43,7 @@ import {
   saveSharedPaletteItem,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
+import { attachCanvasPinchZoom } from './canvas-pinch-zoom.js';
 
 export class IdeogramCanvasProApp extends LitElement {
   static override properties = {
@@ -228,11 +229,18 @@ export class IdeogramCanvasProApp extends LitElement {
     }
   }
 
+  #detachPinchZoom: (() => void) | null = null;
+
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#onKeyDown);
       window.addEventListener('keyup', this.#onKeyUp);
+      this.#detachPinchZoom = attachCanvasPinchZoom({
+        element: this,
+        getZoom: () => this.#store.snapshot.get().zoom,
+        setZoom: (nextZoom) => this.#store.setZoom(nextZoom),
+      });
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'palette' || topic === 'generations') {
           void this.#refreshLibrary();
@@ -248,6 +256,8 @@ export class IdeogramCanvasProApp extends LitElement {
       window.removeEventListener('keydown', this.#onKeyDown);
       window.removeEventListener('keyup', this.#onKeyUp);
     }
+    this.#detachPinchZoom?.();
+    this.#detachPinchZoom = null;
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
     this.#boardLink?.dispose();
@@ -338,17 +348,19 @@ export class IdeogramCanvasProApp extends LitElement {
 
     const session = loadActiveCanvasSession();
     if (session?.draft) {
-      const recentTakes = generations
-        .filter((g) => g.sourceSurface === 'canvas')
-        .slice(0, 8)
-        .map((g) => ({
-          id: g.id,
-          imageUrl: g.imageDataUrl || g.introspection.imageUrl,
-          label: g.draftAtSubmission.caption.highLevelDescription.slice(0, 32) || 'Take',
-          seed: g.introspection.seed ?? null,
-          createdAt: g.createdAt,
-          record: g,
-        }));
+      const matchedGeneration = session.activeFrameId
+        ? generations.find((g) => g.id === session.activeFrameId)
+        : null;
+      const recentTakes = matchedGeneration
+        ? [matchedGeneration].map((g) => ({
+            id: g.id,
+            imageUrl: g.imageDataUrl || g.introspection.imageUrl,
+            label: g.draftAtSubmission.caption.highLevelDescription.slice(0, 32) || 'Take',
+            seed: g.introspection.seed ?? null,
+            createdAt: g.createdAt,
+            record: g,
+          }))
+        : [];
       this.#store.hydrateFromDraft({
         title: session.draft.caption.highLevelDescription.slice(0, 40) || 'Untitled Composition',
         draft: session.draft,

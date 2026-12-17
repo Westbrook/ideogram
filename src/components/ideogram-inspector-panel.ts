@@ -1,5 +1,6 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
+import './ideogram-expandable-image.js';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type { IdeogramIntrospectionPackage } from '../schema/ideogram-types.js';
 import { IdeogramStudioStore } from '../state/ideogram-store.js';
@@ -309,13 +310,12 @@ export class IdeogramInspectorPanel extends LitElement {
     return html`
       <div class="stage-container" data-testid="introspection-package">
         <div class="image-frame">
-          <img
+          <ideogram-expandable-image
+            style="--ideogram-expandable-fit: contain;"
             src=${result.imageUrl}
             alt=${`Generated Ideogram image (${result.width} by ${result.height}, seed ${result.seed ?? 'random'})`}
-            width=${result.width}
-            height=${result.height}
-            fetchpriority="high"
-          />
+            caption=${`Seed ${result.seed ?? 'random'} · ${result.width}×${result.height}`}
+          ></ideogram-expandable-image>
         </div>
 
         <div class="artifact-links">

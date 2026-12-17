@@ -54,6 +54,7 @@ import {
   type HydratableAssetSource,
   hydrateFormDataAttachments,
 } from '../state/reference-hydration.js';
+import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import {
   archiveGenerationToStorage,
   deleteSavedPromptFromStorage,
@@ -67,8 +68,8 @@ import {
   savePromptToStorage,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
-import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import { applyStudioAppearanceInBrowser } from '../theme/studio-theme.js';
+import { attachCanvasPinchZoom } from './canvas-pinch-zoom.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { NormalizeRequestDetail } from './ideogram-coherency-panel.js';
 import type { IdeogramJitInspector, SampleRegionRequestDetail } from './ideogram-jit-inspector.js';
@@ -1443,12 +1444,19 @@ export class IdeogramCanvasApp extends LitElement {
     this.requestUpdate();
   }
 
+  #detachPinchZoom: (() => void) | null = null;
+
   override connectedCallback(): void {
     this.#attachObserver();
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#handleShortcuts);
       window.addEventListener('pagehide', this.#flushPendingSessionOnPageHide);
+      this.#detachPinchZoom = attachCanvasPinchZoom({
+        element: this,
+        getZoom: () => this.#store.snapshot.get().zoom,
+        setZoom: (nextZoom) => this.#store.setZoom(nextZoom),
+      });
       (
         window as unknown as {
           __IDEOGRAM_DEBUG_DUMP__?: () => Record<string, unknown>;
@@ -1547,6 +1555,8 @@ export class IdeogramCanvasApp extends LitElement {
       const win = window as unknown as { __IDEOGRAM_DEBUG_DUMP__?: unknown };
       delete win.__IDEOGRAM_DEBUG_DUMP__;
     }
+    this.#detachPinchZoom?.();
+    this.#detachPinchZoom = null;
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = undefined;
     this.#boardSync?.dispose();
@@ -5080,7 +5090,7 @@ export class IdeogramCanvasApp extends LitElement {
         class="workspace"
         data-left-mode=${leftPanelMode}
         style=${
-          this.#prefsHydrated || Boolean(this.bootstrap?.initialUiPrefs)
+          this.#prefsHydrated || this.bootstrap?.initialUiPrefs
             ? `--left-split-pct:${leftSplitPct}%;--inspector-right-pct:${inspectorRightSplitPct}%;--inspector-bottom-pct:${inspectorBottomSplitPct}%;`
             : ''
         }

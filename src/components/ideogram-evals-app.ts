@@ -13,6 +13,7 @@ import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type { DiffusionBearModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import {
+  DEFAULT_EVAL_SUCCESS_CRITERIA,
   EVAL_RUN_PRESETS,
   type EvalBatchMode,
   type EvalRunRecord,
@@ -29,6 +30,7 @@ import {
 } from '../state/ideogram-evals-store.js';
 import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
+import './ideogram-expandable-image.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
   { href: '/canvas-pro', label: 'Canvas Pro' },
@@ -136,10 +138,20 @@ export class IdeogramEvalsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
     configGuideOpen: { state: true },
+    criteriaDrawerOpen: { state: true },
+    promptReviewCaseId: { state: true },
+    customPromptLabel: { state: true },
+    customPromptStimulus: { state: true },
+    customPromptJson: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
   declare configGuideOpen: boolean;
+  declare criteriaDrawerOpen: boolean;
+  declare promptReviewCaseId: string | null;
+  declare customPromptLabel: string;
+  declare customPromptStimulus: EvalStimulusMode;
+  declare customPromptJson: string;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
@@ -149,6 +161,11 @@ export class IdeogramEvalsApp extends LitElement {
   constructor() {
     super();
     this.configGuideOpen = false;
+    this.criteriaDrawerOpen = false;
+    this.promptReviewCaseId = null;
+    this.customPromptLabel = '';
+    this.customPromptStimulus = 'ollama-qwen4';
+    this.customPromptJson = '';
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
@@ -725,6 +742,16 @@ export class IdeogramEvalsApp extends LitElement {
                 }}
               ></en-toggle-group>
               <en-button
+                id="evals-criteria-btn"
+                variant="secondary"
+                size="small"
+                @click=${() => {
+                  this.criteriaDrawerOpen = true;
+                }}
+              >
+                Success Criteria
+              </en-button>
+              <en-button
                 id="evals-config-guide-btn"
                 variant="ghost"
                 size="small"
@@ -1006,31 +1033,48 @@ export class IdeogramEvalsApp extends LitElement {
                   : `Seeded Evaluation Catalog (${filteredCases.length} cases)`
               }
             </h2>
-            ${
-              runs.length > 1
-                ? html`
-                  <en-select
-                    id="evals-run-selector"
-                    label="History Run"
-                    value=${activeRun?.runId ?? ''}
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => this.#store.setSelectedRun(val),
+            <div style="display:flex;align-items:flex-end;gap:0.5rem;flex-wrap:wrap;">
+              ${
+                runs.length > 1
+                  ? html`
+                    <en-select
+                      id="evals-run-selector"
+                      label="History Run"
+                      value=${activeRun?.runId ?? ''}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => this.#store.setSelectedRun(val),
+                        )}
+                    >
+                      ${runs.map(
+                        (r) => html`
+                          <en-select-option value=${r.runId}>
+                            ${r.startedAt.slice(0, 19).replace('T', ' ')} · ${r.trials.length} trials (${r.status})
+                          </en-select-option>
+                        `,
                       )}
-                  >
-                    ${runs.map(
-                      (r) => html`
-                        <en-select-option value=${r.runId}>
-                          ${r.startedAt.slice(0, 19).replace('T', ' ')} · ${r.trials.length} trials (${r.status})
-                        </en-select-option>
-                      `,
-                    )}
-                  </en-select>
-                `
-                : nothing
-            }
+                    </en-select>
+                  `
+                  : nothing
+              }
+              ${
+                activeRun
+                  ? html`
+                    <en-button
+                      id="evals-delete-run-btn"
+                      variant="ghost"
+                      size="small"
+                      title="Permanently delete this historic run from evals-results/"
+                      @click=${() => void this.#store.deleteRun(activeRun.runId)}
+                    >
+                      Delete Run
+                    </en-button>
+                  `
+                  : nothing
+              }
+            </div>
           </div>
 
           <div class="matrix-wrap">
@@ -1044,7 +1088,7 @@ export class IdeogramEvalsApp extends LitElement {
                         <th>Stimulus</th>
                         <th>Passed (c/n)</th>
                         <th>pass@1</th>
-                        <th>pass@${config.targetK}</th>
+                        ${config.targetK > 1 ? html`<th>pass@${config.targetK}</th>` : nothing}
                         <th>pass^${config.targetK}</th>
                         <th>Score</th>
                         <th>Verdict</th>
@@ -1073,7 +1117,7 @@ export class IdeogramEvalsApp extends LitElement {
                             <td><code>${s.stimulus}</code></td>
                             <td>${s.passedC} / ${s.trialsN}</td>
                             <td>${Math.round(s.passAt1 * 100)}%</td>
-                            <td>${Math.round(s.passAtK * 100)}%</td>
+                            ${config.targetK > 1 ? html`<td>${Math.round(s.passAtK * 100)}%</td>` : nothing}
                             <td>
                               <strong>${Math.round(s.passPowK * 100)}%</strong>
                               ${deltaText ? html`<div class="muted">${deltaText}</div>` : nothing}
@@ -1104,6 +1148,15 @@ export class IdeogramEvalsApp extends LitElement {
                               <en-button
                                 variant="ghost"
                                 size="small"
+                                @click=${() => {
+                                  this.promptReviewCaseId = `${s.suiteId}::${s.caseId}`;
+                                }}
+                              >
+                                Prompts
+                              </en-button>
+                              <en-button
+                                variant="ghost"
+                                size="small"
                                 title="Snapshot this suite's pass^k and composite scores to evals-results/baselines/ to detect regressions in future runs"
                                 @click=${() => void this.#store.pinCurrentSuiteBaseline(s.suiteId)}
                               >
@@ -1124,6 +1177,7 @@ export class IdeogramEvalsApp extends LitElement {
                         <th>Topology</th>
                         <th>Strategies</th>
                         <th>Target Assertions</th>
+                        <th>Prompts</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1137,6 +1191,17 @@ export class IdeogramEvalsApp extends LitElement {
                             <td><code>${c.topology}</code></td>
                             <td>${c.strategies.map((s) => s.label).join(' vs. ')}</td>
                             <td>${c.targetAssertions.join(' · ')}</td>
+                            <td>
+                              <en-button
+                                variant="secondary"
+                                size="small"
+                                @click=${() => {
+                                  this.promptReviewCaseId = `${c.suiteId}::${c.id}`;
+                                }}
+                              >
+                                Review / Add (${c.strategies.length})
+                              </en-button>
+                            </td>
                           </tr>
                         `,
                       )}
@@ -1207,6 +1272,28 @@ export class IdeogramEvalsApp extends LitElement {
                       </p>
                       ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
                       ${
+                        t.scoreBreakdown && t.scoreBreakdown.length > 0
+                          ? html`
+                            <div style="display:grid;gap:0.3rem;padding:0.5rem;border-radius:6px;background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));">
+                              <span class="compare-label">Score Breakdown (${t.compositeScore} / 100)</span>
+                              ${t.scoreBreakdown.map(
+                                (chk) => html`
+                                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;font-size:0.78rem;">
+                                    <span>
+                                      <strong>${chk.passed ? '✓' : '✗'} ${chk.label}:</strong>
+                                      <span class="muted">${chk.reason}</span>
+                                    </span>
+                                    <en-badge variant=${chk.passed ? 'success' : 'danger'}>
+                                      +${chk.earned}/${chk.max}
+                                    </en-badge>
+                                  </div>
+                                `,
+                              )}
+                            </div>
+                          `
+                          : nothing
+                      }
+                      ${
                         t.pixelAudit
                           ? html`
                             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
@@ -1234,11 +1321,12 @@ export class IdeogramEvalsApp extends LitElement {
                                   ? html`
                                     <div class="compare-pane">
                                       <span class="compare-label">Before (Input Prompt)</span>
-                                      <img
+                                      <ideogram-expandable-image
                                         class="compare-img"
                                         src=${t.beforeImageUrl}
                                         alt=${`Trial ${t.trialIndex + 1} before output`}
-                                      />
+                                        caption=${`Trial #${t.trialIndex + 1} · Before (Input Prompt)`}
+                                      ></ideogram-expandable-image>
                                     </div>
                                   `
                                   : nothing
@@ -1250,11 +1338,12 @@ export class IdeogramEvalsApp extends LitElement {
                                       <span class="compare-label">
                                         ${t.beforeImageUrl ? 'After (Processed Prompt)' : 'Generated Output'}
                                       </span>
-                                      <img
+                                      <ideogram-expandable-image
                                         class="compare-img"
                                         src=${t.imageUrl}
                                         alt=${`Trial ${t.trialIndex + 1} output`}
-                                      />
+                                        caption=${`Trial #${t.trialIndex + 1} · ${t.beforeImageUrl ? 'After (Processed Prompt)' : 'Generated Output'}`}
+                                      ></ideogram-expandable-image>
                                     </div>
                                   `
                                   : nothing
@@ -1393,6 +1482,204 @@ export class IdeogramEvalsApp extends LitElement {
             </p>
           </section>
         </div>
+      </en-drawer>
+
+      <en-drawer
+        id="evals-criteria-drawer"
+        placement="end"
+        label="Success &amp; Failure Criteria"
+        ?open=${this.criteriaDrawerOpen}
+        @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.criteriaDrawerOpen = false;
+          }
+        }}
+      >
+        ${(() => {
+          const criteria = config.criteria ?? DEFAULT_EVAL_SUCCESS_CRITERIA;
+          return html`
+            <div class="drawer-body">
+              <p class="muted">
+                Adjusting these thresholds immediately re-evaluates pass/fail verdicts for the active run and applies to future runs.
+              </p>
+              <en-number-field
+                id="evals-criteria-min-score"
+                label="Min Passing Composite Score (0-100)"
+                min="0"
+                max="100"
+                step="5"
+                value=${String(criteria.minCompositeScore)}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => {
+                      const v = Number.parseInt(val, 10);
+                      if (Number.isFinite(v)) this.#store.updateCriteria({ minCompositeScore: v });
+                    },
+                  )}
+              ></en-number-field>
+              <en-number-field
+                id="evals-criteria-max-conflicts"
+                label="Max Coherency Conflicts Allowed"
+                min="0"
+                max="10"
+                step="1"
+                value=${String(criteria.maxCoherencyConflicts)}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => {
+                      const v = Number.parseInt(val, 10);
+                      if (Number.isFinite(v)) {
+                        this.#store.updateCriteria({ maxCoherencyConflicts: v });
+                      }
+                    },
+                  )}
+              ></en-number-field>
+              <en-number-field
+                id="evals-criteria-max-chars"
+                label="Max Compact JSON Characters"
+                min="1000"
+                max="12000"
+                step="200"
+                value=${String(criteria.maxChars)}
+                @en-change=${(event: Event) =>
+                  observeAcceptedChange(
+                    event,
+                    (host: HTMLElement & { value: string }) => host.value,
+                    (val) => {
+                      const v = Number.parseInt(val, 10);
+                      if (Number.isFinite(v)) this.#store.updateCriteria({ maxChars: v });
+                    },
+                  )}
+              ></en-number-field>
+              <en-switch
+                id="evals-criteria-require-schema"
+                label="Require Valid Ideogram 4.6 Dev Schema"
+                ?checked=${criteria.requireSchemaValid}
+                @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                  if (typeof e.detail?.proposed === 'boolean') {
+                    this.#store.updateCriteria({ requireSchemaValid: e.detail.proposed });
+                  }
+                }}
+              ></en-switch>
+            </div>
+          `;
+        })()}
+      </en-drawer>
+
+      <en-drawer
+        id="evals-prompts-drawer"
+        placement="end"
+        label="Eval Prompts &amp; Alternative Strategies"
+        ?open=${this.promptReviewCaseId !== null}
+        @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.promptReviewCaseId = null;
+          }
+        }}
+      >
+        ${(() => {
+          if (!this.promptReviewCaseId) return nothing;
+          const [suiteId, caseId] = this.promptReviewCaseId.split('::');
+          const foundCase = suites
+            .find((s) => s.id === suiteId)
+            ?.cases.find((c) => c.id === caseId);
+          if (!foundCase) return nothing;
+          return html`
+            <div class="drawer-body">
+              <div>
+                <strong>${foundCase.title}</strong>
+                <p class="muted">${foundCase.description}</p>
+              </div>
+              ${foundCase.strategies.map(
+                (st) => html`
+                  <div class="trial-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                      <strong>${st.label}</strong>
+                      <en-badge variant="neutral">${st.stimulus}</en-badge>
+                    </div>
+                    <p class="muted">${st.description}</p>
+                    ${
+                      st.samplePromptJson
+                        ? html`
+                          <pre
+                            class="json-preview"
+                            tabindex="0"
+                            aria-label=${`Prompt JSON for ${st.label}`}
+                          >${st.samplePromptJson}</pre>
+                        `
+                        : html`<p class="muted">Uses default studio ceramicist baseline prompt.</p>`
+                    }
+                  </div>
+                `,
+              )}
+              <div class="trial-card">
+                <strong>Add Alternative Prompt / Strategy</strong>
+                <en-text-field
+                  id="evals-custom-strategy-label"
+                  label="Strategy Name"
+                  placeholder="e.g. Concise Narrative v2"
+                  value=${this.customPromptLabel}
+                  @en-input=${(event: Event) =>
+                    observeLiveDraftInput(event, (val) => {
+                      this.customPromptLabel = val;
+                    })}
+                ></en-text-field>
+                <en-select
+                  id="evals-custom-strategy-stimulus"
+                  label="Stimulus"
+                  value=${this.customPromptStimulus}
+                  @en-change=${(event: Event) =>
+                    observeAcceptedChange(
+                      event,
+                      (host: HTMLElement & { value: string }) => host.value,
+                      (val) => {
+                        this.customPromptStimulus = val as EvalStimulusMode;
+                      },
+                    )}
+                >
+                  <en-select-option value="ollama-qwen4">Ollama qwen4</en-select-option>
+                  <en-select-option value="comfy-magic-prompt">Comfy Magic Prompt LoRA</en-select-option>
+                  <en-select-option value="static-json">Static JSON</en-select-option>
+                  <en-select-option value="compiler-edit">Compiler / Snapback</en-select-option>
+                </en-select>
+                <en-textarea
+                  id="evals-custom-strategy-json"
+                  label="Prompt JSON (or paste an existing Ideogram caption)"
+                  rows="6"
+                  value=${this.customPromptJson || foundCase.strategies[0]?.samplePromptJson || ''}
+                  @en-input=${(event: Event) =>
+                    observeLiveDraftInput(event, (val) => {
+                      this.customPromptJson = val;
+                    })}
+                ></en-textarea>
+                <en-button
+                  id="evals-add-custom-strategy-btn"
+                  variant="primary"
+                  size="small"
+                  @click=${() => {
+                    const raw =
+                      this.customPromptJson.trim() ||
+                      foundCase.strategies[0]?.samplePromptJson ||
+                      '{}';
+                    this.#store.addCustomStrategy(foundCase.suiteId, foundCase.id, {
+                      label: this.customPromptLabel || 'Alternative Prompt Variant',
+                      stimulus: this.customPromptStimulus,
+                      samplePromptJson: raw,
+                    });
+                    this.customPromptLabel = '';
+                    this.customPromptJson = '';
+                  }}
+                >
+                  Add Strategy to Case
+                </en-button>
+              </div>
+            </div>
+          `;
+        })()}
       </en-drawer>
     `;
   }

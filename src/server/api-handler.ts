@@ -438,6 +438,14 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       }
     }
 
+    if (method === 'DELETE') {
+      const runId = matchPathParam(pathname, '/api/evals/runs/');
+      if (runId) {
+        const result = await evalStorage.deleteRun(runId);
+        return jsonResponse(result, result.deleted ? 200 : 500);
+      }
+    }
+
     if (method === 'POST') {
       const suiteId = matchPathParam(pathname, '/api/evals/baselines/');
       if (suiteId) {

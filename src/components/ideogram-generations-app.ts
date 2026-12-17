@@ -17,6 +17,7 @@
  * Strictly SSR-safe: no browser globals read during module load or initial render.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
+import './ideogram-expandable-image.js';
 import {
   type BoardContinuationMode,
   type BoardLocation,
@@ -1650,7 +1651,7 @@ export class IdeogramGenerationsApp extends LitElement {
         <div class="gen-media">
           ${
             imgSrc
-              ? html`<img src=${imgSrc} alt=${title} loading="lazy" />`
+              ? html`<ideogram-expandable-image src=${imgSrc} alt=${title} caption=${title}></ideogram-expandable-image>`
               : html`<div class="gen-media-fallback">Image preview unavailable</div>`
           }
         </div>
@@ -1755,7 +1756,7 @@ export class IdeogramGenerationsApp extends LitElement {
           ${fallbackImages.map(
             (img) => html`
               <en-carousel-slide label=${img.title}>
-                <img src=${img.url} alt=${img.title} loading="lazy" />
+                <ideogram-expandable-image src=${img.url} alt=${img.title} caption=${img.title}></ideogram-expandable-image>
               </en-carousel-slide>
             `,
           )}
@@ -2351,7 +2352,7 @@ export class IdeogramGenerationsApp extends LitElement {
       <div class="drawer-body">
         ${
           imgSrc
-            ? html`<img class="drawer-preview-img" src=${imgSrc} alt=${this.#recordTitle(record)} />`
+            ? html`<ideogram-expandable-image class="drawer-preview-img" src=${imgSrc} alt=${this.#recordTitle(record)} caption=${this.#recordTitle(record)}></ideogram-expandable-image>`
             : nothing
         }
 

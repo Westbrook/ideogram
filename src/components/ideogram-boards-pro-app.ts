@@ -44,13 +44,14 @@ import {
   listStoredGenerations,
   loadActiveBoardCanvasId,
   loadBoardsUiPreferences,
+  type SharedPaletteItem,
+  type StylePaletteAssetItem,
   saveActiveBoardCanvasId,
   saveMultiBoardCanvas,
   saveSharedPaletteItem,
-  type SharedPaletteItem,
-  type StylePaletteAssetItem,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
+import { attachCanvasPinchZoom } from './canvas-pinch-zoom.js';
 import { renderStudioIcon } from './studio-icons.js';
 
 export class IdeogramBoardsProApp extends LitElement {
@@ -434,11 +435,23 @@ export class IdeogramBoardsProApp extends LitElement {
     }
   }
 
+  #detachPinchZoom: (() => void) | null = null;
+
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#onKeyDown);
       window.addEventListener('keyup', this.#onKeyUp);
+      this.#detachPinchZoom = attachCanvasPinchZoom({
+        element: this,
+        getZoom: () => this.#store.snapshot.get().activeCanvas?.viewport.zoom ?? 0.65,
+        setZoom: (nextZoom) => {
+          const vp = this.#store.snapshot.get().activeCanvas?.viewport;
+          if (vp) {
+            this.#store.setViewport({ ...vp, zoom: nextZoom });
+          }
+        },
+      });
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'palette' || topic === 'generations') {
           void this.#refreshSharedAssets();
@@ -456,6 +469,8 @@ export class IdeogramBoardsProApp extends LitElement {
       window.removeEventListener('keydown', this.#onKeyDown);
       window.removeEventListener('keyup', this.#onKeyUp);
     }
+    this.#detachPinchZoom?.();
+    this.#detachPinchZoom = null;
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
     if (this.#persistTimer) clearTimeout(this.#persistTimer);
@@ -623,7 +638,9 @@ export class IdeogramBoardsProApp extends LitElement {
 
   #mutatePrimaryScene(
     label: string,
-    updater: (scene: ReturnType<typeof draftToAbstractScene>) => ReturnType<typeof draftToAbstractScene>,
+    updater: (
+      scene: ReturnType<typeof draftToAbstractScene>,
+    ) => ReturnType<typeof draftToAbstractScene>,
   ): void {
     const primary = this.#store.snapshot.get().primaryArtboard;
     if (!primary) return;
@@ -685,21 +702,16 @@ export class IdeogramBoardsProApp extends LitElement {
         }
         if (!finalPkg) throw new Error('Render timed out.');
 
-        const stored = await archiveGenerationToStorage(
-          finalPkg,
-          ab.draft,
-          'boards',
-          {
-            surface: 'boards',
-            canvasId: snap.activeCanvas.id,
-            canvasName: snap.activeCanvas.name,
-            artboardId: ab.id,
-            artboardTitle: ab.title,
-            paletteItemsUsed: [],
-            colorsUsed: extractDraftColors(ab.draft),
-            paletteColorsUsed: [...ab.draft.caption.colorPalette],
-          },
-        );
+        const stored = await archiveGenerationToStorage(finalPkg, ab.draft, 'boards', {
+          surface: 'boards',
+          canvasId: snap.activeCanvas.id,
+          canvasName: snap.activeCanvas.name,
+          artboardId: ab.id,
+          artboardTitle: ab.title,
+          paletteItemsUsed: [],
+          colorsUsed: extractDraftColors(ab.draft),
+          paletteColorsUsed: [...ab.draft.caption.colorPalette],
+        });
 
         this.#store.recordArtboardGeneration(
           ab.id,
@@ -890,7 +902,11 @@ export class IdeogramBoardsProApp extends LitElement {
 
   #onTabletopPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement;
-    if (target.closest('.frame-card') || target.closest('.floating-dock-wrap') || target.closest('.floating-zoom')) {
+    if (
+      target.closest('.frame-card') ||
+      target.closest('.floating-dock-wrap') ||
+      target.closest('.floating-zoom')
+    ) {
       return;
     }
     this.#store.clearSelection();
@@ -945,11 +961,17 @@ export class IdeogramBoardsProApp extends LitElement {
   }
 
   #renderLineageThreads(artboards: readonly BoardArtboardRecord[]): TemplateResult {
-    const focusId = this.hoveredArtboardId ?? this.#store.snapshot.get().primaryArtboard?.id ?? null;
+    const focusId =
+      this.hoveredArtboardId ?? this.#store.snapshot.get().primaryArtboard?.id ?? null;
     if (!this.altHeld && !focusId) return html``;
 
     const byId = new Map(artboards.map((a) => [a.id, a]));
-    const lines: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number }[] = [];
+    const lines: {
+      readonly x1: number;
+      readonly y1: number;
+      readonly x2: number;
+      readonly y2: number;
+    }[] = [];
     for (const ab of artboards) {
       if (!ab.remixedFromArtboardId) continue;
       if (!this.altHeld && ab.id !== focusId && ab.remixedFromArtboardId !== focusId) continue;
@@ -1023,7 +1045,8 @@ export class IdeogramBoardsProApp extends LitElement {
             }}
           >
             ${snap.canvases.map(
-              (c) => html`<option value=${c.id} ?selected=${c.id === activeCanvas.id}>${c.name}</option>`,
+              (c) =>
+                html`<option value=${c.id} ?selected=${c.id === activeCanvas.id}>${c.name}</option>`,
             )}
           </select>
           ${
@@ -1271,8 +1294,7 @@ export class IdeogramBoardsProApp extends LitElement {
                 ...activeCanvas.viewport,
                 zoom: activeCanvas.viewport.zoom + 0.15,
               })}
-            @zoom-reset=${() =>
-              this.#store.setViewport({ ...activeCanvas.viewport, zoom: 1 })}
+            @zoom-reset=${() => this.#store.setViewport({ ...activeCanvas.viewport, zoom: 1 })}
             @zoom-fit-all=${() => {
               const stage = this.renderRoot.querySelector<HTMLElement>('.tabletop');
               if (stage) {

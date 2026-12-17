@@ -48,6 +48,7 @@ import {
 } from '../state/ideogram-boards-store.js';
 import { createBlankStructuredDraft, IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
+import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import {
   archiveGenerationToStorage,
   type BoardArtboardRecord,
@@ -71,7 +72,7 @@ import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
 } from '../theme/studio-theme.js';
-import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
+import { attachCanvasPinchZoom } from './canvas-pinch-zoom.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import type { BoardContextMenuDetail, IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import type {
@@ -892,10 +893,22 @@ export class IdeogramBoardsApp extends LitElement {
     }
   }
 
+  #detachPinchZoom: (() => void) | null = null;
+
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.#onGlobalKeyDown);
+      this.#detachPinchZoom = attachCanvasPinchZoom({
+        element: this,
+        getZoom: () => this.#store.snapshot.get().activeCanvas?.viewport.zoom ?? 0.65,
+        setZoom: (nextZoom) => {
+          const vp = this.#store.snapshot.get().activeCanvas?.viewport;
+          if (vp) {
+            this.#store.setViewport({ ...vp, zoom: nextZoom });
+          }
+        },
+      });
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'palette' || topic === 'generations') {
           void this.#refreshSharedAssets();
@@ -912,6 +925,8 @@ export class IdeogramBoardsApp extends LitElement {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.#onGlobalKeyDown);
     }
+    this.#detachPinchZoom?.();
+    this.#detachPinchZoom = null;
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
     if (this.#persistCanvasTimer) clearTimeout(this.#persistCanvasTimer);
