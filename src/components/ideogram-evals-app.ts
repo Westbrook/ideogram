@@ -108,9 +108,8 @@ const renderActionableBarChart: ChartRenderer = (model: ChartModel) => {
               height=${barH}
               rx="4"
               fill=${fill}
-            >
-              <title>${datum.label}: ${Math.round(clamped)}%</title>
-            </rect>
+              data-label=${`${datum.label}: ${Math.round(clamped)}%`}
+            ></rect>
             <text
               x=${cx}
               y=${Math.max(14, y - 6)}
