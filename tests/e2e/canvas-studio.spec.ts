@@ -1038,7 +1038,6 @@ test('supports New Generation workflow across Blank Canvas launchpad, Draft Scen
   await expect(page.getByTestId('new-gen-image-preview')).toBeVisible();
   await page.locator('#confirm-new-generation-button').locator('button').click();
 
-  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
   await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
   await expect(page.getByTestId('reference-role-controls')).toBeVisible();
 });
@@ -1091,16 +1090,15 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
     .filter({ hasText: 'Switch to Edit Image' })
     .locator('button')
     .click();
-  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
   // Boxes remain interactive on canvas in Edit Image mode!
   await expect(bbox1).toBeVisible();
 
   await page.locator('#canvas-generate-button').locator('button').click();
   await expect(page.getByTestId('pretty-json-output')).toContainText('instruction_caption');
 
-  // 4. Switch to Create mode via topbar Workflow Mode switcher (full clickable row), generate an image, and toggle A/B Split Compare
-  await page.locator('#workflow-mode-trigger').locator('button').click();
-  await page.locator('#workflow-switch-generate').click();
+  // 4. Switch back to Create mode via the run feedback banner, generate an image, and toggle A/B Split Compare
+  await page.locator('#feedback-switch-create-button').locator('button').click();
   await expect(page.locator('#canvas-generate-button')).toContainText('Generate');
 
   await page.locator('#canvas-generate-button').locator('button').click();
@@ -1219,7 +1217,7 @@ test('deep-links all blocking validation issues, supports individual & batch Aut
   expect(pageErrors).toEqual([]);
 });
 
-test('supports full-row Workflow Mode clicks, Compile feedback + Debug State Dump, bbox-tag visibility toggle, proactive AI sync proposal, and live Typography controls with LLM prompt sync', async ({
+test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-tag visibility toggle, proactive AI sync proposal, and live Typography controls with LLM prompt sync', async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -1228,10 +1226,15 @@ test('supports full-row Workflow Mode clicks, Compile feedback + Debug State Dum
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${studioServer.url}/canvas`);
 
-  // 1. Clicking anywhere on the Workflow & Operation Mode option card (not just the Use pill) switches modes
-  await page.locator('#workflow-mode-trigger').locator('button').click();
-  await page.locator('#workflow-switch-edit .workflow-option-desc').click();
-  await expect(page.locator('#workflow-mode-trigger')).toContainText('Mode: Edit Image');
+  // 1. Enter Edit Image mode via Render tab Workflow Mode selector
+  await page.locator('#layer-btn-envelope').click();
+  await page.locator('#field-operation').evaluate((host: HTMLElement) => {
+    const innerSelect = host.shadowRoot?.querySelector('select');
+    if (innerSelect) {
+      innerSelect.value = 'edit';
+      innerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
   await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
 
   // 2. Pressing Prepare Request displays clear banner + Prepared Request card even when already on JSON tab, plus Debug State Dump

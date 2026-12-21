@@ -155,15 +155,18 @@ export class IdeogramSurfaceNav extends LitElement {
     }
 
     @media (max-width: 560px) {
-      .surface-nav,
-      .lens-pill {
+      .surface-nav {
         padding: 0.1rem;
         gap: 0.0625rem;
       }
 
       .surface-link {
-        padding: 0 0.3rem;
-        font-size: 0.66rem;
+        padding: 0 0.28rem;
+        font-size: 0.65rem;
+      }
+
+      .lens-pill {
+        display: none;
       }
     }
   `;
@@ -171,8 +174,14 @@ export class IdeogramSurfaceNav extends LitElement {
   protected override render(): TemplateResult {
     const isPro = this.active === 'canvas-pro' || this.active === 'boards-pro';
     const items = isPro ? PRO_NAV_ITEMS : API_NAV_ITEMS;
-    const proHref = this.active === 'boards' || this.active === 'boards-pro' ? '/boards-pro' : '/canvas-pro';
-    const apiHref = this.active === 'boards-pro' ? '/boards' : this.active === 'canvas-pro' ? '/canvas' : '/canvas';
+    const proHref =
+      this.active === 'boards' || this.active === 'boards-pro' ? '/boards-pro' : '/canvas-pro';
+    const apiHref =
+      this.active === 'boards-pro'
+        ? '/boards'
+        : this.active === 'canvas-pro'
+          ? '/canvas'
+          : '/canvas';
 
     return html`
       <nav class="surface-nav" aria-label="Studio surfaces">
