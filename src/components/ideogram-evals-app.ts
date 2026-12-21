@@ -10,10 +10,12 @@ import { SignalController } from '@en-reve/primitives/interactions/signal-contro
 import type { ChartDatum, ChartModel, ChartRenderer } from '@en-reve/primitives/templates/chart.js';
 import { css, html, LitElement, nothing, svg } from 'lit';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
-import type {
-  HarvestFixturesApiResponse,
-  VisionQueueSnapshot,
-  VisionStatusResponse,
+import {
+  DEFAULT_COMPARE_PROMPT,
+  DEFAULT_EXTRACTION_PROMPT,
+  type HarvestFixturesApiResponse,
+  type VisionQueueSnapshot,
+  type VisionStatusResponse,
 } from '../schema/harvest-types.js';
 import type { DiffusionBearModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
@@ -665,6 +667,7 @@ export class IdeogramEvalsApp extends LitElement {
       fixturesResponse,
       matchedBlobCount,
       customVisionModelId,
+      promptOverrides,
       runs,
       baselines,
       activeRun,
@@ -1782,21 +1785,28 @@ export class IdeogramEvalsApp extends LitElement {
         ${(() => {
           if (!this.promptReviewCaseId) return nothing;
           const [suiteId, caseId] = this.promptReviewCaseId.split('::');
-          const foundCase = suites
-            .find((s) => s.id === suiteId)
-            ?.cases.find((c) => c.id === caseId);
+          const foundSuite = suites.find((s) => s.id === suiteId);
+          const foundCase = foundSuite?.cases.find((c) => c.id === caseId);
           if (!foundCase) return nothing;
+          const isHarvestSuite = foundSuite?.trackKind === 'harvest-extraction';
+          const defaultVisionPrompt =
+            foundCase.topology === 'single-quality'
+              ? DEFAULT_EXTRACTION_PROMPT
+              : DEFAULT_COMPARE_PROMPT;
           return html`
             <div class="drawer-body">
               <div>
                 <strong>${foundCase.title}</strong>
                 <p class="muted">${foundCase.description}</p>
               </div>
-              ${foundCase.strategies.map(
-                (st) => html`
+              ${foundCase.strategies.map((st) => {
+                const overrideKey = `${foundCase.id}::${st.id}`;
+                const activeOverride = promptOverrides[overrideKey];
+                const heading = st.modelId ? `${st.label} · ${st.modelId}` : st.label;
+                return html`
                   <div class="trial-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-                      <strong>${st.label}</strong>
+                      <strong>${heading}</strong>
                       <en-badge variant="neutral">${st.stimulus}</en-badge>
                     </div>
                     <p class="muted">${st.description}</p>
@@ -1806,14 +1816,67 @@ export class IdeogramEvalsApp extends LitElement {
                           <pre
                             class="json-preview"
                             tabindex="0"
-                            aria-label=${`Prompt JSON for ${st.label}`}
+                            aria-label=${`Prompt JSON for ${heading}`}
                           >${st.samplePromptJson}</pre>
                         `
-                        : html`<p class="muted">Uses default studio ceramicist baseline prompt.</p>`
+                        : isHarvestSuite && st.stimulus === 'ollama-vision'
+                          ? html`
+                            <en-textarea
+                              label=${
+                                activeOverride
+                                  ? 'Prompt Template (Custom Override Active)'
+                                  : foundCase.topology === 'single-quality'
+                                    ? 'Default Extraction Prompt Sent to /api/chat'
+                                    : 'Default Comparison Prompt Sent to /api/chat'
+                              }
+                              rows="6"
+                              value=${activeOverride ?? st.promptTemplate ?? defaultVisionPrompt}
+                              @en-input=${(event: Event) =>
+                                observeLiveDraftInput(event, (val) => {
+                                  const baseline = st.promptTemplate ?? defaultVisionPrompt;
+                                  this.#store.setPromptOverride(
+                                    foundCase.id,
+                                    st.id,
+                                    val.trim() === baseline.trim() ? '' : val,
+                                  );
+                                })}
+                            ></en-textarea>
+                            ${
+                              activeOverride
+                                ? html`
+                                  <en-button
+                                    variant="ghost"
+                                    size="small"
+                                    @click=${() =>
+                                      this.#store.setPromptOverride(foundCase.id, st.id, '')}
+                                  >
+                                    Reset to Default Prompt
+                                  </en-button>
+                                `
+                                : nothing
+                            }
+                          `
+                          : isHarvestSuite && st.stimulus === 'ollama-systemone'
+                            ? html`
+                              <pre
+                                class="json-preview"
+                                tabindex="0"
+                                aria-label=${`System 1 confirmation instruction for ${heading}`}
+                              >${`POST /v1/systemone (1 image per request)\nschema.present.instructions:\n"Determine whether the <kind> "<queryLabel>" is visible in this image."`}</pre>
+                            `
+                            : isHarvestSuite && st.stimulus === 'comfy-magic-prompt'
+                              ? html`
+                                <p class="muted">
+                                  Sends the reference image directly through ComfyUI
+                                  <code>Ideogram46MagicPrompt</code> + MagicPrompt LoRA (no text
+                                  prompt template).
+                                </p>
+                              `
+                              : html`<p class="muted">Uses default studio ceramicist baseline prompt.</p>`
                     }
                   </div>
-                `,
-              )}
+                `;
+              })}
               <div class="trial-card">
                 <strong>Add Alternative Prompt / Strategy</strong>
                 <en-text-field

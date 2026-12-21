@@ -16,6 +16,8 @@ import {
   type CandidateConfirmationOutcome,
   type CandidateConfirmationRequest,
   type CandidateConfirmationResult,
+  DEFAULT_COMPARE_PROMPT,
+  DEFAULT_EXTRACTION_PROMPT,
   emptySidecarMetadata,
   type HarvestEntityLinkKind,
   type HarvestObservation,
@@ -134,22 +136,6 @@ function stripMarkdownJsonFence(raw: string): string {
   }
   return trimmed;
 }
-
-const DEFAULT_EXTRACTION_PROMPT = [
-  'Analyze the provided image and return strictly JSON matching the provided schema.',
-  'Emit `caption` as a valid Ideogram 4.6 Dev text-to-image caption with sequential keys:',
-  '1) high_level_description, 2) style_description (mutually exclusive photo OR art_style, color_palette <= 16 hex strings),',
-  '3) compositional_deconstruction (required background string + elements[] where each item uses type "obj" or "text",',
-  'bbox [y_min, x_min, y_max, x_max] in 0..1000 space, desc, mandatory verbatim text when type is "text",',
-  'and optional color_palette <= 5 hex strings). Never emit typography or style/background inside caption.elements[].',
-  'Place element-level style/background cues and 6 world-building fields (characters, costumes, locations, timeOfDay, season, composition) in `sidecar`.',
-].join(' ');
-
-const DEFAULT_COMPARE_PROMPT = [
-  'Compare the provided margin-labeled images ([IMG_1]..[IMG_6]).',
-  'Identify recurring entities across 2 or more images and return strictly JSON with `entityLinks`.',
-  'Each entry must include `label`, `kind` ("character" | "costume" | "location" | "text"), and `imageLabels` referencing only the exact margin labels provided.',
-].join(' ');
 
 const EXTRACTION_FORMAT_SCHEMA = {
   type: 'object',

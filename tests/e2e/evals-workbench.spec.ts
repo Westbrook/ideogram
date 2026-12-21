@@ -249,7 +249,7 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
                   id: 't-harvest-1',
                   runId: 'run_reattach_01',
                   suiteId: 'harvest-single-grounding-v1',
-                  caseId: 'hsg-01',
+                  caseId: 'harvest-single-fx-harbor-01',
                   strategyId: 'vlm-qwen4',
                   modelId: 'qwen4:latest',
                   trialIndex: 0,
@@ -315,7 +315,7 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
               summaries: [
                 {
                   suiteId: 'harvest-single-grounding-v1',
-                  caseId: 'hsg-01',
+                  caseId: 'harvest-single-fx-harbor-01',
                   strategyId: 'vlm-qwen4',
                   strategyLabel: 'Qwen 4 Vision',
                   modelId: 'qwen4:latest',
@@ -368,6 +368,21 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('.harvest-fixtures-banner')).toContainText(
       '1 matched by SHA-256',
     );
+
+    // Open Prompts drawer on a harvest case and verify real extraction prompt + modelId (never ceramicist fallback)
+    await evalsApp
+      .locator('[data-testid="evals-results-table"]')
+      .getByRole('button', { name: 'Prompts' })
+      .first()
+      .click();
+    await expect(evalsApp.locator('#evals-prompts-drawer')).toHaveAttribute('open', '');
+    await expect(evalsApp.locator('#evals-prompts-drawer')).toContainText('inkling2-mini');
+    await expect(evalsApp.locator('#evals-prompts-drawer')).not.toContainText(
+      'ceramicist baseline prompt',
+    );
+    await expect(evalsApp.locator('#evals-prompts-drawer en-textarea').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(evalsApp.locator('#evals-prompts-drawer')).not.toHaveAttribute('open', '');
 
     // Open Trial Inspect drawer and verify bbox SVG overlay, color strips, and sidecar table
     await evalsApp.locator('[data-testid="evals-inspect-btn"]').first().click();
