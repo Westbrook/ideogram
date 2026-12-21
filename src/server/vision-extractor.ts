@@ -40,7 +40,7 @@ import type {
 import { validateCaptionPayload } from '../schema/ideogram-validator.js';
 import type { ComfyUiClient } from './comfyui-client.js';
 
-export const DEFAULT_OLLAMA_VISION_MODELS = 'qwen4:latest,qwen3.8,inkling2-mini';
+export const DEFAULT_OLLAMA_VISION_MODELS = 'qwen4:latest,qwen3.8:27b,inkling-2-mini';
 export const DEFAULT_SYSTEM_ONE_MODEL = 'd1-omni:2b';
 
 export class VisionExtractionError extends Error {
@@ -690,16 +690,6 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         );
       }
 
-      if (!response.body) {
-        throw new VisionExtractionError(
-          'malformed_json',
-          `Ollama /api/chat (${params.modelId}) returned empty stream body.`,
-          'ollama-chat',
-          params.modelId,
-        );
-      }
-
-      const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
       let rawText = '';
@@ -709,40 +699,82 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
       let promptTokens: number | null = null;
       let evalTokens: number | null = null;
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+      const processLine = (line: string): void => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        let chunk: Record<string, unknown>;
+        try {
+          chunk = JSON.parse(trimmed) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        const msg = chunk.message as { readonly content?: string } | undefined;
+        if (typeof msg?.content === 'string' && msg.content.length > 0) {
+          rawText += msg.content;
+          tokensGenerated += 1;
+          params.onProgress?.({
+            phase: 'generating_tokens',
+            tokensGenerated,
+            bisectCount,
+            elapsedMs: Date.now() - startedAt,
+          });
+        }
+        if (chunk.done === true) {
+          loadDurationMs = nsToMs(chunk.load_duration);
+          evalDurationMs = nsToMs(chunk.eval_duration);
+          promptTokens =
+            typeof chunk.prompt_eval_count === 'number' ? chunk.prompt_eval_count : null;
+          evalTokens = typeof chunk.eval_count === 'number' ? chunk.eval_count : tokensGenerated;
+        }
+      };
+
+      const pushChunk = (value: unknown): void => {
+        if (typeof value === 'string') {
+          buffer += value;
+        } else if (value instanceof Uint8Array) {
+          buffer += decoder.decode(value, { stream: true });
+        } else if (ArrayBuffer.isView(value)) {
+          buffer += decoder.decode(
+            new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+            { stream: true },
+          );
+        }
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          let chunk: Record<string, unknown>;
-          try {
-            chunk = JSON.parse(trimmed) as Record<string, unknown>;
-          } catch {
-            continue;
-          }
-          const msg = chunk.message as { readonly content?: string } | undefined;
-          if (typeof msg?.content === 'string' && msg.content.length > 0) {
-            rawText += msg.content;
-            tokensGenerated += 1;
-            params.onProgress?.({
-              phase: 'generating_tokens',
-              tokensGenerated,
-              bisectCount,
-              elapsedMs: Date.now() - startedAt,
-            });
-          }
-          if (chunk.done === true) {
-            loadDurationMs = nsToMs(chunk.load_duration);
-            evalDurationMs = nsToMs(chunk.eval_duration);
-            promptTokens =
-              typeof chunk.prompt_eval_count === 'number' ? chunk.prompt_eval_count : null;
-            evalTokens = typeof chunk.eval_count === 'number' ? chunk.eval_count : tokensGenerated;
-          }
+          processLine(line);
         }
+      };
+
+      const body = response.body as unknown;
+      if (body && typeof (body as { getReader?: unknown }).getReader === 'function') {
+        const reader = (body as ReadableStream<Uint8Array>).getReader();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          pushChunk(value);
+        }
+      } else if (
+        body &&
+        typeof (body as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
+      ) {
+        for await (const chunk of body as AsyncIterable<unknown>) {
+          pushChunk(chunk);
+        }
+      } else if (typeof response.text === 'function') {
+        pushChunk(await response.text());
+      } else {
+        throw new VisionExtractionError(
+          'malformed_json',
+          `Ollama /api/chat (${params.modelId}) returned unreadable stream body.`,
+          'ollama-chat',
+          params.modelId,
+        );
+      }
+
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processLine(buffer);
       }
 
       const wallMs = Date.now() - startedAt;

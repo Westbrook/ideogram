@@ -90,6 +90,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `COMFYUI_TEXT_ENCODER` | `qwen3vl_8b_int8_convrot.safetensors` | Qwen3-VL-8B text encoder checkpoint paired with `ideogram4` CLIP type. |
 | `COMFYUI_VAE` | `flux2-vae.safetensors` | FLUX.2 VAE checkpoint required by `VAEDecode` and `ReferenceMultiLatent`. |
 | `COMFYUI_MAGIC_PROMPT_LORA` | `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` | Official Magic Prompt LoRA for vision-aware `Ideogram46MagicPrompt` rewriting. |
+| `COMFYUI_MAGIC_PROMPT_TIMEOUT_MS` | `300000` | Polling timeout (ms) for ComfyUI `Ideogram46MagicPrompt` execution (default 5 min for cold model loads). |
 | `DIFFUSIONBEAR_BASE_URL` | `http://127.0.0.1:8001` | Temporary legacy DiffusionBear fallback URL (only used when `LOCAL_IMAGE_BACKEND=diffusionbear`). |
 | `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token for legacy DiffusionBear fallback. |
 | `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID for legacy DiffusionBear fallback. |
@@ -98,7 +99,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, Magic Items/Text, and Multi-Artboard Remixing. |
 | `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used for prompt-placeholder equivalence and semantic artboard search. |
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
-| `OLLAMA_VISION_MODELS` | `qwen4:latest,qwen3.8,inkling2-mini` | Comma-separated Ollama vision model tags probed by `GET /api/vision/status`. |
+| `OLLAMA_VISION_MODELS` | `qwen4:latest,qwen3.8:27b,inkling-2-mini` | Comma-separated Ollama vision model tags probed by `GET /api/vision/status`. |
 | `IDEOGRAM_EVALS_FIXTURES_DIR` | `evals-fixtures` | Local directory containing Git-tracked `manifests/*.json` and gitignored `images/*` for `/evals` `harvest-extraction` runs. |
 | `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of cloud-only operations (`reframe`, `upscale`, `describe`). |
 | `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |

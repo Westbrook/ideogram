@@ -722,7 +722,9 @@ export class ComfyUiClient {
     });
     const promptId = await this.#queueWorkflow(workflow);
 
-    const deadline = Date.now() + (params.timeoutMs ?? 90_000);
+    const envTimeout = Number(process.env.COMFYUI_MAGIC_PROMPT_TIMEOUT_MS);
+    const defaultTimeoutMs = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 300_000;
+    const deadline = Date.now() + (params.timeoutMs ?? defaultTimeoutMs);
     while (Date.now() < deadline) {
       if (params.signal?.aborted) {
         await this.#cancelPromptAndWait(promptId, 10_000);

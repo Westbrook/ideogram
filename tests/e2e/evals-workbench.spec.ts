@@ -376,7 +376,7 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
       .first()
       .click();
     await expect(evalsApp.locator('#evals-prompts-drawer')).toHaveAttribute('open', '');
-    await expect(evalsApp.locator('#evals-prompts-drawer')).toContainText('inkling2-mini');
+    await expect(evalsApp.locator('#evals-prompts-drawer')).toContainText('inkling-2-mini');
     await expect(evalsApp.locator('#evals-prompts-drawer')).not.toContainText(
       'ceramicist baseline prompt',
     );

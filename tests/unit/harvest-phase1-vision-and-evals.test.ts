@@ -433,6 +433,75 @@ describe('LocalVisionExtractor', () => {
     expect(obs.sidecar.characters).toEqual(['captain']);
   });
 
+  it('reads NDJSON from a non-WebStream async-iterable response body without getReader()', async () => {
+    const validCaption = {
+      caption: {
+        high_level_description: 'Harbor scene',
+        style_description: { lighting: 'dusk', color_palette: ['#1E3A5F'] },
+        compositional_deconstruction: {
+          background: 'calm sea',
+          elements: [{ type: 'obj', bbox: [100, 100, 500, 500], desc: 'boat' }],
+        },
+      },
+      sidecar: {
+        characters: ['captain'],
+        costumes: [],
+        locations: ['harbor'],
+        timeOfDay: 'dusk',
+        season: null,
+        composition: 'wide',
+        elements: [],
+      },
+    };
+    const serialized = JSON.stringify(validCaption);
+    const encoder = new TextEncoder();
+    const asyncBody: AsyncIterable<Uint8Array> = {
+      async *[Symbol.asyncIterator]() {
+        yield encoder.encode(
+          `${JSON.stringify({ message: { content: serialized.slice(0, 50) }, done: false })}\n`,
+        );
+        // Intentionally omit trailing newline to verify final buffer flush
+        yield encoder.encode(
+          JSON.stringify({
+            message: { content: serialized.slice(50) },
+            done: true,
+            load_duration: 200_000_000,
+            eval_duration: 100_000_000,
+            prompt_eval_count: 55,
+            eval_count: 18,
+          }),
+        );
+      },
+    };
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: asyncBody,
+    })) as unknown as typeof fetch;
+
+    const extractor = new LocalVisionExtractor({
+      ollamaBaseUrl: 'http://127.0.0.1:11434',
+      fetchImpl: fetchMock,
+    });
+    const obs = await extractor.extractSingle({
+      provider: 'ollama-chat',
+      modelId: 'qwen4:latest',
+      imageBytes: TINY_PNG,
+      mimeType: 'image/png',
+      contentHash: 'hash-async',
+      width: 1024,
+      height: 1024,
+      promptVersion: 'p1-v1',
+      allowFallback: false,
+    });
+    expect(obs.outputKind).toBe('t2i-caption');
+    expect(obs.loadDurationMs).toBe(200);
+    expect(obs.inferenceDurationMs).toBe(100);
+    expect(obs.tokenUsage.promptTokens).toBe(55);
+    expect(obs.tokenUsage.evalTokens).toBe(18);
+  });
+
   it('bisects malformed compareBatch down to floor N=2 and populates uncomparedPairs without salvage', async () => {
     let calls = 0;
     const fetchMock = vi.fn(async () => {

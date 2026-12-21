@@ -447,9 +447,11 @@ export class VisionQueueManager {
           } else {
             const code: VisionExtractionErrorCode =
               err instanceof VisionExtractionError ? err.code : 'model_unreachable';
+            const message = err instanceof Error ? err.message : String(err);
+            const elapsedMs = Date.now() - startedAt;
             job.error = {
               code,
-              message: err instanceof Error ? err.message : String(err),
+              message,
               provider: job.summary.provider,
               modelId: job.summary.modelId,
             };
@@ -457,9 +459,12 @@ export class VisionQueueManager {
               ...job.summary,
               phase: 'failed',
               errorCode: code,
-              elapsedMs: Date.now() - startedAt,
+              elapsedMs,
               completedAt: new Date().toISOString(),
             };
+            console.error(
+              `[vision-queue] job ${job.summary.jobId} (${job.summary.operation} ${job.summary.provider}:${job.summary.modelId}) failed [${code}] after ${elapsedMs}ms: ${message}`,
+            );
           }
         } finally {
           // Free queued binary payload bytes immediately on terminal state

@@ -1453,6 +1453,17 @@ export class IdeogramEvalsApp extends LitElement {
                         ${typeof t.renderDurationMs === 'number' && t.renderDurationMs > 0 ? ` · Render: ${t.renderDurationMs}ms` : ''}
                         ${t.cacheHit ? ' · Cached' : ''}
                       </p>
+                      ${
+                        t.error
+                          ? html`
+                            <en-alert
+                              variant="danger"
+                              data-testid="evals-trial-error"
+                              style="white-space:pre-wrap;word-break:break-word;"
+                            >${t.error}</en-alert>
+                          `
+                          : nothing
+                      }
                       ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
                       ${renderHarvestTrialInspectSection(t)}
                       ${
@@ -1558,13 +1569,15 @@ export class IdeogramEvalsApp extends LitElement {
                               </div>
                             </div>
                           `
-                          : html`
-                            <pre
-                              class="json-preview"
-                              tabindex="0"
-                              aria-label="Compiled prompt JSON"
-                            >${t.compiledPrompt}</pre>
-                          `
+                          : t.compiledPrompt
+                            ? html`
+                              <pre
+                                class="json-preview"
+                                tabindex="0"
+                                aria-label="Compiled prompt JSON"
+                              >${t.compiledPrompt}</pre>
+                            `
+                            : nothing
                       }
                       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
                         <en-button

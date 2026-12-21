@@ -997,7 +997,7 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      'Compares local Ollama vision models (qwen4:latest, qwen3.8, inkling2-mini) and ComfyUI Ideogram46MagicPrompt on single-image bbox IoU/F1, hallucination rate, OKLab ΔE, verbatim OCR, and 6-field world-building sidecar tags.',
+      'Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) and ComfyUI Ideogram46MagicPrompt on single-image bbox IoU/F1, hallucination rate, OKLab ΔE, verbatim OCR, and 6-field world-building sidecar tags.',
     cases: [
       'fx-harbor-01',
       'fx-harbor-02',
@@ -1029,16 +1029,16 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
         {
           id: 'vlm-qwen38',
           label: 'Ollama Vision',
-          description: 'qwen3.8 via /api/chat (stream: true, allowFallback: false).',
+          description: 'qwen3.8:27b via /api/chat (stream: true, allowFallback: false).',
           stimulus: 'ollama-vision' as const,
-          modelId: 'qwen3.8',
+          modelId: 'qwen3.8:27b',
         },
         {
           id: 'vlm-inkling2-mini',
           label: 'Ollama Vision',
-          description: 'inkling2-mini via /api/chat (stream: true, allowFallback: false).',
+          description: 'inkling-2-mini via /api/chat (stream: true, allowFallback: false).',
           stimulus: 'ollama-vision' as const,
-          modelId: 'inkling2-mini',
+          modelId: 'inkling-2-mini',
         },
         {
           id: 'comfy-magic-prompt-probe',
@@ -1112,9 +1112,9 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
           {
             id: 'compare-qwen38',
             label: 'Compare Batch',
-            description: 'qwen3.8 multi-image comparison.',
+            description: 'qwen3.8:27b multi-image comparison.',
             stimulus: 'ollama-vision',
-            modelId: 'qwen3.8',
+            modelId: 'qwen3.8:27b',
           },
           {
             id: 'confirm-d1-omni',
@@ -1155,9 +1155,9 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
           {
             id: 'compare-inkling2-mini',
             label: 'Compare Batch',
-            description: 'inkling2-mini 6-image comparison.',
+            description: 'inkling-2-mini 6-image comparison.',
             stimulus: 'ollama-vision',
-            modelId: 'inkling2-mini',
+            modelId: 'inkling-2-mini',
           },
           {
             id: 'confirm-d1-omni',
