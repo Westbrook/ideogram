@@ -268,10 +268,48 @@ function collectInstructionEntries(
     });
 }
 
-function hydrateDraftFromRawCaptionJson(
+function normalizeMatchLabel(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function parseDraftBox(el: {
+  readonly bboxEnabled: boolean;
+  readonly yMin: string;
+  readonly xMin: string;
+  readonly yMax: string;
+  readonly xMax: string;
+}): readonly [number, number, number, number] | null {
+  if (!el.bboxEnabled) return null;
+  const y0 = Number(el.yMin);
+  const x0 = Number(el.xMin);
+  const y1 = Number(el.yMax);
+  const x1 = Number(el.xMax);
+  if (![y0, x0, y1, x1].every((n) => Number.isFinite(n))) return null;
+  if (y1 <= y0 || x1 <= x0) return null;
+  return [y0, x0, y1, x1];
+}
+
+function computeDraftBoxIoU(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+): number {
+  const y0 = Math.max(a[0], b[0]);
+  const x0 = Math.max(a[1], b[1]);
+  const y1 = Math.min(a[2], b[2]);
+  const x1 = Math.min(a[3], b[3]);
+  const inter = Math.max(0, y1 - y0) * Math.max(0, x1 - x0);
+  if (inter === 0) return 0;
+  const areaA = Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]);
+  const areaB = Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  const union = areaA + areaB - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+export function hydrateDraftFromRawCaptionJson(
   rawJson: string,
   generation: IdeogramFormDraft['generation'],
   attachments: IdeogramFormDraft['attachments'],
+  baseElements?: readonly ElementFormDraft[],
 ): IdeogramFormDraft | null {
   try {
     const parsed: unknown = JSON.parse(rawJson);
@@ -370,22 +408,46 @@ function hydrateDraftFromRawCaptionJson(
         background: typeof cd.background === 'string' ? cd.background : '',
         elements: rawElements.map((rawEl, idx) => {
           const el = (rawEl && typeof rawEl === 'object' ? rawEl : {}) as Record<string, unknown>;
+          const elType: IdeogramElementType = el.type === 'text' ? 'text' : 'obj';
           const bbox = Array.isArray(el.bbox) && el.bbox.length === 4 ? el.bbox : null;
-          return {
+          const elText = typeof el.text === 'string' ? el.text : '';
+          const elDesc = typeof el.desc === 'string' ? el.desc : '';
+          const draftEl: ElementFormDraft = {
             id: `el-${idx + 1}`,
-            type: el.type === 'text' ? 'text' : 'obj',
+            type: elType,
             bboxEnabled: bbox !== null,
             yMin: bbox ? String(bbox[0]) : '150',
             xMin: bbox ? String(bbox[1]) : '150',
             yMax: bbox ? String(bbox[2]) : '850',
             xMax: bbox ? String(bbox[3]) : '850',
-            text: typeof el.text === 'string' ? el.text : '',
-            desc: typeof el.desc === 'string' ? el.desc : '',
+            text: elText,
+            desc: elDesc,
             colorPalette: Array.isArray(el.color_palette)
               ? el.color_palette
                   .filter((c): c is string => typeof c === 'string')
                   .map(normalizeHexColor)
               : [],
+          };
+          if (!baseElements?.length) return draftEl;
+          const targetLabel = normalizeMatchLabel(elType === 'text' ? elText : elDesc);
+          const targetBox = parseDraftBox(draftEl);
+          const matched = baseElements.find((candidate) => {
+            if (candidate.type !== elType) return false;
+            const candidateLabel = normalizeMatchLabel(
+              candidate.type === 'text' ? candidate.text : candidate.desc,
+            );
+            if (!targetLabel || candidateLabel !== targetLabel) return false;
+            const candidateBox = parseDraftBox(candidate);
+            if (!targetBox || !candidateBox) return !targetBox && !candidateBox;
+            return computeDraftBoxIoU(targetBox, candidateBox) >= 0.85;
+          });
+          if (!matched) return draftEl;
+          return {
+            ...draftEl,
+            ...(matched.typography ? { typography: matched.typography } : {}),
+            ...(matched.sourcePaletteItemId
+              ? { sourcePaletteItemId: matched.sourcePaletteItemId }
+              : {}),
           };
         }),
       },

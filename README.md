@@ -98,6 +98,8 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, Magic Items/Text, and Multi-Artboard Remixing. |
 | `OLLAMA_SYSTEM_ONE_MODEL` | `d1-omni:2b` | Ollama `/v1/systemone` decision model used for prompt-placeholder equivalence and semantic artboard search. |
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
+| `OLLAMA_VISION_MODELS` | `qwen4:latest,qwen3.8,inkling2-mini` | Comma-separated Ollama vision model tags probed by `GET /api/vision/status`. |
+| `IDEOGRAM_EVALS_FIXTURES_DIR` | `evals-fixtures` | Local directory containing Git-tracked `manifests/*.json` and gitignored `images/*` for `/evals` `harvest-extraction` runs. |
 | `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of cloud-only operations (`reframe`, `upscale`, `describe`). |
 | `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |
 | `PORT` | `4321` | Listening port for `npm start`. |
@@ -110,9 +112,15 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `GET /canvas-pro` — Server-rendered minimalist Canvas Pro studio with Refine (Snapback) mode.
 - `GET /boards-pro` — Server-rendered minimalist Boards Pro tabletop.
 - `GET /elements` (alias `GET /generations`) — Server-rendered Elements & Generations Hub.
-- `GET /evals` — Standalone Prompt & Abstraction Evaluation Workbench (`pass@k` / `pass^k`, Winner/Loser `<en-chart>` analytics, 4 ComfyUI batch modes, `evals-results/` persistence with Git LFS PNG tracking, intentionally unlinked from studio nav while linking outbound to all 6 studio pages).
+- `GET /evals` — Standalone Prompt & Abstraction Evaluation Workbench (`pass@k` / `pass^k`, Winner/Loser `<en-chart>` analytics, `generation` and `harvest-extraction` tracks, `evals-results/` persistence with Git LFS PNG tracking, intentionally unlinked from studio nav while linking outbound to all 6 studio pages).
 - `GET /api/models` — Discovers ComfyUI 0.48+ nodes (`Ideogram4Scheduler`, `ReferenceMultiLatent`, `Ideogram46Snapback`, `Ideogram46MagicPrompt`) and installed Ideogram 4.6 weights (or legacy DiffusionBear models when configured).
 - `POST /api/comfy/magic-prompt` — Runs ComfyUI's vision-aware `Ideogram46MagicPrompt` LoRA node standalone (with optional `reference_images`) to draft structured JSON or `instruction_caption` prompts.
+- `GET /api/vision/status` — Probes installed Ollama vision models (`OLLAMA_VISION_MODELS`), `d1-omni:2b`, ComfyUI `Ideogram46MagicPrompt`, and local async queue availability.
+- `GET /api/vision/queue` — ComfyUI-style queue snapshot combining Ollama `GET /api/ps` VRAM residency, ComfyUI `GET /queue` counts, and active/pending/`completedBuffer` vision jobs.
+- `POST /api/vision/jobs` — Enqueues a `multipart/form-data` extraction, batch comparison, or confirmation job (`202 Accepted` async default, or `?wait=true` sync; `16 MB` `/api/vision/*` body cap returning HTTP `413`; HTTP `501` when `enableAsyncVisionQueue` is `false` on serverless hosts).
+- `GET /api/vision/jobs/:jobId` & `DELETE /api/vision/jobs/:jobId` — Inspects live job progress/results or cancels a pending/active job (targeted ComfyUI interrupt when running).
+- `POST /api/vision/jobs/ack` — Removes acknowledged terminal job entries from `completedBuffer` after persistence.
+- `GET /api/evals/harvest-fixtures` & `GET /api/evals/harvest-fixtures/:fixtureId/file` — Lists Git-tracked `evals-fixtures/manifests/*.json` entries with disk availability flags and serves gitignored `evals-fixtures/images/*` files after `realpath`, magic-byte, and `SHA-256` verification (`X-Content-Type-Options: nosniff`).
 - `GET /api/evals/runs` & `POST /api/evals/runs` — Reads and writes structured evaluation runs & trial PNGs to `evals-results/`.
 - `POST /api/evals/baselines/:suiteId` — Pins a suite's `pass^k` and composite baseline to `evals-results/baselines/<suiteId>.baseline.json`.
 - `POST /api/evals/audit` — Pure-TypeScript PNG decoder & spatial/palette/Snapback outside-bbox PSNR pixel auditor.

@@ -1,0 +1,222 @@
+{
+  "manifestVersion": 1,
+  "fixtures": [
+    {
+      "fixtureId": "fx-harbor-01",
+      "filename": "fx-harbor-01.jpg",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 768,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#1C2833", "#D4A373", "#4A6FA5", "#EAE2D6"],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [210, 140, 860, 420],
+          "desc": "Harbor courier wearing a waxed slate-blue coat carrying a brass lantern",
+          "colorPalette": ["#4A6FA5", "#D4A373"]
+        },
+        {
+          "type": "text",
+          "bbox": [95, 580, 210, 910],
+          "desc": "Weathered wooden pier sign",
+          "text": "PIER 7 FERRY"
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": ["harbor courier"],
+        "costumes": ["waxed slate-blue coat"],
+        "locations": ["wooden ferry pier"],
+        "timeOfDay": "blue hour",
+        "season": "autumn",
+        "composition": "medium wide left-third subject"
+      },
+      "entityClusters": [
+        { "clusterId": "char-courier", "kind": "character", "label": "harbor courier" },
+        { "clusterId": "cost-slate-coat", "kind": "costume", "label": "waxed slate-blue coat" },
+        { "clusterId": "loc-pier-7", "kind": "location", "label": "wooden ferry pier" },
+        { "clusterId": "txt-pier-7", "kind": "text", "label": "PIER 7 FERRY" }
+      ]
+    },
+    {
+      "fixtureId": "fx-harbor-02",
+      "filename": "fx-harbor-02.jpg",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 768,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#263238", "#E9C46A", "#4A6FA5", "#6D4C41"],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [180, 460, 880, 740],
+          "desc": "Harbor courier in waxed slate-blue coat standing beside ticket booth",
+          "colorPalette": ["#4A6FA5", "#6D4C41"]
+        },
+        {
+          "type": "text",
+          "bbox": [120, 120, 225, 420],
+          "desc": "Illuminated ferry booth signboard",
+          "text": "PIER 7 FERRY"
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": ["harbor courier"],
+        "costumes": ["waxed slate-blue coat"],
+        "locations": ["wooden ferry pier"],
+        "timeOfDay": "dusk",
+        "season": "autumn",
+        "composition": "medium right-third subject"
+      },
+      "entityClusters": [
+        { "clusterId": "char-courier", "kind": "character", "label": "harbor courier" },
+        { "clusterId": "cost-slate-coat", "kind": "costume", "label": "waxed slate-blue coat" },
+        { "clusterId": "loc-pier-7", "kind": "location", "label": "wooden ferry pier" },
+        { "clusterId": "txt-pier-7", "kind": "text", "label": "PIER 7 FERRY" }
+      ]
+    },
+    {
+      "fixtureId": "fx-harbor-03",
+      "filename": "fx-harbor-03.jpg",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 768,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#2B2D42", "#C8553D", "#EDF2F4", "#8D99AE"],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [240, 310, 890, 620],
+          "desc": "Harbor courier wearing a brick-red knit sweater and holding rope coil",
+          "colorPalette": ["#C8553D", "#8D99AE"]
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": ["harbor courier"],
+        "costumes": ["brick-red knit sweater"],
+        "locations": ["boathouse workshop"],
+        "timeOfDay": "morning",
+        "season": "winter",
+        "composition": "centered medium portrait"
+      },
+      "entityClusters": [
+        { "clusterId": "char-courier", "kind": "character", "label": "harbor courier" },
+        { "clusterId": "cost-red-sweater", "kind": "costume", "label": "brick-red knit sweater" },
+        { "clusterId": "loc-boathouse", "kind": "location", "label": "boathouse workshop" }
+      ]
+    },
+    {
+      "fixtureId": "fx-harbor-04",
+      "filename": "fx-harbor-04.jpg",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 768,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#2F3E46", "#84A98C", "#CAD2C5", "#C8553D"],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [200, 180, 870, 510],
+          "desc": "Mechanic in grease-stained canvas apron inspecting outboard motor",
+          "colorPalette": ["#84A98C", "#2F3E46"]
+        },
+        {
+          "type": "obj",
+          "bbox": [310, 620, 760, 890],
+          "desc": "Brick-red knit sweater folded on timber workbench",
+          "colorPalette": ["#C8553D"]
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": ["mechanic"],
+        "costumes": ["canvas apron"],
+        "locations": ["boathouse workshop"],
+        "timeOfDay": "morning",
+        "season": "winter",
+        "composition": "wide two-plane workshop view"
+      },
+      "entityClusters": [
+        { "clusterId": "char-mechanic", "kind": "character", "label": "mechanic" },
+        { "clusterId": "cost-red-sweater", "kind": "costume", "label": "brick-red knit sweater" },
+        { "clusterId": "loc-boathouse", "kind": "location", "label": "boathouse workshop" }
+      ]
+    },
+    {
+      "fixtureId": "fx-harbor-05",
+      "filename": "fx-harbor-05.png",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 1024,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#1A1A2E", "#F4A261", "#2A9D8F", "#E76F51"],
+      "groundTruthBoxes": [
+        {
+          "type": "text",
+          "bbox": [110, 140, 290, 860],
+          "desc": "Painted cafe awning lettering",
+          "text": "TIDEWATER CAFE"
+        },
+        {
+          "type": "obj",
+          "bbox": [410, 320, 820, 680],
+          "desc": "Ceramic mug and folded maritime chart on round bistro table",
+          "colorPalette": ["#2A9D8F", "#F4A261"]
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": [],
+        "costumes": [],
+        "locations": ["waterfront cafe"],
+        "timeOfDay": "golden hour",
+        "season": "summer",
+        "composition": "overhead diagonal still life"
+      },
+      "entityClusters": [
+        { "clusterId": "loc-cafe", "kind": "location", "label": "waterfront cafe" },
+        { "clusterId": "txt-tidewater", "kind": "text", "label": "TIDEWATER CAFE" }
+      ]
+    },
+    {
+      "fixtureId": "fx-harbor-06",
+      "filename": "fx-harbor-06.webp",
+      "contentHash": "0000000000000000000000000000000000000000000000000000000000000006",
+      "isPlaceholderHash": true,
+      "normalizedWidth": 1024,
+      "normalizedHeight": 768,
+      "licenseNote": "Local placeholder entry — replace contentHash and set isPlaceholderHash=false after placing your authorized reference image in evals-fixtures/images/.",
+      "expectedPalette": ["#22223B", "#4A6FA5", "#F4A261", "#F2E9E4"],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [260, 220, 860, 560],
+          "desc": "Mechanic in grease-stained canvas apron holding coffee mug under awning",
+          "colorPalette": ["#4A6FA5", "#F4A261"]
+        },
+        {
+          "type": "text",
+          "bbox": [85, 160, 210, 740],
+          "desc": "Canvas awning sign above cafe door",
+          "text": "TIDEWATER CAFE"
+        }
+      ],
+      "groundTruthSidecar": {
+        "characters": ["mechanic"],
+        "costumes": ["canvas apron"],
+        "locations": ["waterfront cafe"],
+        "timeOfDay": "golden hour",
+        "season": "summer",
+        "composition": "medium wide awning framing"
+      },
+      "entityClusters": [
+        { "clusterId": "char-mechanic", "kind": "character", "label": "mechanic" },
+        { "clusterId": "loc-cafe", "kind": "location", "label": "waterfront cafe" },
+        { "clusterId": "txt-tidewater", "kind": "text", "label": "TIDEWATER CAFE" }
+      ]
+    }
+  ]
+}

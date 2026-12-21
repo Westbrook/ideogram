@@ -1,7 +1,7 @@
 import type { Config } from '@netlify/functions';
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
 
-const handler = createIdeogramRequestHandler();
+const handler = createIdeogramRequestHandler({ enableAsyncVisionQueue: false });
 
 export default async function netlifyApiHandler(request: Request): Promise<Response> {
   return handler(request);

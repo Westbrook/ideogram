@@ -6,7 +6,7 @@
  * while writing structured run artifacts directly on local dev/standalone Node servers.
  */
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import type { EvalRunRecord, EvalSuiteBaseline, EvalTrialRecord } from '../state/eval-metrics.js';
 
 export interface EvalResultsIndex {
@@ -25,8 +25,19 @@ export interface EvalResultsIndex {
   readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
 }
 
+function fnv1aHex8(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 function sanitizeSegment(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'item';
+  const cleaned = raw.replace(/[^a-zA-Z0-9._-]/g, '_') || 'item';
+  if (cleaned.length <= 80) return cleaned;
+  return `${cleaned.slice(0, 71)}_${fnv1aHex8(raw)}`;
 }
 
 export class EvalResultsStorage {
@@ -115,6 +126,7 @@ export class EvalResultsStorage {
     trialImagesBase64?: Readonly<Record<string, string>>,
   ): Promise<{ readonly persistedToDisk: boolean; readonly diskPath?: string }> {
     try {
+      const rootLabel = basename(this.rootDir) || 'evals-results';
       const ts = run.startedAt.replace(/[:.]/g, '-').slice(0, 19);
       const dirName = `${ts}_${sanitizeSegment(run.runId)}`;
       const runDir = join(this.runsDir, dirName);
@@ -123,7 +135,8 @@ export class EvalResultsStorage {
 
       const updatedTrials: EvalTrialRecord[] = [];
       for (const trial of run.trials) {
-        const stem = `${sanitizeSegment(trial.caseId)}__${sanitizeSegment(trial.strategyId)}__seed-${trial.seed}`;
+        const modelPart = trial.modelId ? `__${sanitizeSegment(trial.modelId)}` : '';
+        const stem = `${sanitizeSegment(trial.caseId)}__${sanitizeSegment(trial.strategyId)}${modelPart}__trial-${trial.trialIndex}_seed-${trial.seed}`;
         let diskImagePath = trial.diskImagePath;
         const b64 = trialImagesBase64?.[trial.id];
         if (b64) {
@@ -131,7 +144,7 @@ export class EvalResultsStorage {
           if (cleanB64) {
             const pngPath = join(trialsDir, `${stem}.png`);
             await writeFile(pngPath, Buffer.from(cleanB64, 'base64'));
-            diskImagePath = `evals-results/runs/${dirName}/trials/${stem}.png`;
+            diskImagePath = `${rootLabel}/runs/${dirName}/trials/${stem}.png`;
           }
         }
 
@@ -151,7 +164,7 @@ export class EvalResultsStorage {
         ...run,
         trials: updatedTrials,
         persistedToDisk: true,
-        diskPath: `evals-results/runs/${dirName}`,
+        diskPath: `${rootLabel}/runs/${dirName}`,
       };
       await writeFile(
         join(runDir, 'summary.json'),
@@ -181,7 +194,7 @@ export class EvalResultsStorage {
       };
       await writeFile(this.indexPath, `${JSON.stringify(nextIndex, null, 2)}\n`, 'utf8');
 
-      return { persistedToDisk: true, diskPath: `evals-results/runs/${dirName}` };
+      return { persistedToDisk: true, diskPath: `${rootLabel}/runs/${dirName}` };
     } catch {
       return { persistedToDisk: false };
     }

@@ -26,6 +26,12 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(page.locator('a[href="/evals"]')).toHaveCount(0);
 
     // 2. Load /evals and verify single render + outbound links to all 6 studio surfaces
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
     await page.goto(`${base}/evals`);
     const evalsApp = page.locator('ideogram-evals-app');
     await expect(evalsApp).toHaveCount(1);
@@ -34,6 +40,12 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     for (const href of ['/canvas-pro', '/boards-pro', '/', '/canvas', '/boards', '/elements']) {
       await expect(evalsApp.locator(`a.outbound-link[href="${href}"]`)).toBeVisible();
     }
+
+    // Select Generation track explicitly before running generation suites
+    await evalsApp
+      .locator('#evals-track-filter-group')
+      .getByRole('button', { name: 'Generation' })
+      .click();
 
     // 2b. Verify Configuration Guide drawer opens and closes
     await evalsApp.locator('#evals-config-guide-btn').click();
@@ -80,12 +92,298 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     const axeResults = await new AxeBuilder({ page }).analyze();
     expect(axeResults.violations).toEqual([]);
 
-    // 7. Click "Open in Canvas Pro" and verify session handoff to /canvas-pro
+    // 7. Confirm zero SSR hydration errors
+    const hydrationErrors = consoleErrors.filter((msg) => msg.toLowerCase().includes('hydration'));
+    expect(hydrationErrors).toEqual([]);
+
+    // 8. Click "Open in Canvas Pro" and verify session handoff to /canvas-pro
     await evalsApp.locator('#evals-open-canvas-pro-btn').click();
     await page.waitForURL('**/canvas-pro');
     const savedSession = await page.evaluate(() =>
       window.localStorage.getItem('ideogram:canvas-active-session:v1'),
     );
     expect(savedSession).toBeTruthy();
+  });
+
+  test('supports Harvest Extraction track, SHA-256 fixture attachment, queue strip, MPA reattach, bbox SVG overlay, and axe', async ({
+    page,
+  }) => {
+    const base = studioServer.url;
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const { createHash } = await import('node:crypto');
+    const pngHash = createHash('sha256').update(pngBytes).digest('hex');
+
+    await page.route('**/api/evals/harvest-fixtures', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          fixturesDir: 'evals-fixtures',
+          manifestVersion: 1,
+          fixtures: [
+            {
+              fixtureId: 'fx-harbor-01',
+              filename: 'fx-harbor-01.png',
+              contentHash: pngHash,
+              isPlaceholderHash: false,
+              normalizedWidth: 1024,
+              normalizedHeight: 1024,
+              licenseNote: 'Synthetic E2E fixture',
+              groundTruthBoxes: [{ type: 'obj', bbox: [100, 100, 500, 500], desc: 'Wooden boat' }],
+              expectedPalette: ['#1E3A5F', '#D97706'],
+              groundTruthSidecar: {
+                characters: ['captain'],
+                costumes: ['yellow coat'],
+                locations: ['harbor'],
+                timeOfDay: 'dusk',
+                season: 'autumn',
+                composition: 'wide',
+              },
+              entityClusters: [{ kind: 'character', clusterId: 'captain', label: 'Captain' }],
+              availableOnDisk: false,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/vision/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          asyncQueueSupported: true,
+          sampledAt: new Date().toISOString(),
+          capabilities: [
+            {
+              provider: 'ollama-chat',
+              modelId: 'qwen4:latest',
+              installed: true,
+              supportsVision: true,
+              supportsStructuredJson: true,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/vision/queue', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          asyncQueueSupported: true,
+          running: {
+            jobId: 'vj-live-1',
+            runId: 'run_reattach_01',
+            operation: 'extract',
+            provider: 'ollama-chat',
+            modelId: 'qwen4:latest',
+            phase: 'streaming',
+            imageCount: 1,
+            enqueuedAt: new Date().toISOString(),
+            tokensGenerated: 42,
+            bisectCount: 0,
+            elapsedMs: 1200,
+            position: null,
+          },
+          pending: [],
+          completedBuffer: [],
+          queuedBytes: 0,
+          daemonVram: {
+            ollamaModels: [
+              {
+                model: 'qwen4:latest',
+                sizeVramBytes: 4_000_000_000,
+                expiresAt: new Date(Date.now() + 60_000).toISOString(),
+              },
+            ],
+            comfyRunningCount: 0,
+            comfyPendingCount: 0,
+            sampledAt: new Date().toISOString(),
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/evals/runs', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ persistedToDisk: true, diskPath: 'evals-results/runs/mock' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          runs: [
+            {
+              runId: 'run_reattach_01',
+              trackKind: 'harvest-extraction',
+              startedAt: new Date().toISOString(),
+              status: 'running',
+              suiteIds: ['harvest-single-grounding-v1'],
+              config: {
+                presetId: 'smoke',
+                trialsN: 1,
+                targetK: 1,
+                seedPolicy: 'canonical-bank',
+                batchMode: 'vram-two-phase',
+                megapixelTier: '1mp',
+              },
+              modelLabel: 'qwen4:latest',
+              trials: [
+                {
+                  id: 't-harvest-1',
+                  runId: 'run_reattach_01',
+                  suiteId: 'harvest-single-grounding-v1',
+                  caseId: 'hsg-01',
+                  strategyId: 'vlm-qwen4',
+                  modelId: 'qwen4:latest',
+                  trialIndex: 0,
+                  seed: 1104,
+                  stimulus: 'ollama-vision',
+                  status: 'passed',
+                  schemaValid: true,
+                  coherencyConflictCount: 0,
+                  compactChars: 120,
+                  estimatedTokens: 35,
+                  durationMs: 250,
+                  cacheHit: false,
+                  compositeScore: 88,
+                  compiledPrompt: '{"high_level_description":"Harbor"}',
+                  harvestAudit: {
+                    fixtureId: 'fx-harbor-01',
+                    batchSize: 1,
+                    outputKind: 't2i-caption',
+                    schemaValid: true,
+                    bboxPrecision: 1,
+                    bboxRecall: 1,
+                    bboxF1: 1,
+                    meanMatchedIoU: 0.9,
+                    hallucinatedElementCount: 0,
+                    spanningSurfaceBoxCount: 0,
+                    globalPaletteDeltaE: 0.02,
+                    ocrCharAccuracy: 1,
+                    sidecarTagF1: 1,
+                    cooccurrenceF1: null,
+                    d1AgreementRate: null,
+                    stage0Recall: null,
+                    bisectCount: 0,
+                    activeWeightSum: 100,
+                    loadDurationMs: 120,
+                    inferenceDurationMs: 130,
+                    predictedBoxes: [{ type: 'obj', bbox: [110, 110, 490, 490], desc: 'Boat' }],
+                    groundTruthBoxes: [
+                      { type: 'obj', bbox: [100, 100, 500, 500], desc: 'Wooden boat' },
+                    ],
+                    stage0Palette: ['#1E3A5F'],
+                    predictedPalette: ['#1E3A5F', '#D97706'],
+                    groundTruthPalette: ['#1E3A5F', '#D97706'],
+                    predictedSidecar: {
+                      characters: ['captain'],
+                      costumes: ['yellow coat'],
+                      locations: ['harbor'],
+                      timeOfDay: 'dusk',
+                      season: 'autumn',
+                      composition: 'wide',
+                    },
+                    groundTruthSidecar: {
+                      characters: ['captain'],
+                      costumes: ['yellow coat'],
+                      locations: ['harbor'],
+                      timeOfDay: 'dusk',
+                      season: 'autumn',
+                      composition: 'wide',
+                    },
+                  },
+                  completedAt: new Date().toISOString(),
+                },
+              ],
+              summaries: [
+                {
+                  suiteId: 'harvest-single-grounding-v1',
+                  caseId: 'hsg-01',
+                  strategyId: 'vlm-qwen4',
+                  strategyLabel: 'Qwen 4 Vision',
+                  modelId: 'qwen4:latest',
+                  stimulus: 'ollama-vision',
+                  trialsN: 1,
+                  passedC: 1,
+                  targetK: 1,
+                  passAt1: 1,
+                  passAtK: 1,
+                  passPowK: 1,
+                  avgCompositeScore: 88,
+                  avgDurationMs: 250,
+                  verdict: 'winner',
+                },
+              ],
+            },
+          ],
+          baselines: {},
+        }),
+      });
+    });
+
+    // Seed activeHarvestRunId in sessionStorage to exercise MPA reattachment
+    await page.goto(`${base}/evals`);
+    await page.evaluate(() => {
+      window.sessionStorage.setItem('ideogram.evals.activeHarvestRunId', 'run_reattach_01');
+    });
+    await page.goto(`${base}/`);
+    await page.goto(`${base}/evals`);
+
+    const evalsApp = page.locator('ideogram-evals-app');
+    await expect(evalsApp).toBeVisible();
+
+    // Switch to Harvest Extraction track via toggle group
+    await evalsApp
+      .locator('#evals-track-filter-group')
+      .getByRole('button', { name: 'Harvest Extraction' })
+      .click();
+
+    await expect(evalsApp.locator('.vision-queue-strip')).toBeVisible();
+    await expect(evalsApp.locator('.vision-queue-strip')).toContainText('qwen4:latest');
+    await expect(evalsApp.locator('.harvest-fixtures-banner')).toBeVisible();
+
+    // Attach fixture image matching SHA-256
+    await evalsApp.locator('#evals-harvest-fixture-file-input').setInputFiles({
+      name: 'fx-harbor-01.png',
+      mimeType: 'image/png',
+      buffer: pngBytes,
+    });
+    await expect(evalsApp.locator('.harvest-fixtures-banner')).toContainText(
+      '1 matched by SHA-256',
+    );
+
+    // Open Trial Inspect drawer and verify bbox SVG overlay, color strips, and sidecar table
+    await evalsApp.locator('[data-testid="evals-inspect-btn"]').first().click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect(evalsApp.locator('.inspect-bbox-stage svg rect')).toHaveCount(2);
+    await expect(evalsApp.locator('.harvest-inspect-section ideogram-color-strip')).toHaveCount(3);
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('captain');
+
+    // Keyboard close via Escape
+    await page.keyboard.press('Escape');
+    await expect(evalsApp.locator('#evals-trial-drawer')).not.toHaveAttribute('open', '');
+
+    const axeResults = await new AxeBuilder({ page }).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    const hydrationErrors = consoleErrors.filter((msg) => msg.toLowerCase().includes('hydration'));
+    expect(hydrationErrors).toEqual([]);
   });
 });

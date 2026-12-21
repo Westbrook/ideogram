@@ -1,0 +1,545 @@
+/**
+ * Shared SSR-safe TypeScript contracts for Phase 1 `/harvest` vision extraction,
+ * process-global local queue inspection, `/evals` `harvest-extraction` benchmarks,
+ * raster magic-byte validation, and pure Ideogram draft projection.
+ *
+ * Zero browser-only or Node filesystem globals.
+ */
+import { hydrateDraftFromRawCaptionJson } from '../form/ideogram-form-codec.js';
+import type { IdeogramBBox, IdeogramCaptionPayload, IdeogramFormDraft } from './ideogram-types.js';
+
+export type HarvestTierName = 'original' | 'mid_1024' | 'thumb_256' | 'crop';
+
+export type VisionProviderId = 'ollama-chat' | 'ollama-systemone' | 'comfyui-magic-prompt';
+
+export type VisionJobPhase =
+  | 'queued'
+  | 'loading_weights'
+  | 'generating_tokens'
+  | 'bisect_retry'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export type VisionExtractionErrorCode =
+  | 'model_unreachable'
+  | 'model_not_installed'
+  | 'vision_unsupported'
+  | 'payload_too_large'
+  | 'queue_full'
+  | 'storage_full'
+  | 'queue_unavailable'
+  | 'invalid_image'
+  | 'timeout'
+  | 'malformed_json'
+  | 'schema_invalid';
+
+export interface VisionErrorPayload {
+  readonly code: VisionExtractionErrorCode;
+  readonly message: string;
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+}
+
+export interface HarvestCropRecipe {
+  readonly sourceContentHash: string;
+  readonly bbox: IdeogramBBox;
+  readonly paddingPct: number;
+  readonly derivationMode: 'raw-bbox' | 'cutout' | 'rerender';
+  readonly recipeVersion: 1;
+}
+
+export interface Stage0PixelReport {
+  readonly contentHash: string;
+  readonly mimeType: string;
+  readonly normalizedWidth: number;
+  readonly normalizedHeight: number;
+  readonly aspectRatioPreset: string;
+  readonly globalPalette: readonly string[];
+  readonly temperatureBand: 'warm' | 'neutral' | 'cool';
+  readonly chromaSpread: number;
+  readonly hueHistogram12: readonly number[];
+  readonly meanLuminance: number;
+  readonly p5: number;
+  readonly p50: number;
+  readonly p95: number;
+  readonly deepShadowLt40Pct: number;
+  readonly highlightGt200Pct: number;
+  readonly dHashHex64: string;
+  readonly aHashHex64: string;
+  readonly edgeGrid3x3: readonly number[];
+  readonly negativeSpaceRatio: number;
+  readonly laplacianSharpness: number;
+  readonly computeDurationMs: number;
+}
+
+export interface SidecarElementAnnotation {
+  readonly elementIndex: number;
+  readonly style?: string;
+  readonly background?: string;
+}
+
+export interface SidecarExtractionMetadata {
+  readonly elements: readonly SidecarElementAnnotation[];
+  readonly characters: readonly string[];
+  readonly costumes: readonly string[];
+  readonly locations: readonly string[];
+  readonly timeOfDay: string | null;
+  readonly season: string | null;
+  readonly composition: string | null;
+}
+
+export interface VisionModelCapability {
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+  readonly installed: boolean;
+  readonly supportsVision: boolean;
+  readonly supportsStructuredJson: boolean;
+  readonly notes?: string;
+}
+
+export interface VisionStatusResponse {
+  readonly asyncQueueSupported: boolean;
+  readonly sampledAt: string;
+  readonly capabilities: readonly VisionModelCapability[];
+}
+
+export interface HarvestObservation {
+  readonly observationId: string;
+  readonly contentHash: string;
+  readonly extractorId: string;
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+  readonly promptVersion: string;
+  readonly createdAt: string;
+  readonly inputMeta: {
+    readonly mimeType: string;
+    readonly sentWidth: number;
+    readonly sentHeight: number;
+    readonly byteLength: number;
+  };
+  readonly inferenceParams: {
+    readonly promptHash: string;
+    readonly temperature: number;
+    readonly think: boolean;
+    readonly numPredict: number;
+  };
+  readonly tokenUsage: {
+    readonly promptTokens: number | null;
+    readonly evalTokens: number | null;
+  };
+  readonly loadDurationMs: number | null;
+  readonly inferenceDurationMs: number;
+  readonly captionPayload: IdeogramCaptionPayload | null;
+  readonly outputKind: 't2i-caption' | 'instruction-caption' | 'unstructured';
+  readonly sidecar: SidecarExtractionMetadata;
+  readonly rawText: string;
+  readonly validationErrors: readonly string[];
+}
+
+export interface VisionProgressEvent {
+  readonly phase: VisionJobPhase;
+  readonly tokensGenerated: number;
+  readonly bisectCount: number;
+  readonly elapsedMs: number;
+}
+
+export interface SingleImageExtractionRequest {
+  readonly provider: 'ollama-chat' | 'comfyui-magic-prompt';
+  readonly modelId: string;
+  readonly contentHash: string;
+  readonly imageBytes: Uint8Array;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly promptTemplate?: string;
+  readonly promptVersion: string;
+  readonly temperature?: number;
+  readonly think?: boolean;
+  readonly numPredict?: number;
+  readonly allowFallback?: false;
+}
+
+export interface BatchComparisonImage {
+  readonly imageId: string;
+  readonly label: string;
+  readonly imageBytes: Uint8Array;
+  readonly mimeType: string;
+}
+
+export interface BatchComparisonRequest {
+  readonly provider: 'ollama-chat';
+  readonly modelId: string;
+  readonly images: readonly BatchComparisonImage[];
+  readonly promptTemplate?: string;
+  readonly promptVersion: string;
+  readonly temperature?: number;
+  readonly think?: boolean;
+  readonly numPredict?: number;
+  readonly allowFallback?: false;
+}
+
+export type HarvestEntityLinkKind = 'character' | 'costume' | 'location' | 'text';
+
+export interface BatchEntityLink {
+  readonly label: string;
+  readonly kind: HarvestEntityLinkKind;
+  readonly imageIds: readonly string[];
+}
+
+export interface BatchComparisonResult {
+  readonly modelId: string;
+  readonly bisectCount: number;
+  readonly loadDurationMs: number | null;
+  readonly inferenceDurationMs: number;
+  readonly entityLinks: readonly BatchEntityLink[];
+  readonly uncomparedPairs: readonly (readonly [string, string])[];
+  readonly rawText: string;
+}
+
+export interface CandidateConfirmationItem {
+  readonly pairId: string;
+  readonly imageId: string;
+  readonly queryLabel: string;
+  readonly kind: HarvestEntityLinkKind;
+  readonly imageBytes: Uint8Array;
+  readonly mimeType: string;
+}
+
+export interface CandidateConfirmationRequest {
+  readonly provider: 'ollama-systemone';
+  readonly modelId: string;
+  readonly items: readonly CandidateConfirmationItem[];
+  readonly allowFallback?: false;
+}
+
+export interface CandidateConfirmationOutcome {
+  readonly pairId: string;
+  readonly imageId: string;
+  readonly queryLabel: string;
+  readonly kind: string;
+  readonly confirmed: boolean | null;
+  readonly confidence: number | null;
+  readonly error?: string;
+}
+
+export interface CandidateConfirmationResult {
+  readonly modelId: string;
+  readonly loadDurationMs: number | null;
+  readonly inferenceDurationMs: number;
+  readonly outcomes: readonly CandidateConfirmationOutcome[];
+}
+
+export interface VisionQueuedJobSummary {
+  readonly jobId: string;
+  readonly runId?: string;
+  readonly operation: 'extract' | 'compare' | 'confirm';
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+  readonly imageCount: number;
+  readonly phase: VisionJobPhase;
+  readonly tokensGenerated: number;
+  readonly bisectCount: number;
+  readonly elapsedMs: number;
+  readonly position: number | null;
+  readonly enqueuedAt: string;
+  readonly completedAt?: string;
+  readonly errorCode?: VisionExtractionErrorCode;
+}
+
+export interface VisionDaemonOllamaModel {
+  readonly model: string;
+  readonly sizeVramBytes: number;
+  readonly expiresAt: string;
+}
+
+export interface VisionQueueSnapshot {
+  readonly asyncQueueSupported: boolean;
+  readonly daemonVram: {
+    readonly ollamaModels: readonly VisionDaemonOllamaModel[];
+    readonly comfyRunningCount: number;
+    readonly comfyPendingCount: number;
+    readonly sampledAt: string;
+  };
+  readonly running: VisionQueuedJobSummary | null;
+  readonly pending: readonly VisionQueuedJobSummary[];
+  readonly completedBuffer: readonly VisionQueuedJobSummary[];
+  readonly queuedBytes: number;
+}
+
+export type VisionJobResultPayload =
+  | HarvestObservation
+  | BatchComparisonResult
+  | CandidateConfirmationResult;
+
+export interface VisionJobResponseEnvelope {
+  readonly summary: VisionQueuedJobSummary;
+  readonly result?: VisionJobResultPayload;
+  readonly error?: VisionErrorPayload;
+}
+
+export interface HarvestGroundTruthBox {
+  readonly type: 'obj' | 'text';
+  readonly bbox: IdeogramBBox;
+  readonly desc: string;
+  readonly text?: string;
+  readonly colorPalette?: readonly string[];
+}
+
+export interface HarvestEntityClusterTag {
+  readonly clusterId: string;
+  readonly kind: HarvestEntityLinkKind;
+  readonly label: string;
+}
+
+export interface HarvestEvalFixtureEntry {
+  readonly fixtureId: string;
+  readonly filename: string;
+  readonly contentHash: string;
+  readonly isPlaceholderHash: boolean;
+  readonly normalizedWidth: number;
+  readonly normalizedHeight: number;
+  readonly licenseNote: string;
+  readonly expectedPalette: readonly string[];
+  readonly groundTruthBoxes: readonly HarvestGroundTruthBox[];
+  readonly groundTruthSidecar: Omit<SidecarExtractionMetadata, 'elements'>;
+  readonly entityClusters: readonly HarvestEntityClusterTag[];
+}
+
+export interface HarvestEvalFixtureManifest {
+  readonly manifestVersion: 1;
+  readonly fixtures: readonly HarvestEvalFixtureEntry[];
+}
+
+export interface HarvestFixturesApiResponse {
+  readonly manifestVersion: 1;
+  readonly fixturesDir: string;
+  readonly fixtures: readonly (HarvestEvalFixtureEntry & {
+    readonly availableOnDisk: boolean;
+  })[];
+}
+
+export interface VisionJobConfigPayload {
+  readonly operation: 'extract' | 'compare' | 'confirm';
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+  readonly runId?: string;
+  readonly contentHash?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly promptTemplate?: string;
+  readonly promptVersion?: string;
+  readonly temperature?: number;
+  readonly think?: boolean;
+  readonly numPredict?: number;
+  readonly imageIds?: readonly string[];
+  readonly imageLabels?: readonly string[];
+  readonly confirmItems?: readonly Omit<CandidateConfirmationItem, 'imageBytes' | 'mimeType'>[];
+  readonly allowFallback?: false;
+}
+
+export interface VisionExtractorAdapter {
+  probeCapabilities(timeoutMs?: number): Promise<readonly VisionModelCapability[]>;
+  extractSingle(
+    req: SingleImageExtractionRequest,
+    signal?: AbortSignal,
+    onProgress?: (event: VisionProgressEvent) => void,
+  ): Promise<HarvestObservation>;
+  compareBatch(
+    req: BatchComparisonRequest,
+    signal?: AbortSignal,
+    onProgress?: (event: VisionProgressEvent) => void,
+  ): Promise<BatchComparisonResult>;
+  confirmCandidates(
+    req: CandidateConfirmationRequest,
+    signal?: AbortSignal,
+    onProgress?: (event: VisionProgressEvent) => void,
+  ): Promise<CandidateConfirmationResult>;
+}
+
+/**
+ * Creates an empty Phase 1 `SidecarExtractionMetadata` value.
+ */
+export function emptySidecarMetadata(): SidecarExtractionMetadata {
+  return {
+    elements: [],
+    characters: [],
+    costumes: [],
+    locations: [],
+    timeOfDay: null,
+    season: null,
+    composition: null,
+  };
+}
+
+/**
+ * Detects canonical raster MIME type from leading magic bytes.
+ * Accepts PNG, JPEG, WebP, GIF, BMP, and ISO-BMFF AVIF (`ftypavif` / `ftypavis`).
+ * Rejects SVG and arbitrary non-image payloads.
+ */
+export function detectRasterImageMimeType(bytes: Uint8Array): string | null {
+  if (bytes.byteLength < 12) return null;
+
+  // Reject raw SVG / XML text payloads explicitly
+  const head = bytes.subarray(0, Math.min(64, bytes.byteLength));
+  let asciiStart = '';
+  for (let i = 0; i < head.length; i += 1) {
+    const ch = head[i] ?? 0;
+    if (ch > 0 && ch < 128) asciiStart += String.fromCharCode(ch);
+  }
+  const trimmed = asciiStart.trimStart().toLowerCase();
+  if (trimmed.startsWith('<svg') || trimmed.startsWith('<?xml')) return null;
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  // GIF: GIF87a / GIF89a
+  if (
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return 'image/gif';
+  }
+  // BMP: BM
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) {
+    return 'image/bmp';
+  }
+  // AVIF: ISO-BMFF ftyp box at bytes 4..7, brand avif/avis at bytes 8..11
+  if (
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70 &&
+    bytes[8] === 0x61 &&
+    bytes[9] === 0x76 &&
+    bytes[10] === 0x69 &&
+    (bytes[11] === 0x66 || bytes[11] === 0x73)
+  ) {
+    return 'image/avif';
+  }
+
+  return null;
+}
+
+/**
+ * Browser- and Node-safe raster image magic-byte check shared with ComfyUI client uploads.
+ */
+export function hasValidRasterImageMagicBytes(bytes: Uint8Array): boolean {
+  return detectRasterImageMimeType(bytes) !== null;
+}
+
+/**
+ * Projects an immutable `HarvestObservation` into an `IdeogramFormDraft`, keeping sidecar
+ * metadata strictly outside serialized Ideogram JSON and preserving `typography` and
+ * `sourcePaletteItemId` on matching elements.
+ */
+export function projectExtractionToIdeogramDraft(
+  observation: HarvestObservation,
+  baseDraft: IdeogramFormDraft,
+): IdeogramFormDraft {
+  if (observation.captionPayload === null) {
+    return baseDraft;
+  }
+
+  const rawJson = JSON.stringify(observation.captionPayload);
+  if (observation.outputKind === 'instruction-caption') {
+    const hydrated = hydrateDraftFromRawCaptionJson(
+      rawJson,
+      baseDraft.generation,
+      baseDraft.attachments,
+    );
+    if (!hydrated) return baseDraft;
+    return {
+      ...hydrated,
+      operation: 'edit',
+      generation: baseDraft.generation,
+      attachments: baseDraft.attachments,
+    };
+  }
+
+  if (observation.outputKind === 't2i-caption') {
+    const hydrated = hydrateDraftFromRawCaptionJson(
+      rawJson,
+      baseDraft.generation,
+      baseDraft.attachments,
+      baseDraft.caption.elements,
+    );
+    return hydrated ?? baseDraft;
+  }
+
+  return baseDraft;
+}
+
+export const VISION_ERROR_HTTP_STATUS: Readonly<Record<VisionExtractionErrorCode, number>> =
+  Object.freeze({
+    invalid_image: 400,
+    vision_unsupported: 400,
+    model_not_installed: 404,
+    payload_too_large: 413,
+    malformed_json: 422,
+    schema_invalid: 422,
+    queue_full: 429,
+    queue_unavailable: 501,
+    model_unreachable: 502,
+    timeout: 504,
+    storage_full: 507,
+  });
+
+export const VISION_QUEUE_LIMITS = Object.freeze({
+  maxPendingJobs: 64,
+  maxQueuedBytes: 128 * 1024 * 1024,
+  maxCompletedBufferJobs: 128,
+  completedBufferTtlMs: 30 * 60 * 1000,
+  maxBodyBytes: 16 * 1024 * 1024,
+  maxMultipartParts: 12,
+  maxMultipartFiles: 10,
+  maxConfigBytes: 64 * 1024,
+  maxExtractFileBytes: 6 * 1024 * 1024,
+  maxCompareFiles: 6,
+  minCompareFiles: 2,
+  maxCompareEachBytes: 1.5 * 1024 * 1024,
+  maxCompareTotalBytes: 10 * 1024 * 1024,
+  maxConfirmFiles: 10,
+  maxConfirmEachBytes: 1 * 1024 * 1024,
+  maxConfirmTotalBytes: 4 * 1024 * 1024,
+  capabilityCacheTtlMs: 5 * 60 * 1000,
+  vramCacheTtlMs: 750,
+  upstreamProbeTimeoutMs: 800,
+  comfyCancelDrainMs: 10 * 1000,
+  compareMaxBisectDepth: 2,
+  compareJobDeadlineMs: 180 * 1000,
+  ollamaChatTimeoutMs: 90 * 1000,
+  ollamaConfirmTimeoutMs: 12 * 1000,
+  ollamaConfirmConcurrency: 2,
+});

@@ -4,13 +4,22 @@
  *
  * Strictly SSR-safe: zero browser or Node filesystem globals.
  */
+import type {
+  HarvestGroundTruthBox,
+  HarvestObservation,
+  SidecarExtractionMetadata,
+} from '../schema/harvest-types.js';
 import type { IdeogramBBox, MegapixelTier } from '../schema/ideogram-types.js';
+
+export type EvalTrackKind = 'generation' | 'harvest-extraction';
 
 export type EvalStimulusMode =
   | 'static-json'
   | 'compiler-edit'
   | 'comfy-magic-prompt'
-  | 'ollama-qwen4';
+  | 'ollama-qwen4'
+  | 'ollama-vision'
+  | 'ollama-systemone';
 
 export type EvalTopology =
   | 'single-quality'
@@ -61,6 +70,8 @@ export interface EvalStrategySpec {
   readonly label: string;
   readonly description: string;
   readonly stimulus: EvalStimulusMode;
+  readonly modelId?: string;
+  readonly promptTemplate?: string;
   readonly usesSnapback?: boolean;
   readonly usesBBoxMask?: boolean;
   readonly usesReferenceMultiLatent?: boolean;
@@ -78,12 +89,15 @@ export interface EvalCaseSpec {
   readonly targetAssertions: readonly string[];
   readonly strategies: readonly EvalStrategySpec[];
   readonly referenceBBoxes?: readonly IdeogramBBox[];
+  readonly fixtureIds?: readonly string[];
+  readonly batchSize?: number;
 }
 
 export interface EvalSuiteSpec {
   readonly id: string;
   readonly title: string;
-  readonly category: 'core' | 'comfyui' | 'pro-ux';
+  readonly category: 'core' | 'comfyui' | 'pro-ux' | 'harvest';
+  readonly trackKind?: EvalTrackKind;
   readonly summary: string;
   readonly cases: readonly EvalCaseSpec[];
 }
@@ -99,6 +113,36 @@ export interface EvalPixelAuditMetrics {
   readonly outsideBBoxPsnrDb?: number | null;
   readonly outsideBBoxMeanAbsDiff?: number | null;
   readonly insideBBoxMeanAbsDiff?: number | null;
+}
+
+export interface HarvestExtractionAuditMetrics {
+  readonly fixtureId: string;
+  readonly batchSize: number;
+  readonly outputKind: HarvestObservation['outputKind'] | 'batch-compare' | 'confirmation';
+  readonly schemaValid: boolean;
+  readonly bboxPrecision: number | null;
+  readonly bboxRecall: number | null;
+  readonly bboxF1: number | null;
+  readonly meanMatchedIoU: number | null;
+  readonly hallucinatedElementCount: number;
+  readonly spanningSurfaceBoxCount: number;
+  readonly globalPaletteDeltaE: number | null;
+  readonly ocrCharAccuracy: number | null;
+  readonly sidecarTagF1: number | null;
+  readonly cooccurrenceF1: number | null;
+  readonly d1AgreementRate: number | null;
+  readonly stage0Recall: number | null;
+  readonly bisectCount: number;
+  readonly activeWeightSum: number;
+  readonly loadDurationMs: number | null;
+  readonly inferenceDurationMs: number;
+  readonly predictedBoxes: readonly HarvestGroundTruthBox[];
+  readonly groundTruthBoxes: readonly HarvestGroundTruthBox[];
+  readonly stage0Palette: readonly string[];
+  readonly predictedPalette: readonly string[];
+  readonly groundTruthPalette: readonly string[];
+  readonly predictedSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null;
+  readonly groundTruthSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null;
 }
 
 export interface EvalScoreCheck {
@@ -130,10 +174,11 @@ export interface EvalTrialRecord {
   readonly suiteId: string;
   readonly caseId: string;
   readonly strategyId: string;
+  readonly modelId?: string;
   readonly trialIndex: number;
   readonly seed: number;
   readonly stimulus: EvalStimulusMode;
-  readonly status: 'passed' | 'failed' | 'preflight-only' | 'error';
+  readonly status: 'passed' | 'failed' | 'preflight-only' | 'error' | 'skipped' | 'cancelled';
   readonly schemaValid: boolean;
   readonly coherencyConflictCount: number;
   readonly compactChars: number;
@@ -152,6 +197,7 @@ export interface EvalTrialRecord {
   readonly imageUrl?: string;
   readonly diskImagePath?: string;
   readonly pixelAudit?: EvalPixelAuditMetrics | null;
+  readonly harvestAudit?: HarvestExtractionAuditMetrics | null;
   readonly humanVote?: 'pass' | 'fail' | null;
   readonly error?: string | null;
   readonly completedAt: string;
@@ -163,6 +209,7 @@ export interface EvalStrategySummary {
   readonly suiteId: string;
   readonly caseId: string;
   readonly strategyId: string;
+  readonly modelId?: string;
   readonly strategyLabel: string;
   readonly stimulus: EvalStimulusMode;
   readonly trialsN: number;
@@ -180,6 +227,7 @@ export interface EvalStrategySummary {
 
 export interface EvalRunRecord {
   readonly runId: string;
+  readonly trackKind?: EvalTrackKind;
   readonly startedAt: string;
   readonly completedAt?: string;
   readonly status: 'running' | 'paused' | 'completed' | 'cancelled';
@@ -242,17 +290,24 @@ export function summarizeEvalTrials(
   baselines?: Readonly<Record<string, EvalSuiteBaseline>>,
 ): EvalStrategySummary[] {
   const strategyLookup = new Map<string, EvalStrategySpec>();
+  const suiteTrackLookup = new Map<string, EvalTrackKind>();
   for (const suite of suites) {
+    suiteTrackLookup.set(suite.id, suite.trackKind ?? 'generation');
     for (const c of suite.cases) {
       for (const s of c.strategies) {
-        strategyLookup.set(`${suite.id}::${c.id}::${s.id}`, s);
+        const key = s.modelId
+          ? `${suite.id}::${c.id}::${s.id}::${s.modelId}`
+          : `${suite.id}::${c.id}::${s.id}`;
+        strategyLookup.set(key, s);
       }
     }
   }
 
   const groups = new Map<string, EvalTrialRecord[]>();
   for (const t of trials) {
-    const key = `${t.suiteId}::${t.caseId}::${t.strategyId}`;
+    const key = t.modelId
+      ? `${t.suiteId}::${t.caseId}::${t.strategyId}::${t.modelId}`
+      : `${t.suiteId}::${t.caseId}::${t.strategyId}`;
     const list = groups.get(key) ?? [];
     list.push(t);
     groups.set(key, list);
@@ -261,9 +316,14 @@ export function summarizeEvalTrials(
   const rawSummaries: Array<Omit<EvalStrategySummary, 'verdict'>> = [];
   for (const [key, group] of groups.entries()) {
     const first = group[0]!;
-    const spec = strategyLookup.get(key);
+    const spec =
+      strategyLookup.get(key) ??
+      strategyLookup.get(`${first.suiteId}::${first.caseId}::${first.strategyId}`);
+    const isHarvest = suiteTrackLookup.get(first.suiteId) === 'harvest-extraction';
     const n = group.length;
-    const c = group.filter((t) => t.status === 'passed' || t.status === 'preflight-only').length;
+    const c = group.filter((t) =>
+      isHarvest ? t.status === 'passed' : t.status === 'passed' || t.status === 'preflight-only',
+    ).length;
     const effK = Math.max(1, Math.min(n, targetK));
     const passAt1 = computePassAtK(n, c, 1);
     const passAtK = computePassAtK(n, c, effK);
@@ -277,8 +337,12 @@ export function summarizeEvalTrials(
     );
 
     const baseline = baselines?.[first.suiteId];
-    const baselineKey = `${first.caseId}::${first.strategyId}`;
-    const basePassPowK = baseline?.strategyPassPowK[baselineKey];
+    const baselineKey = first.modelId
+      ? `${first.caseId}::${first.strategyId}::${first.modelId}`
+      : `${first.caseId}::${first.strategyId}`;
+    const basePassPowK =
+      baseline?.strategyPassPowK[baselineKey] ??
+      baseline?.strategyPassPowK[`${first.caseId}::${first.strategyId}`];
     const deltaPassPowKVsBaseline =
       typeof basePassPowK === 'number' ? passPowK - basePassPowK : null;
 
@@ -286,7 +350,10 @@ export function summarizeEvalTrials(
       suiteId: first.suiteId,
       caseId: first.caseId,
       strategyId: first.strategyId,
-      strategyLabel: spec?.label ?? first.strategyId,
+      ...(first.modelId ? { modelId: first.modelId } : {}),
+      strategyLabel: first.modelId
+        ? `${spec?.label ?? first.strategyId} (${first.modelId})`
+        : (spec?.label ?? first.strategyId),
       stimulus: spec?.stimulus ?? first.stimulus,
       trialsN: n,
       passedC: c,
@@ -318,17 +385,19 @@ export function summarizeEvalTrials(
     });
     const best = sorted[0];
     const worst = sorted[sorted.length - 1];
+    const identity = (x: Omit<EvalStrategySummary, 'verdict'>) =>
+      `${x.strategyId}::${x.modelId ?? ''}`;
 
     for (const item of group) {
       let verdict: EvalVerdictBadge = 'neutral';
       if (item.deltaPassPowKVsBaseline !== null && item.deltaPassPowKVsBaseline <= -0.1) {
         verdict = 'regression';
-      } else if (group.length > 1 && best && worst && best.strategyId !== worst.strategyId) {
+      } else if (group.length > 1 && best && worst && identity(best) !== identity(worst)) {
         const bestScore = best.passPowK * 100 + best.avgCompositeScore;
         const worstScore = worst.passPowK * 100 + worst.avgCompositeScore;
-        if (item.strategyId === best.strategyId && bestScore - worstScore >= 3) {
+        if (identity(item) === identity(best) && bestScore - worstScore >= 3) {
           verdict = 'winner';
-        } else if (item.strategyId === worst.strategyId && bestScore - worstScore >= 3) {
+        } else if (identity(item) === identity(worst) && bestScore - worstScore >= 3) {
           verdict = 'loser';
         }
       } else if (item.passPowK >= 0.85 && item.avgCompositeScore >= 80) {
@@ -354,6 +423,7 @@ export function computeTrialCacheKey(parts: {
   readonly steps: number;
   readonly seed: number;
   readonly strategyId: string;
+  readonly modelId?: string;
 }): string {
   const input = JSON.stringify(parts);
   let hash = 0x811c9dc5;
@@ -916,6 +986,185 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
               'Runs compileAbstractSceneToDraft with automatic branch & mute resolution.',
             stimulus: 'compiler-edit',
             samplePromptJson: CERAMICS_GOLDEN_JSON,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'harvest-single-grounding-v1',
+    title: '9. Harvest Single-Image Grounding & Sidecar Shootout',
+    category: 'harvest',
+    trackKind: 'harvest-extraction',
+    summary:
+      'Compares local Ollama vision models (qwen4:latest, qwen3.8, inkling2-mini) and ComfyUI Ideogram46MagicPrompt on single-image bbox IoU/F1, hallucination rate, OKLab ΔE, verbatim OCR, and 6-field world-building sidecar tags.',
+    cases: [
+      'fx-harbor-01',
+      'fx-harbor-02',
+      'fx-harbor-03',
+      'fx-harbor-04',
+      'fx-harbor-05',
+      'fx-harbor-06',
+    ].map((fixtureId, idx) => ({
+      id: `harvest-single-${fixtureId}`,
+      suiteId: 'harvest-single-grounding-v1',
+      title: `Fixture ${idx + 1}: ${fixtureId}`,
+      description: `Single-image extraction grounding shootout against manifest entry ${fixtureId}.`,
+      topology: 'single-quality' as const,
+      fixtureIds: [fixtureId],
+      batchSize: 1,
+      targetAssertions: [
+        'Valid Ideogram 4.6 Dev sequential JSON caption (type: "obj" | "text")',
+        'No leaked element-level style/background or world-building keys inside caption JSON',
+        'Bounding-box F1 >= 0.50 with minimal hallucinations and spanning-surface boxes',
+      ],
+      strategies: [
+        {
+          id: 'vlm-qwen4',
+          label: 'Ollama Vision',
+          description: 'qwen4:latest via /api/chat (stream: true, allowFallback: false).',
+          stimulus: 'ollama-vision' as const,
+          modelId: 'qwen4:latest',
+        },
+        {
+          id: 'vlm-qwen38',
+          label: 'Ollama Vision',
+          description: 'qwen3.8 via /api/chat (stream: true, allowFallback: false).',
+          stimulus: 'ollama-vision' as const,
+          modelId: 'qwen3.8',
+        },
+        {
+          id: 'vlm-inkling2-mini',
+          label: 'Ollama Vision',
+          description: 'inkling2-mini via /api/chat (stream: true, allowFallback: false).',
+          stimulus: 'ollama-vision' as const,
+          modelId: 'inkling2-mini',
+        },
+        {
+          id: 'comfy-magic-prompt-probe',
+          label: 'ComfyUI MagicPrompt Probe',
+          description: 'Ideogram46MagicPrompt reference-image output classification probe.',
+          stimulus: 'comfy-magic-prompt' as const,
+          modelId: 'Ideogram46MagicPrompt',
+          usesMagicPromptLora: true,
+        },
+      ],
+    })),
+  },
+  {
+    id: 'harvest-batch-cooccurrence-v1',
+    title: '10. Harvest Batch Co-Occurrence & d1-omni Confirmation',
+    category: 'harvest',
+    trackKind: 'harvest-extraction',
+    summary:
+      'Evaluates cross-image relational comparison across batch sizes 2, 4, and 6 (floor N=2 bisection) and benchmarks d1-omni:2b presence confirmation directly against manifest ground-truth entity clusters.',
+    cases: [
+      {
+        id: 'harvest-batch-size-2',
+        suiteId: 'harvest-batch-cooccurrence-v1',
+        title: 'Batch Size N=2 (Same Pier Scene)',
+        description: 'Pairwise relational comparison across fx-harbor-01 and fx-harbor-02.',
+        topology: 'strategy-shootout',
+        fixtureIds: ['fx-harbor-01', 'fx-harbor-02'],
+        batchSize: 2,
+        targetAssertions: [
+          'Recurring character, costume, location, and text signage linked across both images',
+          'Strict full-JSON parse with zero uncompared pairs',
+        ],
+        strategies: [
+          {
+            id: 'compare-qwen4',
+            label: 'Compare Batch',
+            description: 'qwen4:latest multi-image comparison.',
+            stimulus: 'ollama-vision',
+            modelId: 'qwen4:latest',
+          },
+          {
+            id: 'confirm-d1-omni',
+            label: 'System 1 Confirm',
+            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
+            stimulus: 'ollama-systemone',
+            modelId: 'd1-omni:2b',
+          },
+        ],
+      },
+      {
+        id: 'harvest-batch-size-4',
+        suiteId: 'harvest-batch-cooccurrence-v1',
+        title: 'Batch Size N=4 (Pier + Boathouse)',
+        description:
+          'Relational comparison across fx-harbor-01..04 testing lighting/costume shifts.',
+        topology: 'strategy-shootout',
+        fixtureIds: ['fx-harbor-01', 'fx-harbor-02', 'fx-harbor-03', 'fx-harbor-04'],
+        batchSize: 4,
+        targetAssertions: [
+          'Distinguishes harbor courier from mechanic despite shared sweater/location',
+          'Bisect rate <= 15% with bounded maxBisectDepth=2',
+        ],
+        strategies: [
+          {
+            id: 'compare-qwen4',
+            label: 'Compare Batch',
+            description: 'qwen4:latest multi-image comparison.',
+            stimulus: 'ollama-vision',
+            modelId: 'qwen4:latest',
+          },
+          {
+            id: 'compare-qwen38',
+            label: 'Compare Batch',
+            description: 'qwen3.8 multi-image comparison.',
+            stimulus: 'ollama-vision',
+            modelId: 'qwen3.8',
+          },
+          {
+            id: 'confirm-d1-omni',
+            label: 'System 1 Confirm',
+            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
+            stimulus: 'ollama-systemone',
+            modelId: 'd1-omni:2b',
+          },
+        ],
+      },
+      {
+        id: 'harvest-batch-size-6',
+        suiteId: 'harvest-batch-cooccurrence-v1',
+        title: 'Batch Size N=6 (Full Harbor Set)',
+        description: 'Stress-tests maximum 6-thumbnail comparison batch for attribution bleed.',
+        topology: 'strategy-shootout',
+        fixtureIds: [
+          'fx-harbor-01',
+          'fx-harbor-02',
+          'fx-harbor-03',
+          'fx-harbor-04',
+          'fx-harbor-05',
+          'fx-harbor-06',
+        ],
+        batchSize: 6,
+        targetAssertions: [
+          'Maintains cluster F1 across 6 margin-labeled <= 512px thumbnails',
+          'Records any cross-half uncomparedPairs on bisection',
+        ],
+        strategies: [
+          {
+            id: 'compare-qwen4',
+            label: 'Compare Batch',
+            description: 'qwen4:latest 6-image comparison.',
+            stimulus: 'ollama-vision',
+            modelId: 'qwen4:latest',
+          },
+          {
+            id: 'compare-inkling2-mini',
+            label: 'Compare Batch',
+            description: 'inkling2-mini 6-image comparison.',
+            stimulus: 'ollama-vision',
+            modelId: 'inkling2-mini',
+          },
+          {
+            id: 'confirm-d1-omni',
+            label: 'System 1 Confirm',
+            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
+            stimulus: 'ollama-systemone',
+            modelId: 'd1-omni:2b',
           },
         ],
       },

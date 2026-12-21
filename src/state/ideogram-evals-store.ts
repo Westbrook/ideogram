@@ -9,6 +9,11 @@
 import { Signal } from 'signal-polyfill';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type {
+  HarvestFixturesApiResponse,
+  VisionQueueSnapshot,
+  VisionStatusResponse,
+} from '../schema/harvest-types.js';
+import type {
   DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
   IdeogramBBox,
@@ -44,10 +49,16 @@ import {
   type EvalSuccessCriteria,
   type EvalSuiteBaseline,
   type EvalSuiteSpec,
+  type EvalTrackKind,
   type EvalTrialRecord,
   SEEDED_EVAL_SUITES,
   summarizeEvalTrials,
 } from './eval-metrics.js';
+import {
+  pollQueueSnapshot,
+  readStoredActiveHarvestRunId,
+  runHarvestExtractionSuite,
+} from './harvest-eval-runner.js';
 import { createFocusedPhotoStudioDraft } from './ideogram-presets.js';
 import {
   analyzePromptCoherency,
@@ -58,6 +69,7 @@ import {
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
   readonly ollamaStatus?: OllamaServiceStatus;
+  readonly visionStatus?: VisionStatusResponse | null;
   readonly initialRuns?: readonly EvalRunRecord[];
   readonly initialBaselines?: Readonly<Record<string, EvalSuiteBaseline>>;
 }
@@ -74,12 +86,19 @@ export interface EvalRunnerProgress {
 
 export interface IdeogramEvalsSnapshot {
   readonly suites: readonly EvalSuiteSpec[];
+  readonly trackFilter: 'all' | EvalTrackKind;
   readonly selectedSuiteId: string;
   readonly stimulusFilter: 'all' | EvalStimulusMode;
   readonly searchQuery: string;
   readonly config: EvalRunConfig;
   readonly modelsStatus: DiffusionBearModelsStatus | null;
   readonly ollamaStatus: OllamaServiceStatus | null;
+  readonly visionStatus: VisionStatusResponse | null;
+  readonly visionQueueSnapshot: VisionQueueSnapshot | null;
+  readonly fixturesResponse: HarvestFixturesApiResponse | null;
+  readonly matchedBlobCount: number;
+  readonly customVisionModelId: string;
+  readonly promptOverrides: Readonly<Record<string, string>>;
   readonly runs: readonly EvalRunRecord[];
   readonly selectedRunId: string | null;
   readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
@@ -135,12 +154,19 @@ async function fetchImageAsBase64(imageUrl: string): Promise<string | null> {
 
 export class IdeogramEvalsStore {
   readonly #suites = new Signal.State<readonly EvalSuiteSpec[]>(SEEDED_EVAL_SUITES);
+  readonly #trackFilter = new Signal.State<'all' | EvalTrackKind>('all');
   readonly #selectedSuiteId = new Signal.State<string>('all');
   readonly #stimulusFilter = new Signal.State<'all' | EvalStimulusMode>('all');
   readonly #searchQuery = new Signal.State<string>('');
   readonly #config = new Signal.State<EvalRunConfig>(DEFAULT_CONFIG);
   readonly #modelsStatus = new Signal.State<DiffusionBearModelsStatus | null>(null);
   readonly #ollamaStatus = new Signal.State<OllamaServiceStatus | null>(null);
+  readonly #visionStatus = new Signal.State<VisionStatusResponse | null>(null);
+  readonly #visionQueueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
+  readonly #fixturesResponse = new Signal.State<HarvestFixturesApiResponse | null>(null);
+  readonly #matchedBlobCount = new Signal.State<number>(0);
+  readonly #customVisionModelId = new Signal.State<string>('');
+  readonly #promptOverrides = new Signal.State<Readonly<Record<string, string>>>({});
   readonly #runs = new Signal.State<readonly EvalRunRecord[]>([]);
   readonly #selectedRunId = new Signal.State<string | null>(null);
   readonly #baselines = new Signal.State<Readonly<Record<string, EvalSuiteBaseline>>>({});
@@ -159,6 +185,7 @@ export class IdeogramEvalsStore {
 
   readonly #trialCache = new Map<string, EvalTrialRecord>();
   readonly #beforeImageCache = new Map<string, string>();
+  readonly #droppedBlobsByHash = new Map<string, Blob>();
   #pauseRequested = false;
   #cancelRequested = false;
 
@@ -170,6 +197,7 @@ export class IdeogramEvalsStore {
   constructor(bootstrap?: IdeogramEvalsBootstrap) {
     if (bootstrap?.modelsStatus) this.#modelsStatus.set(bootstrap.modelsStatus);
     if (bootstrap?.ollamaStatus) this.#ollamaStatus.set(bootstrap.ollamaStatus);
+    if (bootstrap?.visionStatus !== undefined) this.#visionStatus.set(bootstrap.visionStatus);
     if (bootstrap?.initialRuns && bootstrap.initialRuns.length > 0) {
       this.#runs.set([...bootstrap.initialRuns]);
       this.#selectedRunId.set(bootstrap.initialRuns[0]?.runId ?? null);
@@ -179,11 +207,14 @@ export class IdeogramEvalsStore {
     }
 
     this.filteredCases = new Signal.Computed(() => {
+      const track = this.#trackFilter.get();
       const suiteId = this.#selectedSuiteId.get();
       const stim = this.#stimulusFilter.get();
       const q = this.#searchQuery.get().trim().toLowerCase();
       const out: EvalCaseSpec[] = [];
       for (const suite of this.#suites.get()) {
+        const suiteTrack: EvalTrackKind = suite.trackKind ?? 'generation';
+        if (track !== 'all' && suiteTrack !== track) continue;
         if (suiteId !== 'all' && suite.id !== suiteId) continue;
         for (const c of suite.cases) {
           if (stim !== 'all' && !c.strategies.some((s) => s.stimulus === stim)) continue;
@@ -218,12 +249,19 @@ export class IdeogramEvalsStore {
 
     this.snapshot = new Signal.Computed<IdeogramEvalsSnapshot>(() => ({
       suites: this.#suites.get(),
+      trackFilter: this.#trackFilter.get(),
       selectedSuiteId: this.#selectedSuiteId.get(),
       stimulusFilter: this.#stimulusFilter.get(),
       searchQuery: this.#searchQuery.get(),
       config: this.#config.get(),
       modelsStatus: this.#modelsStatus.get(),
       ollamaStatus: this.#ollamaStatus.get(),
+      visionStatus: this.#visionStatus.get(),
+      visionQueueSnapshot: this.#visionQueueSnapshot.get(),
+      fixturesResponse: this.#fixturesResponse.get(),
+      matchedBlobCount: this.#matchedBlobCount.get(),
+      customVisionModelId: this.#customVisionModelId.get(),
+      promptOverrides: this.#promptOverrides.get(),
       runs: this.#runs.get(),
       selectedRunId: this.#selectedRunId.get(),
       baselines: this.#baselines.get(),
@@ -235,6 +273,17 @@ export class IdeogramEvalsStore {
       generatingTrialId: this.#generatingTrialId.get(),
       statusMessage: this.#statusMessage.get(),
     }));
+  }
+
+  setTrackFilter(track: 'all' | EvalTrackKind): void {
+    this.#trackFilter.set(track);
+    const currentSuiteId = this.#selectedSuiteId.get();
+    if (currentSuiteId !== 'all' && track !== 'all') {
+      const currentSuite = this.#suites.get().find((s) => s.id === currentSuiteId);
+      if (currentSuite && (currentSuite.trackKind ?? 'generation') !== track) {
+        this.#selectedSuiteId.set('all');
+      }
+    }
   }
 
   setSelectedSuite(suiteId: string): void {
@@ -265,6 +314,101 @@ export class IdeogramEvalsStore {
     this.#ollamaStatus.set(status);
   }
 
+  setVisionStatus(status: VisionStatusResponse | null): void {
+    this.#visionStatus.set(status);
+  }
+
+  setVisionQueueSnapshot(snapshot: VisionQueueSnapshot | null): void {
+    this.#visionQueueSnapshot.set(snapshot);
+  }
+
+  setFixturesResponse(response: HarvestFixturesApiResponse | null): void {
+    this.#fixturesResponse.set(response);
+  }
+
+  setCustomVisionModelId(modelId: string): void {
+    this.#customVisionModelId.set(modelId);
+  }
+
+  setPromptOverride(caseId: string, strategyId: string, template: string): void {
+    const key = `${caseId}::${strategyId}`;
+    const next = { ...this.#promptOverrides.get() };
+    if (template.trim().length === 0) delete next[key];
+    else next[key] = template;
+    this.#promptOverrides.set(next);
+  }
+
+  async attachFixtureFiles(files: FileList | readonly File[]): Promise<number> {
+    if (typeof crypto === 'undefined' || !crypto.subtle) {
+      this.#statusMessage.set('SHA-256 hashing unavailable in this environment.');
+      return 0;
+    }
+    const manifestHashes = new Set(
+      (this.#fixturesResponse.get()?.fixtures ?? []).map((f) => f.contentHash.toLowerCase()),
+    );
+    let newlyMatched = 0;
+    for (const file of Array.from(files)) {
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      if (manifestHashes.size === 0 || manifestHashes.has(hex)) {
+        this.#droppedBlobsByHash.set(hex, file);
+        newlyMatched += 1;
+      }
+    }
+    this.#matchedBlobCount.set(this.#droppedBlobsByHash.size);
+    this.#statusMessage.set(
+      newlyMatched > 0
+        ? `Attached ${newlyMatched} fixture image(s) by SHA-256 (${this.#droppedBlobsByHash.size} total bound).`
+        : 'No dropped file matched the manifest SHA-256 hashes.',
+    );
+    return newlyMatched;
+  }
+
+  async refreshVisionQueue(): Promise<VisionQueueSnapshot | null> {
+    if (typeof fetch === 'undefined') return null;
+    const snap = await pollQueueSnapshot();
+    if (snap) this.#visionQueueSnapshot.set(snap);
+    return snap;
+  }
+
+  async cancelVisionJob(jobId: string): Promise<boolean> {
+    if (typeof fetch === 'undefined') return false;
+    try {
+      const res = await fetch(`/api/vision/jobs/${encodeURIComponent(jobId)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        this.#statusMessage.set(`Cancelled vision job ${jobId}.`);
+        await this.refreshVisionQueue();
+        return true;
+      }
+      this.#statusMessage.set(`Could not cancel job ${jobId} (HTTP ${res.status}).`);
+      return false;
+    } catch {
+      this.#statusMessage.set(`Network error cancelling job ${jobId}.`);
+      return false;
+    }
+  }
+
+  async reattachActiveHarvestRun(): Promise<void> {
+    const activeRunId = readStoredActiveHarvestRunId();
+    if (!activeRunId) return;
+    const snap = await this.refreshVisionQueue();
+    if (!snap) return;
+    const matching =
+      (snap.running?.runId === activeRunId ? 1 : 0) +
+      snap.pending.filter((j) => j.runId === activeRunId).length;
+    if (matching > 0) {
+      this.#selectedRunId.set(activeRunId);
+      this.#statusMessage.set(
+        `Reattached to active harvest run ${activeRunId} (${matching} job(s) remaining in queue).`,
+      );
+    }
+  }
+
   updateCriteria(patch: Partial<EvalSuccessCriteria>): void {
     const current = this.#config.get();
     const nextCriteria: EvalSuccessCriteria = {
@@ -278,15 +422,18 @@ export class IdeogramEvalsStore {
     // Live-reevaluate active run trials against the updated criteria
     const active = this.activeRun.get();
     if (!active) return;
+    const isHarvestRun = active.trackKind === 'harvest-extraction';
     const updatedTrials = active.trials.map((t) => {
-      if (t.status === 'error') return t;
-      const passes =
-        (!nextCriteria.requireSchemaValid || t.schemaValid) &&
-        t.coherencyConflictCount <= nextCriteria.maxCoherencyConflicts &&
-        t.compactChars <= nextCriteria.maxChars &&
-        t.compositeScore >= nextCriteria.minCompositeScore;
+      if (t.status === 'error' || t.status === 'skipped' || t.status === 'cancelled') return t;
+      const passes = isHarvestRun
+        ? t.compositeScore >= nextCriteria.minCompositeScore &&
+          (!nextCriteria.requireSchemaValid || t.harvestAudit?.schemaValid === true)
+        : (!nextCriteria.requireSchemaValid || t.schemaValid) &&
+          t.coherencyConflictCount <= nextCriteria.maxCoherencyConflicts &&
+          t.compactChars <= nextCriteria.maxChars &&
+          t.compositeScore >= nextCriteria.minCompositeScore;
       const nextStatus: EvalTrialRecord['status'] =
-        active.config.batchMode === 'preflight-only'
+        !isHarvestRun && active.config.batchMode === 'preflight-only'
           ? passes
             ? 'preflight-only'
             : 'failed'
@@ -675,6 +822,92 @@ export class IdeogramEvalsStore {
     const cfg = this.#config.get();
     const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const startedAt = new Date().toISOString();
+
+    const harvestSuites = Array.from(
+      new Map(
+        work
+          .filter((w) => (w.suite.trackKind ?? 'generation') === 'harvest-extraction')
+          .map((w) => [w.suite.id, w.suite]),
+      ).values(),
+    );
+    const generationWork = work.filter(
+      (w) => (w.suite.trackKind ?? 'generation') !== 'harvest-extraction',
+    );
+
+    if (harvestSuites.length > 0 && generationWork.length === 0) {
+      const harvestSuiteIds = new Set(harvestSuites.map((s) => s.id));
+      const caseIds = new Set(
+        this.filteredCases
+          .get()
+          .filter((c) => harvestSuiteIds.has(c.suiteId))
+          .map((c) => c.id),
+      );
+      const filteredHarvestSuites = harvestSuites.map((s) => ({
+        ...s,
+        cases: s.cases.filter((c) => caseIds.has(c.id)),
+      }));
+      this.#runnerProgress.set({
+        phase: 'running',
+        completedTrials: 0,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: `Starting ${work.length} harvest extraction trial(s)…`,
+        stageLabel: 'Running Stage 0 pixel analysis',
+        startedAtMs: Date.now(),
+      });
+      this.#selectedRunId.set(runId);
+      const finalRun = await runHarvestExtractionSuite({
+        runId,
+        suites: filteredHarvestSuites,
+        allSuites: this.#suites.get(),
+        config: cfg,
+        baselines: this.#baselines.get(),
+        fixtures: this.#fixturesResponse.get()?.fixtures ?? [],
+        droppedBlobsByHash: this.#droppedBlobsByHash,
+        promptOverrides: this.#promptOverrides.get(),
+        customModelId: this.#customVisionModelId.get() || undefined,
+        callbacks: {
+          onQueueSnapshot: (snap) => this.#visionQueueSnapshot.set(snap),
+          onRunUpdated: (run) => {
+            const exists = this.#runs.get().some((r) => r.runId === run.runId);
+            this.#runs.set(
+              exists
+                ? this.#runs.get().map((r) => (r.runId === run.runId ? run : r))
+                : [run, ...this.#runs.get()],
+            );
+          },
+          onProgress: (info) => {
+            this.#runnerProgress.set({
+              ...this.#runnerProgress.get(),
+              phase: 'running',
+              completedTrials: info.completedTrials,
+              totalTrials: info.totalTrials,
+              currentLabel: info.currentLabel,
+              stageLabel: info.stageLabel,
+            });
+          },
+          onStatusMessage: (msg) => this.#statusMessage.set(msg),
+        },
+      });
+      this.#runnerProgress.set({
+        phase: 'idle',
+        completedTrials: finalRun.trials.length,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: '',
+        stageLabel: '',
+        startedAtMs: 0,
+      });
+      return finalRun;
+    }
+
+    if (harvestSuites.length > 0 && generationWork.length > 0) {
+      this.#statusMessage.set(
+        'Select either Generation or Harvest Extraction track before running a mixed batch.',
+      );
+      return null;
+    }
+
     const suiteIds = Array.from(new Set(work.map((w) => w.suite.id)));
     const modelLabel =
       this.#modelsStatus.get()?.recommendedModel ?? 'ideogram_4.6_bf16.safetensors';

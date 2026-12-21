@@ -5,7 +5,9 @@ import '@en-reve/elements/define/chart.js';
 import '@en-reve/elements/define/progress-bar.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramEvalsBootstrap } from '../state/ideogram-evals-store.js';
+import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramEvalsApp } from './ideogram-evals-app.js';
+import { IdeogramExpandableImage } from './ideogram-expandable-image.js';
 import './register-en-reve.js';
 import { registerStudioIconComponent } from './studio-icons.js';
 
@@ -17,6 +19,12 @@ export function registerEvalsElements(): void {
   registerStudioIconComponent();
 
   if (typeof customElements === 'undefined') return;
+  if (!customElements.get('ideogram-color-strip')) {
+    customElements.define('ideogram-color-strip', IdeogramColorStrip);
+  }
+  if (!customElements.get('ideogram-expandable-image')) {
+    customElements.define('ideogram-expandable-image', IdeogramExpandableImage);
+  }
   if (!customElements.get('ideogram-evals-app')) {
     customElements.define('ideogram-evals-app', IdeogramEvalsApp);
   }

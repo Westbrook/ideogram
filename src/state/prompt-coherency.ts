@@ -329,6 +329,22 @@ const DISCRETE_WALL_OBJECT_NOUNS = new Set<string>([
   'door',
 ]);
 
+/**
+ * Returns true when an element description targets a spanning architectural/background surface
+ * (wall, floor, ceiling, sky, etc.) rather than a discrete object placed on that surface.
+ */
+export function isSpanningSurfaceElementDesc(desc: string): boolean {
+  const descLower = desc.toLowerCase();
+  const words = tokenizeWords(desc);
+  const firstSix = words.slice(0, 6);
+  const hasDiscreteObject = words.some((w) => DISCRETE_WALL_OBJECT_NOUNS.has(w));
+  const matchesSpanningPhrase = SPANNING_SURFACE_PHRASES.some((phrase) =>
+    descLower.startsWith(phrase),
+  );
+  const headIsSpanning = firstSix.some((w) => SPANNING_HEAD_NOUNS.has(w)) && !hasDiscreteObject;
+  return matchesSpanningPhrase || headIsSpanning;
+}
+
 const PHOTO_TERMS = [
   'photograph',
   '35mm',
@@ -974,17 +990,11 @@ export function analyzePromptCoherency(
   // 7. Spanning Surface Boxed as Element (Failure Mode 5)
   elements.forEach((el, index) => {
     if (!el.bboxEnabled || el.type !== 'obj') return;
-    const descLower = el.desc.toLowerCase();
     const words = tokenizeWords(el.desc);
     const firstSix = words.slice(0, 6);
-    const hasDiscreteObject = words.some((w) => DISCRETE_WALL_OBJECT_NOUNS.has(w));
-    const matchesSpanningPhrase = SPANNING_SURFACE_PHRASES.some((phrase) =>
-      descLower.startsWith(phrase),
-    );
-    const headIsSpanning = firstSix.some((w) => SPANNING_HEAD_NOUNS.has(w)) && !hasDiscreteObject;
 
     const spanId = `spanning-box:${el.id}`;
-    if ((matchesSpanningPhrase || headIsSpanning) && !dismissed.has(spanId)) {
+    if (isSpanningSurfaceElementDesc(el.desc) && !dismissed.has(spanId)) {
       advisories.push({
         id: spanId,
         kind: 'spanning-surface-boxed',

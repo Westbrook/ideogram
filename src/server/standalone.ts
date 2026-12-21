@@ -3,7 +3,11 @@ import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createIdeogramRequestHandler, type IdeogramServerOptions } from './api-handler.js';
-import { incomingMessageToWebRequest, writeWebResponseToServerResponse } from './node-bridge.js';
+import {
+  incomingMessageToWebRequest,
+  writeBridgeErrorResponse,
+  writeWebResponseToServerResponse,
+} from './node-bridge.js';
 
 const MIME_BY_EXT: Readonly<Record<string, string>> = {
   '.js': 'text/javascript; charset=utf-8',
@@ -246,17 +250,16 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
         }
       }
 
-      const webReq = await incomingMessageToWebRequest(req, `http://${host}:${requestedPort}`);
+      const isVisionApi = rawUrl.pathname.startsWith('/api/vision/');
+      const webReq = await incomingMessageToWebRequest(
+        req,
+        `http://${host}:${requestedPort}`,
+        isVisionApi ? { maxBodyBytes: 16 * 1024 * 1024 } : undefined,
+      );
       const webRes = await handler(webReq);
       await writeWebResponseToServerResponse(webRes, res);
     } catch (error) {
-      res.statusCode = 500;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(
-        JSON.stringify({
-          error: error instanceof Error ? error.message : 'Internal server error.',
-        }),
-      );
+      writeBridgeErrorResponse(error, res);
     }
   });
 

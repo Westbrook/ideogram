@@ -1,4 +1,10 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import {
+  detectRasterImageMimeType,
+  VISION_QUEUE_LIMITS,
+  type VisionJobConfigPayload,
+  type VisionStatusResponse,
+} from '../schema/harvest-types.js';
 import type {
   AspectRatioPreset,
   ElementTypographyStyle,
@@ -34,6 +40,7 @@ import {
 } from './diffusionbear-client.js';
 import { auditRenderedPng } from './eval-image-auditor.js';
 import { EvalResultsStorage } from './eval-results-storage.js';
+import { HarvestFixtureError, HarvestFixturesStorage } from './harvest-fixtures-storage.js';
 import {
   type IdeogramApiAttachmentFiles,
   IdeogramApiClient,
@@ -62,6 +69,16 @@ import {
   renderGenerationsHtmlDocument,
   renderStudioHtmlDocument,
 } from './ssr-entry.js';
+import {
+  LocalVisionExtractor,
+  type LocalVisionExtractorConfig,
+  VisionExtractionError,
+} from './vision-extractor.js';
+import {
+  getOrCreateProcessVisionQueue,
+  type QueuedJobInput,
+  type VisionQueueManager,
+} from './vision-queue.js';
 
 export interface IdeogramServerOptions {
   readonly localBackend?: 'comfyui' | 'diffusionbear';
@@ -69,6 +86,10 @@ export interface IdeogramServerOptions {
   readonly diffusionBear?: DiffusionBearClientConfig;
   readonly ideogramApi?: IdeogramApiClientConfig;
   readonly ollama?: OllamaClientConfig;
+  readonly enableAsyncVisionQueue?: boolean;
+  readonly vision?: LocalVisionExtractorConfig;
+  readonly visionQueue?: VisionQueueManager;
+  readonly harvestFixturesDir?: string;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
   readonly canvasClientScriptSrc?: string;
@@ -83,6 +104,34 @@ export interface IdeogramServerOptions {
   readonly boardsProExtraHeadTags?: string;
   readonly evalsClientScriptSrc?: string;
   readonly evalsExtraHeadTags?: string;
+}
+
+function isCrossSiteVisionRequest(request: Request, url: URL): boolean {
+  const secFetchSite = (request.headers.get('sec-fetch-site') ?? '').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') return true;
+  const origin = request.headers.get('origin');
+  if (origin && origin !== 'null') {
+    try {
+      if (new URL(origin).origin !== url.origin) return true;
+    } catch {
+      return true;
+    }
+  } else if (origin === 'null') {
+    return true;
+  }
+  return false;
+}
+
+function visionErrorResponse(error: VisionExtractionError): Response {
+  return jsonResponse(
+    {
+      code: error.code,
+      message: error.message,
+      provider: error.provider,
+      modelId: error.modelId,
+    },
+    error.statusCode,
+  );
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -193,6 +242,22 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
   const ideogramApiClient = new IdeogramApiClient(options?.ideogramApi);
   const ollamaClient = new OllamaClient(options?.ollama);
   const evalStorage = new EvalResultsStorage();
+  const fixturesStorage = new HarvestFixturesStorage(options?.harvestFixturesDir);
+  const enableAsyncVisionQueue = options?.enableAsyncVisionQueue !== false;
+  const visionExtractor = new LocalVisionExtractor({
+    ollamaBaseUrl: options?.ollama?.baseUrl,
+    ollamaApiKey: options?.ollama?.apiKey,
+    fetchImpl: options?.ollama?.fetchImpl,
+    comfyClient,
+    ...options?.vision,
+  });
+  const visionQueue =
+    options?.visionQueue ??
+    getOrCreateProcessVisionQueue({
+      enableAsyncVisionQueue,
+      extractor: visionExtractor,
+      comfyClient,
+    });
 
   const listModelsWithCapabilities = async (timeoutMs: number) => {
     const status =
@@ -404,11 +469,20 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         ollamaClient.getStatus(800),
         evalStorage.listRuns(30),
       ]);
+      const visionStatus: VisionStatusResponse | null = await visionExtractor
+        .probeCapabilities(800, modelsStatus)
+        .then((capabilities) => ({
+          asyncQueueSupported: visionQueue.asyncQueueSupported,
+          sampledAt: new Date().toISOString(),
+          capabilities,
+        }))
+        .catch(() => null);
       const html = await renderEvalsDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,
           ollamaStatus,
+          visionStatus,
           initialRuns: diskState.runs,
           initialBaselines: diskState.baselines,
         },
@@ -494,6 +568,451 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           { error: error instanceof Error ? error.message : 'Failed to audit PNG image.' },
           400,
         );
+      }
+    }
+
+    // 1i. Harvest Evals Fixtures APIs (`/api/evals/harvest-fixtures*`)
+    if (method === 'GET' && pathname === '/api/evals/harvest-fixtures') {
+      const responseBody = await fixturesStorage.listFixtures();
+      return jsonResponse(responseBody, 200);
+    }
+
+    const fixtureId = matchPathParam(pathname, '/api/evals/harvest-fixtures/', '/file');
+    if (method === 'GET' && fixtureId !== null) {
+      try {
+        const file = await fixturesStorage.readFixtureFile(fixtureId);
+        return new Response(new Uint8Array(file.bytes), {
+          status: 200,
+          headers: {
+            'Content-Type': file.mimeType,
+            'Content-Length': String(file.bytes.byteLength),
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store',
+          },
+        });
+      } catch (error) {
+        if (error instanceof HarvestFixtureError) {
+          return jsonResponse({ error: error.message }, error.statusCode);
+        }
+        return jsonResponse({ error: 'Failed to read harvest fixture image.' }, 500);
+      }
+    }
+
+    // 1j. Local Vision Extraction & Process-Global Queue APIs (`/api/vision/*`)
+    if (method === 'GET' && pathname === '/api/vision/status') {
+      const capabilities = await visionExtractor.probeCapabilities(2500);
+      const statusBody: VisionStatusResponse = {
+        asyncQueueSupported: visionQueue.asyncQueueSupported,
+        sampledAt: new Date().toISOString(),
+        capabilities,
+      };
+      return jsonResponse(statusBody, 200);
+    }
+
+    if (method === 'GET' && pathname === '/api/vision/queue') {
+      const snapshot = await visionQueue.getSnapshot();
+      return jsonResponse(snapshot, 200);
+    }
+
+    // Match `POST /api/vision/jobs/ack` BEFORE `/api/vision/jobs/:jobId`
+    if (method === 'POST' && pathname === '/api/vision/jobs/ack') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'invalid_image', message: 'Cross-site vision queue requests are forbidden.' },
+          403,
+        );
+      }
+      try {
+        const body = (await request.json()) as { readonly jobIds?: unknown };
+        if (!Array.isArray(body?.jobIds)) {
+          return jsonResponse({ error: 'Expected { jobIds: string[] } in JSON body.' }, 400);
+        }
+        const ids = body.jobIds.filter(
+          (id): id is string => typeof id === 'string' && id.length > 0,
+        );
+        const removedCount = visionQueue.acknowledgeJobs(ids);
+        return jsonResponse({ removedCount }, 200);
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for /api/vision/jobs/ack.' }, 400);
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/vision/jobs') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'invalid_image', message: 'Cross-site vision queue requests are forbidden.' },
+          403,
+        );
+      }
+      if (!visionQueue.asyncQueueSupported) {
+        return visionErrorResponse(
+          new VisionExtractionError(
+            'queue_unavailable',
+            'Async local vision queue is disabled on serverless runtimes.',
+            'ollama-chat',
+            'unknown',
+          ),
+        );
+      }
+
+      let formData: FormData;
+      try {
+        formData = await request.formData();
+      } catch {
+        return jsonResponse(
+          { code: 'invalid_image', message: 'Expected multipart/form-data request body.' },
+          400,
+        );
+      }
+
+      let totalParts = 0;
+      let fileParts = 0;
+      for (const [, val] of formData.entries()) {
+        totalParts += 1;
+        if (val instanceof File) fileParts += 1;
+      }
+      if (
+        totalParts > VISION_QUEUE_LIMITS.maxMultipartParts ||
+        fileParts > VISION_QUEUE_LIMITS.maxMultipartFiles
+      ) {
+        return jsonResponse(
+          {
+            code: 'payload_too_large',
+            message: `Multipart limits exceeded (max ${VISION_QUEUE_LIMITS.maxMultipartParts} parts, ${VISION_QUEUE_LIMITS.maxMultipartFiles} files).`,
+          },
+          413,
+        );
+      }
+
+      const rawConfig = formData.get('config');
+      if (typeof rawConfig !== 'string' || !rawConfig.trim()) {
+        return jsonResponse(
+          { code: 'schema_invalid', message: 'Missing JSON config field in multipart upload.' },
+          400,
+        );
+      }
+      if (Buffer.byteLength(rawConfig, 'utf8') > VISION_QUEUE_LIMITS.maxConfigBytes) {
+        return jsonResponse(
+          {
+            code: 'payload_too_large',
+            message: `Config JSON exceeded ${VISION_QUEUE_LIMITS.maxConfigBytes} bytes.`,
+          },
+          413,
+        );
+      }
+
+      let config: VisionJobConfigPayload;
+      try {
+        config = JSON.parse(rawConfig) as VisionJobConfigPayload;
+      } catch {
+        return jsonResponse(
+          { code: 'malformed_json', message: 'Malformed JSON in multipart config field.' },
+          400,
+        );
+      }
+
+      if (
+        !config ||
+        (config.operation !== 'extract' &&
+          config.operation !== 'compare' &&
+          config.operation !== 'confirm') ||
+        (config.provider !== 'ollama-chat' &&
+          config.provider !== 'ollama-systemone' &&
+          config.provider !== 'comfyui-magic-prompt') ||
+        typeof config.modelId !== 'string' ||
+        !config.modelId.trim()
+      ) {
+        return jsonResponse(
+          {
+            code: 'schema_invalid',
+            message: 'Invalid config discriminator (requires operation, provider, modelId).',
+          },
+          400,
+        );
+      }
+
+      // Allowlist Ollama modelId against installed /api/tags
+      if (config.provider === 'ollama-chat' || config.provider === 'ollama-systemone') {
+        const installed = await visionExtractor.listInstalledOllamaModels(
+          VISION_QUEUE_LIMITS.upstreamProbeTimeoutMs,
+        );
+        if (installed === null) {
+          return visionErrorResponse(
+            new VisionExtractionError(
+              'model_unreachable',
+              'Ollama daemon is unreachable; cannot verify installed vision model.',
+              config.provider,
+              config.modelId,
+            ),
+          );
+        }
+        const target = config.modelId.trim();
+        const isInstalled =
+          installed.includes(target) ||
+          (!target.includes(':') && installed.includes(`${target}:latest`));
+        if (!isInstalled) {
+          return visionErrorResponse(
+            new VisionExtractionError(
+              'model_not_installed',
+              `Ollama model "${target}" is not installed.`,
+              config.provider,
+              target,
+            ),
+          );
+        }
+      }
+
+      let queuedInput: QueuedJobInput;
+      try {
+        if (config.operation === 'extract') {
+          const fileEntry = formData.get('image');
+          if (!(fileEntry instanceof File) || fileEntry.size === 0) {
+            return visionErrorResponse(
+              new VisionExtractionError(
+                'invalid_image',
+                'Expected single binary image field named "image".',
+                config.provider,
+                config.modelId,
+              ),
+            );
+          }
+          if (fileEntry.size > VISION_QUEUE_LIMITS.maxExtractFileBytes) {
+            return visionErrorResponse(
+              new VisionExtractionError(
+                'payload_too_large',
+                `Extract image exceeded ${VISION_QUEUE_LIMITS.maxExtractFileBytes} bytes.`,
+                config.provider,
+                config.modelId,
+              ),
+            );
+          }
+          const imageBytes = new Uint8Array(await fileEntry.arrayBuffer());
+          const mimeType = detectRasterImageMimeType(imageBytes);
+          if (!mimeType) {
+            return visionErrorResponse(
+              new VisionExtractionError(
+                'invalid_image',
+                'Uploaded extract image failed raster magic-byte validation.',
+                config.provider,
+                config.modelId,
+              ),
+            );
+          }
+          queuedInput = {
+            operation: 'extract',
+            request: {
+              provider:
+                config.provider === 'comfyui-magic-prompt' ? 'comfyui-magic-prompt' : 'ollama-chat',
+              modelId: config.modelId.trim(),
+              contentHash: config.contentHash ?? 'unknown',
+              imageBytes,
+              mimeType,
+              width: Math.max(1, config.width ?? 1024),
+              height: Math.max(1, config.height ?? 1024),
+              promptTemplate: config.promptTemplate,
+              promptVersion: config.promptVersion ?? 'p1-v1',
+              temperature: config.temperature,
+              think: config.think,
+              numPredict: config.numPredict,
+              allowFallback: false,
+            },
+          };
+        } else if (config.operation === 'compare') {
+          const files = formData
+            .getAll('images')
+            .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+          if (
+            files.length < VISION_QUEUE_LIMITS.minCompareFiles ||
+            files.length > VISION_QUEUE_LIMITS.maxCompareFiles
+          ) {
+            return visionErrorResponse(
+              new VisionExtractionError(
+                'invalid_image',
+                `compare requires ${VISION_QUEUE_LIMITS.minCompareFiles}..${VISION_QUEUE_LIMITS.maxCompareFiles} files in "images".`,
+                config.provider,
+                config.modelId,
+              ),
+            );
+          }
+          let totalBytes = 0;
+          const images = [];
+          for (let i = 0; i < files.length; i += 1) {
+            const f = files[i]!;
+            if (f.size > VISION_QUEUE_LIMITS.maxCompareEachBytes) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'payload_too_large',
+                  `Compare thumbnail #${i + 1} exceeded ${VISION_QUEUE_LIMITS.maxCompareEachBytes} bytes.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            totalBytes += f.size;
+            if (totalBytes > VISION_QUEUE_LIMITS.maxCompareTotalBytes) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'payload_too_large',
+                  `Compare batch exceeded ${VISION_QUEUE_LIMITS.maxCompareTotalBytes} total bytes.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            const imageBytes = new Uint8Array(await f.arrayBuffer());
+            const mimeType = detectRasterImageMimeType(imageBytes);
+            if (!mimeType) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'invalid_image',
+                  `Compare image #${i + 1} failed raster magic-byte validation.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            images.push({
+              imageId: config.imageIds?.[i] ?? `img_${i + 1}`,
+              label: config.imageLabels?.[i] ?? `[IMG_${i + 1}]`,
+              imageBytes,
+              mimeType,
+            });
+          }
+          queuedInput = {
+            operation: 'compare',
+            request: {
+              provider: 'ollama-chat',
+              modelId: config.modelId.trim(),
+              images,
+              promptTemplate: config.promptTemplate,
+              promptVersion: config.promptVersion ?? 'p1-v1',
+              temperature: config.temperature,
+              think: config.think,
+              numPredict: config.numPredict,
+              allowFallback: false,
+            },
+          };
+        } else {
+          const files = formData
+            .getAll('images')
+            .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+          const metaItems = config.confirmItems ?? [];
+          if (
+            files.length < 1 ||
+            files.length > VISION_QUEUE_LIMITS.maxConfirmFiles ||
+            metaItems.length !== files.length
+          ) {
+            return visionErrorResponse(
+              new VisionExtractionError(
+                'invalid_image',
+                `confirm requires 1..${VISION_QUEUE_LIMITS.maxConfirmFiles} files matching config.confirmItems.`,
+                config.provider,
+                config.modelId,
+              ),
+            );
+          }
+          let totalBytes = 0;
+          const items = [];
+          for (let i = 0; i < files.length; i += 1) {
+            const f = files[i]!;
+            if (f.size > VISION_QUEUE_LIMITS.maxConfirmEachBytes) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'payload_too_large',
+                  `Confirm image #${i + 1} exceeded ${VISION_QUEUE_LIMITS.maxConfirmEachBytes} bytes.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            totalBytes += f.size;
+            if (totalBytes > VISION_QUEUE_LIMITS.maxConfirmTotalBytes) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'payload_too_large',
+                  `Confirm batch exceeded ${VISION_QUEUE_LIMITS.maxConfirmTotalBytes} total bytes.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            const imageBytes = new Uint8Array(await f.arrayBuffer());
+            const mimeType = detectRasterImageMimeType(imageBytes);
+            if (!mimeType) {
+              return visionErrorResponse(
+                new VisionExtractionError(
+                  'invalid_image',
+                  `Confirm image #${i + 1} failed raster magic-byte validation.`,
+                  config.provider,
+                  config.modelId,
+                ),
+              );
+            }
+            const meta = metaItems[i]!;
+            items.push({
+              pairId: meta.pairId,
+              imageId: meta.imageId,
+              queryLabel: meta.queryLabel,
+              kind: meta.kind,
+              imageBytes,
+              mimeType,
+            });
+          }
+          queuedInput = {
+            operation: 'confirm',
+            request: {
+              provider: 'ollama-systemone',
+              modelId: config.modelId.trim(),
+              items,
+              allowFallback: false,
+            },
+          };
+        }
+
+        const summary = visionQueue.enqueue(queuedInput, { runId: config.runId });
+        if (url.searchParams.get('wait') === 'true') {
+          const terminal = await visionQueue.waitForJob(summary.jobId);
+          return jsonResponse(terminal ?? { summary }, 200);
+        }
+        return jsonResponse(
+          { jobId: summary.jobId, status: 'queued', position: summary.position ?? 0 },
+          202,
+        );
+      } catch (error) {
+        if (error instanceof VisionExtractionError) {
+          return visionErrorResponse(error);
+        }
+        return jsonResponse(
+          {
+            code: 'model_unreachable',
+            message: error instanceof Error ? error.message : 'Failed to enqueue vision job.',
+          },
+          500,
+        );
+      }
+    }
+
+    const visionJobId = matchPathParam(pathname, '/api/vision/jobs/');
+    if (visionJobId !== null) {
+      if (method === 'GET') {
+        const envelope = visionQueue.getJob(visionJobId);
+        if (!envelope) {
+          return jsonResponse({ error: `Vision job "${visionJobId}" not found.` }, 404);
+        }
+        return jsonResponse(envelope, 200);
+      }
+      if (method === 'DELETE') {
+        if (isCrossSiteVisionRequest(request, url)) {
+          return jsonResponse(
+            { code: 'invalid_image', message: 'Cross-site vision queue requests are forbidden.' },
+            403,
+          );
+        }
+        const cancelled = visionQueue.cancelJob(visionJobId);
+        if (!cancelled) {
+          return jsonResponse({ error: `Vision job "${visionJobId}" not found.` }, 404);
+        }
+        return jsonResponse({ jobId: visionJobId, status: 'cancelled' }, 200);
       }
     }
 

@@ -3,6 +3,8 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import {
   incomingMessageToWebRequest,
+  PayloadTooLargeError,
+  writeBridgeErrorResponse,
   writeWebResponseToServerResponse,
 } from './src/server/node-bridge.js';
 
@@ -60,7 +62,12 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
             boardsProClientScriptSrc: '/src/client/boards-pro-main.ts',
             evalsClientScriptSrc: '/src/client/evals-main.ts',
           });
-          const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173');
+          const isVisionApi = pathname.startsWith('/api/vision/');
+          const webReq = await incomingMessageToWebRequest(
+            req,
+            'http://127.0.0.1:5173',
+            isVisionApi ? { maxBodyBytes: 16 * 1024 * 1024 } : undefined,
+          );
           const webRes = await handler(webReq);
 
           if (isSsrPage && (webRes.headers.get('content-type') ?? '').includes('text/html')) {
@@ -74,6 +81,10 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
 
           await writeWebResponseToServerResponse(webRes, res);
         } catch (error) {
+          if (error instanceof PayloadTooLargeError) {
+            writeBridgeErrorResponse(error, res);
+            return;
+          }
           next(error);
         }
       });

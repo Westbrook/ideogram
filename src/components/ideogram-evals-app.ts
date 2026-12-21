@@ -10,6 +10,11 @@ import { SignalController } from '@en-reve/primitives/interactions/signal-contro
 import type { ChartDatum, ChartModel, ChartRenderer } from '@en-reve/primitives/templates/chart.js';
 import { css, html, LitElement, nothing, svg } from 'lit';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import type {
+  HarvestFixturesApiResponse,
+  VisionQueueSnapshot,
+  VisionStatusResponse,
+} from '../schema/harvest-types.js';
 import type { DiffusionBearModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import {
@@ -21,6 +26,7 @@ import {
   type EvalStimulusMode,
   type EvalStrategySummary,
   type EvalSuiteBaseline,
+  type EvalTrackKind,
   type EvalTrialRecord,
 } from '../state/eval-metrics.js';
 import {
@@ -30,6 +36,12 @@ import {
 } from '../state/ideogram-evals-store.js';
 import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
+import {
+  renderHarvestDiagnosticsTable,
+  renderHarvestFixturesBanner,
+  renderHarvestTrialInspectSection,
+  renderVisionQueueStrip,
+} from './ideogram-evals-harvest-panel.js';
 import './ideogram-expandable-image.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -134,6 +146,13 @@ const renderActionableBarChart: ChartRenderer = (model: ChartModel) => {
   `;
 };
 
+export type EvalShootoutMetric =
+  | 'passPowK'
+  | 'avgCompositeScore'
+  | 'bboxF1'
+  | 'sidecarTagF1'
+  | 'cooccurrenceF1';
+
 export class IdeogramEvalsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
@@ -143,6 +162,7 @@ export class IdeogramEvalsApp extends LitElement {
     customPromptLabel: { state: true },
     customPromptStimulus: { state: true },
     customPromptJson: { state: true },
+    chartMetric: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
@@ -152,6 +172,7 @@ export class IdeogramEvalsApp extends LitElement {
   declare customPromptLabel: string;
   declare customPromptStimulus: EvalStimulusMode;
   declare customPromptJson: string;
+  declare chartMetric: EvalShootoutMetric;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
@@ -166,6 +187,7 @@ export class IdeogramEvalsApp extends LitElement {
     this.customPromptLabel = '';
     this.customPromptStimulus = 'ollama-qwen4';
     this.customPromptJson = '';
+    this.chartMetric = 'passPowK';
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
@@ -432,11 +454,15 @@ export class IdeogramEvalsApp extends LitElement {
 
   async #refreshBackendAndDiskState(): Promise<void> {
     try {
-      const [modelsRes, ollamaRes, runsRes] = await Promise.all([
-        fetch('/api/models').catch(() => null),
-        fetch('/api/ollama/status').catch(() => null),
-        fetch('/api/evals/runs').catch(() => null),
-      ]);
+      const [modelsRes, ollamaRes, runsRes, visionStatusRes, visionQueueRes, fixturesRes] =
+        await Promise.all([
+          fetch('/api/models').catch(() => null),
+          fetch('/api/ollama/status').catch(() => null),
+          fetch('/api/evals/runs').catch(() => null),
+          fetch('/api/vision/status').catch(() => null),
+          fetch('/api/vision/queue').catch(() => null),
+          fetch('/api/evals/harvest-fixtures').catch(() => null),
+        ]);
       if (modelsRes?.ok) {
         this.#store.setModelsStatus((await modelsRes.json()) as DiffusionBearModelsStatus);
       }
@@ -450,6 +476,16 @@ export class IdeogramEvalsApp extends LitElement {
         };
         this.#store.hydrateFromDisk(data);
       }
+      if (visionStatusRes?.ok) {
+        this.#store.setVisionStatus((await visionStatusRes.json()) as VisionStatusResponse);
+      }
+      if (visionQueueRes?.ok) {
+        this.#store.setVisionQueueSnapshot((await visionQueueRes.json()) as VisionQueueSnapshot);
+      }
+      if (fixturesRes?.ok) {
+        this.#store.setFixturesResponse((await fixturesRes.json()) as HarvestFixturesApiResponse);
+      }
+      await this.#store.reattachActiveHarvestRun();
     } catch {
       // Non-fatal
     }
@@ -493,12 +529,49 @@ export class IdeogramEvalsApp extends LitElement {
     }
   }
 
-  #buildShootoutChartData(summaries: readonly EvalStrategySummary[]): ChartDatum[] {
-    return summaries.slice(0, 10).map((s) => ({
-      key: `${s.caseId}::${s.strategyId}`,
-      label: s.strategyLabel,
-      value: Math.round(s.passPowK * 100),
-    }));
+  #buildShootoutChartData(
+    summaries: readonly EvalStrategySummary[],
+    activeRun: EvalRunRecord | null,
+  ): ChartDatum[] {
+    const metric = this.chartMetric;
+    return summaries.slice(0, 10).map((s) => {
+      const key = `${s.caseId}::${s.strategyId}::${s.modelId ?? ''}`;
+      let raw = s.passPowK * 100;
+      if (metric === 'avgCompositeScore') {
+        raw = s.avgCompositeScore;
+      } else if (
+        (metric === 'bboxF1' || metric === 'sidecarTagF1' || metric === 'cooccurrenceF1') &&
+        activeRun
+      ) {
+        const matching = activeRun.trials
+          .filter(
+            (t) =>
+              t.suiteId === s.suiteId &&
+              t.caseId === s.caseId &&
+              t.strategyId === s.strategyId &&
+              (t.modelId ?? '') === (s.modelId ?? ''),
+          )
+          .map((t) => {
+            const a = t.harvestAudit;
+            if (!a) return null;
+            return metric === 'bboxF1'
+              ? a.bboxF1
+              : metric === 'sidecarTagF1'
+                ? a.sidecarTagF1
+                : a.cooccurrenceF1;
+          })
+          .filter((v): v is number => typeof v === 'number');
+        raw =
+          matching.length > 0
+            ? (matching.reduce((acc, v) => acc + v, 0) / matching.length) * 100
+            : 0;
+      }
+      return {
+        key,
+        label: s.modelId ? `${s.modelId}` : s.strategyLabel,
+        value: Math.round(raw),
+      };
+    });
   }
 
   #buildTrendChartData(runs: readonly EvalRunRecord[]): ChartDatum[] {
@@ -580,12 +653,18 @@ export class IdeogramEvalsApp extends LitElement {
     void this.#observer;
     const {
       suites,
+      trackFilter,
       selectedSuiteId,
       stimulusFilter,
       searchQuery,
       config,
       modelsStatus,
       ollamaStatus,
+      visionStatus,
+      visionQueueSnapshot,
+      fixturesResponse,
+      matchedBlobCount,
+      customVisionModelId,
       runs,
       baselines,
       activeRun,
@@ -597,13 +676,18 @@ export class IdeogramEvalsApp extends LitElement {
       statusMessage,
     } = snap;
 
+    const visibleSuites =
+      trackFilter === 'all'
+        ? suites
+        : suites.filter((s) => (s.trackKind ?? 'generation') === trackFilter);
+
     const isRunning = runnerProgress.phase === 'running';
     const isPaused = runnerProgress.phase === 'paused';
     const winners = activeSummaries.filter((s) => s.verdict === 'winner');
     const losers = activeSummaries.filter(
       (s) => s.verdict === 'loser' || s.verdict === 'regression',
     );
-    const shootoutChartData = this.#buildShootoutChartData(activeSummaries);
+    const shootoutChartData = this.#buildShootoutChartData(activeSummaries, activeRun);
     const trendChartData = this.#buildTrendChartData(runs);
     const actionableVerdict =
       activeRun && activeSummaries.length > 0
@@ -612,7 +696,7 @@ export class IdeogramEvalsApp extends LitElement {
 
     const inspectedSummary = inspectedKey
       ? (activeSummaries.find(
-          (s) => `${s.suiteId}::${s.caseId}::${s.strategyId}` === inspectedKey,
+          (s) => `${s.suiteId}::${s.caseId}::${s.strategyId}::${s.modelId ?? ''}` === inspectedKey,
         ) ?? null)
       : null;
     const inspectedTrials =
@@ -621,10 +705,13 @@ export class IdeogramEvalsApp extends LitElement {
             (t) =>
               t.suiteId === inspectedSummary.suiteId &&
               t.caseId === inspectedSummary.caseId &&
-              t.strategyId === inspectedSummary.strategyId,
+              t.strategyId === inspectedSummary.strategyId &&
+              (t.modelId ?? '') === (inspectedSummary.modelId ?? ''),
           )
         : [];
     const primaryInspectedTrial = inspectedTrials[0] ?? null;
+    const isHarvestTrialDisabled = (t: EvalTrialRecord): boolean =>
+      Boolean(t.harvestAudit && (t.harvestAudit.outputKind !== 't2i-caption' || !t.compiledPrompt));
     const elapsedSec =
       runnerProgress.startedAtMs > 0
         ? Math.max(0, Math.round((Date.now() - runnerProgress.startedAtMs) / 1000))
@@ -729,6 +816,23 @@ export class IdeogramEvalsApp extends LitElement {
             </div>
             <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
               <en-toggle-group
+                id="evals-track-filter-group"
+                joined
+                size="small"
+                label="Evaluation Track"
+                .allowEmpty=${false}
+                .items=${[
+                  { value: 'all', label: 'All' },
+                  { value: 'generation', label: 'Generation' },
+                  { value: 'harvest-extraction', label: 'Harvest Extraction' },
+                ]}
+                .value=${[trackFilter]}
+                @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
+                  const next = e.detail?.proposed?.[0] as 'all' | EvalTrackKind | undefined;
+                  if (next) this.#store.setTrackFilter(next);
+                }}
+              ></en-toggle-group>
+              <en-toggle-group
                 id="evals-preset-group"
                 joined
                 size="small"
@@ -777,8 +881,8 @@ export class IdeogramEvalsApp extends LitElement {
                     (val) => this.#store.setSelectedSuite(val),
                   )}
               >
-                <en-select-option value="all">All Suites (${suites.length})</en-select-option>
-                ${suites.map(
+                <en-select-option value="all">All Suites (${visibleSuites.length})</en-select-option>
+                ${visibleSuites.map(
                   (suite) => html`
                     <en-select-option value=${suite.id}>${suite.title}</en-select-option>
                   `,
@@ -803,8 +907,32 @@ export class IdeogramEvalsApp extends LitElement {
                 <en-select-option value="compiler-edit">Compiler / Snapback</en-select-option>
                 <en-select-option value="comfy-magic-prompt">Comfy Magic Prompt LoRA</en-select-option>
                 <en-select-option value="ollama-qwen4">Ollama qwen4</en-select-option>
+                <en-select-option value="ollama-vision">Ollama Vision</en-select-option>
+                <en-select-option value="ollama-systemone">Ollama System-One</en-select-option>
               </en-select>
             </div>
+
+            ${
+              trackFilter !== 'generation'
+                ? html`
+                  <div class="runner-field">
+                    <en-text-field
+                      id="evals-custom-vision-model"
+                      label="Vision Model Override"
+                      placeholder=${
+                        visionStatus?.capabilities.find((c) => c.installed && c.supportsVision)
+                          ?.modelId ?? 'qwen4:latest'
+                      }
+                      value=${customVisionModelId}
+                      @en-input=${(event: Event) =>
+                        observeLiveDraftInput(event, (val) =>
+                          this.#store.setCustomVisionModelId(val),
+                        )}
+                    ></en-text-field>
+                  </div>
+                `
+                : nothing
+            }
 
             <div class="runner-field">
               <en-number-field
@@ -939,6 +1067,24 @@ export class IdeogramEvalsApp extends LitElement {
         </en-card>
 
         ${
+          trackFilter !== 'generation'
+            ? html`
+              ${renderVisionQueueStrip({
+                queueSnapshot: visionQueueSnapshot,
+                visionStatus,
+                onCancelJob: (jobId) => void this.#store.cancelVisionJob(jobId),
+                onRefresh: () => void this.#store.refreshVisionQueue(),
+              })}
+              ${renderHarvestFixturesBanner({
+                fixturesResponse,
+                matchedBlobCount,
+                onFilesDropped: (files) => void this.#store.attachFixtureFiles(files),
+              })}
+            `
+            : nothing
+        }
+
+        ${
           actionableVerdict
             ? html`
               <en-alert
@@ -999,11 +1145,32 @@ export class IdeogramEvalsApp extends LitElement {
 
               <section aria-label="Reliability charts" class="analytics-grid">
                 <en-card>
-                  <div slot="header"><strong>Strategy Reliability Shootout (pass^${config.targetK} %)</strong></div>
+                  <div slot="header" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <strong>Strategy Shootout (${this.chartMetric === 'passPowK' ? `pass^${config.targetK} %` : this.chartMetric})</strong>
+                    <en-select
+                      id="evals-chart-metric-select"
+                      label="Metric"
+                      value=${this.chartMetric}
+                      @en-change=${(event: Event) =>
+                        observeAcceptedChange(
+                          event,
+                          (host: HTMLElement & { value: string }) => host.value,
+                          (val) => {
+                            this.chartMetric = val as EvalShootoutMetric;
+                          },
+                        )}
+                    >
+                      <en-select-option value="passPowK">pass^${config.targetK} (%)</en-select-option>
+                      <en-select-option value="avgCompositeScore">Composite Score</en-select-option>
+                      <en-select-option value="bboxF1">BBox F1 (%)</en-select-option>
+                      <en-select-option value="sidecarTagF1">Sidecar Tag F1 (%)</en-select-option>
+                      <en-select-option value="cooccurrenceF1">Co-occurrence F1 (%)</en-select-option>
+                    </en-select>
+                  </div>
                   <en-chart
                     id="evals-shootout-chart"
-                    label="Strategy pass^k reliability comparison"
-                    summary="Compares consecutive reliability pass^k percentage across evaluated prompting and ComfyUI strategies."
+                    label="Strategy shootout comparison"
+                    summary="Compares normalized 0-100 evaluation metric scores across evaluated strategies and vision models."
                     .data=${shootoutChartData}
                     .renderer=${renderActionableBarChart}
                   ></en-chart>
@@ -1097,7 +1264,7 @@ export class IdeogramEvalsApp extends LitElement {
                     </thead>
                     <tbody>
                       ${activeSummaries.map((s) => {
-                        const rowKey = `${s.suiteId}::${s.caseId}::${s.strategyId}`;
+                        const rowKey = `${s.suiteId}::${s.caseId}::${s.strategyId}::${s.modelId ?? ''}`;
                         const badgeVariant =
                           s.verdict === 'winner'
                             ? 'success'
@@ -1111,7 +1278,7 @@ export class IdeogramEvalsApp extends LitElement {
                         return html`
                           <tr>
                             <td>
-                              <strong>${s.strategyLabel}</strong>
+                              <strong>${s.modelId ? `${s.strategyLabel} (${s.modelId})` : s.strategyLabel}</strong>
                               <div class="muted">${s.suiteId} · ${s.caseId}</div>
                             </td>
                             <td><code>${s.stimulus}</code></td>
@@ -1210,6 +1377,7 @@ export class IdeogramEvalsApp extends LitElement {
                 `
             }
           </div>
+          ${activeRun ? renderHarvestDiagnosticsTable(activeRun.trials) : nothing}
         </section>
       </main>
 
@@ -1238,6 +1406,12 @@ export class IdeogramEvalsApp extends LitElement {
                           id="evals-open-canvas-pro-btn"
                           variant="secondary"
                           size="small"
+                          ?disabled=${isHarvestTrialDisabled(primaryInspectedTrial)}
+                          title=${
+                            isHarvestTrialDisabled(primaryInspectedTrial)
+                              ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
+                              : 'Open compiled prompt JSON in Canvas Pro'
+                          }
                           @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas-pro')}
                         >
                           Open in Canvas Pro →
@@ -1245,6 +1419,12 @@ export class IdeogramEvalsApp extends LitElement {
                         <en-button
                           variant="ghost"
                           size="small"
+                          ?disabled=${isHarvestTrialDisabled(primaryInspectedTrial)}
+                          title=${
+                            isHarvestTrialDisabled(primaryInspectedTrial)
+                              ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
+                              : 'Open compiled prompt JSON in API Canvas'
+                          }
                           @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas')}
                         >
                           API Canvas →
@@ -1271,6 +1451,7 @@ export class IdeogramEvalsApp extends LitElement {
                         ${t.cacheHit ? ' · Cached' : ''}
                       </p>
                       ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
+                      ${renderHarvestTrialInspectSection(t)}
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`
@@ -1408,6 +1589,12 @@ export class IdeogramEvalsApp extends LitElement {
                         <en-button
                           variant="ghost"
                           size="small"
+                          ?disabled=${isHarvestTrialDisabled(t)}
+                          title=${
+                            isHarvestTrialDisabled(t)
+                              ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
+                              : 'Load compiled prompt JSON into Canvas Pro'
+                          }
                           @click=${() => this.#openTrialInSurface(t, '/canvas-pro')}
                         >
                           Load in Canvas Pro
@@ -1450,6 +1637,17 @@ export class IdeogramEvalsApp extends LitElement {
             <ul>
               <li><strong><code>pass@k</code> (Capability):</strong> Probability that <em>at least 1</em> of <code>k</code> trials succeeds. Useful for exploring creative ceiling.</li>
               <li><strong><code>pass^k</code> (Consistency):</strong> Probability that <em>all k consecutive</em> trials succeed. This is the primary bar for Winners/Losers because production UX must work reliably every time.</li>
+            </ul>
+          </section>
+
+          <section class="guide-section">
+            <h3>Harvest Extraction Metrics &amp; Timings</h3>
+            <ul>
+              <li><strong>OKLab ΔE:</strong> Perceptual mean-minimum distance between predicted and expected color swatches (lower is closer).</li>
+              <li><strong>BBox F1 &amp; Hallucinations:</strong> Greedy best-first IoU matching (<code>&gt;= 0.50</code> matched, <code>&lt; 0.15</code> hallucination penalty).</li>
+              <li><strong>Cold vs. Warm Timing:</strong> Separates model load latency (<code>loadDurationMs</code>) from active token/inference latency (<code>inferenceDurationMs</code>).</li>
+              <li><strong>Bisect Count:</strong> Number of recursive batch splits required when a multi-image comparison returns malformed JSON (floor <code>N = 2</code>, max depth <code>2</code>).</li>
+              <li><strong>Stage 0 Top-K Recall:</strong> Fraction of ground-truth entity cluster pairs surfaced by fast client-side OKLab palette + dHash similarity before invoking a VLM.</li>
             </ul>
           </section>
 
@@ -1642,6 +1840,8 @@ export class IdeogramEvalsApp extends LitElement {
                     )}
                 >
                   <en-select-option value="ollama-qwen4">Ollama qwen4</en-select-option>
+                  <en-select-option value="ollama-vision">Ollama Vision</en-select-option>
+                  <en-select-option value="ollama-systemone">Ollama System-One</en-select-option>
                   <en-select-option value="comfy-magic-prompt">Comfy Magic Prompt LoRA</en-select-option>
                   <en-select-option value="static-json">Static JSON</en-select-option>
                   <en-select-option value="compiler-edit">Compiler / Snapback</en-select-option>

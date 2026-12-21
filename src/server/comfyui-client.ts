@@ -10,6 +10,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { hasValidRasterImageMagicBytes } from '../schema/harvest-types.js';
 import type {
   ComfyUiCapabilityStatus,
   DiffusionBearModelInfo,
@@ -128,29 +129,7 @@ function randomSeed(): number {
  * zero placeholders or corrupt files are caught before ComfyUI's PIL.Image.open fails.
  */
 export function hasValidImageMagicBytes(bytes: Uint8Array): boolean {
-  if (bytes.byteLength < 12) return false;
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
-  // JPEG: FF D8 FF
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
-  // WebP: RIFF....WEBP
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return true;
-  }
-  // GIF: GIF87a / GIF89a
-  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
-  // BMP: BM
-  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
-  return false;
+  return hasValidRasterImageMagicBytes(bytes);
 }
 
 export function extractComfyExecutionError(
@@ -632,6 +611,79 @@ export class ComfyUiClient {
     return { jobId, model: models.diffusionModel, seed, workflow };
   }
 
+  async getQueueStatus(timeoutMs = 800): Promise<{
+    readonly runningCount: number;
+    readonly pendingCount: number;
+    readonly runningPromptIds: readonly string[];
+    readonly pendingPromptIds: readonly string[];
+  }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/queue`, {
+        method: 'GET',
+        headers: this.#authHeaders({ Accept: 'application/json' }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        return { runningCount: 0, pendingCount: 0, runningPromptIds: [], pendingPromptIds: [] };
+      }
+      const data = (await response.json()) as {
+        readonly queue_running?: readonly unknown[];
+        readonly queue_pending?: readonly unknown[];
+      };
+      const extractIds = (rows: readonly unknown[] | undefined): string[] => {
+        if (!Array.isArray(rows)) return [];
+        const ids: string[] = [];
+        for (const row of rows) {
+          if (Array.isArray(row) && typeof row[1] === 'string' && row[1]) {
+            ids.push(row[1]);
+          }
+        }
+        return ids;
+      };
+      const runningPromptIds = extractIds(data.queue_running);
+      const pendingPromptIds = extractIds(data.queue_pending);
+      return {
+        runningCount: runningPromptIds.length,
+        pendingCount: pendingPromptIds.length,
+        runningPromptIds,
+        pendingPromptIds,
+      };
+    } catch {
+      return { runningCount: 0, pendingCount: 0, runningPromptIds: [], pendingPromptIds: [] };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async #cancelPromptAndWait(promptId: string, drainMs = 10_000): Promise<void> {
+    try {
+      const queue = await this.getQueueStatus(1500);
+      if (queue.pendingPromptIds.includes(promptId)) {
+        await this.#fetch(`${this.baseUrl}/queue`, {
+          method: 'POST',
+          headers: this.#authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ delete: [promptId] }),
+        });
+      }
+      if (queue.runningPromptIds.includes(promptId)) {
+        await this.#fetch(`${this.baseUrl}/interrupt`, {
+          method: 'POST',
+          headers: this.#authHeaders({ 'Content-Type': 'application/json' }),
+        });
+        const drainDeadline = Date.now() + drainMs;
+        while (Date.now() < drainDeadline) {
+          const check = await this.getQueueStatus(1000);
+          if (!check.runningPromptIds.includes(promptId)) break;
+          await sleep(250);
+        }
+      }
+    } catch {
+      // Best-effort targeted cancel; worker still proceeds after drain cap.
+    }
+  }
+
   async runMagicPrompt(params: {
     readonly shortPrompt: string;
     readonly width: number;
@@ -639,14 +691,27 @@ export class ComfyUiClient {
     readonly seed?: number;
     readonly referenceImages?: readonly ComfyUiBinaryAttachment[];
     readonly timeoutMs?: number;
+    readonly models?: Partial<ComfyIdeogramModelPair>;
+    readonly signal?: AbortSignal;
   }): Promise<{ readonly caption: string; readonly promptId: string }> {
+    if (params.signal?.aborted) {
+      throw new DOMException('ComfyUI Magic Prompt aborted before start.', 'AbortError');
+    }
+
     const uploadedRefs: string[] = [];
     for (const ref of params.referenceImages ?? []) {
+      if (params.signal?.aborted) {
+        throw new DOMException('ComfyUI Magic Prompt aborted during upload.', 'AbortError');
+      }
       const up = await this.uploadImage(ref);
       uploadedRefs.push(up.name);
     }
 
-    const models = await this.resolveInstalledModelPair();
+    const installed = await this.resolveInstalledModelPair();
+    const models: ComfyIdeogramModelPair = {
+      ...installed,
+      ...(params.models ?? {}),
+    };
     const workflow = buildIdeogramMagicPromptWorkflow({
       shortPrompt: params.shortPrompt,
       width: params.width,
@@ -659,6 +724,11 @@ export class ComfyUiClient {
 
     const deadline = Date.now() + (params.timeoutMs ?? 90_000);
     while (Date.now() < deadline) {
+      if (params.signal?.aborted) {
+        await this.#cancelPromptAndWait(promptId, 10_000);
+        throw new DOMException(`ComfyUI Magic Prompt job ${promptId} cancelled.`, 'AbortError');
+      }
+
       const response = await this.#fetch(
         `${this.baseUrl}/history/${encodeURIComponent(promptId)}`,
         {
@@ -693,6 +763,7 @@ export class ComfyUiClient {
       await sleep(Math.min(800, this.#pollIntervalMs));
     }
 
+    await this.#cancelPromptAndWait(promptId, 10_000);
     throw new ComfyUiApiError('Timed out waiting for ComfyUI Ideogram46MagicPrompt node.', 504);
   }
 

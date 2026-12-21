@@ -22,6 +22,9 @@ playwright/.cache/
 # Hosting / Netlify
 .netlify/
 
+# Local harvest benchmark images (manifests remain tracked in Git)
+evals-fixtures/images/
+
 # Python (local skill helper scripts)
 __pycache__/
 *.py[cod]
