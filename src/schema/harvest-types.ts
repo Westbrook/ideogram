@@ -547,11 +547,15 @@ export const VISION_QUEUE_LIMITS = Object.freeze({
 export const DEFAULT_EXTRACTION_PROMPT = [
   'Analyze the provided image and return strictly JSON matching the provided schema.',
   'Emit `caption` as a valid Ideogram 4.6 Dev text-to-image caption with sequential keys:',
-  '1) high_level_description, 2) style_description (mutually exclusive photo OR art_style, color_palette <= 16 hex strings),',
+  '1) high_level_description, 2) style_description (mutually exclusive photo OR art_style, color_palette <= 16 uppercase #RRGGBB hex strings),',
   '3) compositional_deconstruction (required background string + elements[] where each item uses type "obj" or "text",',
-  'bbox [y_min, x_min, y_max, x_max] in 0..1000 space, desc, mandatory verbatim text when type is "text",',
-  'and optional color_palette <= 5 hex strings). Never emit typography or style/background inside caption.elements[].',
+  'tight bbox [y_min, x_min, y_max, x_max] integer coordinates in 0..1000 space, concise desc,',
+  'mandatory verbatim text when type is "text" (omit text when type is "obj"),',
+  'and optional color_palette <= 5 uppercase #RRGGBB hex strings).',
+  'Do not box full-frame backgrounds or spanning surfaces (sky, wall, floor, water, room > 55% of image area) as "obj" elements.',
+  'Never emit typography or style/background inside caption.elements[].',
   'Place element-level style/background cues and 6 world-building fields (characters, costumes, locations, timeOfDay, season, composition) in `sidecar`.',
+  'Use concise canonical lowercase phrases in `sidecar` tags and set timeOfDay, season, or composition to null if genuinely ambiguous.',
 ].join(' ');
 
 export const DEFAULT_COMPARE_PROMPT = [

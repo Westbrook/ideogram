@@ -146,7 +146,18 @@ const EXTRACTION_FORMAT_SCHEMA = {
       required: ['high_level_description', 'compositional_deconstruction'],
       properties: {
         high_level_description: { type: 'string' },
-        style_description: { type: 'object' },
+        style_description: {
+          type: 'object',
+          properties: {
+            photo: { type: 'string' },
+            art_style: { type: 'string' },
+            color_palette: {
+              type: 'array',
+              items: { type: 'string' },
+              maxItems: 16,
+            },
+          },
+        },
         compositional_deconstruction: {
           type: 'object',
           required: ['background', 'elements'],
@@ -156,12 +167,12 @@ const EXTRACTION_FORMAT_SCHEMA = {
               type: 'array',
               items: {
                 type: 'object',
-                required: ['type', 'desc'],
+                required: ['type', 'bbox', 'desc'],
                 properties: {
                   type: { type: 'string', enum: ['obj', 'text'] },
                   bbox: {
                     type: 'array',
-                    items: { type: 'number' },
+                    items: { type: 'integer', minimum: 0, maximum: 1000 },
                     minItems: 4,
                     maxItems: 4,
                   },
@@ -197,18 +208,39 @@ const EXTRACTION_FORMAT_SCHEMA = {
             type: 'object',
             required: ['elementIndex'],
             properties: {
-              elementIndex: { type: 'number' },
+              elementIndex: { type: 'integer', minimum: 0 },
               style: { type: 'string' },
               background: { type: 'string' },
             },
           },
         },
-        characters: { type: 'array', items: { type: 'string' } },
-        costumes: { type: 'array', items: { type: 'string' } },
-        locations: { type: 'array', items: { type: 'string' } },
-        timeOfDay: { type: ['string', 'null'] },
-        season: { type: ['string', 'null'] },
-        composition: { type: ['string', 'null'] },
+        characters: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Concise canonical lowercase character noun phrases.',
+        },
+        costumes: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Concise canonical lowercase garment or accessory phrases.',
+        },
+        locations: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Concise canonical lowercase setting or location phrases.',
+        },
+        timeOfDay: {
+          type: ['string', 'null'],
+          description: 'Single lowercase time-of-day label, or null if ambiguous.',
+        },
+        season: {
+          type: ['string', 'null'],
+          description: 'Single lowercase season label, or null if ambiguous.',
+        },
+        composition: {
+          type: ['string', 'null'],
+          description: 'Concise lowercase framing and subject placement, or null if ambiguous.',
+        },
       },
     },
   },
