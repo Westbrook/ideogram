@@ -1184,7 +1184,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             images: [base64],
             questions: {
               present: {
-                type: 'boolean',
+                type: 'noul',
                 instructions: `Determine whether the ${item.kind} "${item.queryLabel}" is visible in this image.`,
                 criteria: {
                   true: `The ${item.kind} "${item.queryLabel}" clearly appears in the image.`,
@@ -1345,7 +1345,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             },
             questions: {
               equivalent: {
-                type: 'boolean',
+                type: 'noul',
                 instructions: `Determine whether the predicted ${pair.field} tag "${pair.predicted}" describes essentially the same concept or visual item as the ground-truth tag "${pair.groundTruth}".`,
                 criteria: {
                   true: `Both tags refer to the same ${pair.field} concept, even with different wording or detail.`,

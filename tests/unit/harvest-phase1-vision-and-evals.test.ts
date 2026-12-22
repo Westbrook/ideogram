@@ -717,7 +717,7 @@ describe('LocalVisionExtractor', () => {
       return new Response(
         JSON.stringify({
           model: 'd1-omni:2b',
-          answers: { equivalent: { boolean: true, confidence: 0.91 } },
+          answers: { equivalent: { type: 'noul', noul: 0.91 } },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
@@ -735,7 +735,10 @@ describe('LocalVisionExtractor', () => {
       predicted_tag: 'dark rain-speckled jacket',
       ground_truth_tag: 'dark hooded rain jacket',
     });
-    expect(capturedBodies[0]?.questions).toBeDefined();
+    const sentQuestions = capturedBodies[0]?.questions as
+      | { readonly equivalent?: { readonly type?: string } }
+      | undefined;
+    expect(sentQuestions?.equivalent?.type).toBe('noul');
     expect(res.outcomes).toHaveLength(1);
     expect(res.outcomes[0]?.equivalent).toBe(true);
     expect(res.outcomes[0]?.confidence).toBe(0.91);
