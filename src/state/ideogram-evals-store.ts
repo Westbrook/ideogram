@@ -327,6 +327,19 @@ export class IdeogramEvalsStore {
     this.#fixturesResponse.set(response);
   }
 
+  async refreshFixtures(): Promise<HarvestFixturesApiResponse | null> {
+    if (typeof fetch === 'undefined') return this.#fixturesResponse.get();
+    try {
+      const res = await fetch('/api/evals/harvest-fixtures', { cache: 'no-store' });
+      if (!res.ok) return this.#fixturesResponse.get();
+      const data = (await res.json()) as HarvestFixturesApiResponse;
+      this.#fixturesResponse.set(data);
+      return data;
+    } catch {
+      return this.#fixturesResponse.get();
+    }
+  }
+
   setCustomVisionModelId(modelId: string): void {
     this.#customVisionModelId.set(modelId);
   }
@@ -890,13 +903,14 @@ export class IdeogramEvalsStore {
         startedAtMs: Date.now(),
       });
       this.#selectedRunId.set(runId);
+      const latestFixtures = await this.refreshFixtures();
       const finalRun = await runHarvestExtractionSuite({
         runId,
         suites: filteredHarvestSuites,
         allSuites: this.#suites.get(),
         config: cfg,
         baselines: this.#baselines.get(),
-        fixtures: this.#fixturesResponse.get()?.fixtures ?? [],
+        fixtures: latestFixtures?.fixtures ?? this.#fixturesResponse.get()?.fixtures ?? [],
         droppedBlobsByHash: this.#droppedBlobsByHash,
         promptOverrides: this.#promptOverrides.get(),
         customModelId: this.#customVisionModelId.get() || undefined,

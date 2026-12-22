@@ -63,6 +63,7 @@ export class HarvestFixturesStorage {
       return [];
     }
 
+    const seenIds = new Map<string, string>();
     for (const file of files) {
       try {
         const raw = await readFile(join(this.manifestsDir, file), 'utf8');
@@ -70,6 +71,14 @@ export class HarvestFixturesStorage {
         if (parsed?.manifestVersion === 1 && Array.isArray(parsed.fixtures)) {
           for (const item of parsed.fixtures) {
             if (item && typeof item.fixtureId === 'string' && typeof item.filename === 'string') {
+              const prevFile = seenIds.get(item.fixtureId);
+              if (prevFile) {
+                console.warn(
+                  `[harvest-fixtures] Duplicate fixtureId "${item.fixtureId}" in "${file}" (already loaded from "${prevFile}").`,
+                );
+              } else {
+                seenIds.set(item.fixtureId, file);
+              }
               entries.push(item);
             }
           }
