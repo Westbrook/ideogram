@@ -437,6 +437,45 @@ export class IdeogramEvalsApp extends LitElement {
       overflow-x: auto;
       max-block-size: 14rem;
     }
+
+    a.canvas-link-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      min-block-size: 1.9rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      color: var(--en-color-text, currentColor);
+      border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.24));
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.08));
+      cursor: pointer;
+    }
+
+    a.canvas-link-btn--ghost {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    a.canvas-link-btn:hover:not([aria-disabled='true']) {
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.14));
+      border-color: var(--en-color-line, oklch(0.5 0 0 / 0.36));
+    }
+
+    a.canvas-link-btn:focus-visible {
+      outline: 2px solid var(--en-color-accent, #60a5fa);
+      outline-offset: 2px;
+    }
+
+    a.canvas-link-btn[aria-disabled='true'] {
+      opacity: 0.45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
   `;
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
@@ -504,17 +543,37 @@ export class IdeogramEvalsApp extends LitElement {
     URL.revokeObjectURL(url);
   }
 
-  #openTrialInSurface(trial: EvalTrialRecord, target: '/canvas-pro' | '/canvas'): void {
+  #prepareTrialCanvasSession(trial: EvalTrialRecord): void {
     if (typeof window === 'undefined') return;
     try {
       const fd = new FormData();
       fd.set('prompt_json', trial.compiledPrompt);
       const parsed = parseIdeogramFormData(fd);
+      const fixtureId = trial.harvestAudit?.fixtureId;
+      const fixture = fixtureId
+        ? this.#store.snapshot
+            .get()
+            .fixturesResponse?.fixtures.find((f) => f.fixtureId === fixtureId)
+        : undefined;
+      const hasDims = fixture && fixture.normalizedWidth > 0 && fixture.normalizedHeight > 0;
+      const draft = {
+        ...parsed.draft,
+        generation: {
+          ...parsed.draft.generation,
+          ...(hasDims
+            ? {
+                width: String(fixture.normalizedWidth),
+                height: String(fixture.normalizedHeight),
+              }
+            : {}),
+          ...(Number.isFinite(trial.seed) ? { seed: String(trial.seed) } : {}),
+        },
+      };
       saveActiveCanvasSession({
         version: 1,
         savedAt: new Date().toISOString(),
         presetId: 'custom',
-        draft: parsed.draft,
+        draft,
         activeFrameId: null,
         activeSavedPromptId: null,
         selectionKind: 'scene',
@@ -525,10 +584,17 @@ export class IdeogramEvalsApp extends LitElement {
         referenceAssets: [],
         abstractMeta: undefined,
       });
-      window.location.assign(target);
     } catch {
-      window.location.assign(target);
+      // Fall through to native navigation
     }
+  }
+
+  #handleTrialSurfaceLinkClick(event: MouseEvent, trial: EvalTrialRecord, disabled: boolean): void {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
+    this.#prepareTrialCanvasSession(trial);
   }
 
   #buildShootoutChartData(
@@ -934,6 +1000,21 @@ export class IdeogramEvalsApp extends LitElement {
                           this.#store.setCustomVisionModelId(val),
                         )}
                     ></en-text-field>
+                  </div>
+                  <div class="runner-field" style="justify-content:flex-end;">
+                    <en-switch
+                      id="evals-include-magic-prompt-probe"
+                      label="Include MagicPrompt Probe (opt-in)"
+                      ?checked=${Boolean(config.includeMagicPromptProbe)}
+                      @en-change=${(event: Event) => {
+                        const target = event.currentTarget as
+                          | (HTMLElement & { checked?: boolean })
+                          | null;
+                        if (target && typeof target.checked === 'boolean') {
+                          this.#store.updateConfig({ includeMagicPromptProbe: target.checked });
+                        }
+                      }}
+                    ></en-switch>
                   </div>
                 `
                 : nothing
@@ -1425,33 +1506,61 @@ export class IdeogramEvalsApp extends LitElement {
                   ${
                     primaryInspectedTrial
                       ? html`
-                        <en-button
+                        <a
                           id="evals-open-canvas-pro-btn"
-                          variant="secondary"
-                          size="small"
-                          ?disabled=${isHarvestTrialDisabled(primaryInspectedTrial)}
+                          class="canvas-link-btn"
+                          href=${isHarvestTrialDisabled(primaryInspectedTrial) ? '' : '/canvas-pro'}
+                          aria-disabled=${isHarvestTrialDisabled(primaryInspectedTrial) ? 'true' : 'false'}
+                          tabindex=${isHarvestTrialDisabled(primaryInspectedTrial) ? '-1' : '0'}
                           title=${
                             isHarvestTrialDisabled(primaryInspectedTrial)
                               ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
-                              : 'Open compiled prompt JSON in Canvas Pro'
+                              : 'Open compiled prompt JSON in Canvas Pro (Command-Click for new tab)'
                           }
-                          @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas-pro')}
+                          @click=${(event: MouseEvent) =>
+                            this.#handleTrialSurfaceLinkClick(
+                              event,
+                              primaryInspectedTrial,
+                              isHarvestTrialDisabled(primaryInspectedTrial),
+                            )}
+                          @auxclick=${(event: MouseEvent) => {
+                            if (
+                              event.button === 1 &&
+                              !isHarvestTrialDisabled(primaryInspectedTrial)
+                            ) {
+                              this.#prepareTrialCanvasSession(primaryInspectedTrial);
+                            }
+                          }}
                         >
                           Open in Canvas Pro →
-                        </en-button>
-                        <en-button
-                          variant="ghost"
-                          size="small"
-                          ?disabled=${isHarvestTrialDisabled(primaryInspectedTrial)}
+                        </a>
+                        <a
+                          class="canvas-link-btn canvas-link-btn--ghost"
+                          href=${isHarvestTrialDisabled(primaryInspectedTrial) ? '' : '/canvas'}
+                          aria-disabled=${isHarvestTrialDisabled(primaryInspectedTrial) ? 'true' : 'false'}
+                          tabindex=${isHarvestTrialDisabled(primaryInspectedTrial) ? '-1' : '0'}
                           title=${
                             isHarvestTrialDisabled(primaryInspectedTrial)
                               ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
-                              : 'Open compiled prompt JSON in API Canvas'
+                              : 'Open compiled prompt JSON in API Canvas (Command-Click for new tab)'
                           }
-                          @click=${() => this.#openTrialInSurface(primaryInspectedTrial, '/canvas')}
+                          @click=${(event: MouseEvent) =>
+                            this.#handleTrialSurfaceLinkClick(
+                              event,
+                              primaryInspectedTrial,
+                              isHarvestTrialDisabled(primaryInspectedTrial),
+                            )}
+                          @auxclick=${(event: MouseEvent) => {
+                            if (
+                              event.button === 1 &&
+                              !isHarvestTrialDisabled(primaryInspectedTrial)
+                            ) {
+                              this.#prepareTrialCanvasSession(primaryInspectedTrial);
+                            }
+                          }}
                         >
                           API Canvas →
-                        </en-button>
+                        </a>
                       `
                       : nothing
                   }
@@ -1627,19 +1736,26 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           Mark Fail
                         </en-button>
-                        <en-button
-                          variant="ghost"
-                          size="small"
-                          ?disabled=${isHarvestTrialDisabled(t)}
+                        <a
+                          class="canvas-link-btn canvas-link-btn--ghost"
+                          href=${isHarvestTrialDisabled(t) ? '' : '/canvas-pro'}
+                          aria-disabled=${isHarvestTrialDisabled(t) ? 'true' : 'false'}
+                          tabindex=${isHarvestTrialDisabled(t) ? '-1' : '0'}
                           title=${
                             isHarvestTrialDisabled(t)
                               ? 'Only t2i-caption extraction outputs with compiled prompt JSON can open in Canvas.'
-                              : 'Load compiled prompt JSON into Canvas Pro'
+                              : 'Load compiled prompt JSON into Canvas Pro (Command-Click for new tab)'
                           }
-                          @click=${() => this.#openTrialInSurface(t, '/canvas-pro')}
+                          @click=${(event: MouseEvent) =>
+                            this.#handleTrialSurfaceLinkClick(event, t, isHarvestTrialDisabled(t))}
+                          @auxclick=${(event: MouseEvent) => {
+                            if (event.button === 1 && !isHarvestTrialDisabled(t)) {
+                              this.#prepareTrialCanvasSession(t);
+                            }
+                          }}
                         >
                           Load in Canvas Pro
-                        </en-button>
+                        </a>
                         ${
                           activeRun?.trackKind === 'harvest-extraction' &&
                           (

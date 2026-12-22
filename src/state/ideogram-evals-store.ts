@@ -950,6 +950,13 @@ export class IdeogramEvalsStore {
     this.#statusMessage.set(`Pinned baseline for "${suiteId}" in session memory.`);
   }
 
+  #shouldIncludeStrategy(strategy: EvalStrategySpec): boolean {
+    if (!strategy.optIn) return true;
+    const cfg = this.#config.get();
+    if (cfg.includeMagicPromptProbe) return true;
+    return this.#stimulusFilter.get() === strategy.stimulus;
+  }
+
   #buildWorkQueue(): ScheduledTrialWork[] {
     const cfg = this.#config.get();
     const cases = this.filteredCases.get();
@@ -967,6 +974,7 @@ export class IdeogramEvalsStore {
           const suite = suitesById.get(evalCase.suiteId);
           if (!suite) continue;
           for (const strategy of evalCase.strategies) {
+            if (!this.#shouldIncludeStrategy(strategy)) continue;
             queue.push({ suite, evalCase, strategy, trialIndex: tIdx, seed: pickSeed(tIdx) });
           }
         }
@@ -978,6 +986,7 @@ export class IdeogramEvalsStore {
         const suite = suitesById.get(evalCase.suiteId);
         if (!suite) continue;
         for (const strategy of evalCase.strategies) {
+          if (!this.#shouldIncludeStrategy(strategy)) continue;
           const bucket =
             strategy.stimulus === 'ollama-qwen4' || strategy.stimulus === 'comfy-magic-prompt'
               ? llmWork
@@ -993,6 +1002,7 @@ export class IdeogramEvalsStore {
         const suite = suitesById.get(evalCase.suiteId);
         if (!suite) continue;
         for (const strategy of evalCase.strategies) {
+          if (!this.#shouldIncludeStrategy(strategy)) continue;
           for (let tIdx = 0; tIdx < cfg.trialsN; tIdx += 1) {
             queue.push({ suite, evalCase, strategy, trialIndex: tIdx, seed: pickSeed(tIdx) });
           }
@@ -1046,7 +1056,13 @@ export class IdeogramEvalsStore {
       );
       const filteredHarvestSuites = harvestSuites.map((s) => ({
         ...s,
-        cases: s.cases.filter((c) => caseIds.has(c.id)),
+        cases: s.cases
+          .filter((c) => caseIds.has(c.id))
+          .map((c) => ({
+            ...c,
+            strategies: c.strategies.filter((st) => this.#shouldIncludeStrategy(st)),
+          }))
+          .filter((c) => c.strategies.length > 0),
       }));
       this.#runnerProgress.set({
         phase: 'running',

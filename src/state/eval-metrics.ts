@@ -40,6 +40,7 @@ export interface EvalRunConfig {
   readonly seedPolicy: EvalSeedPolicy;
   readonly batchMode: EvalBatchMode;
   readonly megapixelTier: MegapixelTier;
+  readonly includeMagicPromptProbe?: boolean;
   readonly criteria?: EvalSuccessCriteria;
 }
 
@@ -76,6 +77,7 @@ export interface EvalStrategySpec {
   readonly usesBBoxMask?: boolean;
   readonly usesReferenceMultiLatent?: boolean;
   readonly usesMagicPromptLora?: boolean;
+  readonly optIn?: boolean;
   readonly targetElementCount?: number;
   readonly samplePromptJson?: string;
 }
@@ -1046,10 +1048,12 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
         {
           id: 'comfy-magic-prompt-probe',
           label: 'ComfyUI MagicPrompt Probe',
-          description: 'Ideogram46MagicPrompt reference-image output classification probe.',
+          description:
+            'Opt-in Ideogram46MagicPrompt reference-image output classification probe (excluded from default runs).',
           stimulus: 'comfy-magic-prompt' as const,
           modelId: 'Ideogram46MagicPrompt',
           usesMagicPromptLora: true,
+          optIn: true,
         },
       ],
     })),
