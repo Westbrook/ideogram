@@ -437,6 +437,7 @@ export async function runHarvestExtractionSuite(params: {
   readonly droppedBlobsByHash: ReadonlyMap<string, Blob>;
   readonly promptOverrides: Readonly<Record<string, string>>;
   readonly customModelId?: string;
+  readonly skipPersist?: boolean;
   readonly callbacks: HarvestRunCallbacks;
 }): Promise<EvalRunRecord> {
   const { runId, suites, allSuites, config, baselines, fixtures, callbacks } = params;
@@ -466,7 +467,7 @@ export async function runHarvestExtractionSuite(params: {
     return run;
   };
 
-  saveActiveRunId(runId);
+  if (!params.skipPersist) saveActiveRunId(runId);
   updateRun('running');
 
   // Gather and run Stage 0 once per needed fixture blob
@@ -803,9 +804,13 @@ export async function runHarvestExtractionSuite(params: {
           trials.push(scoredTrial);
           remaining.delete(jobId);
           const updated = updateRun(remaining.size > 0 ? 'running' : 'completed');
-          const persisted = await persistRunIncrementally(updated);
-          if (persisted) {
+          if (params.skipPersist) {
             await acknowledgeVisionJobs([jobId]);
+          } else {
+            const persisted = await persistRunIncrementally(updated);
+            if (persisted) {
+              await acknowledgeVisionJobs([jobId]);
+            }
           }
         }
       } catch {
@@ -825,9 +830,9 @@ export async function runHarvestExtractionSuite(params: {
     if (remaining.size > 0) await sleep(650);
   }
 
-  saveActiveRunId(null);
+  if (!params.skipPersist) saveActiveRunId(null);
   const finalRun = updateRun('completed');
-  await persistRunIncrementally(finalRun);
+  if (!params.skipPersist) await persistRunIncrementally(finalRun);
   callbacks.onStatusMessage(`Harvest extraction run finished (${trials.length} trial(s)).`);
   return finalRun;
 }

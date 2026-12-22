@@ -902,9 +902,24 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         };
       } catch (err) {
         if (isAbortError(err)) throw err;
+        const message = err instanceof Error ? err.message : String(err);
+        const status =
+          typeof err === 'object' && err !== null && 'statusCode' in err
+            ? (err as { readonly statusCode?: unknown }).statusCode
+            : undefined;
+        let code: VisionExtractionErrorCode = 'model_unreachable';
+        if (status === 504 || /timed out/i.test(message)) {
+          code = 'timeout';
+        } else if (/JSONDecodeError|invalid json|malformed/i.test(message)) {
+          code = 'malformed_json';
+        } else if (
+          /KeyError:|instruction_caption|succeeded without text output|failed\s+[—-]/i.test(message)
+        ) {
+          code = 'schema_invalid';
+        }
         throw new VisionExtractionError(
-          'model_unreachable',
-          `ComfyUI Ideogram46MagicPrompt failed: ${err instanceof Error ? err.message : String(err)}`,
+          code,
+          `ComfyUI Ideogram46MagicPrompt failed: ${message}`,
           'comfyui-magic-prompt',
           req.modelId,
         );

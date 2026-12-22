@@ -637,6 +637,53 @@ describe('LocalVisionExtractor', () => {
     expect(firstCallArg?.timeoutMs).toBeUndefined();
     expect(obs.outputKind).toBe('instruction-caption');
   });
+
+  it('classifies MagicPrompt node output errors as schema_invalid/malformed_json/timeout instead of model_unreachable', async () => {
+    const cases: Array<{ readonly err: Error; readonly expectedCode: string }> = [
+      {
+        err: new Error(
+          "ComfyUI Ideogram46MagicPrompt (#7) failed — KeyError: 'instruction_caption'",
+        ),
+        expectedCode: 'schema_invalid',
+      },
+      {
+        err: new Error(
+          'ComfyUI Ideogram46MagicPrompt (#7) failed — JSONDecodeError: Expecting value',
+        ),
+        expectedCode: 'malformed_json',
+      },
+      {
+        err: new Error('Timed out waiting for ComfyUI Ideogram46MagicPrompt node.'),
+        expectedCode: 'timeout',
+      },
+    ];
+
+    for (const tc of cases) {
+      const extractor = new LocalVisionExtractor({
+        ollamaBaseUrl: 'http://127.0.0.1:11434',
+        comfyClient: {
+          runMagicPrompt: vi.fn(async () => {
+            throw tc.err;
+          }),
+        } as unknown as NonNullable<
+          ConstructorParameters<typeof LocalVisionExtractor>[0]
+        >['comfyClient'],
+      });
+
+      await expect(
+        extractor.extractSingle({
+          provider: 'comfyui-magic-prompt',
+          modelId: 'Ideogram46MagicPrompt',
+          promptVersion: 'p1-v1',
+          contentHash: 'deadbeef12345678',
+          imageBytes: TINY_PNG,
+          mimeType: 'image/png',
+          width: 1024,
+          height: 768,
+        }),
+      ).rejects.toMatchObject({ code: tc.expectedCode });
+    }
+  });
 });
 
 describe('VisionQueueManager', () => {

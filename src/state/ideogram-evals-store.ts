@@ -108,6 +108,7 @@ export interface IdeogramEvalsSnapshot {
   readonly runnerProgress: EvalRunnerProgress;
   readonly inspectedKey: string | null;
   readonly generatingTrialId: string | null;
+  readonly retryingTrialId: string | null;
   readonly statusMessage: string | null;
 }
 
@@ -181,6 +182,7 @@ export class IdeogramEvalsStore {
   });
   readonly #inspectedKey = new Signal.State<string | null>(null);
   readonly #generatingTrialId = new Signal.State<string | null>(null);
+  readonly #retryingTrialId = new Signal.State<string | null>(null);
   readonly #statusMessage = new Signal.State<string | null>(null);
 
   readonly #trialCache = new Map<string, EvalTrialRecord>();
@@ -272,6 +274,7 @@ export class IdeogramEvalsStore {
       runnerProgress: this.#runnerProgress.get(),
       inspectedKey: this.#inspectedKey.get(),
       generatingTrialId: this.#generatingTrialId.get(),
+      retryingTrialId: this.#retryingTrialId.get(),
       statusMessage: this.#statusMessage.get(),
     }));
   }
@@ -663,6 +666,109 @@ export class IdeogramEvalsStore {
     };
     this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
     void this.#persistRunToServer(nextRun);
+  }
+
+  /**
+   * Manually re-runs a single harvest extraction trial in-place inside the active run,
+   * recomputes summaries, and persists the updated run without creating a separate run folder.
+   */
+  async retryHarvestTrial(trialId: string): Promise<EvalTrialRecord | null> {
+    const active = this.activeRun.get();
+    if (!active || active.trackKind !== 'harvest-extraction' || this.#retryingTrialId.get()) {
+      return null;
+    }
+    const trialIdx = active.trials.findIndex((t) => t.id === trialId);
+    const trial = trialIdx >= 0 ? active.trials[trialIdx] : undefined;
+    if (!trial) return null;
+
+    const suite = this.#suites.get().find((s) => s.id === trial.suiteId);
+    const evalCase = suite?.cases.find((c) => c.id === trial.caseId);
+    const baseStrategy = evalCase?.strategies.find((st) => st.id === trial.strategyId);
+    if (!suite || !evalCase || !baseStrategy) {
+      this.#statusMessage.set(
+        `Cannot retry Trial #${trial.trialIndex + 1}: suite/case/strategy definition not found.`,
+      );
+      return null;
+    }
+
+    const retryStrategy: EvalStrategySpec = trial.modelId
+      ? { ...baseStrategy, modelId: trial.modelId }
+      : baseStrategy;
+    const singleSuite: EvalSuiteSpec = {
+      ...suite,
+      cases: [{ ...evalCase, strategies: [retryStrategy] }],
+    };
+
+    this.#retryingTrialId.set(trialId);
+    this.#statusMessage.set(
+      `Retrying Trial #${trial.trialIndex + 1} (${trial.modelId ?? trial.strategyId})…`,
+    );
+
+    try {
+      const latestFixtures = await this.refreshFixtures();
+      const retryRun = await runHarvestExtractionSuite({
+        runId: `${active.runId}_retry`,
+        suites: [singleSuite],
+        allSuites: this.#suites.get(),
+        config: { ...active.config, trialsN: 1, targetK: 1 },
+        baselines: this.#baselines.get(),
+        fixtures: latestFixtures?.fixtures ?? this.#fixturesResponse.get()?.fixtures ?? [],
+        droppedBlobsByHash: this.#droppedBlobsByHash,
+        promptOverrides: this.#promptOverrides.get(),
+        customModelId: trial.modelId ?? (this.#customVisionModelId.get() || undefined),
+        skipPersist: true,
+        callbacks: {
+          onQueueSnapshot: (snap) => this.#visionQueueSnapshot.set(snap),
+          onRunUpdated: () => {},
+          onProgress: (info) => {
+            this.#statusMessage.set(
+              `Retrying Trial #${trial.trialIndex + 1}: ${info.stageLabel} (${info.currentLabel})`,
+            );
+          },
+          onStatusMessage: () => {},
+        },
+      });
+
+      const fresh = retryRun.trials[0];
+      if (!fresh) {
+        this.#statusMessage.set(`Retry produced no result for Trial #${trial.trialIndex + 1}.`);
+        return null;
+      }
+
+      const replacement: EvalTrialRecord = {
+        ...fresh,
+        id: trial.id,
+        runId: trial.runId,
+        trialIndex: trial.trialIndex,
+        seed: trial.seed,
+      };
+      const updatedTrials = active.trials.map((t, idx) => (idx === trialIdx ? replacement : t));
+      const updatedSummaries = summarizeEvalTrials(
+        updatedTrials,
+        active.config.targetK,
+        this.#suites.get(),
+        this.#baselines.get(),
+      );
+      const nextRun: EvalRunRecord = {
+        ...active,
+        completedAt: new Date().toISOString(),
+        trials: updatedTrials,
+        summaries: updatedSummaries,
+      };
+      this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
+      await this.#persistRunToServer(nextRun);
+      this.#statusMessage.set(
+        `Retried Trial #${trial.trialIndex + 1} (${replacement.status} · ${replacement.compositeScore}/100).`,
+      );
+      return replacement;
+    } catch (err) {
+      this.#statusMessage.set(
+        `Retry failed for Trial #${trial.trialIndex + 1}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    } finally {
+      this.#retryingTrialId.set(null);
+    }
   }
 
   /**

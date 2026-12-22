@@ -676,6 +676,7 @@ export class IdeogramEvalsApp extends LitElement {
       runnerProgress,
       inspectedKey,
       generatingTrialId,
+      retryingTrialId,
       statusMessage,
     } = snap;
 
@@ -1620,6 +1621,28 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           Load in Canvas Pro
                         </en-button>
+                        ${
+                          activeRun?.trackKind === 'harvest-extraction' &&
+                          (
+                            t.status === 'error' ||
+                              t.status === 'failed' ||
+                              t.status === 'cancelled'
+                          )
+                            ? html`
+                              <en-button
+                                data-testid="evals-retry-trial-btn"
+                                variant="secondary"
+                                size="small"
+                                ?loading=${retryingTrialId === t.id}
+                                ?disabled=${Boolean(retryingTrialId) && retryingTrialId !== t.id}
+                                title="Manually re-run this single harvest trial in-place and persist the updated run"
+                                @click=${() => void this.#store.retryHarvestTrial(t.id)}
+                              >
+                                Retry Trial
+                              </en-button>
+                            `
+                            : nothing
+                        }
                       </div>
                     </div>
                   `;
