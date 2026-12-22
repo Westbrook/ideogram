@@ -1,0 +1,151 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-03__comfy-magic-prompt-probe__Ideogram46MagicPrompt__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-03",
+  "strategyId": "comfy-magic-prompt-probe",
+  "modelId": "Ideogram46MagicPrompt",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "comfy-magic-prompt",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1079,
+  "estimatedTokens": 318,
+  "durationMs": 110720,
+  "llmDurationMs": 110720,
+  "llmProvider": "comfyui-magic-prompt",
+  "llmSummary": "instruction-caption · 0 box(es)",
+  "cacheHit": false,
+  "compositeScore": 11.76,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 10,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=instruction-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.00, meanIoU=0.00, hallucinations=0, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 0,
+      "max": 15,
+      "passed": false,
+      "reason": "No T2I palette emitted."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 0,
+      "max": 20,
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.00 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Preserve the woman in the dark floral t-shirt seated at the wooden desk from image 1.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"The woman from image 1 with shoulder-length dark brown hair, wearing a dark navy blue short-sleeved t-shirt with a white and light blue daisy floral collar pattern, seated in the center of the frame.\"},{\"type\":\"background_reference\",\"desc\":\"The warm wood-paneled wall on the left and the wooden bookshelf filled with books and stacked items on the right from image 1.\"},{\"type\":\"object_reference:object_same\",\"desc\":\"The wooden desk in the foreground with a dark notebook and stationery items from image 1.\"}],\"style_change_instructions\":[],\"style_that_stay_the_same\":[{\"type\":\"style_reference\",\"desc\":\"The cinematic photographic style with warm indoor ambient lighting and shallow depth of field from image 1.\"},{\"type\":\"color_palette\",\"desc\":\"The warm wood tones, dark navy blue, and muted neutral palette from image 1.\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-03/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-03",
+    "batchSize": 1,
+    "outputKind": "instruction-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": null,
+    "inferenceDurationMs": 110720,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          46,
+          208,
+          1000,
+          753
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant wearing a short-sleeve navy top with blue and white embroidered daisies",
+        "colorPalette": [
+          "#090E10",
+          "#101C22",
+          "#497184",
+          "#635A51",
+          "#888078"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedPalette": [],
+    "groundTruthPalette": [
+      "#0E1212",
+      "#101C22",
+      "#43321B",
+      "#655C4F",
+      "#497184",
+      "#9E958E"
+    ],
+    "predictedSidecar": {
+      "characters": [],
+      "costumes": [],
+      "locations": [],
+      "timeOfDay": null,
+      "season": null,
+      "composition": null
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "patricia moyer"
+      ],
+      "costumes": [
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "wood-paneled study"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "centered medium close-up portrait"
+    },
+    "semanticSidecarTagF1": 0,
+    "sidecarSemanticMatches": [],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:46:35.486Z"
+}

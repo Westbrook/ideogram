@@ -1,0 +1,191 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-06__comfy-magic-prompt-probe__Ideogram46MagicPrompt__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-06",
+  "strategyId": "comfy-magic-prompt-probe",
+  "modelId": "Ideogram46MagicPrompt",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "comfy-magic-prompt",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1553,
+  "estimatedTokens": 457,
+  "durationMs": 151781,
+  "llmDurationMs": 151781,
+  "llmProvider": "comfyui-magic-prompt",
+  "llmSummary": "instruction-caption · 0 box(es)",
+  "cacheHit": false,
+  "compositeScore": 11.76,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 10,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=instruction-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.00, meanIoU=0.00, hallucinations=0, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 0,
+      "max": 15,
+      "passed": false,
+      "reason": "No T2I palette emitted."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 0,
+      "max": 20,
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.00 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"The scene from image 1 with the woman seated at the left end of the wooden table shown from a straight-on eye-level viewpoint.\",\"content_change_instructions\":[{\"type\":\"perspective_shift\",\"desc\":\"Shift the camera viewpoint from the high-angle three-quarter perspective in image 1 to a direct eye-level shot facing the wooden table, centering the woman from image 1 seated on the left side of the frame.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"The woman from image 1 seated on the left, wearing a dark jacket and plaid skirt, looking toward the center.\"},{\"type\":\"character_reference:character_same\",\"desc\":\"The bearded man from image 1 standing in the center, wearing a grey and black plaid button-up flannel shirt.\"},{\"type\":\"character_reference:character_same\",\"desc\":\"The man from image 1 standing on the right, wearing a dark grey crewneck t-shirt.\"},{\"type\":\"object_reference:object_same\",\"desc\":\"The rustic wooden table with scattered tools, a red mug, and illuminated documents from image 1.\"},{\"type\":\"background_reference\",\"desc\":\"The dimly lit wooden log cabin interior with wall sconces, hanging chandelier, and warm ambient light from image 1.\"}],\"style_change_instructions\":[],\"style_that_stay_the_same\":[{\"type\":\"style_reference\",\"desc\":\"The cinematic, low-key lighting with warm candlelight glow and deep shadows from image 1.\"},{\"type\":\"color_palette\",\"desc\":\"The dark, warm brown and amber color palette with muted shadows from image 1.\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-06/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-06",
+    "batchSize": 1,
+    "outputKind": "instruction-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": null,
+    "inferenceDurationMs": 151781,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          462,
+          87,
+          1000,
+          321
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's assistant in a dark sweater and plaid skirt seated at the historical museum table holding a pen",
+        "colorPalette": [
+          "#080803",
+          "#291A0A",
+          "#5D3D27",
+          "#976C53",
+          "#E8D3CF"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          165,
+          428,
+          740,
+          622
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer in a blue-and-tan plaid flannel shirt with a white bandage wrapped around his left hand",
+        "colorPalette": [
+          "#1D160E",
+          "#342B22",
+          "#554235",
+          "#7E5D49",
+          "#E8D3CF"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          43,
+          684,
+          1000,
+          880
+        ],
+        "desc": "Tom Loftis (Matthew Rhys), skeptical Mayor of Widow's Bay in a dark t-shirt and dark jeans standing in profile beside the table",
+        "colorPalette": [
+          "#0D0B04",
+          "#22160A",
+          "#3C2A19",
+          "#6E4F34",
+          "#BA8751"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#0A0803",
+      "#1C1207",
+      "#291B0C",
+      "#382614",
+      "#493320",
+      "#60442B",
+      "#765539",
+      "#8D6544",
+      "#AC7848",
+      "#FDEEF8",
+      "#C38B48",
+      "#D49E5F",
+      "#9C8171",
+      "#F0D2C8",
+      "#E8BD91",
+      "#C4977A"
+    ],
+    "predictedPalette": [],
+    "groundTruthPalette": [
+      "#0D0A04",
+      "#271A0C",
+      "#4E3622",
+      "#7B583A",
+      "#B8844A",
+      "#F0D8D2"
+    ],
+    "predictedSidecar": {
+      "characters": [],
+      "costumes": [],
+      "locations": [],
+      "timeOfDay": null,
+      "season": null,
+      "composition": null
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "patricia moyer",
+        "wyck crawford",
+        "tom loftis"
+      ],
+      "costumes": [
+        "plaid flannel shirt",
+        "plaid skirt",
+        "dark t-shirt"
+      ],
+      "locations": [
+        "wooden cabin interior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "wide three-person tableau around wooden table"
+    },
+    "semanticSidecarTagF1": 0,
+    "sidecarSemanticMatches": [],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:53:56.684Z"
+}

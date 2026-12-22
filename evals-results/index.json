@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22T22:41:32.388Z",
+  "runs": [
+    {
+      "runId": "run_mxyp6yc4_drmf",
+      "dirName": "2026-12-22T12-46-32_run_mxyp6yc4_drmf",
+      "startedAt": "2026-12-22T12:46:32.032Z",
+      "completedAt": "2026-12-22T22:41:32.382Z",
+      "status": "completed",
+      "suiteIds": [
+        "harvest-batch-cooccurrence-v1"
+      ],
+      "trialCount": 8,
+      "modelLabel": "multi-model-vision"
+    },
+    {
+      "runId": "run_mxye34rb_syj3",
+      "dirName": "2026-12-22T07-35-37_run_mxye34rb_syj3",
+      "startedAt": "2026-12-22T07:35:37.952Z",
+      "completedAt": "2026-12-22T12:40:29.526Z",
+      "status": "completed",
+      "suiteIds": [
+        "harvest-single-grounding-v1"
+      ],
+      "trialCount": 24,
+      "modelLabel": "multi-model-vision"
+    }
+  ],
+  "baselines": {}
+}

@@ -1,0 +1,405 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-01__vlm-qwen4__qwen4:latest__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-01",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 941,
+  "estimatedTokens": 277,
+  "durationMs": 15328,
+  "llmDurationMs": 9359,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "t2i-caption · 3 box(es)",
+  "cacheHit": false,
+  "compositeScore": 67.34,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 23.44,
+      "max": 30,
+      "passed": true,
+      "reason": "F1=0.80, meanIoU=0.74, hallucinations=0, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 10.94,
+      "max": 15,
+      "passed": true,
+      "reason": "Symmetric mean-min OKLab ΔE=0.0541 (0..0.20 linear scale)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 2.86,
+      "max": 20,
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.14 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A cinematic behind-the-scenes shot of a director with a beard and plaid shirt gesturing with his hands while standing next to a female crew member in a dimly lit, industrial-style corridor.\",\"style_description\":{\"art_style\":\"photo\",\"color_palette\":[\"#2F3633\",\"#5C4D42\",\"#8B5E3C\",\"#D2B48C\",\"#1A1A1A\",\"#4A5D5E\",\"#708090\",\"#3B3B3B\",\"#2E2E2E\",\"#555555\"]},\"compositional_deconstruction\":{\"background\":\"dimly lit industrial corridor with concrete walls and soft shadows\",\"elements\":[{\"type\":\"obj\",\"bbox\":[80,160,990,850],\"desc\":\"bearded man in plaid shirt gesturing with both hands\",\"color_palette\":[\"#8B5E3C\",\"#2F3633\",\"#D2B48C\"]},{\"type\":\"obj\",\"bbox\":[180,490,750,750],\"desc\":\"woman with dark hair looking intently at the man\",\"color_palette\":[\"#1A1A1A\",\"#4A5D5E\"]},{\"type\":\"obj\",\"bbox\":[200,800,990,990],\"desc\":\"person in background wearing cap and jacket, partially visible\",\"color_palette\":[\"#3B3B3B\",\"#555555\"]}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-01/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.6667,
+    "bboxRecall": 1,
+    "bboxF1": 0.8,
+    "meanMatchedIoU": 0.7383,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0.0541,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": 5969,
+    "inferenceDurationMs": 9359,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          80,
+          160,
+          990,
+          850
+        ],
+        "desc": "bearded man in plaid shirt gesturing with both hands",
+        "colorPalette": [
+          "#8B5E3C",
+          "#2F3633",
+          "#D2B48C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          180,
+          490,
+          750,
+          750
+        ],
+        "desc": "woman with dark hair looking intently at the man",
+        "colorPalette": [
+          "#1A1A1A",
+          "#4A5D5E"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          200,
+          800,
+          990,
+          990
+        ],
+        "desc": "person in background wearing cap and jacket, partially visible",
+        "colorPalette": [
+          "#3B3B3B",
+          "#555555"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          83,
+          158,
+          1000,
+          980
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay local and outspoken curse believer in a sherpa-lined olive utility vest and orange-brown plaid flannel shirt, extending both hands forward in the storm shelter",
+        "colorPalette": [
+          "#13120F",
+          "#383426",
+          "#464F44",
+          "#5E4B30",
+          "#856C48"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          188,
+          496,
+          995,
+          762
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant in a navy daisy-embroidered top, holding a wooden clipboard beside Wyck",
+        "colorPalette": [
+          "#13110F",
+          "#24211A",
+          "#443522",
+          "#665031",
+          "#826E49"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0C",
+      "#1A1915",
+      "#2A2920",
+      "#353326",
+      "#3B4135",
+      "#4F3A21",
+      "#8A714B",
+      "#5D4629",
+      "#775F3B",
+      "#6C5331",
+      "#475246",
+      "#9C8762"
+    ],
+    "predictedPalette": [
+      "#2F3633",
+      "#5C4D42",
+      "#8B5E3C",
+      "#D2B48C",
+      "#1A1A1A",
+      "#4A5D5E",
+      "#708090",
+      "#3B3B3B",
+      "#2E2E2E",
+      "#555555"
+    ],
+    "groundTruthPalette": [
+      "#11100E",
+      "#26231C",
+      "#464F44",
+      "#5B472B",
+      "#7D6340",
+      "#9E8B68"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "male director",
+        "female crew member",
+        "background crew member"
+      ],
+      "costumes": [
+        "plaid shirt",
+        "vest",
+        "dark jacket",
+        "cap"
+      ],
+      "locations": [
+        "industrial corridor",
+        "film set"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium shot with shallow depth of field"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "wyck crawford",
+        "patricia moyer"
+      ],
+      "costumes": [
+        "sherpa-lined utility vest",
+        "plaid flannel shirt",
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "dim concrete room"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium two-shot left-center foreground subject"
+    },
+    "semanticSidecarTagF1": 0.1429,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::male director::wyck crawford",
+        "field": "characters",
+        "predicted": "male director",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.2060892479707395
+      },
+      {
+        "pairId": "characters::male director::patricia moyer",
+        "field": "characters",
+        "predicted": "male director",
+        "groundTruth": "patricia moyer",
+        "equivalent": false,
+        "confidence": 0.019255455695655174
+      },
+      {
+        "pairId": "characters::female crew member::wyck crawford",
+        "field": "characters",
+        "predicted": "female crew member",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.035018586364040954
+      },
+      {
+        "pairId": "characters::female crew member::patricia moyer",
+        "field": "characters",
+        "predicted": "female crew member",
+        "groundTruth": "patricia moyer",
+        "equivalent": false,
+        "confidence": 0.46771405300718993
+      },
+      {
+        "pairId": "characters::background crew member::wyck crawford",
+        "field": "characters",
+        "predicted": "background crew member",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.07001398379329132
+      },
+      {
+        "pairId": "characters::background crew member::patricia moyer",
+        "field": "characters",
+        "predicted": "background crew member",
+        "groundTruth": "patricia moyer",
+        "equivalent": false,
+        "confidence": 0.09188130864985314
+      },
+      {
+        "pairId": "costumes::plaid shirt::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.04449684259522001
+      },
+      {
+        "pairId": "costumes::plaid shirt::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.9772377280331676
+      },
+      {
+        "pairId": "costumes::plaid shirt::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.15693551471122663
+      },
+      {
+        "pairId": "costumes::vest::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "vest",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": true,
+        "confidence": 0.9703191203058344
+      },
+      {
+        "pairId": "costumes::vest::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "vest",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.23462303275059349
+      },
+      {
+        "pairId": "costumes::vest::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "vest",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.052584863218035585
+      },
+      {
+        "pairId": "costumes::dark jacket::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.23795689987778598
+      },
+      {
+        "pairId": "costumes::dark jacket::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.08164516877392458
+      },
+      {
+        "pairId": "costumes::dark jacket::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.03231526702069449
+      },
+      {
+        "pairId": "costumes::cap::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "cap",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.02005635020333959
+      },
+      {
+        "pairId": "costumes::cap::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "cap",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.02060831487493029
+      },
+      {
+        "pairId": "costumes::cap::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "cap",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.01703635388355497
+      },
+      {
+        "pairId": "locations::industrial corridor::dim concrete room",
+        "field": "locations",
+        "predicted": "industrial corridor",
+        "groundTruth": "dim concrete room",
+        "equivalent": false,
+        "confidence": 0.02276227196683245
+      },
+      {
+        "pairId": "locations::film set::dim concrete room",
+        "field": "locations",
+        "predicted": "film set",
+        "groundTruth": "dim concrete room",
+        "equivalent": false,
+        "confidence": 0.41762109408710774
+      },
+      {
+        "pairId": "composition::medium shot with shallow depth of field::medium two-shot left-center foreground subject",
+        "field": "composition",
+        "predicted": "medium shot with shallow depth of field",
+        "groundTruth": "medium two-shot left-center foreground subject",
+        "equivalent": false,
+        "confidence": 0.2586370398333496
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:56:54.652Z"
+}

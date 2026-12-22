@@ -1,0 +1,279 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-04__vlm-inkling2-mini__inkling-2-mini__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-04",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 877,
+  "estimatedTokens": 258,
+  "durationMs": 9128,
+  "llmDurationMs": 9121,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "t2i-caption · 3 box(es)",
+  "cacheHit": false,
+  "compositeScore": 64.93,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 12.82,
+      "max": 30,
+      "passed": true,
+      "reason": "F1=0.50, meanIoU=0.59, hallucinations=1, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 11.7,
+      "max": 15,
+      "passed": true,
+      "reason": "Symmetric mean-min OKLab ΔE=0.0440 (0..0.20 linear scale)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 10.67,
+      "max": 20,
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.53 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A bearded older man in a plaid shirt and dark green vest stands in a dimly lit rustic wooden interior, looking intently toward an out-of-focus figure in the foreground.\",\"style_description\":{\"photo\":\"cinematic live-action film still\",\"color_palette\":[\"#2E4B3F\",\"#1F2A33\",\"#6B4A3A\",\"#C9B8A3\",\"#3A3A3A\",\"#8A6F5C\",\"#D8CFC4\",\"#4A3B2E\"]},\"compositional_deconstruction\":{\"background\":\"dim rustic wooden interior with exposed beams, hanging lamp, and window light\",\"elements\":[{\"type\":\"obj\",\"bbox\":[110,100,998,998],\"desc\":\"bearded older man in plaid shirt and green vest\",\"color_palette\":[\"#2E4B3F\",\"#1F2A33\",\"#6B4A3A\"]},{\"type\":\"obj\",\"bbox\":[150,0,998,998],\"desc\":\"out-of-focus foreground head and shoulder\",\"color_palette\":[\"#2A211C\",\"#8A6F5C\"]},{\"type\":\"obj\",\"bbox\":[560,0,700,470],\"desc\":\"hanging pendant lamp\",\"color_palette\":[\"#D8CFC4\",\"#C9B8A3\"]}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-04/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-04",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.3333,
+    "bboxRecall": 1,
+    "bboxF1": 0.5,
+    "meanMatchedIoU": 0.5914,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0.044,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": 7,
+    "inferenceDurationMs": 9121,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          110,
+          100,
+          998,
+          998
+        ],
+        "desc": "bearded older man in plaid shirt and green vest",
+        "colorPalette": [
+          "#2E4B3F",
+          "#1F2A33",
+          "#6B4A3A"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          0,
+          998,
+          998
+        ],
+        "desc": "out-of-focus foreground head and shoulder",
+        "colorPalette": [
+          "#2A211C",
+          "#8A6F5C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          560,
+          0,
+          700,
+          470
+        ],
+        "desc": "hanging pendant lamp",
+        "colorPalette": [
+          "#D8CFC4",
+          "#C9B8A3"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          114,
+          97,
+          1000,
+          636
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay local seadog and curse believer wearing a sherpa-lined slate-green utility vest over a blue-and-tan plaid flannel shirt",
+        "colorPalette": [
+          "#1B1919",
+          "#1F292C",
+          "#584638",
+          "#91765F",
+          "#DDD7BE"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#151212",
+      "#201C18",
+      "#342418",
+      "#443426",
+      "#212C2E",
+      "#574331",
+      "#69533A",
+      "#7C664A",
+      "#8D775D",
+      "#D2C39A",
+      "#DAD2B4",
+      "#636051",
+      "#EFF1E6",
+      "#A2926F",
+      "#B6AB81"
+    ],
+    "predictedPalette": [
+      "#2E4B3F",
+      "#1F2A33",
+      "#6B4A3A",
+      "#C9B8A3",
+      "#3A3A3A",
+      "#8A6F5C",
+      "#D8CFC4",
+      "#4A3B2E"
+    ],
+    "groundTruthPalette": [
+      "#1B1716",
+      "#1F292C",
+      "#4C3A2B",
+      "#79644B",
+      "#C8BA95",
+      "#F3F5EA"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "bearded older man",
+        "out-of-focus foreground figure"
+      ],
+      "costumes": [
+        "plaid shirt",
+        "dark green vest"
+      ],
+      "locations": [
+        "rustic wooden interior"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium shot with foreground occlusion and shallow depth of field"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "wyck crawford"
+      ],
+      "costumes": [
+        "sherpa-lined utility vest",
+        "plaid flannel shirt"
+      ],
+      "locations": [
+        "wooden cabin interior"
+      ],
+      "timeOfDay": "day",
+      "season": null,
+      "composition": "over-the-shoulder medium left-third subject"
+    },
+    "semanticSidecarTagF1": 0.5333,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::bearded older man::wyck crawford",
+        "field": "characters",
+        "predicted": "bearded older man",
+        "groundTruth": "wyck crawford",
+        "equivalent": true,
+        "confidence": 0.5322859469928101
+      },
+      {
+        "pairId": "characters::out-of-focus foreground figure::wyck crawford",
+        "field": "characters",
+        "predicted": "out-of-focus foreground figure",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.48614743221637724
+      },
+      {
+        "pairId": "costumes::plaid shirt::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.04449684259522001
+      },
+      {
+        "pairId": "costumes::plaid shirt::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.9772377280331676
+      },
+      {
+        "pairId": "costumes::dark green vest::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark green vest",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": true,
+        "confidence": 0.8478914358349857
+      },
+      {
+        "pairId": "costumes::dark green vest::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark green vest",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.0802706041762147
+      },
+      {
+        "pairId": "locations::rustic wooden interior::wooden cabin interior",
+        "field": "locations",
+        "predicted": "rustic wooden interior",
+        "groundTruth": "wooden cabin interior",
+        "equivalent": true,
+        "confidence": 0.9262900832241752
+      },
+      {
+        "pairId": "composition::medium shot with foreground occlusion and shallow depth of field::over-the-shoulder medium left-third subject",
+        "field": "composition",
+        "predicted": "medium shot with foreground occlusion and shallow depth of field",
+        "groundTruth": "over-the-shoulder medium left-third subject",
+        "equivalent": false,
+        "confidence": 0.11398118160052224
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:54:43.640Z"
+}

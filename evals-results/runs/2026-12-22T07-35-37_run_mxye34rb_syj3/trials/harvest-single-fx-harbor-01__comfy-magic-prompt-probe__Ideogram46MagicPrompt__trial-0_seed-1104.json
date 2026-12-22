@@ -1,0 +1,169 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-01__comfy-magic-prompt-probe__Ideogram46MagicPrompt__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-01",
+  "strategyId": "comfy-magic-prompt-probe",
+  "modelId": "Ideogram46MagicPrompt",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "comfy-magic-prompt",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1021,
+  "estimatedTokens": 301,
+  "durationMs": 280968,
+  "llmDurationMs": 280968,
+  "llmProvider": "comfyui-magic-prompt",
+  "llmSummary": "instruction-caption · 0 box(es)",
+  "cacheHit": false,
+  "compositeScore": 11.76,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 10,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=instruction-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.00, meanIoU=0.00, hallucinations=0, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 0,
+      "max": 15,
+      "passed": false,
+      "reason": "No T2I palette emitted."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 0,
+      "max": 20,
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.00 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Preserve the exact cinematic scene from image 1 featuring the bearded man gesturing forward while the woman stands behind him in a dimly lit interior.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"The middle-aged man from image 1 with curly brown hair, a grey beard, wearing a plaid shirt under a dark vest, gesturing with both hands extended forward in the center-left foreground.\"},{\"type\":\"character_reference:character_same\",\"desc\":\"The dark-haired woman from image 1 wearing a floral top, standing in the center-right background behind the man.\"},{\"type\":\"background_reference\",\"desc\":\"The dimly lit interior setting with vertical wooden paneling and muted greenish-grey shadows from image 1.\"}],\"style_change_instructions\":[],\"style_that_stay_the_same\":[{\"type\":\"style_reference\",\"desc\":\"The moody, low-key cinematic lighting with cool shadows and warm directional highlights from image 1.\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-01/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01",
+    "batchSize": 1,
+    "outputKind": "instruction-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": null,
+    "inferenceDurationMs": 280968,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          83,
+          158,
+          1000,
+          980
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay local and outspoken curse believer in a sherpa-lined olive utility vest and orange-brown plaid flannel shirt, extending both hands forward in the storm shelter",
+        "colorPalette": [
+          "#13120F",
+          "#383426",
+          "#464F44",
+          "#5E4B30",
+          "#856C48"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          188,
+          496,
+          995,
+          762
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant in a navy daisy-embroidered top, holding a wooden clipboard beside Wyck",
+        "colorPalette": [
+          "#13110F",
+          "#24211A",
+          "#443522",
+          "#665031",
+          "#826E49"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0C",
+      "#1A1915",
+      "#2A2920",
+      "#353326",
+      "#3B4135",
+      "#4F3A21",
+      "#8A714B",
+      "#5D4629",
+      "#775F3B",
+      "#6C5331",
+      "#475246",
+      "#9C8762"
+    ],
+    "predictedPalette": [],
+    "groundTruthPalette": [
+      "#11100E",
+      "#26231C",
+      "#464F44",
+      "#5B472B",
+      "#7D6340",
+      "#9E8B68"
+    ],
+    "predictedSidecar": {
+      "characters": [],
+      "costumes": [],
+      "locations": [],
+      "timeOfDay": null,
+      "season": null,
+      "composition": null
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "wyck crawford",
+        "patricia moyer"
+      ],
+      "costumes": [
+        "sherpa-lined utility vest",
+        "plaid flannel shirt",
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "dim concrete room"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium two-shot left-center foreground subject"
+    },
+    "semanticSidecarTagF1": 0,
+    "sidecarSemanticMatches": [],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:41:50.631Z"
+}

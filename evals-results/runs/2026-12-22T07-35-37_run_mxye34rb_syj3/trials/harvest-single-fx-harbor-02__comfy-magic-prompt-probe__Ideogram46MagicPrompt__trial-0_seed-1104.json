@@ -1,0 +1,149 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-02__comfy-magic-prompt-probe__Ideogram46MagicPrompt__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-02",
+  "strategyId": "comfy-magic-prompt-probe",
+  "modelId": "Ideogram46MagicPrompt",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "comfy-magic-prompt",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1101,
+  "estimatedTokens": 324,
+  "durationMs": 174173,
+  "llmDurationMs": 174173,
+  "llmProvider": "comfyui-magic-prompt",
+  "llmSummary": "instruction-caption · 0 box(es)",
+  "cacheHit": false,
+  "compositeScore": 11.76,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 10,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=instruction-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.00, meanIoU=0.00, hallucinations=0, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 0,
+      "max": 15,
+      "passed": false,
+      "reason": "No T2I palette emitted."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 0,
+      "max": 20,
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.00 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"A cinematic close-up portrait of the man from image 1 with the same facial features, wet weathered jacket, and moody indoor lighting.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"The man from image 1 positioned in the center, featuring curly wet grey-brown hair, a grey-streaked beard, intense blue eyes, and a weathered complexion with water droplets on his forehead and cheeks.\"},{\"type\":\"object_reference:object_same\",\"desc\":\"The dark, wet, water-droplet-streaked hooded raincoat worn over a dark collared shirt, positioned across the bottom-center and center of the frame.\"},{\"type\":\"background_reference\",\"desc\":\"The dimly lit interior background from image 1, including the cool grey wall on the left and the warm amber-lit doorway on the right.\"}],\"style_change_instructions\":[],\"style_that_stay_the_same\":[{\"type\":\"style_reference\",\"desc\":\"The cinematic, low-key lighting with cool greenish-grey tones on the left and warm amber highlights on the right from image 1.\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-02/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-02",
+    "batchSize": 1,
+    "outputKind": "instruction-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": null,
+    "inferenceDurationMs": 174173,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          4,
+          2,
+          1000,
+          735
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay resident and supernatural history believer wearing a wet dark hooded rain jacket",
+        "colorPalette": [
+          "#101112",
+          "#202422",
+          "#343932",
+          "#5A503C",
+          "#876D42"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedPalette": [],
+    "groundTruthPalette": [
+      "#101113",
+      "#222523",
+      "#313B35",
+      "#474E44",
+      "#684D2C",
+      "#8B6C3C"
+    ],
+    "predictedSidecar": {
+      "characters": [],
+      "costumes": [],
+      "locations": [],
+      "timeOfDay": null,
+      "season": null,
+      "composition": null
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "wyck crawford"
+      ],
+      "costumes": [
+        "dark hooded rain jacket"
+      ],
+      "locations": [
+        "dim interior hallway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "close-up left-center portrait"
+    },
+    "semanticSidecarTagF1": 0,
+    "sidecarSemanticMatches": [],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:44:44.492Z"
+}

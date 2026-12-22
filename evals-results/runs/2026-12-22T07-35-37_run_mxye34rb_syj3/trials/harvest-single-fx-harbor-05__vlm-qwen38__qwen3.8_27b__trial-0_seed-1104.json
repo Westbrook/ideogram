@@ -1,0 +1,244 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-05__vlm-qwen38__qwen3.8:27b__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-05",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 670,
+  "estimatedTokens": 198,
+  "durationMs": 11386,
+  "llmDurationMs": 11368,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "t2i-caption · 3 box(es)",
+  "cacheHit": false,
+  "compositeScore": 60.94,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 13.12,
+      "max": 30,
+      "passed": true,
+      "reason": "F1=0.50, meanIoU=0.62, hallucinations=1, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 8.01,
+      "max": 15,
+      "passed": true,
+      "reason": "Symmetric mean-min OKLab ΔE=0.0932 (0..0.20 linear scale)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 10.67,
+      "max": 20,
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.53 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A woman in an orange shirt stands on a dimly lit staircase, looking over the railing.\",\"style_description\":{\"photo\":\"cinematic, low-light photography, shallow depth of field, film grain\",\"color_palette\":[\"#8B4513\",\"#A52A2A\",\"#2F4F4F\",\"#D2B48C\",\"#000000\"]},\"compositional_deconstruction\":{\"background\":\"Dimly lit interior of a house with a white front door and lace curtains.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,600,900,850],\"desc\":\"woman in orange shirt standing on staircase\"},{\"type\":\"obj\",\"bbox\":[100,100,900,400],\"desc\":\"white front door with lace curtains\"},{\"type\":\"obj\",\"bbox\":[100,500,900,1000],\"desc\":\"wooden staircase railing\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-05/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-05",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.3333,
+    "bboxRecall": 1,
+    "bboxF1": 0.5,
+    "meanMatchedIoU": 0.625,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0.0932,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": 18,
+    "inferenceDurationMs": 11368,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          100,
+          600,
+          900,
+          850
+        ],
+        "desc": "woman in orange shirt standing on staircase"
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          100,
+          100,
+          900,
+          400
+        ],
+        "desc": "white front door with lace curtains"
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          100,
+          500,
+          900,
+          1000
+        ],
+        "desc": "wooden staircase railing"
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          203,
+          620,
+          1000,
+          817
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Widow's Bay Town Hall assistant and Boogeyman survivor in an oversized bright orange t-shirt standing behind a wooden staircase railing",
+        "colorPalette": [
+          "#090403",
+          "#392418",
+          "#5C3A2A",
+          "#854127",
+          "#73665C"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#060302",
+      "#2A2418",
+      "#1E1A11",
+      "#140D07",
+      "#362D22",
+      "#737569",
+      "#4B4639",
+      "#636255",
+      "#888D7D",
+      "#9BA194",
+      "#AFB4AC",
+      "#53220F",
+      "#69311C",
+      "#8A4327"
+    ],
+    "predictedPalette": [
+      "#8B4513",
+      "#A52A2A",
+      "#2F4F4F",
+      "#D2B48C",
+      "#000000"
+    ],
+    "groundTruthPalette": [
+      "#0C0704",
+      "#262016",
+      "#433326",
+      "#656458",
+      "#854127",
+      "#9FA498"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "woman"
+      ],
+      "costumes": [
+        "orange shirt"
+      ],
+      "locations": [
+        "interior of a house",
+        "staircase"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle shot, shallow depth of field"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "patricia moyer"
+      ],
+      "costumes": [
+        "oversized orange t-shirt"
+      ],
+      "locations": [
+        "staircase entryway"
+      ],
+      "timeOfDay": "day",
+      "season": null,
+      "composition": "medium wide right-third subject behind staircase banister"
+    },
+    "semanticSidecarTagF1": 0.5333,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::woman::patricia moyer",
+        "field": "characters",
+        "predicted": "woman",
+        "groundTruth": "patricia moyer",
+        "equivalent": true,
+        "confidence": 0.7719470298759792
+      },
+      {
+        "pairId": "costumes::orange shirt::oversized orange t-shirt",
+        "field": "costumes",
+        "predicted": "orange shirt",
+        "groundTruth": "oversized orange t-shirt",
+        "equivalent": true,
+        "confidence": 0.9749773475271888
+      },
+      {
+        "pairId": "locations::interior of a house::staircase entryway",
+        "field": "locations",
+        "predicted": "interior of a house",
+        "groundTruth": "staircase entryway",
+        "equivalent": true,
+        "confidence": 0.9096486350168433
+      },
+      {
+        "pairId": "locations::staircase::staircase entryway",
+        "field": "locations",
+        "predicted": "staircase",
+        "groundTruth": "staircase entryway",
+        "equivalent": true,
+        "confidence": 0.9530862851342661
+      },
+      {
+        "pairId": "timeOfDay::night::day",
+        "field": "timeOfDay",
+        "predicted": "night",
+        "groundTruth": "day",
+        "equivalent": false,
+        "confidence": 0.018485939372324
+      },
+      {
+        "pairId": "composition::low-angle shot, shallow depth of field::medium wide right-third subject behind staircase banister",
+        "field": "composition",
+        "predicted": "low-angle shot, shallow depth of field",
+        "groundTruth": "medium wide right-third subject behind staircase banister",
+        "equivalent": false,
+        "confidence": 0.03793918441706252
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:56:17.654Z"
+}

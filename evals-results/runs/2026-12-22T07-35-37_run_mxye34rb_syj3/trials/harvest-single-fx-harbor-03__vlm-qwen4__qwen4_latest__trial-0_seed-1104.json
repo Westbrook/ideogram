@@ -1,0 +1,259 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-03__vlm-qwen4__qwen4:latest__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-03",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 899,
+  "estimatedTokens": 265,
+  "durationMs": 9151,
+  "llmDurationMs": 9144,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "t2i-caption · 3 box(es)",
+  "cacheHit": false,
+  "compositeScore": 53.6,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.00, meanIoU=0.00, hallucinations=1, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 5.56,
+      "max": 15,
+      "passed": false,
+      "reason": "Symmetric mean-min OKLab ΔE=0.1259 (0..0.20 linear scale)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=1.00 (System 1 d1-omni:2b; exact=0.00)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A woman with dark hair and a blue floral shirt sits in a room with wooden walls and shelves.\",\"style_description\":{\"art_style\":\"cinematic\",\"color_palette\":[\"#8B4513\",\"#D2B48C\",\"#4682B4\",\"#2F4F4F\",\"#FFD700\",\"#FFFFFF\",\"#008080\",\"#A9A9A9\",\"#696969\",\"#708090\",\"#778899\",\"#B0C4DE\",\"#C0C0C0\",\"#D3D3D3\",\"#DCDCDC\",\"#E0E0E0\"]},\"compositional_deconstruction\":{\"background\":\"wooden wall and shelves\",\"elements\":[{\"type\":\"obj\",\"bbox\":[207,207,753,1000],\"desc\":\"woman with dark hair and blue floral shirt\",\"color_palette\":[\"#000000\",\"#FFFFFF\",\"#FFD700\",\"#4682B4\",\"#2F4F4F\"]},{\"type\":\"obj\",\"bbox\":[630,0,1000,1000],\"desc\":\"wooden shelves with books and binders\",\"color_palette\":[\"#8B4513\",\"#D2B48C\",\"#4682B4\",\"#2F4F4F\",\"#FFD700\"]},{\"type\":\"obj\",\"bbox\":[570,570,1000,1000],\"desc\":\"wooden desk with notebook and pen\",\"color_palette\":[\"#8B4513\",\"#D2B48C\",\"#4682B4\",\"#2F4F4F\",\"#FFD700\"]}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-03/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-03",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0.1259,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": 7,
+    "inferenceDurationMs": 9144,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          207,
+          207,
+          753,
+          1000
+        ],
+        "desc": "woman with dark hair and blue floral shirt",
+        "colorPalette": [
+          "#000000",
+          "#FFFFFF",
+          "#FFD700",
+          "#4682B4",
+          "#2F4F4F"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          630,
+          0,
+          1000,
+          1000
+        ],
+        "desc": "wooden shelves with books and binders",
+        "colorPalette": [
+          "#8B4513",
+          "#D2B48C",
+          "#4682B4",
+          "#2F4F4F",
+          "#FFD700"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          570,
+          570,
+          1000,
+          1000
+        ],
+        "desc": "wooden desk with notebook and pen",
+        "colorPalette": [
+          "#8B4513",
+          "#D2B48C",
+          "#4682B4",
+          "#2F4F4F",
+          "#FFD700"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          46,
+          208,
+          1000,
+          753
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant wearing a short-sleeve navy top with blue and white embroidered daisies",
+        "colorPalette": [
+          "#090E10",
+          "#101C22",
+          "#497184",
+          "#635A51",
+          "#888078"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedPalette": [
+      "#8B4513",
+      "#D2B48C",
+      "#4682B4",
+      "#2F4F4F",
+      "#FFD700",
+      "#FFFFFF",
+      "#008080",
+      "#A9A9A9",
+      "#696969",
+      "#708090",
+      "#778899",
+      "#B0C4DE",
+      "#C0C0C0",
+      "#D3D3D3",
+      "#DCDCDC",
+      "#E0E0E0"
+    ],
+    "groundTruthPalette": [
+      "#0E1212",
+      "#101C22",
+      "#43321B",
+      "#655C4F",
+      "#497184",
+      "#9E958E"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "woman"
+      ],
+      "costumes": [
+        "blue floral shirt"
+      ],
+      "locations": [
+        "room with wooden walls and shelves"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium shot"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "patricia moyer"
+      ],
+      "costumes": [
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "wood-paneled study"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "centered medium close-up portrait"
+    },
+    "semanticSidecarTagF1": 1,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::woman::patricia moyer",
+        "field": "characters",
+        "predicted": "woman",
+        "groundTruth": "patricia moyer",
+        "equivalent": true,
+        "confidence": 0.7719470298759792
+      },
+      {
+        "pairId": "costumes::blue floral shirt::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "blue floral shirt",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": true,
+        "confidence": 0.5778788559195702
+      },
+      {
+        "pairId": "locations::room with wooden walls and shelves::wood-paneled study",
+        "field": "locations",
+        "predicted": "room with wooden walls and shelves",
+        "groundTruth": "wood-paneled study",
+        "equivalent": true,
+        "confidence": 0.9630594551918212
+      },
+      {
+        "pairId": "composition::medium shot::centered medium close-up portrait",
+        "field": "composition",
+        "predicted": "medium shot",
+        "groundTruth": "centered medium close-up portrait",
+        "equivalent": true,
+        "confidence": 0.692725430260599
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:57:09.682Z"
+}

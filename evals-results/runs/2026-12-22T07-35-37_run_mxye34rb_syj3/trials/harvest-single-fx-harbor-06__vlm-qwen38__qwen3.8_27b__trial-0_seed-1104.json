@@ -1,0 +1,397 @@
+{
+  "id": "run_mxye34rb_syj3__harvest-single-grounding-v1__harvest-single-fx-harbor-06__vlm-qwen38__qwen3.8:27b__t0_s1104",
+  "runId": "run_mxye34rb_syj3",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-06",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1130,
+  "estimatedTokens": 333,
+  "durationMs": 18715,
+  "llmDurationMs": 18708,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "t2i-caption · 6 box(es)",
+  "cacheHit": false,
+  "compositeScore": 49.44,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 2.39,
+      "max": 30,
+      "passed": false,
+      "reason": "F1=0.22, meanIoU=0.75, hallucinations=3, spanning=0."
+    },
+    {
+      "id": "oklab-palette",
+      "label": "OKLab palette ΔE",
+      "earned": 6.3,
+      "max": 15,
+      "passed": false,
+      "reason": "Symmetric mean-min OKLab ΔE=0.1160 (0..0.20 linear scale)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 13.33,
+      "max": 20,
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.67 (System 1 d1-omni:2b; exact=0.07)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A tense scene in a rustic cabin with three individuals gathered around a wooden table, illuminated by a chandelier and a desk lamp.\",\"style_description\":{\"photo\":\"cinematic, dramatic lighting, realistic\",\"color_palette\":[\"#8B4513\",\"#A52A2A\",\"#D2B48C\",\"#000000\",\"#F5F5DC\"]},\"compositional_deconstruction\":{\"background\":\"Rustic wooden cabin interior with a chandelier and a desk lamp providing warm, focused lighting.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[450,80,750,950],\"desc\":\"A woman seated at a wooden table, holding a mug, with a serious expression.\"},{\"type\":\"obj\",\"bbox\":[150,400,650,850],\"desc\":\"A man standing behind the table, wearing a plaid shirt, with a concerned look.\"},{\"type\":\"obj\",\"bbox\":[50,650,950,900],\"desc\":\"Another man standing to the right, wearing a dark t-shirt, facing the others.\"},{\"type\":\"obj\",\"bbox\":[600,250,850,700],\"desc\":\"A wooden table with papers and a red object on it.\"},{\"type\":\"obj\",\"bbox\":[0,250,200,450],\"desc\":\"A chandelier with lit candles hanging from the ceiling.\"},{\"type\":\"obj\",\"bbox\":[350,300,450,500],\"desc\":\"A desk lamp with a warm glow on the wall.\"}]}}",
+  "imageUrl": "/api/evals/harvest-fixtures/fx-harbor-06/file",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-06",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.1667,
+    "bboxRecall": 0.3333,
+    "bboxF1": 0.2222,
+    "meanMatchedIoU": 0.7469,
+    "hallucinatedElementCount": 3,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0.116,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0.0667,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 85,
+    "loadDurationMs": 7,
+    "inferenceDurationMs": 18708,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          450,
+          80,
+          750,
+          950
+        ],
+        "desc": "A woman seated at a wooden table, holding a mug, with a serious expression."
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          400,
+          650,
+          850
+        ],
+        "desc": "A man standing behind the table, wearing a plaid shirt, with a concerned look."
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          50,
+          650,
+          950,
+          900
+        ],
+        "desc": "Another man standing to the right, wearing a dark t-shirt, facing the others."
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          600,
+          250,
+          850,
+          700
+        ],
+        "desc": "A wooden table with papers and a red object on it."
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          250,
+          200,
+          450
+        ],
+        "desc": "A chandelier with lit candles hanging from the ceiling."
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          350,
+          300,
+          450,
+          500
+        ],
+        "desc": "A desk lamp with a warm glow on the wall."
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          462,
+          87,
+          1000,
+          321
+        ],
+        "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's assistant in a dark sweater and plaid skirt seated at the historical museum table holding a pen",
+        "colorPalette": [
+          "#080803",
+          "#291A0A",
+          "#5D3D27",
+          "#976C53",
+          "#E8D3CF"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          165,
+          428,
+          740,
+          622
+        ],
+        "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer in a blue-and-tan plaid flannel shirt with a white bandage wrapped around his left hand",
+        "colorPalette": [
+          "#1D160E",
+          "#342B22",
+          "#554235",
+          "#7E5D49",
+          "#E8D3CF"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          43,
+          684,
+          1000,
+          880
+        ],
+        "desc": "Tom Loftis (Matthew Rhys), skeptical Mayor of Widow's Bay in a dark t-shirt and dark jeans standing in profile beside the table",
+        "colorPalette": [
+          "#0D0B04",
+          "#22160A",
+          "#3C2A19",
+          "#6E4F34",
+          "#BA8751"
+        ]
+      }
+    ],
+    "stage0Palette": [
+      "#0A0803",
+      "#1C1207",
+      "#291B0C",
+      "#382614",
+      "#493320",
+      "#60442B",
+      "#765539",
+      "#8D6544",
+      "#AC7848",
+      "#FDEEF8",
+      "#C38B48",
+      "#D49E5F",
+      "#9C8171",
+      "#F0D2C8",
+      "#E8BD91",
+      "#C4977A"
+    ],
+    "predictedPalette": [
+      "#8B4513",
+      "#A52A2A",
+      "#D2B48C",
+      "#000000",
+      "#F5F5DC"
+    ],
+    "groundTruthPalette": [
+      "#0D0A04",
+      "#271A0C",
+      "#4E3622",
+      "#7B583A",
+      "#B8844A",
+      "#F0D8D2"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "woman seated at table",
+        "man in plaid shirt",
+        "man in dark t-shirt"
+      ],
+      "costumes": [
+        "dark clothing",
+        "plaid shirt",
+        "dark t-shirt"
+      ],
+      "locations": [
+        "rustic cabin interior"
+      ],
+      "timeOfDay": "evening",
+      "season": null,
+      "composition": "triangular arrangement of characters around a table"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "patricia moyer",
+        "wyck crawford",
+        "tom loftis"
+      ],
+      "costumes": [
+        "plaid flannel shirt",
+        "plaid skirt",
+        "dark t-shirt"
+      ],
+      "locations": [
+        "wooden cabin interior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "wide three-person tableau around wooden table"
+    },
+    "semanticSidecarTagF1": 0.6667,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::woman seated at table::patricia moyer",
+        "field": "characters",
+        "predicted": "woman seated at table",
+        "groundTruth": "patricia moyer",
+        "equivalent": true,
+        "confidence": 0.635119796847518
+      },
+      {
+        "pairId": "characters::woman seated at table::wyck crawford",
+        "field": "characters",
+        "predicted": "woman seated at table",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.1318806950842199
+      },
+      {
+        "pairId": "characters::woman seated at table::tom loftis",
+        "field": "characters",
+        "predicted": "woman seated at table",
+        "groundTruth": "tom loftis",
+        "equivalent": false,
+        "confidence": 0.01703635388355497
+      },
+      {
+        "pairId": "characters::man in plaid shirt::patricia moyer",
+        "field": "characters",
+        "predicted": "man in plaid shirt",
+        "groundTruth": "patricia moyer",
+        "equivalent": false,
+        "confidence": 0.020238710286841217
+      },
+      {
+        "pairId": "characters::man in plaid shirt::wyck crawford",
+        "field": "characters",
+        "predicted": "man in plaid shirt",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.2621952392303268
+      },
+      {
+        "pairId": "characters::man in plaid shirt::tom loftis",
+        "field": "characters",
+        "predicted": "man in plaid shirt",
+        "groundTruth": "tom loftis",
+        "equivalent": false,
+        "confidence": 0.33959636670436405
+      },
+      {
+        "pairId": "characters::man in dark t-shirt::patricia moyer",
+        "field": "characters",
+        "predicted": "man in dark t-shirt",
+        "groundTruth": "patricia moyer",
+        "equivalent": false,
+        "confidence": 0.02338692824006195
+      },
+      {
+        "pairId": "characters::man in dark t-shirt::wyck crawford",
+        "field": "characters",
+        "predicted": "man in dark t-shirt",
+        "groundTruth": "wyck crawford",
+        "equivalent": false,
+        "confidence": 0.3606095822606693
+      },
+      {
+        "pairId": "characters::man in dark t-shirt::tom loftis",
+        "field": "characters",
+        "predicted": "man in dark t-shirt",
+        "groundTruth": "tom loftis",
+        "equivalent": true,
+        "confidence": 0.5092363583157187
+      },
+      {
+        "pairId": "costumes::dark clothing::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark clothing",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.2994660780257586
+      },
+      {
+        "pairId": "costumes::dark clothing::plaid skirt",
+        "field": "costumes",
+        "predicted": "dark clothing",
+        "groundTruth": "plaid skirt",
+        "equivalent": false,
+        "confidence": 0.04145853274377821
+      },
+      {
+        "pairId": "costumes::plaid shirt::plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.9772377280331676
+      },
+      {
+        "pairId": "costumes::plaid shirt::plaid skirt",
+        "field": "costumes",
+        "predicted": "plaid shirt",
+        "groundTruth": "plaid skirt",
+        "equivalent": false,
+        "confidence": 0.06823094509080675
+      },
+      {
+        "pairId": "locations::rustic cabin interior::wooden cabin interior",
+        "field": "locations",
+        "predicted": "rustic cabin interior",
+        "groundTruth": "wooden cabin interior",
+        "equivalent": true,
+        "confidence": 0.9455435899835275
+      },
+      {
+        "pairId": "timeOfDay::evening::night",
+        "field": "timeOfDay",
+        "predicted": "evening",
+        "groundTruth": "night",
+        "equivalent": false,
+        "confidence": 0.30335614031864166
+      },
+      {
+        "pairId": "composition::triangular arrangement of characters around a table::wide three-person tableau around wooden table",
+        "field": "composition",
+        "predicted": "triangular arrangement of characters around a table",
+        "groundTruth": "wide three-person tableau around wooden table",
+        "equivalent": true,
+        "confidence": 0.9183548312260755
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b"
+  },
+  "completedAt": "2026-12-22T07:56:36.890Z"
+}
