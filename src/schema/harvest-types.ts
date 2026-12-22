@@ -123,6 +123,7 @@ export interface HarvestObservation {
     readonly temperature: number;
     readonly think: boolean;
     readonly numPredict: number;
+    readonly seed?: number;
   };
   readonly tokenUsage: {
     readonly promptTokens: number | null;
@@ -157,6 +158,8 @@ export interface SingleImageExtractionRequest {
   readonly temperature?: number;
   readonly think?: boolean;
   readonly numPredict?: number;
+  /** Forwarded to Ollama `options.seed` so repeated trials are reproducible. */
+  readonly seed?: number;
   readonly allowFallback?: false;
 }
 
@@ -176,6 +179,7 @@ export interface BatchComparisonRequest {
   readonly temperature?: number;
   readonly think?: boolean;
   readonly numPredict?: number;
+  readonly seed?: number;
   readonly allowFallback?: false;
 }
 
@@ -325,7 +329,13 @@ export interface HarvestGroundTruthBox {
 export interface HarvestEntityClusterTag {
   readonly clusterId: string;
   readonly kind: HarvestEntityLinkKind;
+  /** Human-readable cluster name; may include actor/character names a vision model cannot know. */
   readonly label: string;
+  /**
+   * Purely visual, name-free description used to query `d1-omni:2b` presence probes.
+   * Falls back to `label` when absent.
+   */
+  readonly visualDescriptor?: string;
 }
 
 export interface HarvestEvalFixtureEntry {
@@ -336,6 +346,11 @@ export interface HarvestEvalFixtureEntry {
   readonly normalizedWidth: number;
   readonly normalizedHeight: number;
   readonly licenseNote: string;
+  /**
+   * `false` marks `groundTruthBoxes` as a salient subset (for example people only): predictions
+   * that match no GT box are reported as "extra" and are not penalized. Defaults to `true`.
+   */
+  readonly exhaustive?: boolean;
   readonly expectedPalette: readonly string[];
   readonly groundTruthBoxes: readonly HarvestGroundTruthBox[];
   readonly groundTruthSidecar: Omit<SidecarExtractionMetadata, 'elements'>;
@@ -368,9 +383,16 @@ export interface VisionJobConfigPayload {
   readonly temperature?: number;
   readonly think?: boolean;
   readonly numPredict?: number;
+  readonly seed?: number;
   readonly imageIds?: readonly string[];
   readonly imageLabels?: readonly string[];
-  readonly confirmItems?: readonly Omit<CandidateConfirmationItem, 'imageBytes' | 'mimeType'>[];
+  /**
+   * When every item carries `imageIndex`, `images` holds one file per unique image and items may
+   * reference the same file repeatedly (cluster × image probes). Otherwise items map 1:1 to files.
+   */
+  readonly confirmItems?: readonly (Omit<CandidateConfirmationItem, 'imageBytes' | 'mimeType'> & {
+    readonly imageIndex?: number;
+  })[];
   readonly allowFallback?: false;
 }
 
@@ -567,6 +589,7 @@ export const VISION_QUEUE_LIMITS = Object.freeze({
   maxCompareEachBytes: 1.5 * 1024 * 1024,
   maxCompareTotalBytes: 10 * 1024 * 1024,
   maxConfirmFiles: 10,
+  maxConfirmItems: 96,
   maxConfirmEachBytes: 1 * 1024 * 1024,
   maxConfirmTotalBytes: 4 * 1024 * 1024,
   capabilityCacheTtlMs: 5 * 60 * 1000,
@@ -579,6 +602,12 @@ export const VISION_QUEUE_LIMITS = Object.freeze({
   ollamaConfirmTimeoutMs: 12 * 1000,
   ollamaConfirmConcurrency: 2,
 });
+
+/**
+ * Minimum d1-omni:2b `noul` confidence for two sidecar tags to count as equivalent.
+ * 0.5 is a coin flip (observed false positives at 0.50-0.60), so the baseline uses 0.7.
+ */
+export const SIDECAR_EQUIVALENCE_THRESHOLD = 0.7;
 
 export const DEFAULT_EXTRACTION_PROMPT = [
   'Analyze the provided image and return strictly JSON matching the provided schema.',

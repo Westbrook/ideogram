@@ -148,6 +148,68 @@ export interface HarvestExtractionAuditMetrics {
   readonly semanticSidecarTagF1?: number | null;
   readonly sidecarSemanticMatches?: readonly import('../schema/harvest-types.js').SidecarSemanticPairOutcome[];
   readonly sidecarSemanticModelId?: string;
+  /** Equivalence threshold applied to System 1 `noul` confidence when scoring sidecar tags. */
+  readonly sidecarSemanticThreshold?: number;
+  /** `false` when GT boxes are a salient subset: extra predictions are reported, not penalized. */
+  readonly bboxExhaustive?: boolean;
+  /** Predicted-to-GT box pairings accepted by the greedy IoU matcher. */
+  readonly boxMatches?: readonly HarvestBoxMatchRecord[];
+  /** OKLab ΔE of the measured Stage 0 palette vs the GT palette (pipeline reference; unscored). */
+  readonly stage0PaletteDeltaE?: number | null;
+  /** Seed forwarded to Ollama for this trial (absent for providers that ignore it). */
+  readonly seedSent?: number | null;
+  /** Compare strategies: links the model returned, and how each pairwise link scored. */
+  readonly batchPrediction?: HarvestBatchPredictionRecord | null;
+  /** d1-omni:2b presence probes with expected vs observed answers. */
+  readonly confirmProbes?: readonly HarvestConfirmProbeRecord[];
+  readonly d1Precision?: number | null;
+  readonly d1Recall?: number | null;
+  readonly d1Specificity?: number | null;
+  readonly d1BalancedAccuracy?: number | null;
+}
+
+export interface HarvestBoxMatchRecord {
+  readonly predIndex: number;
+  readonly gtIndex: number;
+  readonly iou: number;
+}
+
+export interface HarvestBatchPairRecord {
+  readonly kind: string;
+  readonly imageA: string;
+  readonly imageB: string;
+}
+
+export interface HarvestBatchPredictionRecord {
+  readonly links: readonly {
+    readonly label: string;
+    readonly kind: string;
+    readonly imageIds: readonly string[];
+  }[];
+  readonly truePositives: readonly HarvestBatchPairRecord[];
+  readonly falsePositives: readonly HarvestBatchPairRecord[];
+  readonly falseNegatives: readonly HarvestBatchPairRecord[];
+  readonly uncomparedPairs: readonly (readonly [string, string])[];
+  readonly groundTruthClusters: readonly {
+    readonly clusterId: string;
+    readonly kind: string;
+    readonly label: string;
+    readonly imageIds: readonly string[];
+  }[];
+  readonly rawText: string;
+}
+
+export interface HarvestConfirmProbeRecord {
+  readonly pairId: string;
+  readonly imageId: string;
+  readonly clusterId: string;
+  readonly kind: string;
+  readonly clusterLabel: string;
+  readonly query: string;
+  readonly expected: boolean;
+  readonly confirmed: boolean | null;
+  readonly confidence: number | null;
+  readonly error?: string;
 }
 
 export interface EvalScoreCheck {
@@ -157,6 +219,11 @@ export interface EvalScoreCheck {
   readonly max: number;
   readonly passed: boolean;
   readonly reason: string;
+  /**
+   * `points` (default) contributes `earned/max` to the composite. `gate` must pass for the trial to
+   * pass but carries no points. `info` is a diagnostic only.
+   */
+  readonly kind?: 'points' | 'gate' | 'info';
 }
 
 export interface EvalSuccessCriteria {
@@ -205,6 +272,15 @@ export interface EvalTrialRecord {
   readonly harvestAudit?: HarvestExtractionAuditMetrics | null;
   readonly humanVote?: 'pass' | 'fail' | null;
   readonly error?: string | null;
+  /** 1-based attempt counter; incremented by manual Retry Trial. Absent on first attempts. */
+  readonly attempt?: number;
+  /** Outcome of the attempt this trial replaced, so retries never silently hide a failure. */
+  readonly retriedFrom?: {
+    readonly status: EvalTrialRecord['status'];
+    readonly compositeScore: number;
+    readonly error?: string | null;
+    readonly completedAt: string;
+  };
   readonly completedAt: string;
 }
 
@@ -506,6 +582,35 @@ const DIVE_BAR_GOLDEN_JSON = JSON.stringify({
     ],
   },
 });
+
+/**
+ * Strategies for every Harvest batch size: all three VLMs plus the d1-omni presence probe, so
+ * batch size and model are never confounded.
+ */
+function harvestBatchStrategies(size: number): EvalStrategySpec[] {
+  const models: readonly { readonly id: string; readonly modelId: string }[] = [
+    { id: 'compare-qwen4', modelId: 'qwen4:latest' },
+    { id: 'compare-qwen38', modelId: 'qwen3.8:27b' },
+    { id: 'compare-inkling2-mini', modelId: 'inkling-2-mini' },
+  ];
+  return [
+    ...models.map(({ id, modelId }) => ({
+      id,
+      label: 'Compare Batch',
+      description: `${modelId} ${size}-image comparison.`,
+      stimulus: 'ollama-vision' as const,
+      modelId,
+    })),
+    {
+      id: 'confirm-d1-omni',
+      label: 'System 1 Presence Probe',
+      description:
+        'd1-omni:2b presence probe for every ground-truth cluster in every image, scored vs. ground truth (balanced accuracy).',
+      stimulus: 'ollama-systemone' as const,
+      modelId: 'd1-omni:2b',
+    },
+  ];
+}
 
 export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
   {
@@ -1002,7 +1107,7 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      'Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) and ComfyUI Ideogram46MagicPrompt on single-image bbox IoU/F1, hallucination rate, OKLab ΔE, verbatim OCR, and 6-field world-building sidecar tags.',
+      'Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) on single-image grounding of the people in each frame (bbox recall/IoU against a salient-subset ground truth) and 6-field world-building sidecar tags (System 1-judged equivalence). The measured Stage 0 palette is reported against ground truth for reference. Verbatim OCR scoring activates only when a fixture has text boxes (none do yet). ComfyUI Ideogram46MagicPrompt is an opt-in probe.',
     cases: [
       'fx-harbor-01',
       'fx-harbor-02',
@@ -1060,121 +1165,51 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
   },
   {
     id: 'harvest-batch-cooccurrence-v1',
-    title: '10. Harvest Batch Co-Occurrence & d1-omni Confirmation',
+    title: '10. Harvest Batch Co-Occurrence & d1-omni Presence Probe',
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      'Evaluates cross-image relational comparison across batch sizes 2, 4, and 6 (floor N=2 bisection) and benchmarks d1-omni:2b presence confirmation directly against manifest ground-truth entity clusters.',
+      'Compares three local VLMs on cross-image relational comparison at batch sizes 2, 4 and 6 (pairwise co-occurrence F1 vs. manifest entity clusters; floor N=2 bisection), and runs a d1-omni:2b presence probe on the same fixtures. The probe asks about every ground-truth cluster in every image (negatives included) and is scored as balanced accuracy; it is not a verification of Compare output.',
     cases: [
       {
-        id: 'harvest-batch-size-2',
-        suiteId: 'harvest-batch-cooccurrence-v1',
-        title: 'Batch Size N=2 (Same Pier Scene)',
+        size: 2,
+        title: 'Batch Size N=2 (Two-Frame Pair)',
         description: 'Pairwise relational comparison across fx-harbor-01 and fx-harbor-02.',
-        topology: 'strategy-shootout',
-        fixtureIds: ['fx-harbor-01', 'fx-harbor-02'],
-        batchSize: 2,
-        targetAssertions: [
-          'Recurring character, costume, location, and text signage linked across both images',
+        assertions: [
+          'Links the recurring character, costume and location across both frames',
           'Strict full-JSON parse with zero uncompared pairs',
         ],
-        strategies: [
-          {
-            id: 'compare-qwen4',
-            label: 'Compare Batch',
-            description: 'qwen4:latest multi-image comparison.',
-            stimulus: 'ollama-vision',
-            modelId: 'qwen4:latest',
-          },
-          {
-            id: 'confirm-d1-omni',
-            label: 'System 1 Confirm',
-            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
-            stimulus: 'ollama-systemone',
-            modelId: 'd1-omni:2b',
-          },
-        ],
       },
       {
-        id: 'harvest-batch-size-4',
-        suiteId: 'harvest-batch-cooccurrence-v1',
-        title: 'Batch Size N=4 (Pier + Boathouse)',
+        size: 4,
+        title: 'Batch Size N=4 (Mixed Characters and Costumes)',
         description:
-          'Relational comparison across fx-harbor-01..04 testing lighting/costume shifts.',
-        topology: 'strategy-shootout',
-        fixtureIds: ['fx-harbor-01', 'fx-harbor-02', 'fx-harbor-03', 'fx-harbor-04'],
-        batchSize: 4,
-        targetAssertions: [
-          'Distinguishes harbor courier from mechanic despite shared sweater/location',
+          'Relational comparison across fx-harbor-01..04 testing costume and location shifts.',
+        assertions: [
+          'Separates the two recurring characters despite shared costumes and locations',
           'Bisect rate <= 15% with bounded maxBisectDepth=2',
         ],
-        strategies: [
-          {
-            id: 'compare-qwen4',
-            label: 'Compare Batch',
-            description: 'qwen4:latest multi-image comparison.',
-            stimulus: 'ollama-vision',
-            modelId: 'qwen4:latest',
-          },
-          {
-            id: 'compare-qwen38',
-            label: 'Compare Batch',
-            description: 'qwen3.8:27b multi-image comparison.',
-            stimulus: 'ollama-vision',
-            modelId: 'qwen3.8:27b',
-          },
-          {
-            id: 'confirm-d1-omni',
-            label: 'System 1 Confirm',
-            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
-            stimulus: 'ollama-systemone',
-            modelId: 'd1-omni:2b',
-          },
-        ],
       },
       {
-        id: 'harvest-batch-size-6',
-        suiteId: 'harvest-batch-cooccurrence-v1',
-        title: 'Batch Size N=6 (Full Harbor Set)',
+        size: 6,
+        title: 'Batch Size N=6 (Full Set)',
         description: 'Stress-tests maximum 6-thumbnail comparison batch for attribution bleed.',
-        topology: 'strategy-shootout',
-        fixtureIds: [
-          'fx-harbor-01',
-          'fx-harbor-02',
-          'fx-harbor-03',
-          'fx-harbor-04',
-          'fx-harbor-05',
-          'fx-harbor-06',
-        ],
-        batchSize: 6,
-        targetAssertions: [
-          'Maintains cluster F1 across 6 margin-labeled <= 512px thumbnails',
+        assertions: [
+          'Maintains pairwise cluster F1 across 6 margin-labeled <= 512px thumbnails',
           'Records any cross-half uncomparedPairs on bisection',
         ],
-        strategies: [
-          {
-            id: 'compare-qwen4',
-            label: 'Compare Batch',
-            description: 'qwen4:latest 6-image comparison.',
-            stimulus: 'ollama-vision',
-            modelId: 'qwen4:latest',
-          },
-          {
-            id: 'compare-inkling2-mini',
-            label: 'Compare Batch',
-            description: 'inkling-2-mini 6-image comparison.',
-            stimulus: 'ollama-vision',
-            modelId: 'inkling-2-mini',
-          },
-          {
-            id: 'confirm-d1-omni',
-            label: 'System 1 Confirm',
-            description: 'd1-omni:2b /v1/systemone presence confirmation vs. ground truth.',
-            stimulus: 'ollama-systemone',
-            modelId: 'd1-omni:2b',
-          },
-        ],
       },
-    ],
+    ].map(({ size, title, description, assertions }) => ({
+      id: `harvest-batch-size-${size}`,
+      suiteId: 'harvest-batch-cooccurrence-v1',
+      title,
+      description,
+      topology: 'strategy-shootout' as const,
+      fixtureIds: [1, 2, 3, 4, 5, 6].slice(0, size).map((n) => `fx-harbor-0${n}`),
+      batchSize: size,
+      targetAssertions: assertions,
+      // Every size runs every model so size and model are not confounded.
+      strategies: harvestBatchStrategies(size),
+    })),
   },
 ]);

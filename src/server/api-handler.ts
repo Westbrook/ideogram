@@ -883,6 +883,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               temperature: config.temperature,
               think: config.think,
               numPredict: config.numPredict,
+              ...(typeof config.seed === 'number' ? { seed: config.seed } : {}),
               allowFallback: false,
             },
           };
@@ -958,6 +959,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               temperature: config.temperature,
               think: config.think,
               numPredict: config.numPredict,
+              ...(typeof config.seed === 'number' ? { seed: config.seed } : {}),
               allowFallback: false,
             },
           };
@@ -966,22 +968,36 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             .getAll('images')
             .filter((entry): entry is File => entry instanceof File && entry.size > 0);
           const metaItems = config.confirmItems ?? [];
+          const indexed =
+            metaItems.length > 0 && metaItems.every((meta) => typeof meta.imageIndex === 'number');
+          const maxItems = indexed
+            ? VISION_QUEUE_LIMITS.maxConfirmItems
+            : VISION_QUEUE_LIMITS.maxConfirmFiles;
           if (
             files.length < 1 ||
             files.length > VISION_QUEUE_LIMITS.maxConfirmFiles ||
-            metaItems.length !== files.length
+            metaItems.length < 1 ||
+            metaItems.length > maxItems ||
+            (!indexed && metaItems.length !== files.length) ||
+            (indexed &&
+              metaItems.some(
+                (meta) =>
+                  !Number.isInteger(meta.imageIndex) ||
+                  (meta.imageIndex ?? -1) < 0 ||
+                  (meta.imageIndex ?? 0) >= files.length,
+              ))
           ) {
             return visionErrorResponse(
               new VisionExtractionError(
                 'invalid_image',
-                `confirm requires 1..${VISION_QUEUE_LIMITS.maxConfirmFiles} files matching config.confirmItems.`,
+                `confirm requires 1..${VISION_QUEUE_LIMITS.maxConfirmFiles} files and 1..${maxItems} config.confirmItems (items map 1:1 to files unless every item sets imageIndex).`,
                 config.provider,
                 config.modelId,
               ),
             );
           }
           let totalBytes = 0;
-          const items = [];
+          const fileData: Array<{ imageBytes: Uint8Array; mimeType: string }> = [];
           for (let i = 0; i < files.length; i += 1) {
             const f = files[i]!;
             if (f.size > VISION_QUEUE_LIMITS.maxConfirmEachBytes) {
@@ -1017,16 +1033,19 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
                 ),
               );
             }
-            const meta = metaItems[i]!;
-            items.push({
+            fileData.push({ imageBytes, mimeType });
+          }
+          const items = metaItems.map((meta, i) => {
+            const data = fileData[indexed ? (meta.imageIndex ?? 0) : i]!;
+            return {
               pairId: meta.pairId,
               imageId: meta.imageId,
               queryLabel: meta.queryLabel,
               kind: meta.kind,
-              imageBytes,
-              mimeType,
-            });
-          }
+              imageBytes: data.imageBytes,
+              mimeType: data.mimeType,
+            };
+          });
           queuedInput = {
             operation: 'confirm',
             request: {

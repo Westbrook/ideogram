@@ -662,6 +662,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
     readonly temperature: number;
     readonly think: boolean;
     readonly numPredict: number;
+    readonly seed?: number;
     readonly timeoutMs: number;
     readonly signal?: AbortSignal;
     readonly onProgress?: (event: VisionProgressEvent) => void;
@@ -701,6 +702,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             temperature: params.temperature,
             num_predict: params.numPredict,
             num_ctx: 8192,
+            ...(params.seed !== undefined ? { seed: params.seed } : {}),
           },
           messages: [
             {
@@ -893,7 +895,13 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             sentHeight: alignTo32(req.height),
             byteLength: req.imageBytes.byteLength,
           },
-          inferenceParams: { promptHash, temperature, think, numPredict },
+          inferenceParams: {
+            promptHash,
+            temperature,
+            think,
+            numPredict,
+            ...(req.seed !== undefined ? { seed: req.seed } : {}),
+          },
           tokenUsage: { promptTokens: null, evalTokens: null },
           loadDurationMs: null,
           inferenceDurationMs: Date.now() - startedAt,
@@ -938,6 +946,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
       temperature,
       think,
       numPredict,
+      ...(req.seed !== undefined ? { seed: req.seed } : {}),
       timeoutMs: VISION_QUEUE_LIMITS.ollamaChatTimeoutMs,
       signal,
       onProgress,
@@ -959,7 +968,13 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         sentHeight: req.height,
         byteLength: req.imageBytes.byteLength,
       },
-      inferenceParams: { promptHash, temperature, think, numPredict },
+      inferenceParams: {
+        promptHash,
+        temperature,
+        think,
+        numPredict,
+        ...(req.seed !== undefined ? { seed: req.seed } : {}),
+      },
       tokenUsage: {
         promptTokens: streamResult.promptTokens,
         evalTokens: streamResult.evalTokens,
@@ -1077,6 +1092,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         temperature,
         think,
         numPredict,
+        ...(req.seed !== undefined ? { seed: req.seed } : {}),
         timeoutMs: callTimeoutMs,
         signal,
         onProgress,

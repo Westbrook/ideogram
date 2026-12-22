@@ -745,6 +745,13 @@ export class IdeogramEvalsStore {
         runId: trial.runId,
         trialIndex: trial.trialIndex,
         seed: trial.seed,
+        attempt: (trial.attempt ?? 1) + 1,
+        retriedFrom: {
+          status: trial.status,
+          compositeScore: trial.compositeScore,
+          error: trial.error ?? null,
+          completedAt: trial.completedAt,
+        },
       };
       const updatedTrials = active.trials.map((t, idx) => (idx === trialIdx ? replacement : t));
       const updatedSummaries = summarizeEvalTrials(
