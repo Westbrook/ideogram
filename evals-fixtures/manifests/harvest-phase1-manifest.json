@@ -1,4 +1,5 @@
 {
+  "$schema": "./harvest-manifest.schema.json",
   "manifestVersion": 1,
   "fixtures": [
     {

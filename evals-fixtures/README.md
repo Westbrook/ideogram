@@ -4,6 +4,7 @@ This directory separates **Git-tracked benchmark metadata** from **local gitigno
 
 ## Directory Layout
 
+- `manifests/harvest-manifest.schema.json` (**tracked in Git**): Draft 2020-12 JSON Schema documenting all fields and scorer rules (suitable for editor validation or passing to an LLM when drafting ground-truth entries).
 - `manifests/*.json` (**tracked in Git**): Fixture IDs, raw-byte `SHA-256` `contentHash` values, EXIF-normalized dimensions, `'obj'` / verbatim `'text'` ground-truth bounding boxes, expected palettes, 6-field world-building sidecar tags, and cross-image `entityClusters`.
 - `images/*` (**gitignored locally**): Local PNG, JPEG, WebP, AVIF, GIF, or BMP images served through `GET /api/evals/harvest-fixtures/:fixtureId/file` (verified against `realpath`, leading magic bytes, and `SHA-256`).
 

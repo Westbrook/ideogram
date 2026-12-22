@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Westbrook/ideogram/evals-fixtures/manifests/harvest-manifest.schema.json",
+  "title": "HarvestEvalFixtureManifest",
+  "description": "Ground-truth benchmark manifest for /evals Harvest Extraction suites. Describes fixture metadata, expected palettes, tight [y_min, x_min, y_max, x_max] 0..1000 ground-truth boxes, 6-field world-building sidecar tags, and cross-image entityClusters matching src/schema/harvest-types.ts and src/state/harvest-eval-scoring.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifestVersion", "fixtures"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Relative or canonical URI pointing to this JSON Schema."
+    },
+    "manifestVersion": {
+      "const": 1,
+      "description": "Manifest schema version. Must be 1."
+    },
+    "fixtures": {
+      "type": "array",
+      "description": "Ordered list of fixture entries evaluated in single-image extraction and multi-image co-occurrence suites.",
+      "items": {
+        "$ref": "#/$defs/HarvestEvalFixtureEntry"
+      }
+    }
+  },
+  "$defs": {
+    "HexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "6-digit sRGB hex color string (prefer uppercase #RRGGBB)."
+    },
+    "IdeogramBBox": {
+      "type": "array",
+      "description": "Tight bounding box tuple in [y_min, x_min, y_max, x_max] order using integer coordinates in 0..1000 (y first, then x; require y_min < y_max and x_min < x_max). Avoid full-frame or spanning surface boxes (sky, wall, floor, water, room > 55% of image area) for type 'obj', as the scorer penalizes them.",
+      "prefixItems": [
+        { "type": "integer", "minimum": 0, "maximum": 1000, "description": "y_min (top edge)" },
+        { "type": "integer", "minimum": 0, "maximum": 1000, "description": "x_min (left edge)" },
+        { "type": "integer", "minimum": 0, "maximum": 1000, "description": "y_max (bottom edge)" },
+        { "type": "integer", "minimum": 0, "maximum": 1000, "description": "x_max (right edge)" }
+      ],
+      "minItems": 4,
+      "maxItems": 4,
+      "items": false
+    },
+    "HarvestGroundTruthBox": {
+      "type": "object",
+      "description": "Discrete foreground/midground object or verbatim text region. The scorer matches predicted and ground-truth boxes strictly within the same 'type' ('obj' vs 'text') at IoU >= 0.5.",
+      "additionalProperties": false,
+      "required": ["type", "bbox", "desc"],
+      "properties": {
+        "type": {
+          "enum": ["obj", "text"],
+          "description": "'obj' for discrete objects/characters/props, or 'text' for readable in-image text regions."
+        },
+        "bbox": {
+          "$ref": "#/$defs/IdeogramBBox"
+        },
+        "desc": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Concise visual description of the object/character, or for 'text' the surface carrying the text (e.g. 'Weathered wooden pier sign')."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact verbatim visible text, preserving punctuation and capitalization. Mandatory when type is 'text' and omitted when type is 'obj'. Scored with NFKC normalization, collapsed whitespace, and Levenshtein character accuracy."
+        },
+        "colorPalette": {
+          "type": "array",
+          "description": "Optional dominant hex colors scoped to this element (up to 5 uppercase #RRGGBB entries).",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/HexColor"
+          }
+        }
+      },
+      "if": {
+        "properties": { "type": { "const": "text" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["text"]
+      },
+      "else": {
+        "not": { "required": ["text"] }
+      }
+    },
+    "HarvestGroundTruthSidecar": {
+      "type": "object",
+      "description": "Six world-building sidecar fields (SidecarExtractionMetadata omitting 'elements'). Scoring trims, lowercases, collapses whitespace, and computes exact set F1 per non-empty field. Use concise canonical lowercase phrases and set nullable scalar fields to null if genuinely ambiguous.",
+      "additionalProperties": false,
+      "required": ["characters", "costumes", "locations", "timeOfDay", "season", "composition"],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "description": "Canonical lowercase character noun phrases present in the image (e.g. ['harbor courier']). Use [] when no characters appear.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "costumes": {
+          "type": "array",
+          "description": "Canonical lowercase garment or accessory phrases (e.g. ['waxed slate-blue coat']). Use [] when none apply.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "locations": {
+          "type": "array",
+          "description": "Canonical lowercase setting/location phrases (e.g. ['wooden ferry pier']).",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "timeOfDay": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Single lowercase time-of-day label (e.g. 'blue hour', 'dusk', 'morning', 'golden hour', 'night'), or null if ambiguous."
+        },
+        "season": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Single lowercase season label (e.g. 'spring', 'summer', 'autumn', 'winter'), or null if ambiguous."
+        },
+        "composition": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Concise lowercase framing and subject placement description (e.g. 'medium wide left-third subject'), or null if ambiguous."
+        }
+      }
+    },
+    "HarvestEntityClusterTag": {
+      "type": "object",
+      "description": "Cross-image entity membership tag used for pairwise co-occurrence F1. Reuse the exact same (kind, clusterId) across every fixture depicting the same character, costume, location, or exact recurring text.",
+      "additionalProperties": false,
+      "required": ["clusterId", "kind", "label"],
+      "properties": {
+        "clusterId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Stable kebab-case cluster ID reused identically across fixtures containing the same entity (e.g. 'char-courier')."
+        },
+        "kind": {
+          "enum": ["character", "costume", "location", "text"],
+          "description": "Entity link category (HarvestEntityLinkKind)."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical human-readable label for this cluster."
+        }
+      }
+    },
+    "HarvestEvalFixtureEntry": {
+      "type": "object",
+      "description": "Single image benchmark entry combining file verification metadata with single-image and cross-image ground truth.",
+      "additionalProperties": false,
+      "required": [
+        "fixtureId",
+        "filename",
+        "contentHash",
+        "isPlaceholderHash",
+        "normalizedWidth",
+        "normalizedHeight",
+        "licenseNote",
+        "expectedPalette",
+        "groundTruthBoxes",
+        "groundTruthSidecar",
+        "entityClusters"
+      ],
+      "properties": {
+        "fixtureId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._-]+$",
+          "description": "Unique safe identifier for this fixture (e.g. 'fx-harbor-01'). Cannot contain path separators or '..'."
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact filename inside evals-fixtures/images/ (relative basename, no directory traversal)."
+        },
+        "contentHash": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "64-character SHA-256 hex digest of the raw image file bytes. Populate deterministically via `shasum -a 256` rather than asking an LLM to guess."
+        },
+        "isPlaceholderHash": {
+          "type": "boolean",
+          "description": "True while contentHash is a synthetic placeholder; set false once the real SHA-256 digest is populated."
+        },
+        "normalizedWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "EXIF-normalized image width in pixels."
+        },
+        "normalizedHeight": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "EXIF-normalized image height in pixels."
+        },
+        "licenseNote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provenance, usage license, or local placeholder note."
+        },
+        "expectedPalette": {
+          "type": "array",
+          "description": "Dominant image-level hex colors (typically 4-8 uppercase #RRGGBB strings). Best overwritten afterward from deterministic OKLab pixel clustering.",
+          "items": {
+            "$ref": "#/$defs/HexColor"
+          }
+        },
+        "groundTruthBoxes": {
+          "type": "array",
+          "description": "Tight ground-truth boxes for discrete objects/characters and readable text regions.",
+          "items": {
+            "$ref": "#/$defs/HarvestGroundTruthBox"
+          }
+        },
+        "groundTruthSidecar": {
+          "$ref": "#/$defs/HarvestGroundTruthSidecar"
+        },
+        "entityClusters": {
+          "type": "array",
+          "description": "Entity cluster tags linking recurring characters, costumes, locations, and text across fixtures.",
+          "items": {
+            "$ref": "#/$defs/HarvestEntityClusterTag"
+          }
+        }
+      }
+    }
+  }
+}
