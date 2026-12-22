@@ -142,6 +142,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Canonical human-readable label for this cluster."
+        },
+        "visualDescriptor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name-free visual description of the entity (e.g. 'bearded older man with grey beard'). Used as the d1-omni presence-probe query, because a small vision model cannot recognize a character by name. Falls back to `label` when absent."
         }
       }
     },
@@ -213,6 +218,11 @@
         },
         "groundTruthSidecar": {
           "$ref": "#/$defs/HarvestGroundTruthSidecar"
+        },
+        "exhaustive": {
+          "type": "boolean",
+          "default": true,
+          "description": "When false, groundTruthBoxes are a salient subset (e.g. people only): extra predicted boxes are reported but not penalized, and bbox scoring uses recall + IoU. Defaults to true."
         },
         "entityClusters": {
           "type": "array",

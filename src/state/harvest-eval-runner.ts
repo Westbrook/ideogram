@@ -9,6 +9,7 @@
 import { renderLabeledComparisonThumb, runStage0PixelPass } from '../harvest/stage0-pixel-pass.js';
 import type {
   BatchComparisonResult,
+  CandidateConfirmationItem,
   CandidateConfirmationResult,
   HarvestEvalFixtureEntry,
   HarvestObservation,
@@ -20,6 +21,7 @@ import type {
   VisionJobResponseEnvelope,
   VisionQueueSnapshot,
 } from '../schema/harvest-types.js';
+import { SIDECAR_EQUIVALENCE_THRESHOLD } from '../schema/harvest-types.js';
 import {
   type EvalCaseSpec,
   type EvalRunConfig,
@@ -28,13 +30,15 @@ import {
   type EvalSuiteBaseline,
   type EvalSuiteSpec,
   type EvalTrialRecord,
+  type HarvestConfirmProbeRecord,
   type HarvestExtractionAuditMetrics,
   summarizeEvalTrials,
 } from './eval-metrics.js';
 import {
   collectNonExactSidecarPairs,
   computeSemanticSidecarTagF1,
-  computeStage0TopKRecall,
+  computeStage0NearestNeighborHitRate,
+  type SidecarVerdict,
   scoreBatchCooccurrenceHarvestTrial,
   scoreConfirmationHarvestTrial,
   scoreSingleImageHarvestTrial,
@@ -66,6 +70,18 @@ interface PendingJobDescriptor {
   readonly stage0Report?: Stage0PixelReport;
   readonly stage0TopKRecall?: number | null;
   readonly expectedPresenceByPairId?: Readonly<Record<string, boolean>>;
+  readonly confirmMeta?: Readonly<
+    Record<
+      string,
+      {
+        readonly clusterId: string;
+        readonly clusterLabel: string;
+        readonly query: string;
+        readonly kind: string;
+        readonly imageId: string;
+      }
+    >
+  >;
 }
 
 function saveActiveRunId(runId: string | null): void {
@@ -202,8 +218,13 @@ function scoreTerminalEnvelope(
 
   if (desc.evalCase.topology === 'single-quality' && desc.fixture) {
     const obs = result as HarvestObservation;
-    const scored = scoreSingleImageHarvestTrial(obs, desc.fixture);
-    const passes = scored.compositeScore >= minScore && (!requireSchemaValid || scored.schemaValid);
+    const scored = scoreSingleImageHarvestTrial(obs, desc.fixture, {
+      stage0Palette: desc.stage0Report?.globalPalette,
+    });
+    const passes =
+      scored.compositeScore >= minScore &&
+      scored.gatesPassed &&
+      (!requireSchemaValid || scored.schemaValid);
     const compiled = obs.captionPayload ? JSON.stringify(obs.captionPayload) : '';
     const audit: HarvestExtractionAuditMetrics = {
       fixtureId: desc.fixture.fixtureId,
@@ -224,6 +245,10 @@ function scoreTerminalEnvelope(
       stage0Recall: null,
       bisectCount: 0,
       activeWeightSum: scored.activeWeightSum,
+      bboxExhaustive: scored.bboxExhaustive,
+      boxMatches: scored.boxMatches,
+      stage0PaletteDeltaE: scored.stage0PaletteDeltaE,
+      seedSent: obs.inferenceParams.seed ?? null,
       loadDurationMs: obs.loadDurationMs,
       inferenceDurationMs: obs.inferenceDurationMs,
       predictedBoxes: scored.predictedBoxes,
@@ -268,12 +293,11 @@ function scoreTerminalEnvelope(
       durationMs: (obs.loadDurationMs ?? 0) + obs.inferenceDurationMs,
       llmDurationMs: obs.inferenceDurationMs,
       llmProvider: obs.provider,
-      llmSummary: `${obs.outputKind} · ${scored.predictedBoxes.length} box(es)`,
+      llmSummary: `${scored.predictedBoxes.length} box(es) · ${scored.bboxMatch.matched.length}/${desc.fixture.groundTruthBoxes.length} GT matched`,
       cacheHit: false,
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.checks,
       compiledPrompt: compiled,
-      imageUrl: `/api/evals/harvest-fixtures/${encodeURIComponent(desc.fixture.fixtureId)}/file`,
       harvestAudit: audit,
       completedAt: new Date().toISOString(),
     };
@@ -282,12 +306,27 @@ function scoreTerminalEnvelope(
   if (desc.strategy.stimulus === 'ollama-systemone') {
     const confirmRes = result as CandidateConfirmationResult;
     const scored = scoreConfirmationHarvestTrial(confirmRes, desc.expectedPresenceByPairId ?? {});
-    const passes = scored.compositeScore >= minScore;
+    const passes = scored.compositeScore >= minScore && scored.gatesPassed;
+    const confirmProbes: HarvestConfirmProbeRecord[] = confirmRes.outcomes.map((o) => {
+      const meta = desc.confirmMeta?.[o.pairId];
+      return {
+        pairId: o.pairId,
+        imageId: o.imageId,
+        clusterId: meta?.clusterId ?? '',
+        kind: o.kind,
+        clusterLabel: meta?.clusterLabel ?? o.queryLabel,
+        query: meta?.query ?? o.queryLabel,
+        expected: desc.expectedPresenceByPairId?.[o.pairId] ?? false,
+        confirmed: o.confirmed,
+        confidence: o.confidence,
+        ...(o.error ? { error: o.error } : {}),
+      };
+    });
     const audit: HarvestExtractionAuditMetrics = {
-      fixtureId: desc.fixtures?.[0]?.fixtureId ?? 'batch',
+      fixtureId: desc.fixtures?.map((f) => f.fixtureId).join(',') ?? 'batch',
       batchSize: desc.fixtures?.length ?? 0,
       outputKind: 'confirmation',
-      schemaValid: scored.completedOutcomeRatio >= 0.5,
+      schemaValid: scored.gatesPassed,
       bboxPrecision: null,
       bboxRecall: null,
       bboxF1: null,
@@ -297,8 +336,14 @@ function scoreTerminalEnvelope(
       globalPaletteDeltaE: null,
       ocrCharAccuracy: null,
       sidecarTagF1: null,
-      cooccurrenceF1: scored.f1,
+      cooccurrenceF1: null,
       d1AgreementRate: scored.agreementRate,
+      d1Precision: scored.precision,
+      d1Recall: scored.recall,
+      d1Specificity: scored.specificity,
+      d1BalancedAccuracy: scored.balancedAccuracy,
+      confirmProbes,
+      seedSent: null,
       stage0Recall: desc.stage0TopKRecall ?? null,
       bisectCount: 0,
       activeWeightSum: scored.activeWeightSum,
@@ -332,14 +377,16 @@ function scoreTerminalEnvelope(
       seed: desc.seed,
       stimulus: desc.strategy.stimulus,
       status: passes ? 'passed' : 'failed',
-      schemaValid: scored.completedOutcomeRatio >= 0.5,
+      schemaValid: scored.gatesPassed,
       coherencyConflictCount: 0,
       compactChars: 0,
       estimatedTokens: 0,
       durationMs: confirmRes.inferenceDurationMs,
       llmDurationMs: confirmRes.inferenceDurationMs,
       llmProvider: 'ollama-systemone',
-      llmSummary: `d1-omni F1=${scored.f1.toFixed(2)}`,
+      llmSummary: `d1-omni presence probe · balanced accuracy ${
+        scored.balancedAccuracy === null ? 'n/a' : `${Math.round(scored.balancedAccuracy * 100)}%`
+      } over ${confirmProbes.length} probe(s)`,
       cacheHit: false,
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.checks,
@@ -352,12 +399,12 @@ function scoreTerminalEnvelope(
   const batchRes = result as BatchComparisonResult;
   const fixtures = desc.fixtures ?? [];
   const scored = scoreBatchCooccurrenceHarvestTrial(batchRes, fixtures);
-  const passes = scored.compositeScore >= minScore;
+  const passes = scored.compositeScore >= minScore && scored.gatesPassed;
   const audit: HarvestExtractionAuditMetrics = {
     fixtureId: fixtures.map((f) => f.fixtureId).join(','),
     batchSize: fixtures.length,
     outputKind: 'batch-compare',
-    schemaValid: true,
+    schemaValid: scored.gatesPassed,
     bboxPrecision: null,
     bboxRecall: null,
     bboxF1: null,
@@ -372,6 +419,20 @@ function scoreTerminalEnvelope(
     stage0Recall: desc.stage0TopKRecall ?? null,
     bisectCount: scored.bisectCount,
     activeWeightSum: scored.activeWeightSum,
+    seedSent: desc.seed,
+    batchPrediction: {
+      links: batchRes.entityLinks.map((l) => ({
+        label: l.label,
+        kind: l.kind,
+        imageIds: l.imageIds,
+      })),
+      truePositives: scored.truePositives,
+      falsePositives: scored.falsePositives,
+      falseNegatives: scored.falseNegatives,
+      uncomparedPairs: batchRes.uncomparedPairs,
+      groundTruthClusters: scored.groundTruthClusters,
+      rawText: batchRes.rawText.slice(0, 4000),
+    },
     loadDurationMs: batchRes.loadDurationMs,
     inferenceDurationMs: batchRes.inferenceDurationMs,
     predictedBoxes: [],
@@ -402,14 +463,14 @@ function scoreTerminalEnvelope(
     seed: desc.seed,
     stimulus: desc.strategy.stimulus,
     status: passes ? 'passed' : 'failed',
-    schemaValid: true,
+    schemaValid: scored.gatesPassed,
     coherencyConflictCount: 0,
     compactChars: batchRes.rawText.length,
     estimatedTokens: Math.ceil(batchRes.rawText.length / 3.4),
     durationMs: (batchRes.loadDurationMs ?? 0) + batchRes.inferenceDurationMs,
     llmDurationMs: batchRes.inferenceDurationMs,
     llmProvider: 'ollama-chat',
-    llmSummary: `co-occurrence F1=${scored.cooccurrenceF1.toFixed(2)}, bisects=${scored.bisectCount}`,
+    llmSummary: `${batchRes.entityLinks.length} link(s) · pairwise F1 ${scored.cooccurrenceF1.toFixed(2)} (TP ${scored.truePositives.length} / FP ${scored.falsePositives.length} / FN ${scored.falseNegatives.length})`,
     cacheHit: false,
     compositeScore: scored.compositeScore,
     scoreBreakdown: scored.checks,
@@ -613,6 +674,7 @@ export async function runHarvestExtractionSuite(params: {
           height: first.report.normalizedHeight,
           promptTemplate,
           promptVersion: 'p1-v1',
+          seed: item.seed,
           allowFallback: false,
         };
         fd.set('config', JSON.stringify(cfg));
@@ -633,6 +695,7 @@ export async function runHarvestExtractionSuite(params: {
           {
             kind: HarvestEvalFixtureEntry['entityClusters'][number]['kind'];
             label: string;
+            query: string;
             presentIn: Set<string>;
           }
         >();
@@ -641,21 +704,15 @@ export async function runHarvestExtractionSuite(params: {
             const entry = targetClusters.get(tag.clusterId) ?? {
               kind: tag.kind,
               label: tag.label,
+              // Prefer a name-free visual description: a 2B model cannot know who "Wyck" is.
+              query: tag.visualDescriptor?.trim() || tag.label,
               presentIn: new Set<string>(),
             };
             entry.presentIn.add(s.fx.fixtureId);
             targetClusters.set(tag.clusterId, entry);
           }
         }
-        const confirmItems: Array<{
-          pairId: string;
-          imageId: string;
-          queryLabel: string;
-          kind: HarvestEvalFixtureEntry['entityClusters'][number]['kind'];
-        }> = [];
-        const expectedPresenceByPairId: Record<string, boolean> = {};
-        const targetCluster = [...targetClusters.values()][0];
-        if (!targetCluster) {
+        if (targetClusters.size === 0) {
           trials.push(
             makeSkippedOrErrorTrial(
               runId,
@@ -666,22 +723,51 @@ export async function runHarvestExtractionSuite(params: {
           );
           continue;
         }
+        // Probe every (cluster, image) pair so negatives are measured; each image is uploaded
+        // once and referenced by `imageIndex`.
+        const confirmItems: Array<
+          Omit<CandidateConfirmationItem, 'imageBytes' | 'mimeType'> & { imageIndex?: number }
+        > = [];
+        const confirmMeta: Record<
+          string,
+          {
+            clusterId: string;
+            clusterLabel: string;
+            query: string;
+            kind: string;
+            imageId: string;
+          }
+        > = {};
+        const expectedPresenceByPairId: Record<string, boolean> = {};
         for (let idx = 0; idx < stage0Loaded.length; idx += 1) {
           const s = stage0Loaded[idx]!;
-          const pairId = `${s.fx.fixtureId}::${targetCluster.label}`;
-          confirmItems.push({
-            pairId,
-            imageId: s.fx.fixtureId,
-            queryLabel: targetCluster.label,
-            kind: targetCluster.kind,
-          });
-          expectedPresenceByPairId[pairId] = targetCluster.presentIn.has(s.fx.fixtureId);
           fd.append(
             'images',
             new File([s.mid1024], `${s.fx.fixtureId}.webp`, {
               type: s.mid1024.type || 'image/webp',
             }),
           );
+        }
+        for (const [clusterId, cluster] of targetClusters) {
+          for (let idx = 0; idx < stage0Loaded.length; idx += 1) {
+            const s = stage0Loaded[idx]!;
+            const pairId = `${s.fx.fixtureId}::${clusterId}`;
+            confirmItems.push({
+              pairId,
+              imageId: s.fx.fixtureId,
+              queryLabel: cluster.query,
+              kind: cluster.kind,
+              imageIndex: idx,
+            });
+            confirmMeta[pairId] = {
+              clusterId,
+              clusterLabel: cluster.label,
+              query: cluster.query,
+              kind: cluster.kind,
+              imageId: s.fx.fixtureId,
+            };
+            expectedPresenceByPairId[pairId] = cluster.presentIn.has(s.fx.fixtureId);
+          }
         }
         const cfg: VisionJobConfigPayload = {
           operation: 'confirm',
@@ -692,20 +778,20 @@ export async function runHarvestExtractionSuite(params: {
           allowFallback: false,
         };
         fd.set('config', JSON.stringify(cfg));
-        const stage0Recall = computeStage0TopKRecall(
+        const stage0Recall = computeStage0NearestNeighborHitRate(
           stage0Loaded.map((s) => ({
             fixtureId: s.fx.fixtureId,
             palette: s.report.globalPalette,
             dHashHex64: s.report.dHashHex64,
             clusterIds: s.fx.entityClusters.map((c) => c.clusterId),
           })),
-          5,
         );
         descBase = {
           ...item,
           fixtures: stage0Loaded.map((s) => s.fx),
           stage0TopKRecall: stage0Recall,
           expectedPresenceByPairId,
+          confirmMeta,
         };
       } else {
         const subset = stage0Loaded.slice(0, item.evalCase.batchSize ?? stage0Loaded.length);
@@ -733,17 +819,17 @@ export async function runHarvestExtractionSuite(params: {
           imageLabels,
           promptTemplate,
           promptVersion: 'p1-v1',
+          seed: item.seed,
           allowFallback: false,
         };
         fd.set('config', JSON.stringify(cfg));
-        const stage0Recall = computeStage0TopKRecall(
+        const stage0Recall = computeStage0NearestNeighborHitRate(
           subset.map((s) => ({
             fixtureId: s.fx.fixtureId,
             palette: s.report.globalPalette,
             dHashHex64: s.report.dHashHex64,
             clusterIds: s.fx.entityClusters.map((c) => c.clusterId),
           })),
-          5,
         );
         descBase = {
           ...item,
@@ -836,7 +922,7 @@ export async function runHarvestExtractionSuite(params: {
   }
 
   // Batched post-drain System 1 pass: loads d1-omni:2b once across all non-exact sidecar tag pairs
-  if (trials.length > 0 && !params.skipPersist) {
+  if (trials.length > 0) {
     callbacks.onProgress({
       completedTrials: trials.length,
       totalTrials: workItems.length,
@@ -900,7 +986,7 @@ export async function runSemanticSidecarPassForTrials(
 
   const pairList = [...dedupedPairs.values()];
   const outcomeByPairId = new Map<string, SidecarSemanticPairOutcome>();
-  const verdictByPairId = new Map<string, boolean>();
+  const verdictByPairId = new Map<string, SidecarVerdict>();
   let usedModelId = modelId?.trim() || 'd1-omni:2b';
 
   if (pairList.length > 0) {
@@ -924,9 +1010,18 @@ export async function runSemanticSidecarPassForTrials(
       const result = (await res.json()) as SidecarTagComparisonResult;
       usedModelId = result.modelId || usedModelId;
       for (const outcome of result.outcomes) {
-        outcomeByPairId.set(outcome.pairId, outcome);
-        if (typeof outcome.equivalent === 'boolean') {
-          verdictByPairId.set(outcome.pairId, outcome.equivalent);
+        // Equivalence is decided by a fixed confidence threshold rather than the model's own
+        // boolean, so borderline verdicts are reproducible and re-scorable from stored metadata.
+        const equivalent =
+          outcome.confidence !== null
+            ? outcome.confidence >= SIDECAR_EQUIVALENCE_THRESHOLD
+            : outcome.equivalent;
+        outcomeByPairId.set(outcome.pairId, { ...outcome, equivalent });
+        if (typeof equivalent === 'boolean') {
+          verdictByPairId.set(outcome.pairId, {
+            equivalent,
+            confidence: outcome.confidence ?? (equivalent ? 1 : 0),
+          });
         }
       }
     } catch (err) {
@@ -965,7 +1060,7 @@ export async function runSemanticSidecarPassForTrials(
               ...chk,
               earned: Number((chk.max * semanticF1).toFixed(2)),
               passed: semanticF1 >= 0.5,
-              reason: `Macro-averaged 6-field sidecar F1=${semanticF1.toFixed(2)} (System 1 ${usedModelId}; exact=${exactLabel}).`,
+              reason: `Macro-averaged 6-field sidecar F1=${semanticF1.toFixed(2)} (exact=${exactLabel}; System 1 ${usedModelId} equivalence at confidence ≥ ${SIDECAR_EQUIVALENCE_THRESHOLD}).`,
             };
           })
         : trial.scoreBreakdown;
@@ -998,6 +1093,7 @@ export async function runSemanticSidecarPassForTrials(
         semanticSidecarTagF1: semanticF1 !== null ? Number(semanticF1.toFixed(4)) : null,
         sidecarSemanticMatches: trialMatches,
         sidecarSemanticModelId: usedModelId,
+        sidecarSemanticThreshold: SIDECAR_EQUIVALENCE_THRESHOLD,
       },
     };
   });

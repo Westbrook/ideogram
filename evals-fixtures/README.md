@@ -18,3 +18,10 @@ shasum -a 256 evals-fixtures/images/*
 ```
 
 On a clean checkout where `evals-fixtures/images/` is empty, open `/evals`, switch to **Harvest Extraction**, and drag-and-drop local images directly onto the fixture readiness banner to bind them in the browser by matching `SHA-256`.
+
+## Scoring-relevant manifest fields
+
+- `exhaustive` (fixture, default `true`): set `false` when `groundTruthBoxes` are only the salient subset (the Widow's Bay fixtures label people only). Extra predicted boxes are then reported in the Inspector but not penalized; bbox scoring uses recall + IoU (a spam allowance still applies).
+- `entityClusters[].visualDescriptor` (optional): a name-free visual description (e.g. `bearded older man with a grey beard`). The d1-omni presence probe sends it as the query instead of `label`, since a 2B model cannot recognize a character by name. Falls back to `label`.
+
+The d1-omni presence probe covers every `(cluster, image)` pair, so absent clusters (negatives) are measured; the score is balanced accuracy `(recall + specificity) / 2`.

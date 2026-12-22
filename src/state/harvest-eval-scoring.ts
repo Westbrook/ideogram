@@ -34,11 +34,25 @@ export interface BBoxMatchResult {
   readonly meanMatchedIoU: number;
 }
 
+export interface HarvestSingleScoreOptions {
+  /** Measured Stage 0 OKLab palette; compared to GT as a pipeline reference (unscored). */
+  readonly stage0Palette?: readonly string[];
+}
+
 export interface HarvestSingleScoreResult {
   readonly compositeScore: number;
   readonly activeWeightSum: number;
   readonly schemaValid: boolean;
+  /** `false` when a gate check (schema validity) failed. */
+  readonly gatesPassed: boolean;
   readonly bboxMatch: BBoxMatchResult;
+  readonly bboxExhaustive: boolean;
+  readonly boxMatches: readonly {
+    readonly predIndex: number;
+    readonly gtIndex: number;
+    readonly iou: number;
+  }[];
+  readonly stage0PaletteDeltaE: number | null;
   readonly globalPaletteDeltaE: number | null;
   readonly ocrCharAccuracy: number | null;
   readonly sidecarTagF1: number | null;
@@ -47,22 +61,52 @@ export interface HarvestSingleScoreResult {
   readonly predictedPalette: readonly string[];
 }
 
+export interface HarvestBatchPair {
+  readonly kind: string;
+  readonly imageA: string;
+  readonly imageB: string;
+}
+
 export interface HarvestBatchScoreResult {
   readonly compositeScore: number;
   readonly activeWeightSum: number;
+  readonly gatesPassed: boolean;
   readonly cooccurrenceF1: number;
   readonly precision: number;
   readonly recall: number;
   readonly bisectCount: number;
+  readonly invalidImageIdCount: number;
+  readonly truePositives: readonly HarvestBatchPair[];
+  readonly falsePositives: readonly HarvestBatchPair[];
+  readonly falseNegatives: readonly HarvestBatchPair[];
+  readonly groundTruthClusters: readonly {
+    readonly clusterId: string;
+    readonly kind: string;
+    readonly label: string;
+    readonly imageIds: readonly string[];
+  }[];
   readonly checks: readonly EvalScoreCheck[];
+}
+
+export interface HarvestConfirmationKindCounts {
+  readonly tp: number;
+  readonly fp: number;
+  readonly fn: number;
+  readonly tn: number;
 }
 
 export interface HarvestConfirmationScoreResult {
   readonly compositeScore: number;
   readonly activeWeightSum: number;
+  readonly gatesPassed: boolean;
   readonly completedOutcomeRatio: number;
   readonly agreementRate: number;
   readonly f1: number;
+  readonly precision: number | null;
+  readonly recall: number | null;
+  readonly specificity: number | null;
+  readonly balancedAccuracy: number | null;
+  readonly byKind: Readonly<Record<string, HarvestConfirmationKindCounts>>;
   readonly checks: readonly EvalScoreCheck[];
 }
 
@@ -139,7 +183,17 @@ export function matchBoundingBoxes(
       const iou = computeBBoxIoU(predBox, gt.bbox);
       if (iou > maxAnyIoU) maxAnyIoU = iou;
     }
-    if (maxAnyIoU < 0.15) hallucinatedCount += 1;
+    const centerY = (predBox[0] + predBox[2]) / 2;
+    const centerX = (predBox[1] + predBox[3]) / 2;
+    const centerInsideGt = groundTruth.some(
+      (gt) =>
+        centerY >= gt.bbox[0] &&
+        centerY <= gt.bbox[2] &&
+        centerX >= gt.bbox[1] &&
+        centerX <= gt.bbox[3],
+    );
+    // A box whose center sits inside a GT region is a sub-part of something labelled, not invented.
+    if (maxAnyIoU < 0.15 && !centerInsideGt) hallucinatedCount += 1;
   }
 
   const unmatchedGtIndices: number[] = [];
@@ -310,56 +364,107 @@ export function collectNonExactSidecarPairs(
   return out;
 }
 
-export function computeSemanticSidecarTagF1(
+export type SidecarVerdict =
+  | boolean
+  | { readonly equivalent: boolean | null; readonly confidence: number | null };
+
+function readVerdict(verdict: SidecarVerdict | undefined): {
+  readonly equivalent: boolean;
+  readonly confidence: number;
+} {
+  if (verdict === undefined) return { equivalent: false, confidence: 0 };
+  if (typeof verdict === 'boolean') return { equivalent: verdict, confidence: 0.5 };
+  return { equivalent: verdict.equivalent === true, confidence: verdict.confidence ?? 0.5 };
+}
+
+export interface SidecarFieldPairing {
+  readonly field: (typeof SIDECAR_SEMANTIC_FIELDS)[number];
+  /** Tags present (after normalization) in both predicted and ground truth. */
+  readonly exact: readonly string[];
+  /** One-to-one System 1 pairings of the remaining tags, strongest confidence first. */
+  readonly semantic: readonly {
+    readonly predicted: string;
+    readonly groundTruth: string;
+    readonly confidence: number;
+  }[];
+  readonly unmatchedPredicted: readonly string[];
+  readonly unmatchedGroundTruth: readonly string[];
+  readonly f1: number;
+}
+
+/**
+ * Pairs predicted and ground-truth sidecar tags per field exactly as the scorer does: exact
+ * (normalized) matches win first, then the remaining tags pair one-to-one by **descending System 1
+ * confidence**. Fields with no ground-truth tags are skipped (they are not scored).
+ */
+export function pairSidecarTags(
   predicted: Omit<SidecarExtractionMetadata, 'elements'>,
   groundTruth: Omit<SidecarExtractionMetadata, 'elements'>,
-  verdicts: ReadonlyMap<string, boolean>,
-): number | null {
-  const scores: number[] = [];
+  verdicts: ReadonlyMap<string, SidecarVerdict>,
+): readonly SidecarFieldPairing[] {
+  const out: SidecarFieldPairing[] = [];
   for (const field of SIDECAR_SEMANTIC_FIELDS) {
     const gtSet = normalizeTagSet(groundTruth[field]);
     if (gtSet.size === 0) continue;
     const predSet = normalizeTagSet(predicted[field]);
-    if (predSet.size === 0) {
-      scores.push(0);
-      continue;
-    }
 
     const usedPred = new Set<string>();
     const usedGt = new Set<string>();
-    let overlap = 0;
-
-    // 1. Exact matches always take priority
+    const exact: string[] = [];
     for (const p of predSet) {
       if (gtSet.has(p)) {
         usedPred.add(p);
         usedGt.add(p);
-        overlap += 1;
+        exact.push(p);
       }
     }
 
-    // 2. Greedy 1-to-1 System 1 semantic matches for remaining tags
+    const candidates: Array<{ p: string; g: string; confidence: number; order: number }> = [];
+    let order = 0;
     for (const p of predSet) {
       if (usedPred.has(p)) continue;
       for (const g of gtSet) {
         if (usedGt.has(g)) continue;
-        if (verdicts.get(buildSidecarPairKey(field, p, g)) === true) {
-          usedPred.add(p);
-          usedGt.add(g);
-          overlap += 1;
-          break;
-        }
+        const verdict = readVerdict(verdicts.get(buildSidecarPairKey(field, p, g)));
+        order += 1;
+        if (verdict.equivalent) candidates.push({ p, g, confidence: verdict.confidence, order });
       }
     }
+    candidates.sort((x, y) => y.confidence - x.confidence || x.order - y.order);
+    const semantic: Array<{ predicted: string; groundTruth: string; confidence: number }> = [];
+    for (const cand of candidates) {
+      if (usedPred.has(cand.p) || usedGt.has(cand.g)) continue;
+      usedPred.add(cand.p);
+      usedGt.add(cand.g);
+      semantic.push({ predicted: cand.p, groundTruth: cand.g, confidence: cand.confidence });
+    }
 
-    if (overlap === 0) {
-      scores.push(0);
-    } else {
+    const overlap = exact.length + semantic.length;
+    let f1 = 0;
+    if (overlap > 0) {
       const precision = overlap / predSet.size;
       const recall = overlap / gtSet.size;
-      scores.push((2 * precision * recall) / (precision + recall));
+      f1 = (2 * precision * recall) / (precision + recall);
     }
+    out.push({
+      field,
+      exact,
+      semantic,
+      unmatchedPredicted: [...predSet].filter((p) => !usedPred.has(p)),
+      unmatchedGroundTruth: [...gtSet].filter((g) => !usedGt.has(g)),
+      f1,
+    });
   }
+  return out;
+}
+
+/** Macro-averaged sidecar tag F1 over {@link pairSidecarTags}. */
+export function computeSemanticSidecarTagF1(
+  predicted: Omit<SidecarExtractionMetadata, 'elements'>,
+  groundTruth: Omit<SidecarExtractionMetadata, 'elements'>,
+  verdicts: ReadonlyMap<string, SidecarVerdict>,
+): number | null {
+  const scores = pairSidecarTags(predicted, groundTruth, verdicts).map((f) => f.f1);
   if (scores.length === 0) return null;
   return scores.reduce((sum, s) => sum + s, 0) / scores.length;
 }
@@ -449,19 +554,65 @@ export function computeStage0TopKRecall(
 }
 
 /**
- * Single-image grounding rubric (`100 pts` before missing-section re-normalization).
- * Records `activeWeightSum` alongside the re-normalized `0..100` score.
+ * Fraction of images whose single nearest pixel-fingerprint neighbour (`0.5 * ΔE + 0.5 * dHash`)
+ * shares at least one GT entity cluster with them. Unlike top-K recall with `K >= n - 1` (always
+ * 1.0 for the 2-6 image batches used here) this stays discriminative at small `n`.
+ */
+export function computeStage0NearestNeighborHitRate(
+  entries: readonly {
+    readonly fixtureId: string;
+    readonly palette: readonly string[];
+    readonly dHashHex64: string;
+    readonly clusterIds: readonly string[];
+  }[],
+): number | null {
+  if (entries.length < 2) return null;
+  let eligible = 0;
+  let hits = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const a = entries[i]!;
+    const setA = new Set(a.clusterIds);
+    const hasAnyPositive = entries.some(
+      (b, j) => j !== i && b.clusterIds.some((id) => setA.has(id)),
+    );
+    if (!hasAnyPositive) continue;
+    eligible += 1;
+    let best: { readonly entry: (typeof entries)[number]; readonly dist: number } | null = null;
+    for (let j = 0; j < entries.length; j += 1) {
+      if (i === j) continue;
+      const b = entries[j]!;
+      const deltaE = computeMeanMinPaletteDeltaE(a.palette, b.palette) ?? 0.5;
+      const dist =
+        0.5 * clamp(deltaE / 0.5, 0, 1) +
+        0.5 * (hammingDistanceHex64(a.dHashHex64, b.dHashHex64) / 64);
+      if (!best || dist < best.dist) best = { entry: b, dist };
+    }
+    if (best && best.entry.clusterIds.some((id) => setA.has(id))) hits += 1;
+  }
+  return eligible > 0 ? hits / eligible : null;
+}
+
+/**
+ * Single-image grounding rubric. Points are re-normalized by `activeWeightSum`:
+ * - `schema-survival` is a **gate** (no points): a trial cannot pass without a valid caption.
+ * - `bbox-grounding` (30): recall + IoU when GT boxes are a salient subset (`exhaustive: false`),
+ *   F1 + IoU when exhaustive; extras are reported, and only penalized when GT is exhaustive.
+ * - `oklab-palette` is **informational**: models guess colors rather than measure them, so the
+ *   measured Stage 0 palette and the model palette are both reported against GT without scoring.
+ * - `ocr-accuracy` (15, active when GT has text boxes) and `sidecar-tag-f1` (20).
  */
 export function scoreSingleImageHarvestTrial(
   observation: HarvestObservation,
   fixture: HarvestEvalFixtureEntry,
+  options?: HarvestSingleScoreOptions,
 ): HarvestSingleScoreResult {
   const checks: EvalScoreCheck[] = [];
   const extracted = extractPredictedElements(observation);
   const gtBoxes = fixture.groundTruthBoxes;
   const gtPalette = fixture.expectedPalette.map(normalizeHexColor);
+  const exhaustive = fixture.exhaustive !== false;
 
-  // 1. Schema & validator survival (20 pts)
+  // 1. Schema & validator survival (gate)
   let parseOk = false;
   let validatorErrors = observation.validationErrors;
   if (observation.captionPayload !== null) {
@@ -469,44 +620,44 @@ export function scoreSingleImageHarvestTrial(
     const validation = validateCaptionPayload(observation.captionPayload);
     validatorErrors = validation.errors.map((issue) => issue.message);
   }
-
-  let schemaPts = 0;
-  let schemaValid = false;
-  if (observation.outputKind === 't2i-caption' && parseOk) {
-    schemaValid = validatorErrors.length === 0;
-    schemaPts = schemaValid ? 20 : 10;
-  } else if (observation.outputKind === 'instruction-caption' && parseOk) {
-    schemaValid = validatorErrors.length === 0;
-    // Valid edit-only envelope earns 10 pts parse/envelope survival and 0 on T2I grounding checks
-    schemaPts = schemaValid ? 10 : 5;
-  }
+  const schemaValid =
+    parseOk &&
+    (observation.outputKind === 't2i-caption' ||
+      observation.outputKind === 'instruction-caption') &&
+    validatorErrors.length === 0;
 
   checks.push({
     id: 'schema-survival',
     label: 'Schema & validator survival',
-    earned: schemaPts,
-    max: 20,
-    passed: schemaPts >= 10 && schemaValid,
+    earned: 0,
+    max: 0,
+    kind: 'gate',
+    passed: schemaValid,
     reason: schemaValid
       ? `outputKind=${observation.outputKind} passed schema validation.`
       : `outputKind=${observation.outputKind} (${validatorErrors.length} validation error(s)).`,
   });
 
-  let earnedTotal = schemaPts;
-  let activeWeightSum = 20;
+  let earnedTotal = 0;
+  let activeWeightSum = 0;
 
   // 2. Bounding-box grounding (30 pts, active when gtBoxes.length > 0)
   const bboxMatch = matchBoundingBoxes(extracted.boxes, gtBoxes, 0.5);
   if (gtBoxes.length > 0) {
     activeWeightSum += 30;
     let bboxPts = 0;
+    const extraCount = bboxMatch.unmatchedPredIndices.length;
     if (observation.outputKind === 't2i-caption') {
-      const raw = 30 * (0.7 * bboxMatch.f1 + 0.3 * bboxMatch.meanMatchedIoU);
-      bboxPts = clamp(
-        raw - bboxMatch.hallucinatedCount * 3 - bboxMatch.spanningSurfaceCount * 3,
-        0,
-        30,
-      );
+      const core = exhaustive
+        ? 0.7 * bboxMatch.f1 + 0.3 * bboxMatch.meanMatchedIoU
+        : 0.7 * bboxMatch.recall + 0.3 * bboxMatch.meanMatchedIoU;
+      const spamAllowance = Math.max(8, gtBoxes.length * 4);
+      const penalty =
+        (exhaustive
+          ? bboxMatch.hallucinatedCount * 3
+          : Math.max(0, extracted.boxes.length - spamAllowance)) +
+        bboxMatch.spanningSurfaceCount * 3;
+      bboxPts = clamp(30 * core - penalty, 0, 30);
     }
     earnedTotal += bboxPts;
     checks.push({
@@ -514,31 +665,33 @@ export function scoreSingleImageHarvestTrial(
       label: 'Bounding-box IoU/F1',
       earned: Number(bboxPts.toFixed(2)),
       max: 30,
-      passed: bboxMatch.f1 >= 0.5,
-      reason: `F1=${bboxMatch.f1.toFixed(2)}, meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, hallucinations=${bboxMatch.hallucinatedCount}, spanning=${bboxMatch.spanningSurfaceCount}.`,
+      kind: 'points',
+      passed: (exhaustive ? bboxMatch.f1 : bboxMatch.recall) >= 0.5,
+      reason: exhaustive
+        ? `F1=${bboxMatch.f1.toFixed(2)}, meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, ungrounded=${bboxMatch.hallucinatedCount}, spanning=${bboxMatch.spanningSurfaceCount}.`
+        : `Recall=${bboxMatch.recall.toFixed(2)} (${bboxMatch.matched.length}/${gtBoxes.length} labelled boxes), meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, extra boxes=${extraCount} (not penalized: GT labels a salient subset), spanning=${bboxMatch.spanningSurfaceCount}.`,
     });
   }
 
-  // 3. OKLab palette match (15 pts, active when gtPalette.length > 0)
+  // 3. Palette (informational): measured Stage 0 vs model-emitted, both against GT
   const globalPaletteDeltaE =
     observation.outputKind === 't2i-caption'
       ? computeMeanMinPaletteDeltaE(extracted.palette, gtPalette)
       : null;
+  const stage0PaletteDeltaE =
+    options?.stage0Palette && options.stage0Palette.length > 0
+      ? computeMeanMinPaletteDeltaE(options.stage0Palette.map(normalizeHexColor), gtPalette)
+      : null;
   if (gtPalette.length > 0) {
-    activeWeightSum += 15;
-    const palettePts =
-      globalPaletteDeltaE !== null ? 15 * clamp(1 - globalPaletteDeltaE / 0.2, 0, 1) : 0;
-    earnedTotal += palettePts;
+    const fmt = (v: number | null): string => (v === null ? 'n/a' : v.toFixed(3));
     checks.push({
       id: 'oklab-palette',
-      label: 'OKLab palette ΔE',
-      earned: Number(palettePts.toFixed(2)),
-      max: 15,
-      passed: globalPaletteDeltaE !== null && globalPaletteDeltaE <= 0.1,
-      reason:
-        globalPaletteDeltaE !== null
-          ? `Symmetric mean-min OKLab ΔE=${globalPaletteDeltaE.toFixed(4)} (0..0.20 linear scale).`
-          : 'No T2I palette emitted.',
+      label: 'Palette ΔE vs ground truth (diagnostic)',
+      earned: 0,
+      max: 0,
+      kind: 'info',
+      passed: true,
+      reason: `Measured Stage 0 ΔE=${fmt(stage0PaletteDeltaE)}; model-emitted palette ΔE=${fmt(globalPaletteDeltaE)} (0 = identical, 0.20 = unrelated). Not scored.`,
     });
   }
 
@@ -571,6 +724,7 @@ export function scoreSingleImageHarvestTrial(
       label: 'Verbatim OCR accuracy',
       earned: Number(ocrPts.toFixed(2)),
       max: 15,
+      kind: 'points',
       passed: ocrCharAccuracy >= 0.8,
       reason: `Mean normalized Levenshtein accuracy=${(ocrCharAccuracy * 100).toFixed(1)}% across ${gtTextIndices.length} text box(es).`,
     });
@@ -587,8 +741,9 @@ export function scoreSingleImageHarvestTrial(
       label: 'Sidecar world-building tag F1',
       earned: Number(sidecarPts.toFixed(2)),
       max: 20,
+      kind: 'points',
       passed: sidecarTagF1 >= 0.5,
-      reason: `Macro-averaged 6-field sidecar F1=${sidecarTagF1.toFixed(2)}.`,
+      reason: `Macro-averaged 6-field sidecar F1=${sidecarTagF1.toFixed(2)} (exact string match; System 1 may refine).`,
     });
   }
 
@@ -599,7 +754,16 @@ export function scoreSingleImageHarvestTrial(
     compositeScore: Number(normalizedScore.toFixed(2)),
     activeWeightSum,
     schemaValid,
+    gatesPassed: schemaValid,
     bboxMatch,
+    bboxExhaustive: exhaustive,
+    boxMatches: bboxMatch.matched.map((m) => ({
+      predIndex: m.predIdx,
+      gtIndex: m.gtIdx,
+      iou: Number(m.iou.toFixed(4)),
+    })),
+    stage0PaletteDeltaE:
+      stage0PaletteDeltaE !== null ? Number(stage0PaletteDeltaE.toFixed(4)) : null,
     globalPaletteDeltaE:
       globalPaletteDeltaE !== null ? Number(globalPaletteDeltaE.toFixed(4)) : null,
     ocrCharAccuracy: ocrCharAccuracy !== null ? Number(ocrCharAccuracy.toFixed(4)) : null,
@@ -610,28 +774,42 @@ export function scoreSingleImageHarvestTrial(
   };
 }
 
-function buildCanonicalPairKey(kind: string, a: string, b: string): string {
-  return a < b ? `${kind}::${a}::${b}` : `${kind}::${b}::${a}`;
+function buildCanonicalPair(kind: string, a: string, b: string): HarvestBatchPair {
+  return a < b ? { kind, imageA: a, imageB: b } : { kind, imageA: b, imageB: a };
+}
+
+function pairKey(pair: HarvestBatchPair): string {
+  return `${pair.kind}::${pair.imageA}::${pair.imageB}`;
 }
 
 /**
- * Batch co-occurrence rubric for VLM `compareBatch` strategies (`100 pts`):
- * - `30 pts` JSON parse & valid image-ID attribution minus `5 pts` per `bisectCount`
- * - `70 * pairwiseClusterF1` over GT recurring `(kind, clusterId)` image pairs
- * `uncomparedPairs` count as false negatives when positive in GT.
+ * Batch co-occurrence rubric for VLM `compareBatch` strategies:
+ * - `batch-parse-attribution` is a **gate**: every returned image ID must be valid.
+ * - `pairwise-cluster-f1` carries all `100` points: pairwise F1 over GT recurring
+ *   `(kind, clusterId)` image pairs (`uncomparedPairs` count as false negatives when positive in GT).
+ * - Bisect count and link count are informational (the plan targets a bisect rate, not a penalty).
+ * Link `label` text is deliberately ignored so naming drift cannot be punished.
  */
 export function scoreBatchCooccurrenceHarvestTrial(
   result: BatchComparisonResult,
   fixtures: readonly HarvestEvalFixtureEntry[],
 ): HarvestBatchScoreResult {
   const validIds = new Set(fixtures.map((f) => f.fixtureId));
-  const gtPairs = new Set<string>();
+  const gtPairs = new Map<string, HarvestBatchPair>();
 
-  const clusterMembers = new Map<string, { kind: string; ids: Set<string> }>();
+  const clusterMembers = new Map<
+    string,
+    { clusterId: string; kind: string; label: string; ids: Set<string> }
+  >();
   for (const fx of fixtures) {
     for (const tag of fx.entityClusters) {
       const k = `${tag.kind}::${tag.clusterId}`;
-      const entry = clusterMembers.get(k) ?? { kind: tag.kind, ids: new Set<string>() };
+      const entry = clusterMembers.get(k) ?? {
+        clusterId: tag.clusterId,
+        kind: tag.kind,
+        label: tag.label,
+        ids: new Set<string>(),
+      };
       entry.ids.add(fx.fixtureId);
       clusterMembers.set(k, entry);
     }
@@ -640,12 +818,13 @@ export function scoreBatchCooccurrenceHarvestTrial(
     const list = [...entry.ids];
     for (let i = 0; i < list.length; i += 1) {
       for (let j = i + 1; j < list.length; j += 1) {
-        gtPairs.add(buildCanonicalPairKey(entry.kind, list[i]!, list[j]!));
+        const pair = buildCanonicalPair(entry.kind, list[i]!, list[j]!);
+        gtPairs.set(pairKey(pair), pair);
       }
     }
   }
 
-  const predPairs = new Set<string>();
+  const predPairs = new Map<string, HarvestBatchPair>();
   let invalidIdCount = 0;
   for (const link of result.entityLinks) {
     const filtered: string[] = [];
@@ -656,62 +835,92 @@ export function scoreBatchCooccurrenceHarvestTrial(
     const unique = [...new Set(filtered)];
     for (let i = 0; i < unique.length; i += 1) {
       for (let j = i + 1; j < unique.length; j += 1) {
-        predPairs.add(buildCanonicalPairKey(link.kind, unique[i]!, unique[j]!));
+        const pair = buildCanonicalPair(link.kind, unique[i]!, unique[j]!);
+        predPairs.set(pairKey(pair), pair);
       }
     }
   }
 
-  let tp = 0;
-  for (const p of predPairs) {
-    if (gtPairs.has(p)) tp += 1;
+  const truePositives: HarvestBatchPair[] = [];
+  const falsePositives: HarvestBatchPair[] = [];
+  const falseNegatives: HarvestBatchPair[] = [];
+  for (const [key, pair] of predPairs) {
+    if (gtPairs.has(key)) truePositives.push(pair);
+    else falsePositives.push(pair);
   }
-  let fn = 0;
-  for (const g of gtPairs) {
-    if (!predPairs.has(g)) fn += 1;
+  for (const [key, pair] of gtPairs) {
+    if (!predPairs.has(key)) falseNegatives.push(pair);
   }
-  const fp = Math.max(0, predPairs.size - tp);
+  const tp = truePositives.length;
+  const fp = falsePositives.length;
+  const fn = falseNegatives.length;
   const precision = tp + fp > 0 ? tp / (tp + fp) : gtPairs.size === 0 ? 1 : 0;
   const recall = tp + fn > 0 ? tp / (tp + fn) : gtPairs.size === 0 ? 1 : 0;
   const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
 
-  const parsePts = clamp(30 - result.bisectCount * 5 - invalidIdCount * 5, 0, 30);
-  const clusterPts = 70 * f1;
-  const total = clamp(parsePts + clusterPts, 0, 100);
+  const gatesPassed = invalidIdCount === 0;
+  const clusterPts = 100 * f1;
 
   const checks: EvalScoreCheck[] = [
     {
       id: 'batch-parse-attribution',
-      label: 'Batch parse, attribution & bisect penalty',
-      earned: Number(parsePts.toFixed(2)),
-      max: 30,
-      passed: result.bisectCount <= 1 && invalidIdCount === 0,
-      reason: `bisectCount=${result.bisectCount}, invalidImageIds=${invalidIdCount}, uncomparedPairs=${result.uncomparedPairs.length}.`,
+      label: 'Valid image attribution',
+      earned: 0,
+      max: 0,
+      kind: 'gate',
+      passed: gatesPassed,
+      reason: `invalidImageIds=${invalidIdCount}, uncomparedPairs=${result.uncomparedPairs.length}.`,
     },
     {
       id: 'pairwise-cluster-f1',
       label: 'Pairwise co-occurrence F1',
       earned: Number(clusterPts.toFixed(2)),
-      max: 70,
+      max: 100,
+      kind: 'points',
       passed: f1 >= 0.5,
-      reason: `TP=${tp}, FP=${fp}, FN=${fn} (P=${precision.toFixed(2)}, R=${recall.toFixed(2)}, F1=${f1.toFixed(2)}).`,
+      reason: `TP=${tp}, FP=${fp}, FN=${fn} (P=${precision.toFixed(2)}, R=${recall.toFixed(2)}, F1=${f1.toFixed(2)}) from ${result.entityLinks.length} returned link(s).`,
+    },
+    {
+      id: 'batch-bisects',
+      label: 'Bisection count (diagnostic)',
+      earned: 0,
+      max: 0,
+      kind: 'info',
+      passed: result.bisectCount <= 1,
+      reason: `bisectCount=${result.bisectCount}.`,
     },
   ];
 
   return {
-    compositeScore: Number(total.toFixed(2)),
+    compositeScore: Number(clamp(clusterPts, 0, 100).toFixed(2)),
     activeWeightSum: 100,
+    gatesPassed,
     cooccurrenceF1: Number(f1.toFixed(4)),
     precision: Number(precision.toFixed(4)),
     recall: Number(recall.toFixed(4)),
     bisectCount: result.bisectCount,
+    invalidImageIdCount: invalidIdCount,
+    truePositives,
+    falsePositives,
+    falseNegatives,
+    groundTruthClusters: [...clusterMembers.values()].map((entry) => ({
+      clusterId: entry.clusterId,
+      kind: entry.kind,
+      label: entry.label,
+      imageIds: [...entry.ids],
+    })),
     checks,
   };
 }
 
 /**
- * Rubric for `ollama-systemone` (`d1-omni:2b`) confirmation strategies scored against
- * manifest ground-truth entity labels (never VLM predictions):
- * `20 * completedOutcomeRatio + 80 * binaryF1VsGroundTruth`.
+ * Rubric for `ollama-systemone` (`d1-omni:2b`) presence probes scored against manifest
+ * ground-truth entity clusters (never VLM predictions). Every `(cluster, image)` pair is probed, so
+ * negatives are included:
+ * - `confirm-completion` is a **gate** (`>= 90%` of probes returned without error).
+ * - `confirm-balanced-accuracy` carries all `100` points: `(recall + specificity) / 2`, which does
+ *   not reward answering "present" for everything.
+ * Precision, recall, specificity, F1 and per-kind counts are reported as diagnostics.
  */
 export function scoreConfirmationHarvestTrial(
   result: CandidateConfirmationResult,
@@ -723,50 +932,93 @@ export function scoreConfirmationHarvestTrial(
   let tp = 0;
   let fp = 0;
   let fn = 0;
+  let tn = 0;
+  const byKind: Record<string, { tp: number; fp: number; fn: number; tn: number }> = {};
 
   for (const outcome of result.outcomes) {
     if (outcome.confirmed === null || outcome.error) continue;
-    completed += 1;
     const expected = expectedPresenceByPairId[outcome.pairId];
     if (expected === undefined) continue;
+    completed += 1;
+    let counts = byKind[outcome.kind];
+    if (counts === undefined) {
+      counts = { tp: 0, fp: 0, fn: 0, tn: 0 };
+      byKind[outcome.kind] = counts;
+    }
     if (outcome.confirmed === expected) correctMatches += 1;
-    if (outcome.confirmed && expected) tp += 1;
-    else if (outcome.confirmed && !expected) fp += 1;
-    else if (!outcome.confirmed && expected) fn += 1;
+    if (outcome.confirmed && expected) {
+      tp += 1;
+      counts.tp += 1;
+    } else if (outcome.confirmed && !expected) {
+      fp += 1;
+      counts.fp += 1;
+    } else if (!outcome.confirmed && expected) {
+      fn += 1;
+      counts.fn += 1;
+    } else {
+      tn += 1;
+      counts.tn += 1;
+    }
   }
 
   const completedOutcomeRatio = totalItems > 0 ? completed / totalItems : 0;
-  const precision = tp + fp > 0 ? tp / (tp + fp) : 0;
-  const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
-  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+  const precision = tp + fp > 0 ? tp / (tp + fp) : null;
+  const recall = tp + fn > 0 ? tp / (tp + fn) : null;
+  const specificity = tn + fp > 0 ? tn / (tn + fp) : null;
+  const f1 =
+    precision !== null && recall !== null && precision + recall > 0
+      ? (2 * precision * recall) / (precision + recall)
+      : 0;
+  const rates = [recall, specificity].filter((v): v is number => v !== null);
+  const balancedAccuracy =
+    rates.length > 0 ? rates.reduce((sum, v) => sum + v, 0) / rates.length : null;
   const agreementRate = completed > 0 ? correctMatches / completed : 0;
-  const total = clamp(20 * completedOutcomeRatio + 80 * f1, 0, 100);
+  const points = clamp(100 * (balancedAccuracy ?? 0), 0, 100);
+  const gatesPassed = completedOutcomeRatio >= 0.9;
+  const pct = (v: number | null): string => (v === null ? 'n/a' : `${(v * 100).toFixed(0)}%`);
 
   const checks: EvalScoreCheck[] = [
     {
       id: 'confirm-completion',
-      label: 'Confirmation completion ratio',
-      earned: Number((20 * completedOutcomeRatio).toFixed(2)),
-      max: 20,
-      passed: completedOutcomeRatio >= 0.9,
-      reason: `${completed}/${totalItems} confirmation pairs returned without error.`,
+      label: 'Probes completed',
+      earned: 0,
+      max: 0,
+      kind: 'gate',
+      passed: gatesPassed,
+      reason: `${completed}/${totalItems} presence probes returned without error.`,
     },
     {
-      id: 'confirm-binary-f1',
-      label: 'Presence F1 vs. ground truth',
-      earned: Number((80 * f1).toFixed(2)),
-      max: 80,
-      passed: f1 >= 0.6,
-      reason: `TP=${tp}, FP=${fp}, FN=${fn}, accuracy=${(agreementRate * 100).toFixed(1)}%, F1=${f1.toFixed(2)}.`,
+      id: 'confirm-balanced-accuracy',
+      label: 'Presence balanced accuracy vs. ground truth',
+      earned: Number(points.toFixed(2)),
+      max: 100,
+      kind: 'points',
+      passed: (balancedAccuracy ?? 0) >= 0.7,
+      reason: `Recall=${pct(recall)} (${tp}/${tp + fn} present), specificity=${pct(specificity)} (${tn}/${tn + fp} absent), accuracy=${(agreementRate * 100).toFixed(1)}%.`,
+    },
+    {
+      id: 'confirm-detail',
+      label: 'Precision / F1 (diagnostic)',
+      earned: 0,
+      max: 0,
+      kind: 'info',
+      passed: true,
+      reason: `Precision=${pct(precision)}, F1=${f1.toFixed(2)}, TP=${tp}, FP=${fp}, FN=${fn}, TN=${tn}.`,
     },
   ];
 
   return {
-    compositeScore: Number(total.toFixed(2)),
+    compositeScore: Number(points.toFixed(2)),
     activeWeightSum: 100,
+    gatesPassed,
     completedOutcomeRatio: Number(completedOutcomeRatio.toFixed(4)),
     agreementRate: Number(agreementRate.toFixed(4)),
     f1: Number(f1.toFixed(4)),
+    precision: precision !== null ? Number(precision.toFixed(4)) : null,
+    recall: recall !== null ? Number(recall.toFixed(4)) : null,
+    specificity: specificity !== null ? Number(specificity.toFixed(4)) : null,
+    balancedAccuracy: balancedAccuracy !== null ? Number(balancedAccuracy.toFixed(4)) : null,
+    byKind,
     checks,
   };
 }

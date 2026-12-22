@@ -61,16 +61,19 @@
         "season": null,
         "composition": "medium two-shot left-center foreground subject"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-wyck-crawford",
           "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer"
+          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
+          "visualDescriptor": "bearded older man with a grey beard"
         },
         {
           "clusterId": "char-patricia-moyer",
           "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant"
+          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
+          "visualDescriptor": "dark-haired woman"
         },
         {
           "clusterId": "cost-utility-vest",
@@ -138,11 +141,13 @@
         "season": null,
         "composition": "close-up left-center portrait"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-wyck-crawford",
           "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer"
+          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
+          "visualDescriptor": "bearded older man with a grey beard"
         },
         {
           "clusterId": "cost-rain-jacket",
@@ -200,11 +205,13 @@
         "season": null,
         "composition": "centered medium close-up portrait"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-patricia-moyer",
           "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant"
+          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
+          "visualDescriptor": "dark-haired woman"
         },
         {
           "clusterId": "cost-daisy-top",
@@ -263,11 +270,13 @@
         "season": null,
         "composition": "over-the-shoulder medium left-third subject"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-wyck-crawford",
           "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer"
+          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
+          "visualDescriptor": "bearded older man with a grey beard"
         },
         {
           "clusterId": "cost-utility-vest",
@@ -330,11 +339,13 @@
         "season": null,
         "composition": "medium wide right-third subject behind staircase banister"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-patricia-moyer",
           "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant"
+          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
+          "visualDescriptor": "dark-haired woman"
         },
         {
           "clusterId": "cost-orange-tshirt",
@@ -420,21 +431,25 @@
         "season": null,
         "composition": "wide three-person tableau around wooden table"
       },
+      "exhaustive": false,
       "entityClusters": [
         {
           "clusterId": "char-wyck-crawford",
           "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer"
+          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
+          "visualDescriptor": "bearded older man with a grey beard"
         },
         {
           "clusterId": "char-patricia-moyer",
           "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant"
+          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
+          "visualDescriptor": "dark-haired woman"
         },
         {
           "clusterId": "char-tom-loftis",
           "kind": "character",
-          "label": "Tom Loftis (Matthew Rhys), short-haired Mayor of Widow's Bay"
+          "label": "Tom Loftis (Matthew Rhys), short-haired Mayor of Widow's Bay",
+          "visualDescriptor": "short-haired man in a dark t-shirt"
         },
         {
           "clusterId": "cost-plaid-flannel",
