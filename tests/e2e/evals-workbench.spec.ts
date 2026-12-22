@@ -368,6 +368,9 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('.harvest-fixtures-banner')).toContainText(
       '1 matched by SHA-256',
     );
+    await expect(evalsApp.locator('[data-testid="evals-harvest-rollup"]')).toContainText(
+      'qwen4:latest',
+    );
 
     // Open Prompts drawer on a harvest case and verify real extraction prompt + modelId (never ceramicist fallback)
     await evalsApp
@@ -395,6 +398,15 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('.inspect-bbox-stage svg rect')).toHaveCount(2);
     await expect(evalsApp.locator('.harvest-inspect-section ideogram-color-strip')).toHaveCount(3);
     await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('captain');
+
+    // Boxes are numbered and labelled by origin; the source image appears once; no generation actions
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('G1');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('P1');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Matched');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Palette');
+    await expect(evalsApp.locator('#evals-trial-drawer ideogram-expandable-image')).toHaveCount(1);
+    await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generate Image(s)');
+    await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generated Output');
 
     // Keyboard close via Escape
     await page.keyboard.press('Escape');

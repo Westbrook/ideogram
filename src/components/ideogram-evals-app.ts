@@ -39,8 +39,8 @@ import {
 import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import {
-  renderHarvestDiagnosticsTable,
   renderHarvestFixturesBanner,
+  renderHarvestRollupTable,
   renderHarvestTrialInspectSection,
   renderVisionQueueStrip,
 } from './ideogram-evals-harvest-panel.js';
@@ -1481,7 +1481,7 @@ export class IdeogramEvalsApp extends LitElement {
                 `
             }
           </div>
-          ${activeRun ? renderHarvestDiagnosticsTable(activeRun.trials) : nothing}
+          ${activeRun ? renderHarvestRollupTable(activeRun.trials) : nothing}
         </section>
       </main>
 
@@ -1568,6 +1568,8 @@ export class IdeogramEvalsApp extends LitElement {
                 ${inspectedTrials.map((t) => {
                   const hasDiff = Boolean(t.beforePrompt && t.beforePrompt !== t.compiledPrompt);
                   const isGenerating = generatingTrialId === t.id;
+                  // Harvest trials are extraction evals: no generated output, vote or ComfyUI actions.
+                  const isHarvestTrial = Boolean(t.harvestAudit);
                   return html`
                     <div class="trial-card">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -1576,12 +1578,16 @@ export class IdeogramEvalsApp extends LitElement {
                           ${t.status} · ${t.compositeScore}/100
                         </en-badge>
                       </div>
-                      <p class="muted">
+                      ${
+                        isHarvestTrial
+                          ? nothing
+                          : html`<p class="muted">
                         ${t.compactChars} chars (~${t.estimatedTokens} tokens) · Total ${t.durationMs}ms
                         ${t.llmProvider ? ` · LLM: ${t.llmProvider} (${t.llmDurationMs ?? 0}ms)` : ''}
                         ${typeof t.renderDurationMs === 'number' && t.renderDurationMs > 0 ? ` · Render: ${t.renderDurationMs}ms` : ''}
                         ${t.cacheHit ? ' · Cached' : ''}
-                      </p>
+                      </p>`
+                      }
                       ${
                         t.error
                           ? html`
@@ -1593,7 +1599,7 @@ export class IdeogramEvalsApp extends LitElement {
                           `
                           : nothing
                       }
-                      ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
+                      ${t.llmSummary && !isHarvestTrial ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
                       ${renderHarvestTrialInspectSection(
                         t,
                         t.harvestAudit
@@ -1609,12 +1615,16 @@ export class IdeogramEvalsApp extends LitElement {
                                 (chk) => html`
                                   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;font-size:0.78rem;">
                                     <span>
-                                      <strong>${chk.passed ? '✓' : '✗'} ${chk.label}:</strong>
+                                      <strong>${chk.kind === 'info' ? 'ⓘ' : chk.passed ? '✓' : '✗'} ${chk.label}:</strong>
                                       <span class="muted">${chk.reason}</span>
                                     </span>
-                                    <en-badge variant=${chk.passed ? 'success' : 'danger'}>
-                                      +${chk.earned}/${chk.max}
-                                    </en-badge>
+                                    ${
+                                      chk.kind === 'gate'
+                                        ? html`<en-badge variant=${chk.passed ? 'success' : 'danger'}>${chk.passed ? 'gate passed' : 'gate failed'}</en-badge>`
+                                        : chk.kind === 'info'
+                                          ? html`<en-badge variant="neutral">not scored</en-badge>`
+                                          : html`<en-badge variant=${chk.passed ? 'success' : 'danger'}>+${chk.earned}/${chk.max}</en-badge>`
+                                    }
                                   </div>
                                 `,
                               )}
@@ -1642,7 +1652,7 @@ export class IdeogramEvalsApp extends LitElement {
                           : nothing
                       }
                       ${
-                        t.beforeImageUrl || t.imageUrl
+                        !isHarvestTrial && (t.beforeImageUrl || t.imageUrl)
                           ? html`
                             <div class="compare-grid">
                               ${
@@ -1714,6 +1724,10 @@ export class IdeogramEvalsApp extends LitElement {
                             : nothing
                       }
                       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                        ${
+                          isHarvestTrial
+                            ? nothing
+                            : html`
                         <en-button
                           variant="primary"
                           size="small"
@@ -1736,6 +1750,12 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           Mark Fail
                         </en-button>
+                            `
+                        }
+                        ${
+                          isHarvestTrial && isHarvestTrialDisabled(t)
+                            ? nothing
+                            : html`
                         <a
                           class="canvas-link-btn canvas-link-btn--ghost"
                           href=${isHarvestTrialDisabled(t) ? '' : '/canvas-pro'}
@@ -1756,6 +1776,8 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           Load in Canvas Pro
                         </a>
+                            `
+                        }
                         ${
                           activeRun?.trackKind === 'harvest-extraction' &&
                           (
