@@ -384,9 +384,14 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await page.keyboard.press('Escape');
     await expect(evalsApp.locator('#evals-prompts-drawer')).not.toHaveAttribute('open', '');
 
-    // Open Trial Inspect drawer and verify bbox SVG overlay, color strips, and sidecar table
+    // Open Trial Inspect drawer and verify source image under bbox SVG overlay, color strips, and sidecar table
     await evalsApp.locator('[data-testid="evals-inspect-btn"]').first().click();
     await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect(evalsApp.locator('.inspect-bbox-stage ideogram-expandable-image')).toBeVisible();
+    await expect(evalsApp.locator('.inspect-bbox-stage ideogram-expandable-image')).toHaveAttribute(
+      'src',
+      /^blob:/,
+    );
     await expect(evalsApp.locator('.inspect-bbox-stage svg rect')).toHaveCount(2);
     await expect(evalsApp.locator('.harvest-inspect-section ideogram-color-strip')).toHaveCount(3);
     await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('captain');

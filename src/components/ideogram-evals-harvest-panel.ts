@@ -243,12 +243,22 @@ function renderSidecarRow(
  * (never slotted inside `<ideogram-expandable-image>`'s `<dialog>` lightbox), paired with
  * `<ideogram-color-strip>` palette diffs and 6-field sidecar tag diffs.
  */
-export function renderHarvestTrialInspectSection(trial: EvalTrialRecord): TemplateResult {
+export interface HarvestTrialPreviewOptions {
+  readonly fixtureImageUrl?: string | null;
+  readonly aspectRatio?: string | null;
+}
+
+export function renderHarvestTrialInspectSection(
+  trial: EvalTrialRecord,
+  options?: HarvestTrialPreviewOptions,
+): TemplateResult {
   const audit = trial.harvestAudit;
   if (!audit) return html`${nothing}`;
 
   const predSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null = audit.predictedSidecar;
   const gtSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null = audit.groundTruthSidecar;
+  const previewImageUrl = options?.fixtureImageUrl || trial.imageUrl || '';
+  const stageAspectRatio = options?.aspectRatio || '4 / 3';
 
   return html`
     <div class="harvest-inspect-section" style="display:grid;gap:0.9rem;margin-top:0.75rem;">
@@ -258,18 +268,18 @@ export function renderHarvestTrialInspectSection(trial: EvalTrialRecord): Templa
       </div>
 
       ${
-        trial.imageUrl || audit.predictedBoxes.length > 0 || audit.groundTruthBoxes.length > 0
+        previewImageUrl || audit.predictedBoxes.length > 0 || audit.groundTruthBoxes.length > 0
           ? html`
               <div
                 class="inspect-bbox-stage"
-                style="position:relative;inline-size:100%;max-inline-size:520px;aspect-ratio:4/3;border-radius:8px;overflow:hidden;border:1px solid var(--en-color-border, #2e3340);background:#111318;"
+                style=${`position:relative;inline-size:100%;max-inline-size:520px;aspect-ratio:${stageAspectRatio};border-radius:8px;overflow:hidden;border:1px solid var(--en-color-border, #2e3340);background:#111318;--ideogram-expandable-fit:fill;`}
               >
                 ${
-                  trial.imageUrl
+                  previewImageUrl
                     ? html`
                         <ideogram-expandable-image
-                          src=${trial.imageUrl}
-                          alt=${`Extraction preview for ${audit.fixtureId}`}
+                          src=${previewImageUrl}
+                          alt=${`Source image for ${audit.fixtureId}`}
                         ></ideogram-expandable-image>
                       `
                     : nothing
@@ -286,6 +296,7 @@ export function renderHarvestTrialInspectSection(trial: EvalTrialRecord): Templa
               </div>
               <div style="font-size:0.76rem;opacity:0.8;">
                 Solid cyan: predicted (${audit.predictedBoxes.length}) · Dashed green: ground truth (${audit.groundTruthBoxes.length})
+                ${previewImageUrl ? '' : ' · Source image unavailable locally'}
               </div>
             `
           : nothing

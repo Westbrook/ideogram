@@ -1465,7 +1465,12 @@ export class IdeogramEvalsApp extends LitElement {
                           : nothing
                       }
                       ${t.llmSummary ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
-                      ${renderHarvestTrialInspectSection(t)}
+                      ${renderHarvestTrialInspectSection(
+                        t,
+                        t.harvestAudit
+                          ? this.#store.getFixturePreview(t.harvestAudit.fixtureId)
+                          : undefined,
+                      )}
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`

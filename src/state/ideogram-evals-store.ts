@@ -186,6 +186,7 @@ export class IdeogramEvalsStore {
   readonly #trialCache = new Map<string, EvalTrialRecord>();
   readonly #beforeImageCache = new Map<string, string>();
   readonly #droppedBlobsByHash = new Map<string, Blob>();
+  readonly #droppedBlobUrlsByHash = new Map<string, string>();
   #pauseRequested = false;
   #cancelRequested = false;
 
@@ -365,6 +366,39 @@ export class IdeogramEvalsStore {
         : 'No dropped file matched the manifest SHA-256 hashes.',
     );
     return newlyMatched;
+  }
+
+  getFixturePreview(fixtureId: string): {
+    readonly fixtureImageUrl: string | null;
+    readonly aspectRatio: string | null;
+  } {
+    const entry = this.#fixturesResponse.get()?.fixtures.find((f) => f.fixtureId === fixtureId);
+    if (!entry) return { fixtureImageUrl: null, aspectRatio: null };
+
+    const aspectRatio =
+      entry.normalizedWidth > 0 && entry.normalizedHeight > 0
+        ? `${entry.normalizedWidth} / ${entry.normalizedHeight}`
+        : null;
+
+    const hashKey = entry.contentHash.toLowerCase();
+    const droppedBlob = this.#droppedBlobsByHash.get(hashKey);
+    if (droppedBlob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      let url = this.#droppedBlobUrlsByHash.get(hashKey);
+      if (!url) {
+        url = URL.createObjectURL(droppedBlob);
+        this.#droppedBlobUrlsByHash.set(hashKey, url);
+      }
+      return { fixtureImageUrl: url, aspectRatio };
+    }
+
+    if (entry.availableOnDisk) {
+      return {
+        fixtureImageUrl: `/api/evals/harvest-fixtures/${encodeURIComponent(entry.fixtureId)}/file`,
+        aspectRatio,
+      };
+    }
+
+    return { fixtureImageUrl: null, aspectRatio };
   }
 
   async refreshVisionQueue(): Promise<VisionQueueSnapshot | null> {

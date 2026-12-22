@@ -268,6 +268,7 @@ function scoreTerminalEnvelope(
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.checks,
       compiledPrompt: compiled,
+      imageUrl: `/api/evals/harvest-fixtures/${encodeURIComponent(desc.fixture.fixtureId)}/file`,
       harvestAudit: audit,
       completedAt: new Date().toISOString(),
     };
