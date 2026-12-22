@@ -221,35 +221,19 @@ function renderBBoxSvgOverlay(
 
 function renderSidecarRow(
   label: string,
-  fieldKey: 'characters' | 'costumes' | 'locations' | 'timeOfDay' | 'season' | 'composition',
   pred: readonly string[] | string | null | undefined,
   gt: readonly string[] | string | null | undefined,
-  semanticMatches:
-    | readonly import('../schema/harvest-types.js').SidecarSemanticPairOutcome[]
-    | undefined,
 ): TemplateResult {
   const fmt = (val: readonly string[] | string | null | undefined): string => {
     if (!val) return '—';
     if (typeof val === 'string') return val;
     return val.length > 0 ? val.join(', ') : '—';
   };
-  const fieldMatches = (semanticMatches ?? []).filter((m) => m.field === fieldKey);
-  const yesMatches = fieldMatches.filter((m) => m.equivalent === true);
-  let verdictLabel = '—';
-  if (yesMatches.length > 0) {
-    const topConf = yesMatches[0]?.confidence;
-    verdictLabel =
-      typeof topConf === 'number' ? `≈ Match (${Math.round(topConf * 100)}%)` : '≈ Match';
-  } else if (fieldMatches.length > 0) {
-    const hasError = fieldMatches.some((m) => m.equivalent === null);
-    verdictLabel = hasError ? 'Error' : 'No';
-  }
   return html`
     <tr style="border-bottom:1px solid var(--en-color-border, rgba(255,255,255,0.08));">
       <th style="text-align:left;padding:0.3rem 0.45rem;font-weight:600;">${label}</th>
       <td style="padding:0.3rem 0.45rem;">${fmt(pred)}</td>
       <td style="padding:0.3rem 0.45rem;">${fmt(gt)}</td>
-      <td style="padding:0.3rem 0.45rem;opacity:0.85;">${verdictLabel}</td>
     </tr>
   `;
 }
@@ -356,33 +340,21 @@ export function renderHarvestTrialInspectSection(
       ${
         predSidecar || gtSidecar
           ? html`
-              ${
-                typeof audit.semanticSidecarTagF1 === 'number'
-                  ? html`
-                      <div style="font-size:0.78rem;opacity:0.9;">
-                        Exact Sidecar F1: <strong>${audit.sidecarTagF1 !== null ? audit.sidecarTagF1.toFixed(2) : '—'}</strong> ·
-                        System 1 Semantic F1${audit.sidecarSemanticModelId ? ` (${audit.sidecarSemanticModelId})` : ''}:
-                        <strong>${audit.semanticSidecarTagF1.toFixed(2)}</strong>
-                      </div>
-                    `
-                  : nothing
-              }
               <table style="inline-size:100%;border-collapse:collapse;font-size:0.8rem;">
                 <thead>
                   <tr style="border-bottom:1px solid var(--en-color-border, #2e3340);text-align:left;">
                     <th style="padding:0.3rem 0.45rem;">Field</th>
                     <th style="padding:0.3rem 0.45rem;">Predicted</th>
                     <th style="padding:0.3rem 0.45rem;">Ground Truth</th>
-                    <th style="padding:0.3rem 0.45rem;">System 1</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${renderSidecarRow('Characters', 'characters', predSidecar?.characters, gtSidecar?.characters, audit.sidecarSemanticMatches)}
-                  ${renderSidecarRow('Costumes', 'costumes', predSidecar?.costumes, gtSidecar?.costumes, audit.sidecarSemanticMatches)}
-                  ${renderSidecarRow('Locations', 'locations', predSidecar?.locations, gtSidecar?.locations, audit.sidecarSemanticMatches)}
-                  ${renderSidecarRow('Time of Day', 'timeOfDay', predSidecar?.timeOfDay, gtSidecar?.timeOfDay, audit.sidecarSemanticMatches)}
-                  ${renderSidecarRow('Season', 'season', predSidecar?.season, gtSidecar?.season, audit.sidecarSemanticMatches)}
-                  ${renderSidecarRow('Composition', 'composition', predSidecar?.composition, gtSidecar?.composition, audit.sidecarSemanticMatches)}
+                  ${renderSidecarRow('Characters', predSidecar?.characters, gtSidecar?.characters)}
+                  ${renderSidecarRow('Costumes', predSidecar?.costumes, gtSidecar?.costumes)}
+                  ${renderSidecarRow('Locations', predSidecar?.locations, gtSidecar?.locations)}
+                  ${renderSidecarRow('Time of Day', predSidecar?.timeOfDay, gtSidecar?.timeOfDay)}
+                  ${renderSidecarRow('Season', predSidecar?.season, gtSidecar?.season)}
+                  ${renderSidecarRow('Composition', predSidecar?.composition, gtSidecar?.composition)}
                 </tbody>
               </table>
             `

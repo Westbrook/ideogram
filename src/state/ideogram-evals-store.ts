@@ -788,7 +788,10 @@ export class IdeogramEvalsStore {
     this.#runningSidecarCheck.set(true);
     this.#statusMessage.set('Comparing non-exact sidecar tags via Ollama System 1 (d1-omni:2b)…');
     try {
-      const result = await runSemanticSidecarPassForTrials(active.trials);
+      const result = await runSemanticSidecarPassForTrials(active.trials, undefined, {
+        minScore: active.config.criteria?.minCompositeScore ?? 70,
+        requireSchemaValid: active.config.criteria?.requireSchemaValid ?? true,
+      });
       if (result.error) {
         this.#statusMessage.set(`System 1 sidecar check failed: ${result.error}`);
         return;

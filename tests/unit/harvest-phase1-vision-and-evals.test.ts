@@ -48,8 +48,10 @@ import {
 import {
   computeTrialCacheKey,
   type EvalRunRecord,
+  type EvalTrialRecord,
   summarizeEvalTrials,
 } from '../../src/state/eval-metrics.js';
+import { runSemanticSidecarPassForTrials } from '../../src/state/harvest-eval-runner.js';
 import {
   collectNonExactSidecarPairs,
   computeBBoxIoU,
@@ -752,6 +754,126 @@ describe('LocalVisionExtractor', () => {
     }
     const semanticF1 = computeSemanticSidecarTagF1(pred, gt, verdicts);
     expect(semanticF1).toBeCloseTo(1, 4);
+  });
+
+  it('updates sidecar-tag-f1 check, compositeScore, and pass/fail status from System 1 verdicts', async () => {
+    const gt = {
+      characters: ['wyck crawford'],
+      costumes: ['dark hooded rain jacket'],
+      locations: [],
+      timeOfDay: null,
+      season: null,
+      composition: null,
+    };
+    const pred = {
+      characters: ['wyck crawford'],
+      costumes: ['dark rain-speckled jacket'],
+      locations: [],
+      timeOfDay: null,
+      season: null,
+      composition: null,
+    };
+    const trial: EvalTrialRecord = {
+      id: 't1',
+      runId: 'run1',
+      suiteId: 'harvest-single-grounding-v1',
+      caseId: 'harvest-single-fx-harbor-01',
+      strategyId: 'vlm-qwen4',
+      trialIndex: 0,
+      seed: 1104,
+      stimulus: 'ollama-vision',
+      status: 'failed',
+      schemaValid: true,
+      coherencyConflictCount: 0,
+      compactChars: 200,
+      estimatedTokens: 60,
+      durationMs: 1000,
+      cacheHit: false,
+      compositeScore: 60,
+      scoreBreakdown: [
+        { id: 'schema-survival', label: 'Schema', earned: 20, max: 20, passed: true, reason: 'ok' },
+        { id: 'bbox-grounding', label: 'BBox', earned: 30, max: 30, passed: true, reason: 'ok' },
+        {
+          id: 'sidecar-tag-f1',
+          label: 'Sidecar world-building tag F1',
+          earned: 10,
+          max: 20,
+          passed: true,
+          reason: 'Macro-averaged 6-field sidecar F1=0.50.',
+        },
+      ],
+      compiledPrompt: '{}',
+      harvestAudit: {
+        fixtureId: 'fx-harbor-01',
+        batchSize: 1,
+        outputKind: 't2i-caption',
+        schemaValid: true,
+        bboxPrecision: 1,
+        bboxRecall: 1,
+        bboxF1: 1,
+        meanMatchedIoU: 0.9,
+        hallucinatedElementCount: 0,
+        spanningSurfaceBoxCount: 0,
+        globalPaletteDeltaE: null,
+        ocrCharAccuracy: null,
+        sidecarTagF1: 0.5,
+        cooccurrenceF1: null,
+        d1AgreementRate: null,
+        stage0Recall: null,
+        bisectCount: 0,
+        activeWeightSum: 70,
+        loadDurationMs: null,
+        inferenceDurationMs: 1000,
+        predictedBoxes: [],
+        groundTruthBoxes: [],
+        stage0Palette: [],
+        predictedPalette: [],
+        groundTruthPalette: [],
+        predictedSidecar: pred,
+        groundTruthSidecar: gt,
+      },
+      completedAt: new Date().toISOString(),
+    };
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          modelId: 'd1-omni:2b',
+          inferenceDurationMs: 50,
+          outcomes: [
+            {
+              pairId: 'costumes::dark rain-speckled jacket::dark hooded rain jacket',
+              field: 'costumes',
+              predicted: 'dark rain-speckled jacket',
+              groundTruth: 'dark hooded rain jacket',
+              equivalent: true,
+              confidence: 0.93,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await runSemanticSidecarPassForTrials([trial], 'd1-omni:2b', {
+        minScore: 70,
+        requireSchemaValid: true,
+      });
+      expect(res.updatedCount).toBe(1);
+      const updated = res.trials[0]!;
+      expect(updated.status).toBe('passed');
+      expect(updated.compositeScore).toBe(100);
+      expect(updated.harvestAudit?.sidecarTagF1).toBe(0.5);
+      expect(updated.harvestAudit?.semanticSidecarTagF1).toBe(1);
+      const sidecarCheck = updated.scoreBreakdown?.find((c) => c.id === 'sidecar-tag-f1');
+      expect(sidecarCheck?.earned).toBe(20);
+      expect(sidecarCheck?.reason).toContain('System 1 d1-omni:2b');
+      expect(sidecarCheck?.reason).toContain('exact=0.50');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
 

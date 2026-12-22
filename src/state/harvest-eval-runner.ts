@@ -843,7 +843,10 @@ export async function runHarvestExtractionSuite(params: {
       currentLabel: 'd1-omni:2b (text-only sidecar equivalence)',
       stageLabel: 'Comparing non-exact sidecar tags via System 1',
     });
-    const enriched = await runSemanticSidecarPassForTrials(trials);
+    const enriched = await runSemanticSidecarPassForTrials(trials, undefined, {
+      minScore,
+      requireSchemaValid,
+    });
     if (enriched.updatedCount > 0) {
       trials.splice(0, trials.length, ...enriched.trials);
     }
@@ -859,12 +862,17 @@ export async function runHarvestExtractionSuite(params: {
 /**
  * Deduplicates non-exact `(field, predicted, groundTruth)` sidecar tag pairs across all
  * single-image harvest trials in a run, judges them in one batched text-only call to
- * `POST /api/vision/compare-sidecar` (`d1-omni:2b`), and attaches `semanticSidecarTagF1`
- * + `sidecarSemanticMatches` onto each trial's `harvestAudit`.
+ * `POST /api/vision/compare-sidecar` (`d1-omni:2b`), attaches `semanticSidecarTagF1` +
+ * `sidecarSemanticMatches`, and updates the `sidecar-tag-f1` check, `compositeScore`,
+ * and `status` (while preserving exact-string `harvestAudit.sidecarTagF1`).
  */
 export async function runSemanticSidecarPassForTrials(
   trials: readonly EvalTrialRecord[],
   modelId?: string,
+  options?: {
+    readonly minScore?: number;
+    readonly requireSchemaValid?: boolean;
+  },
 ): Promise<{
   readonly trials: readonly EvalTrialRecord[];
   readonly updatedCount: number;
@@ -874,6 +882,9 @@ export async function runSemanticSidecarPassForTrials(
   if (typeof fetch === 'undefined') {
     return { trials, updatedCount: 0, pairCount: 0 };
   }
+
+  const minScore = options?.minScore ?? 70;
+  const requireSchemaValid = options?.requireSchemaValid ?? true;
 
   const dedupedPairs = new Map<string, SidecarSemanticPairRequest>();
   for (const trial of trials) {
@@ -944,8 +955,44 @@ export async function runSemanticSidecarPassForTrials(
       verdictByPairId,
     );
     updatedCount += 1;
+
+    const exactLabel = audit.sidecarTagF1 !== null ? audit.sidecarTagF1.toFixed(2) : '—';
+    const nextBreakdown =
+      semanticF1 !== null && trial.scoreBreakdown && trial.scoreBreakdown.length > 0
+        ? trial.scoreBreakdown.map((chk) => {
+            if (chk.id !== 'sidecar-tag-f1') return chk;
+            return {
+              ...chk,
+              earned: Number((chk.max * semanticF1).toFixed(2)),
+              passed: semanticF1 >= 0.5,
+              reason: `Macro-averaged 6-field sidecar F1=${semanticF1.toFixed(2)} (System 1 ${usedModelId}; exact=${exactLabel}).`,
+            };
+          })
+        : trial.scoreBreakdown;
+
+    let nextComposite = trial.compositeScore;
+    if (semanticF1 !== null && nextBreakdown && nextBreakdown.length > 0) {
+      const totalEarned = nextBreakdown.reduce((sum, chk) => sum + chk.earned, 0);
+      const totalMax = nextBreakdown.reduce((sum, chk) => sum + chk.max, 0);
+      if (totalMax > 0) {
+        nextComposite = Number(
+          Math.max(0, Math.min(100, (totalEarned / totalMax) * 100)).toFixed(2),
+        );
+      }
+    }
+
+    const nextStatus: EvalTrialRecord['status'] =
+      trial.status === 'error' || trial.status === 'skipped' || trial.status === 'cancelled'
+        ? trial.status
+        : nextComposite >= minScore && (!requireSchemaValid || audit.schemaValid)
+          ? 'passed'
+          : 'failed';
+
     return {
       ...trial,
+      status: nextStatus,
+      compositeScore: nextComposite,
+      ...(nextBreakdown ? { scoreBreakdown: nextBreakdown } : {}),
       harvestAudit: {
         ...audit,
         semanticSidecarTagF1: semanticF1 !== null ? Number(semanticF1.toFixed(4)) : null,
