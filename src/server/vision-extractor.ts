@@ -841,7 +841,6 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
               mimeType: req.mimeType,
             },
           ],
-          timeoutMs: VISION_QUEUE_LIMITS.ollamaChatTimeoutMs,
           signal,
         });
         const classified = classifyCaptionOutput(result.caption);

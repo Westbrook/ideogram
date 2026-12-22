@@ -760,6 +760,13 @@ export class ComfyUiClient {
               502,
             );
           }
+          if (status?.status_str === 'success') {
+            const outputKeys = outputs ? Object.keys(outputs).join(', ') : 'none';
+            throw new ComfyUiApiError(
+              `ComfyUI Magic Prompt job ${promptId} succeeded without text output in node 52 or 7 (output keys: ${outputKeys || 'none'}).`,
+              502,
+            );
+          }
         }
       }
       await sleep(Math.min(800, this.#pollIntervalMs));

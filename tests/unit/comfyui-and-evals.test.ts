@@ -396,4 +396,87 @@ describe('Evals pass@k / pass^k metrics, PNG pixel auditor, and evals-results/ d
       await rm(tempRoot, { recursive: true, force: true });
     }
   });
+
+  it('fails fast in runMagicPrompt when ComfyUI succeeds without text output in node 52 or 7', async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/object_info/UNETLoader')) {
+        return new Response(
+          JSON.stringify({
+            UNETLoader: {
+              input: { required: { unet_name: [['ideogram_4.6_bf16.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/object_info/CLIPLoader')) {
+        return new Response(
+          JSON.stringify({
+            CLIPLoader: {
+              input: { required: { clip_name: [['qwen3vl_8b_bf16.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/object_info/VAELoader')) {
+        return new Response(
+          JSON.stringify({
+            VAELoader: { input: { required: { vae_name: [['flux2-vae.safetensors']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/object_info/LoraLoader')) {
+        return new Response(
+          JSON.stringify({
+            LoraLoader: {
+              input: {
+                required: {
+                  lora_name: [['qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors']],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/')) {
+        const node = url.split('/object_info/')[1] ?? 'Node';
+        return new Response(JSON.stringify({ [node]: { input: { required: {} } } }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/prompt')) {
+        return new Response(JSON.stringify({ prompt_id: 'mp_empty_123' }), { status: 200 });
+      }
+      if (url.includes('/history/mp_empty_123')) {
+        return new Response(
+          JSON.stringify({
+            mp_empty_123: {
+              status: { status_str: 'success', completed: true },
+              outputs: { '18': { images: [] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const client = new ComfyUiClient({
+      baseUrl: 'http://127.0.0.1:8188',
+      fetchImpl: mockFetch,
+      pollIntervalMs: 5,
+    });
+    await expect(
+      client.runMagicPrompt({
+        shortPrompt: 'Describe image',
+        width: 1024,
+        height: 768,
+        timeoutMs: 2_000,
+      }),
+    ).rejects.toThrow('succeeded without text output in node 52 or 7 (output keys: 18)');
+  });
 });

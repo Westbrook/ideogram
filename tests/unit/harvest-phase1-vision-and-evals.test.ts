@@ -598,6 +598,45 @@ describe('LocalVisionExtractor', () => {
     expect(out.outcomes.some((o) => o.confirmed === true)).toBe(true);
     expect(out.outcomes.some((o) => o.confirmed === null && Boolean(o.error))).toBe(true);
   });
+
+  it('does not override runMagicPrompt timeoutMs with the 90s Ollama chat timeout', async () => {
+    const runMagicPrompt = vi.fn(async (_params: Record<string, unknown>) => ({
+      caption: JSON.stringify({
+        instruction_caption: {
+          high_level_instruction: 'Preserve scene',
+          content_change_instructions: [],
+          content_that_stay_the_same: [],
+          style_change_instructions: [],
+          style_that_stay_the_same: [],
+        },
+      }),
+      promptId: 'mp_1',
+    }));
+
+    const extractor = new LocalVisionExtractor({
+      ollamaBaseUrl: 'http://127.0.0.1:11434',
+      comfyClient: { runMagicPrompt } as unknown as NonNullable<
+        ConstructorParameters<typeof LocalVisionExtractor>[0]
+      >['comfyClient'],
+    });
+
+    const obs = await extractor.extractSingle({
+      provider: 'comfyui-magic-prompt',
+      modelId: 'Ideogram46MagicPrompt',
+      promptVersion: 'p1-v1',
+      contentHash: 'deadbeef12345678',
+      imageBytes: TINY_PNG,
+      mimeType: 'image/png',
+      width: 1024,
+      height: 768,
+    });
+
+    expect(runMagicPrompt).toHaveBeenCalledTimes(1);
+    const firstCallArg = runMagicPrompt.mock.calls[0]?.[0];
+    expect(firstCallArg).toBeDefined();
+    expect(firstCallArg?.timeoutMs).toBeUndefined();
+    expect(obs.outputKind).toBe('instruction-caption');
+  });
 });
 
 describe('VisionQueueManager', () => {
