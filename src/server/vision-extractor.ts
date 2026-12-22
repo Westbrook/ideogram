@@ -1177,12 +1177,12 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
           }),
           body: JSON.stringify({
             model: req.modelId || this.systemOneModel,
-            prompt: JSON.stringify({
+            state: {
               candidate_label: item.queryLabel,
               entity_kind: item.kind,
-            }),
+            },
             images: [base64],
-            schema: {
+            questions: {
               present: {
                 type: 'boolean',
                 instructions: `Determine whether the ${item.kind} "${item.queryLabel}" is visible in this image.`,
@@ -1197,6 +1197,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         });
 
         if (!res.ok) {
+          const detail = (await res.text().catch(() => '')).trim().slice(0, 240);
           outcomes[idx] = {
             pairId: item.pairId,
             imageId: item.imageId,
@@ -1204,7 +1205,9 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             kind: item.kind,
             confirmed: null,
             confidence: null,
-            error: `HTTP ${res.status} from /v1/systemone`,
+            error: detail
+              ? `HTTP ${res.status} from /v1/systemone: ${detail}`
+              : `HTTP ${res.status} from /v1/systemone`,
           };
           return;
         }
@@ -1335,12 +1338,12 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
           }),
           body: JSON.stringify({
             model: modelId,
-            prompt: JSON.stringify({
+            state: {
               field: pair.field,
               predicted_tag: pair.predicted,
               ground_truth_tag: pair.groundTruth,
-            }),
-            schema: {
+            },
+            questions: {
               equivalent: {
                 type: 'boolean',
                 instructions: `Determine whether the predicted ${pair.field} tag "${pair.predicted}" describes essentially the same concept or visual item as the ground-truth tag "${pair.groundTruth}".`,
@@ -1355,6 +1358,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         });
 
         if (!res.ok) {
+          const detail = (await res.text().catch(() => '')).trim().slice(0, 240);
           outcomes[idx] = {
             pairId: pair.pairId,
             field: pair.field,
@@ -1362,7 +1366,9 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             groundTruth: pair.groundTruth,
             equivalent: null,
             confidence: null,
-            error: `HTTP ${res.status} from /v1/systemone`,
+            error: detail
+              ? `HTTP ${res.status} from /v1/systemone: ${detail}`
+              : `HTTP ${res.status} from /v1/systemone`,
           };
           return;
         }

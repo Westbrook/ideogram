@@ -730,6 +730,12 @@ describe('LocalVisionExtractor', () => {
     const res = await extractor.compareSidecarTags({ pairs });
     expect(capturedBodies).toHaveLength(1);
     expect(capturedBodies[0]?.images).toBeUndefined();
+    expect(capturedBodies[0]?.state).toEqual({
+      field: 'costumes',
+      predicted_tag: 'dark rain-speckled jacket',
+      ground_truth_tag: 'dark hooded rain jacket',
+    });
+    expect(capturedBodies[0]?.questions).toBeDefined();
     expect(res.outcomes).toHaveLength(1);
     expect(res.outcomes[0]?.equivalent).toBe(true);
     expect(res.outcomes[0]?.confidence).toBe(0.91);
