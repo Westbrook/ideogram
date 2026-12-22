@@ -255,6 +255,115 @@ export function computeSidecarTagF1(
   return scores.reduce((sum, s) => sum + s, 0) / scores.length;
 }
 
+const SIDECAR_SEMANTIC_FIELDS = [
+  'characters',
+  'costumes',
+  'locations',
+  'timeOfDay',
+  'season',
+  'composition',
+] as const;
+
+export function buildSidecarPairKey(
+  field: (typeof SIDECAR_SEMANTIC_FIELDS)[number],
+  predicted: string,
+  groundTruth: string,
+): string {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${field}::${norm(predicted)}::${norm(groundTruth)}`;
+}
+
+export function collectNonExactSidecarPairs(
+  predicted: Omit<SidecarExtractionMetadata, 'elements'>,
+  groundTruth: Omit<SidecarExtractionMetadata, 'elements'>,
+): readonly {
+  readonly pairId: string;
+  readonly field: (typeof SIDECAR_SEMANTIC_FIELDS)[number];
+  readonly predicted: string;
+  readonly groundTruth: string;
+}[] {
+  const out: Array<{
+    pairId: string;
+    field: (typeof SIDECAR_SEMANTIC_FIELDS)[number];
+    predicted: string;
+    groundTruth: string;
+  }> = [];
+  const seen = new Set<string>();
+
+  for (const field of SIDECAR_SEMANTIC_FIELDS) {
+    const gtSet = normalizeTagSet(groundTruth[field]);
+    if (gtSet.size === 0) continue;
+    const predSet = normalizeTagSet(predicted[field]);
+    if (predSet.size === 0) continue;
+
+    const unmatchedPred = [...predSet].filter((p) => !gtSet.has(p));
+    const unmatchedGt = [...gtSet].filter((g) => !predSet.has(g));
+    for (const p of unmatchedPred) {
+      for (const g of unmatchedGt) {
+        const pairId = buildSidecarPairKey(field, p, g);
+        if (seen.has(pairId)) continue;
+        seen.add(pairId);
+        out.push({ pairId, field, predicted: p, groundTruth: g });
+      }
+    }
+  }
+  return out;
+}
+
+export function computeSemanticSidecarTagF1(
+  predicted: Omit<SidecarExtractionMetadata, 'elements'>,
+  groundTruth: Omit<SidecarExtractionMetadata, 'elements'>,
+  verdicts: ReadonlyMap<string, boolean>,
+): number | null {
+  const scores: number[] = [];
+  for (const field of SIDECAR_SEMANTIC_FIELDS) {
+    const gtSet = normalizeTagSet(groundTruth[field]);
+    if (gtSet.size === 0) continue;
+    const predSet = normalizeTagSet(predicted[field]);
+    if (predSet.size === 0) {
+      scores.push(0);
+      continue;
+    }
+
+    const usedPred = new Set<string>();
+    const usedGt = new Set<string>();
+    let overlap = 0;
+
+    // 1. Exact matches always take priority
+    for (const p of predSet) {
+      if (gtSet.has(p)) {
+        usedPred.add(p);
+        usedGt.add(p);
+        overlap += 1;
+      }
+    }
+
+    // 2. Greedy 1-to-1 System 1 semantic matches for remaining tags
+    for (const p of predSet) {
+      if (usedPred.has(p)) continue;
+      for (const g of gtSet) {
+        if (usedGt.has(g)) continue;
+        if (verdicts.get(buildSidecarPairKey(field, p, g)) === true) {
+          usedPred.add(p);
+          usedGt.add(g);
+          overlap += 1;
+          break;
+        }
+      }
+    }
+
+    if (overlap === 0) {
+      scores.push(0);
+    } else {
+      const precision = overlap / predSet.size;
+      const recall = overlap / gtSet.size;
+      scores.push((2 * precision * recall) / (precision + recall));
+    }
+  }
+  if (scores.length === 0) return null;
+  return scores.reduce((sum, s) => sum + s, 0) / scores.length;
+}
+
 function extractPredictedElements(observation: HarvestObservation): {
   readonly boxes: readonly HarvestGroundTruthBox[];
   readonly palette: readonly string[];

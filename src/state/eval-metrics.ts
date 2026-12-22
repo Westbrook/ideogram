@@ -143,6 +143,9 @@ export interface HarvestExtractionAuditMetrics {
   readonly groundTruthPalette: readonly string[];
   readonly predictedSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null;
   readonly groundTruthSidecar: Omit<SidecarExtractionMetadata, 'elements'> | null;
+  readonly semanticSidecarTagF1?: number | null;
+  readonly sidecarSemanticMatches?: readonly import('../schema/harvest-types.js').SidecarSemanticPairOutcome[];
+  readonly sidecarSemanticModelId?: string;
 }
 
 export interface EvalScoreCheck {

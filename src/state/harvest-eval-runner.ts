@@ -12,6 +12,9 @@ import type {
   CandidateConfirmationResult,
   HarvestEvalFixtureEntry,
   HarvestObservation,
+  SidecarSemanticPairOutcome,
+  SidecarSemanticPairRequest,
+  SidecarTagComparisonResult,
   Stage0PixelReport,
   VisionJobConfigPayload,
   VisionJobResponseEnvelope,
@@ -29,6 +32,8 @@ import {
   summarizeEvalTrials,
 } from './eval-metrics.js';
 import {
+  collectNonExactSidecarPairs,
+  computeSemanticSidecarTagF1,
   computeStage0TopKRecall,
   scoreBatchCooccurrenceHarvestTrial,
   scoreConfirmationHarvestTrial,
@@ -830,9 +835,129 @@ export async function runHarvestExtractionSuite(params: {
     if (remaining.size > 0) await sleep(650);
   }
 
+  // Batched post-drain System 1 pass: loads d1-omni:2b once across all non-exact sidecar tag pairs
+  if (trials.length > 0 && !params.skipPersist) {
+    callbacks.onProgress({
+      completedTrials: trials.length,
+      totalTrials: workItems.length,
+      currentLabel: 'd1-omni:2b (text-only sidecar equivalence)',
+      stageLabel: 'Comparing non-exact sidecar tags via System 1',
+    });
+    const enriched = await runSemanticSidecarPassForTrials(trials);
+    if (enriched.updatedCount > 0) {
+      trials.splice(0, trials.length, ...enriched.trials);
+    }
+  }
+
   if (!params.skipPersist) saveActiveRunId(null);
   const finalRun = updateRun('completed');
   if (!params.skipPersist) await persistRunIncrementally(finalRun);
   callbacks.onStatusMessage(`Harvest extraction run finished (${trials.length} trial(s)).`);
   return finalRun;
+}
+
+/**
+ * Deduplicates non-exact `(field, predicted, groundTruth)` sidecar tag pairs across all
+ * single-image harvest trials in a run, judges them in one batched text-only call to
+ * `POST /api/vision/compare-sidecar` (`d1-omni:2b`), and attaches `semanticSidecarTagF1`
+ * + `sidecarSemanticMatches` onto each trial's `harvestAudit`.
+ */
+export async function runSemanticSidecarPassForTrials(
+  trials: readonly EvalTrialRecord[],
+  modelId?: string,
+): Promise<{
+  readonly trials: readonly EvalTrialRecord[];
+  readonly updatedCount: number;
+  readonly pairCount: number;
+  readonly error?: string;
+}> {
+  if (typeof fetch === 'undefined') {
+    return { trials, updatedCount: 0, pairCount: 0 };
+  }
+
+  const dedupedPairs = new Map<string, SidecarSemanticPairRequest>();
+  for (const trial of trials) {
+    const audit = trial.harvestAudit;
+    if (!audit?.predictedSidecar || !audit?.groundTruthSidecar) continue;
+    const pairs = collectNonExactSidecarPairs(audit.predictedSidecar, audit.groundTruthSidecar);
+    for (const pair of pairs) {
+      if (!dedupedPairs.has(pair.pairId)) {
+        dedupedPairs.set(pair.pairId, pair);
+      }
+    }
+  }
+
+  const pairList = [...dedupedPairs.values()];
+  const outcomeByPairId = new Map<string, SidecarSemanticPairOutcome>();
+  const verdictByPairId = new Map<string, boolean>();
+  let usedModelId = modelId?.trim() || 'd1-omni:2b';
+
+  if (pairList.length > 0) {
+    try {
+      const res = await fetch('/api/vision/compare-sidecar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          ...(modelId?.trim() ? { modelId: modelId.trim() } : {}),
+          pairs: pairList,
+        }),
+      });
+      if (!res.ok) {
+        return {
+          trials,
+          updatedCount: 0,
+          pairCount: pairList.length,
+          error: `HTTP ${res.status} from /api/vision/compare-sidecar`,
+        };
+      }
+      const result = (await res.json()) as SidecarTagComparisonResult;
+      usedModelId = result.modelId || usedModelId;
+      for (const outcome of result.outcomes) {
+        outcomeByPairId.set(outcome.pairId, outcome);
+        if (typeof outcome.equivalent === 'boolean') {
+          verdictByPairId.set(outcome.pairId, outcome.equivalent);
+        }
+      }
+    } catch (err) {
+      return {
+        trials,
+        updatedCount: 0,
+        pairCount: pairList.length,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  let updatedCount = 0;
+  const updatedTrials = trials.map((trial) => {
+    const audit = trial.harvestAudit;
+    if (!audit?.predictedSidecar || !audit?.groundTruthSidecar) return trial;
+    const pairs = collectNonExactSidecarPairs(audit.predictedSidecar, audit.groundTruthSidecar);
+    const trialMatches: SidecarSemanticPairOutcome[] = [];
+    for (const pair of pairs) {
+      const outcome = outcomeByPairId.get(pair.pairId);
+      if (outcome) trialMatches.push(outcome);
+    }
+    const semanticF1 = computeSemanticSidecarTagF1(
+      audit.predictedSidecar,
+      audit.groundTruthSidecar,
+      verdictByPairId,
+    );
+    updatedCount += 1;
+    return {
+      ...trial,
+      harvestAudit: {
+        ...audit,
+        semanticSidecarTagF1: semanticF1 !== null ? Number(semanticF1.toFixed(4)) : null,
+        sidecarSemanticMatches: trialMatches,
+        sidecarSemanticModelId: usedModelId,
+      },
+    };
+  });
+
+  return {
+    trials: updatedTrials,
+    updatedCount,
+    pairCount: pairList.length,
+  };
 }

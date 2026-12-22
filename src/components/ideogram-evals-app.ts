@@ -677,6 +677,7 @@ export class IdeogramEvalsApp extends LitElement {
       inspectedKey,
       generatingTrialId,
       retryingTrialId,
+      runningSidecarCheck,
       statusMessage,
     } = snap;
 
@@ -1233,6 +1234,24 @@ export class IdeogramEvalsApp extends LitElement {
               ${
                 activeRun
                   ? html`
+                    ${
+                      activeRun.trackKind === 'harvest-extraction'
+                        ? html`
+                          <en-button
+                            id="evals-sidecar-check-btn"
+                            data-testid="evals-sidecar-check-btn"
+                            variant="secondary"
+                            size="small"
+                            ?loading=${runningSidecarCheck}
+                            ?disabled=${runningSidecarCheck}
+                            title="Run text-only Ollama System 1 (d1-omni:2b) sidecar tag equivalence across all trials in this run and persist results"
+                            @click=${() => void this.#store.runSystemOneSidecarComparisonOnActiveRun()}
+                          >
+                            Run System 1 Sidecar Check
+                          </en-button>
+                        `
+                        : nothing
+                    }
                     <en-button
                       id="evals-delete-run-btn"
                       variant="ghost"

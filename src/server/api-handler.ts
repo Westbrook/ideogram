@@ -637,6 +637,75 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       }
     }
 
+    if (method === 'POST' && pathname === '/api/vision/compare-sidecar') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'invalid_image', message: 'Cross-site vision requests are forbidden.' },
+          403,
+        );
+      }
+      try {
+        const body = (await request.json()) as {
+          readonly modelId?: unknown;
+          readonly pairs?: unknown;
+        };
+        if (!Array.isArray(body?.pairs)) {
+          return jsonResponse({ error: 'Expected { pairs: SidecarSemanticPairRequest[] }.' }, 400);
+        }
+        const validFields = new Set([
+          'characters',
+          'costumes',
+          'locations',
+          'timeOfDay',
+          'season',
+          'composition',
+        ]);
+        const pairs = body.pairs.slice(0, 200).filter(
+          (
+            p,
+          ): p is {
+            readonly pairId: string;
+            readonly field:
+              | 'characters'
+              | 'costumes'
+              | 'locations'
+              | 'timeOfDay'
+              | 'season'
+              | 'composition';
+            readonly predicted: string;
+            readonly groundTruth: string;
+          } =>
+            Boolean(p) &&
+            typeof p === 'object' &&
+            typeof (p as { pairId?: unknown }).pairId === 'string' &&
+            typeof (p as { field?: unknown }).field === 'string' &&
+            validFields.has((p as { field: string }).field) &&
+            typeof (p as { predicted?: unknown }).predicted === 'string' &&
+            typeof (p as { groundTruth?: unknown }).groundTruth === 'string',
+        );
+        const modelId =
+          typeof body.modelId === 'string' && body.modelId.trim() ? body.modelId.trim() : undefined;
+        const result = await visionExtractor.compareSidecarTags({ modelId, pairs });
+        return jsonResponse(result, 200);
+      } catch (err) {
+        if (err instanceof VisionExtractionError) {
+          return jsonResponse(
+            {
+              code: err.code,
+              message: err.message,
+              provider: err.provider,
+              modelId: err.modelId,
+            },
+            err.statusCode,
+          );
+        }
+        return jsonResponse(
+          { error: 'Invalid JSON payload for /api/vision/compare-sidecar.' },
+          400,
+        );
+      }
+    }
+
     if (method === 'POST' && pathname === '/api/vision/jobs') {
       if (isCrossSiteVisionRequest(request, url)) {
         return jsonResponse(

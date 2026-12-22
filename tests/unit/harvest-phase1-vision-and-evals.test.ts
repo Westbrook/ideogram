@@ -51,7 +51,9 @@ import {
   summarizeEvalTrials,
 } from '../../src/state/eval-metrics.js';
 import {
+  collectNonExactSidecarPairs,
   computeBBoxIoU,
+  computeSemanticSidecarTagF1,
   computeSidecarTagF1,
   levenshteinDistance,
   matchBoundingBoxes,
@@ -683,6 +685,64 @@ describe('LocalVisionExtractor', () => {
         }),
       ).rejects.toMatchObject({ code: tc.expectedCode });
     }
+  });
+
+  it('compares non-exact sidecar tag pairs via text-only /v1/systemone and computes semantic F1', async () => {
+    const gt = {
+      characters: ['wyck crawford'],
+      costumes: ['dark hooded rain jacket'],
+      locations: ['dim concrete room'],
+      timeOfDay: null,
+      season: null,
+      composition: null,
+    };
+    const pred = {
+      characters: ['wyck crawford'],
+      costumes: ['dark rain-speckled jacket'],
+      locations: ['dim concrete room'],
+      timeOfDay: 'night',
+      season: null,
+      composition: null,
+    };
+
+    const pairs = collectNonExactSidecarPairs(pred, gt);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]?.field).toBe('costumes');
+    expect(pairs[0]?.predicted).toBe('dark rain-speckled jacket');
+    expect(pairs[0]?.groundTruth).toBe('dark hooded rain jacket');
+
+    const capturedBodies: Record<string, unknown>[] = [];
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({
+          model: 'd1-omni:2b',
+          answers: { equivalent: { boolean: true, confidence: 0.91 } },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const extractor = new LocalVisionExtractor({
+      ollamaBaseUrl: 'http://127.0.0.1:11434',
+      fetchImpl: fetchMock,
+    });
+    const res = await extractor.compareSidecarTags({ pairs });
+    expect(capturedBodies).toHaveLength(1);
+    expect(capturedBodies[0]?.images).toBeUndefined();
+    expect(res.outcomes).toHaveLength(1);
+    expect(res.outcomes[0]?.equivalent).toBe(true);
+    expect(res.outcomes[0]?.confidence).toBe(0.91);
+
+    const exactF1 = computeSidecarTagF1(pred, gt);
+    expect(exactF1).toBeCloseTo(2 / 3, 4);
+
+    const verdicts = new Map<string, boolean>();
+    for (const o of res.outcomes) {
+      if (typeof o.equivalent === 'boolean') verdicts.set(o.pairId, o.equivalent);
+    }
+    const semanticF1 = computeSemanticSidecarTagF1(pred, gt, verdicts);
+    expect(semanticF1).toBeCloseTo(1, 4);
   });
 });
 

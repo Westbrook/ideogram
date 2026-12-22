@@ -58,6 +58,7 @@ import {
   pollQueueSnapshot,
   readStoredActiveHarvestRunId,
   runHarvestExtractionSuite,
+  runSemanticSidecarPassForTrials,
 } from './harvest-eval-runner.js';
 import { createFocusedPhotoStudioDraft } from './ideogram-presets.js';
 import {
@@ -109,6 +110,7 @@ export interface IdeogramEvalsSnapshot {
   readonly inspectedKey: string | null;
   readonly generatingTrialId: string | null;
   readonly retryingTrialId: string | null;
+  readonly runningSidecarCheck: boolean;
   readonly statusMessage: string | null;
 }
 
@@ -183,6 +185,7 @@ export class IdeogramEvalsStore {
   readonly #inspectedKey = new Signal.State<string | null>(null);
   readonly #generatingTrialId = new Signal.State<string | null>(null);
   readonly #retryingTrialId = new Signal.State<string | null>(null);
+  readonly #runningSidecarCheck = new Signal.State<boolean>(false);
   readonly #statusMessage = new Signal.State<string | null>(null);
 
   readonly #trialCache = new Map<string, EvalTrialRecord>();
@@ -275,6 +278,7 @@ export class IdeogramEvalsStore {
       inspectedKey: this.#inspectedKey.get(),
       generatingTrialId: this.#generatingTrialId.get(),
       retryingTrialId: this.#retryingTrialId.get(),
+      runningSidecarCheck: this.#runningSidecarCheck.get(),
       statusMessage: this.#statusMessage.get(),
     }));
   }
@@ -768,6 +772,48 @@ export class IdeogramEvalsStore {
       return null;
     } finally {
       this.#retryingTrialId.set(null);
+    }
+  }
+
+  /**
+   * Runs the batched text-only System 1 (`d1-omni:2b`) sidecar tag equivalence pass across all
+   * trials in the currently selected harvest run — works on both new and previously saved runs.
+   */
+  async runSystemOneSidecarComparisonOnActiveRun(): Promise<void> {
+    const active = this.activeRun.get();
+    if (!active || active.trackKind !== 'harvest-extraction' || this.#runningSidecarCheck.get()) {
+      return;
+    }
+
+    this.#runningSidecarCheck.set(true);
+    this.#statusMessage.set('Comparing non-exact sidecar tags via Ollama System 1 (d1-omni:2b)…');
+    try {
+      const result = await runSemanticSidecarPassForTrials(active.trials);
+      if (result.error) {
+        this.#statusMessage.set(`System 1 sidecar check failed: ${result.error}`);
+        return;
+      }
+      if (result.updatedCount === 0) {
+        this.#statusMessage.set('No single-image harvest trials had sidecar tags to compare.');
+        return;
+      }
+      const nextRun: EvalRunRecord = {
+        ...active,
+        trials: result.trials,
+        summaries: summarizeEvalTrials(
+          result.trials,
+          active.config.targetK,
+          this.#suites.get(),
+          this.#baselines.get(),
+        ),
+      };
+      this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
+      await this.#persistRunToServer(nextRun);
+      this.#statusMessage.set(
+        `System 1 checked ${result.pairCount} unique non-exact tag pair(s) across ${result.updatedCount} trial(s) and saved to disk.`,
+      );
+    } finally {
+      this.#runningSidecarCheck.set(false);
     }
   }
 

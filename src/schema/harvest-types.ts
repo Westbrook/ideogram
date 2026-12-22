@@ -230,6 +230,42 @@ export interface CandidateConfirmationResult {
   readonly outcomes: readonly CandidateConfirmationOutcome[];
 }
 
+export type SidecarSemanticField =
+  | 'characters'
+  | 'costumes'
+  | 'locations'
+  | 'timeOfDay'
+  | 'season'
+  | 'composition';
+
+export interface SidecarSemanticPairRequest {
+  readonly pairId: string;
+  readonly field: SidecarSemanticField;
+  readonly predicted: string;
+  readonly groundTruth: string;
+}
+
+export interface SidecarSemanticPairOutcome {
+  readonly pairId: string;
+  readonly field: SidecarSemanticField;
+  readonly predicted: string;
+  readonly groundTruth: string;
+  readonly equivalent: boolean | null;
+  readonly confidence: number | null;
+  readonly error?: string;
+}
+
+export interface SidecarTagComparisonRequest {
+  readonly modelId?: string;
+  readonly pairs: readonly SidecarSemanticPairRequest[];
+}
+
+export interface SidecarTagComparisonResult {
+  readonly modelId: string;
+  readonly inferenceDurationMs: number;
+  readonly outcomes: readonly SidecarSemanticPairOutcome[];
+}
+
 export interface VisionQueuedJobSummary {
   readonly jobId: string;
   readonly runId?: string;

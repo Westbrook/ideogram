@@ -23,6 +23,9 @@ import {
   type HarvestObservation,
   type SidecarElementAnnotation,
   type SidecarExtractionMetadata,
+  type SidecarSemanticPairOutcome,
+  type SidecarTagComparisonRequest,
+  type SidecarTagComparisonResult,
   type SingleImageExtractionRequest,
   VISION_ERROR_HTTP_STATUS,
   VISION_QUEUE_LIMITS,
@@ -1291,6 +1294,157 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
     return {
       modelId: req.modelId || this.systemOneModel,
       loadDurationMs: null,
+      inferenceDurationMs: Date.now() - startedAt,
+      outcomes,
+    };
+  }
+
+  /**
+   * Text-only semantic equivalence check for non-exact `(predicted, groundTruth)` sidecar tag
+   * pairs via Ollama `/v1/systemone` (`d1-omni:2b`). Uses bounded concurrency and returns partial
+   * outcomes cleanly if any individual request errors or times out.
+   */
+  async compareSidecarTags(
+    req: SidecarTagComparisonRequest,
+    signal?: AbortSignal,
+  ): Promise<SidecarTagComparisonResult> {
+    const startedAt = Date.now();
+    const modelId = req.modelId?.trim() || this.systemOneModel;
+    if (req.pairs.length === 0) {
+      return { modelId, inferenceDurationMs: 0, outcomes: [] };
+    }
+
+    const outcomes = new Array<SidecarSemanticPairOutcome>(req.pairs.length);
+    const concurrency = VISION_QUEUE_LIMITS.ollamaConfirmConcurrency;
+    let nextIdx = 0;
+
+    const runOne = async (idx: number): Promise<void> => {
+      const pair = req.pairs[idx];
+      if (!pair) return;
+      const {
+        signal: itemSignal,
+        didTimeout,
+        cleanup,
+      } = combineSignals(signal, VISION_QUEUE_LIMITS.ollamaConfirmTimeoutMs);
+      try {
+        const res = await this.#fetch(`${this.ollamaBaseUrl}/v1/systemone`, {
+          method: 'POST',
+          headers: this.#headers({
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          }),
+          body: JSON.stringify({
+            model: modelId,
+            prompt: JSON.stringify({
+              field: pair.field,
+              predicted_tag: pair.predicted,
+              ground_truth_tag: pair.groundTruth,
+            }),
+            schema: {
+              equivalent: {
+                type: 'boolean',
+                instructions: `Determine whether the predicted ${pair.field} tag "${pair.predicted}" describes essentially the same concept or visual item as the ground-truth tag "${pair.groundTruth}".`,
+                criteria: {
+                  true: `Both tags refer to the same ${pair.field} concept, even with different wording or detail.`,
+                  false: `The tags refer to different, contradictory, or unrelated ${pair.field} concepts.`,
+                },
+              },
+            },
+          }),
+          signal: itemSignal,
+        });
+
+        if (!res.ok) {
+          outcomes[idx] = {
+            pairId: pair.pairId,
+            field: pair.field,
+            predicted: pair.predicted,
+            groundTruth: pair.groundTruth,
+            equivalent: null,
+            confidence: null,
+            error: `HTTP ${res.status} from /v1/systemone`,
+          };
+          return;
+        }
+
+        const data = (await res.json()) as {
+          readonly equivalent?: boolean;
+          readonly confidence?: number;
+          readonly answers?: {
+            readonly equivalent?:
+              | boolean
+              | {
+                  readonly value?: boolean;
+                  readonly boolean?: boolean;
+                  readonly noul?: number;
+                  readonly confidence?: number;
+                };
+          };
+        };
+
+        let equivalent: boolean | null = null;
+        let confidence: number | null =
+          typeof data.confidence === 'number' ? data.confidence : null;
+        const ans = data.answers?.equivalent;
+        if (typeof ans === 'boolean') {
+          equivalent = ans;
+        } else if (ans && typeof ans === 'object') {
+          if (typeof ans.boolean === 'boolean') equivalent = ans.boolean;
+          else if (typeof ans.value === 'boolean') equivalent = ans.value;
+          else if (typeof ans.noul === 'number') {
+            equivalent = ans.noul >= 0.5;
+            if (confidence === null) confidence = ans.noul;
+          }
+          if (typeof ans.confidence === 'number') confidence = ans.confidence;
+        } else if (typeof data.equivalent === 'boolean') {
+          equivalent = data.equivalent;
+        }
+
+        outcomes[idx] = {
+          pairId: pair.pairId,
+          field: pair.field,
+          predicted: pair.predicted,
+          groundTruth: pair.groundTruth,
+          equivalent,
+          confidence,
+          ...(equivalent === null
+            ? { error: 'Missing boolean equivalent answer in response.' }
+            : {}),
+        };
+      } catch (err) {
+        if (signal?.aborted) {
+          throw new DOMException('compareSidecarTags cancelled.', 'AbortError');
+        }
+        outcomes[idx] = {
+          pairId: pair.pairId,
+          field: pair.field,
+          predicted: pair.predicted,
+          groundTruth: pair.groundTruth,
+          equivalent: null,
+          confidence: null,
+          error: didTimeout()
+            ? `Timed out after ${VISION_QUEUE_LIMITS.ollamaConfirmTimeoutMs}ms.`
+            : err instanceof Error
+              ? err.message
+              : String(err),
+        };
+      } finally {
+        cleanup();
+      }
+    };
+
+    const workers = Array.from({ length: Math.min(concurrency, req.pairs.length) }, async () => {
+      while (nextIdx < req.pairs.length) {
+        if (signal?.aborted) break;
+        const idx = nextIdx;
+        nextIdx += 1;
+        await runOne(idx);
+      }
+    });
+    await Promise.all(workers);
+
+    return {
+      modelId,
       inferenceDurationMs: Date.now() - startedAt,
       outcomes,
     };
