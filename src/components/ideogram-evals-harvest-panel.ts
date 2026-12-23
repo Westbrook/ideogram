@@ -4,7 +4,8 @@
  * - Fixture manifest readiness banner with drag-and-drop `SHA-256` local image binding
  * - Per-model rollup tables (single grounding, batch compare, d1-omni presence probe)
  * - Trial Inspect panels: numbered ground-truth/predicted bbox overlays with a box table,
- *   labelled palette references, sidecar tag pairing, batch link and presence-probe evidence
+ *   scored palettes, identity and caption-fidelity evidence, sidecar tag pairing, batch link
+ *   (with kind mismatches) and presence-probe evidence
  */
 import { html, nothing, svg, type TemplateResult } from 'lit';
 import type {
@@ -20,6 +21,7 @@ import type {
 } from '../state/eval-metrics.js';
 import {
   buildInspectorBoxModel,
+  buildInspectorFidelityModel,
   buildInspectorSidecarPairing,
   type InspectorBox,
 } from '../state/harvest-eval-inspector-model.js';
@@ -234,11 +236,19 @@ export function renderHarvestRollupTable(trials: readonly EvalTrialRecord[]): Te
                 { label: 'Mean score' },
                 {
                   label: 'Box recall',
-                  hint: 'Fraction of ground-truth boxes matched at IoU ≥ 0.5.',
+                  hint: 'Fraction of required ground-truth boxes matched at IoU ≥ 0.5 (optional boxes are not counted).',
                 },
                 {
                   label: 'Box precision',
                   hint: 'Fraction of predicted boxes that matched. Extra boxes are expected when ground truth is a subset.',
+                },
+                {
+                  label: 'Identity',
+                  hint: 'Matched elements whose description names the same subject as the ground-truth descriptor (System 1).',
+                },
+                {
+                  label: 'Fidelity',
+                  hint: 'Share of must-mention attributes (pose, expression, lighting…) the caption states. Draft lists until reviewed.',
                 },
                 {
                   label: 'Sidecar F1',
@@ -256,6 +266,8 @@ export function renderHarvestRollupTable(trials: readonly EvalTrialRecord[]): Te
                 fmtNum(r.meanScore, 1),
                 fmtPct(r.bboxRecall),
                 fmtPct(r.bboxPrecision),
+                fmtPct(r.identityAgreement),
+                fmtPct(r.captionFidelity),
                 fmtPct(r.sidecarF1),
                 warmCell(r),
                 fmtMs(r.meanColdLoadMs),
@@ -277,6 +289,10 @@ export function renderHarvestRollupTable(trials: readonly EvalTrialRecord[]): Te
                   hint: 'F1 over image pairs that share a ground-truth cluster.',
                 },
                 {
+                  label: 'Kind accuracy',
+                  hint: 'Of the pairs linked correctly, the share labelled with the right kind (character, costume, location).',
+                },
+                {
                   label: 'Bisect rate',
                   hint: 'Fraction of trials that had to split the batch to parse.',
                 },
@@ -293,6 +309,7 @@ export function renderHarvestRollupTable(trials: readonly EvalTrialRecord[]): Te
                 passCell(r),
                 fmtNum(r.meanScore, 1),
                 fmtPct(r.cooccurrenceF1),
+                fmtPct(r.kindAccuracy),
                 fmtPct(r.bisectRate),
                 fmtPct(r.stage0NearestNeighborHit),
                 warmCell(r),
@@ -331,15 +348,18 @@ export function renderHarvestRollupTable(trials: readonly EvalTrialRecord[]): Te
   `;
 }
 
-function boxColor(state: InspectorBox['state']): string {
+const COLOR_OPTIONAL = '#94a3b8';
+
+function boxColor(state: InspectorBox['state'], optional = false): string {
   if (state === 'matched') return COLOR_MATCHED;
-  return state === 'missed' ? COLOR_MISSED : COLOR_EXTRA;
+  if (state === 'missed') return optional ? COLOR_OPTIONAL : COLOR_MISSED;
+  return COLOR_EXTRA;
 }
 
 function renderBoxLayer(boxes: readonly InspectorBox[]): readonly TemplateResult[] {
   return boxes.map((b) => {
     const [y0, x0, y1, x1] = b.box.bbox;
-    const color = boxColor(b.state);
+    const color = boxColor(b.state, b.optional);
     const isGt = b.source === 'ground-truth';
     return svg`
       <rect
@@ -367,7 +387,7 @@ function renderBoxTags(boxes: readonly InspectorBox[]): readonly TemplateResult[
     return html`
       <span
         aria-hidden="true"
-        style=${`position:absolute;${position}z-index:3;pointer-events:none;font:600 0.68rem/1 system-ui,sans-serif;padding:0.15rem 0.3rem;border-radius:3px;color:#0b0d12;background:${boxColor(b.state)};`}
+        style=${`position:absolute;${position}z-index:3;pointer-events:none;font:600 0.68rem/1 system-ui,sans-serif;padding:0.15rem 0.3rem;border-radius:3px;color:#0b0d12;background:${boxColor(b.state, b.optional)};`}
       >${isGt ? 'G' : 'P'}${b.number}</span>
     `;
   });
@@ -378,7 +398,11 @@ function boxStatusText(b: InspectorBox, exhaustive: boolean): string {
   if (b.state === 'matched') {
     return `Matched ${other}${b.counterpart} · IoU ${fmtNum(b.iou)}`;
   }
-  if (b.state === 'missed') return 'Missed (no prediction overlaps it)';
+  if (b.state === 'missed') {
+    return b.optional
+      ? 'Not found (optional: reported, never scored)'
+      : 'Missed (no prediction overlaps it)';
+  }
   return exhaustive
     ? 'Extra (counts against precision)'
     : 'Extra (not penalized: ground truth is a subset)';
@@ -437,17 +461,26 @@ function renderBoxSection(
                     <th scope="col" style=${CELL}>Box</th>
                     <th scope="col" style=${CELL}>From</th>
                     <th scope="col" style=${CELL}>Result</th>
+                    <th scope="col" style=${CELL}>Color (measured)</th>
                     <th scope="col" style=${CELL}>Description</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${all.map((b) => {
                     const text = b.box.text ?? b.box.desc;
+                    const palette = b.box.colorPalette ?? [];
                     return html`
                       <tr style=${ROW_BORDER}>
-                        <td style=${`${CELL}font-weight:600;color:${boxColor(b.state)};`}>${b.source === 'ground-truth' ? 'G' : 'P'}${b.number}</td>
-                        <td style=${CELL}>${b.source === 'ground-truth' ? 'Ground truth' : 'Model'} · ${b.box.type}</td>
+                        <td style=${`${CELL}font-weight:600;color:${boxColor(b.state, b.optional)};`}>${b.source === 'ground-truth' ? 'G' : 'P'}${b.number}</td>
+                        <td style=${CELL}>${b.source === 'ground-truth' ? `Ground truth · ${b.box.type} · ${b.optional ? 'optional' : 'required'}${b.identityName ? ` · name “${b.identityName}” (metadata)` : ''}` : `Model · ${b.box.type}`}</td>
                         <td style=${CELL}>${boxStatusText(b, model.exhaustive)}</td>
+                        <td style=${`${CELL}min-inline-size:7rem;`}>
+                          ${
+                            palette.length > 0
+                              ? html`<ideogram-color-strip size="thin" label=${`${b.source === 'ground-truth' ? 'Ground-truth' : 'Measured'} colors for box ${b.number}`} .colors=${palette}></ideogram-color-strip>${b.paletteDeltaE !== null ? html`<span style="font-size:0.7rem;opacity:0.8;">ΔE ${fmtNum(b.paletteDeltaE, 3)}</span>` : nothing}`
+                              : '—'
+                          }
+                        </td>
                         <td style=${`${CELL}max-inline-size:26rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`} title=${text}>${text}</td>
                       </tr>
                     `;
@@ -480,20 +513,131 @@ function renderPaletteSection(audit: HarvestExtractionAuditMetrics): TemplateRes
   ) {
     return html`${nothing}`;
   }
+  const vlm = audit.vlmPalette ?? [];
   return html`
     <div style="display:grid;gap:0.45rem;">
-      <div style="font-size:0.78rem;font-weight:600;">Palette (reference only, not scored)</div>
-      ${renderPaletteRow('Ground truth', 'manifest', audit.groundTruthPalette)}
+      <div style="font-size:0.78rem;font-weight:600;">Whole-image palette (scored 5 pts; element colors are in the box table, 10 pts)</div>
+      ${renderPaletteRow('Ground truth', 'manifest (itself Stage 0 output)', audit.groundTruthPalette)}
       ${renderPaletteRow(
-        'Stage 0',
-        `measured from pixels · ΔE vs ground truth ${fmtNum(audit.stage0PaletteDeltaE ?? null, 3)}`,
-        audit.stage0Palette,
-      )}
-      ${renderPaletteRow(
-        'Model',
-        `guessed by the VLM · ΔE vs ground truth ${fmtNum(audit.globalPaletteDeltaE, 3)}`,
+        'In the caption',
+        `measured from pixels by Stage 0 and written into the caption · ΔE vs ground truth ${fmtNum(audit.globalPaletteDeltaE, 3)}`,
         audit.predictedPalette,
       )}
+      ${
+        vlm.length > 0
+          ? renderPaletteRow(
+              'Model’s own guess',
+              `diagnostic, replaced before scoring · ΔE vs ground truth ${fmtNum(audit.vlmPaletteDeltaE ?? null, 3)}`,
+              vlm,
+            )
+          : nothing
+      }
+    </div>
+  `;
+}
+
+function fidelityWhere(
+  unit: { readonly scope: 'box' | 'scene'; readonly gtIndex?: number; readonly credit: number },
+  audit: HarvestExtractionAuditMetrics,
+): string {
+  if (unit.scope === 'scene' || unit.gtIndex === undefined) return 'Whole image';
+  const gt = audit.groundTruthBoxes[unit.gtIndex];
+  const who = gt?.identityName ?? gt?.desc.slice(0, 40) ?? '';
+  const missed = unit.credit < 1 ? ' · box missed, whole caption searched, half credit' : '';
+  return `G${unit.gtIndex + 1} ${who}${missed}`;
+}
+
+function renderFidelitySection(audit: HarvestExtractionAuditMetrics): TemplateResult {
+  const model = buildInspectorFidelityModel(audit);
+  if (!model) return html`${nothing}`;
+  return html`
+    <div style="display:grid;gap:0.6rem;">
+      <div style="font-size:0.78rem;font-weight:600;">
+        Regeneration fidelity (scored 40 pts) · could a new image be drawn from this caption alone?
+      </div>
+      ${
+        model.draft
+          ? html`<en-alert variant="warning">The must-mention lists for this fixture are a draft: written from the ground-truth text without seeing the image. Review them (expression, pose, lighting, camera) and set <code>mustMentionStatus</code> to <code>reviewed</code> before trusting these scores.</en-alert>`
+          : nothing
+      }
+      ${
+        model.identity.length > 0
+          ? html`
+              <div style="font-size:0.76rem;"><strong>Identity</strong> · ${fmtNum(model.identityScore)} · does the model’s description of each matched element name the same subject as the ground-truth descriptor? (System 1)</div>
+              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
+                <thead>
+                  <tr style=${HEAD_ROW}>
+                    <th scope="col" style=${CELL}>Box</th>
+                    <th scope="col" style=${CELL}>Ground-truth descriptor</th>
+                    <th scope="col" style=${CELL}>Model said</th>
+                    <th scope="col" style=${CELL}>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${model.identity.map((u) => {
+                    const ok = u.agreed >= 1;
+                    const half = u.agreed > 0 && u.agreed < 1;
+                    const color = ok ? COLOR_MATCHED : half ? COLOR_EXTRA : COLOR_MISSED;
+                    const label =
+                      u.status === 'missed'
+                        ? '✗ no description (box missed)'
+                        : u.status === 'system1'
+                          ? `${ok ? '✓ same subject' : '✗ different subject'} (System 1 ${fmtNum(u.confidence)})`
+                          : `${half ? '~ half credit' : '✗ no match'} (System 1 not run; word overlap ${fmtNum(u.lexicalOverlap)})`;
+                    return html`
+                      <tr style=${`${ROW_BORDER}vertical-align:top;`}>
+                        <td style=${CELL}>G${u.gtIndex + 1}${u.predIndex !== undefined ? html` ↔ P${u.predIndex + 1}` : nothing}</td>
+                        <td style=${CELL}>${u.groundTruth}</td>
+                        <td style=${CELL}>${u.predicted || '—'}</td>
+                        <td style=${`${CELL}color:${color};`}>${label}</td>
+                      </tr>
+                    `;
+                  })}
+                </tbody>
+              </table>
+            `
+          : nothing
+      }
+      ${
+        model.fidelity.length > 0
+          ? html`
+              <div style="font-size:0.76rem;"><strong>Presentation details the caption must state</strong> · ${fmtNum(model.fidelityScore)} · ground-truth <code>mustMention</code> attributes (pose, expression, lighting, relationships)</div>
+              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
+                <thead>
+                  <tr style=${HEAD_ROW}>
+                    <th scope="col" style=${CELL}>Where</th>
+                    <th scope="col" style=${CELL}>Must state</th>
+                    <th scope="col" style=${CELL}>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${model.fidelity.map((u) => {
+                    const color = u.satisfied
+                      ? COLOR_MATCHED
+                      : u.status === 'unjudged'
+                        ? COLOR_EXTRA
+                        : COLOR_MISSED;
+                    const label =
+                      u.status === 'lexical'
+                        ? '✓ stated (words found)'
+                        : u.status === 'system1'
+                          ? `${u.satisfied ? '✓ stated' : '✗ not stated'} (System 1 ${fmtNum(u.confidence)})`
+                          : u.status === 'missed'
+                            ? '✗ nothing to check (box missed)'
+                            : '… not judged (System 1 not run)';
+                    return html`
+                      <tr style=${`${ROW_BORDER}vertical-align:top;`}>
+                        <td style=${CELL}>${fidelityWhere(u, audit)}</td>
+                        <td style=${CELL}>${u.attribute}</td>
+                        <td style=${`${CELL}color:${color};`}>${label}</td>
+                      </tr>
+                    `;
+                  })}
+                </tbody>
+              </table>
+            `
+          : nothing
+      }
     </div>
   `;
 }
@@ -578,7 +722,7 @@ function renderMetaLine(
   return html`
     <div class="muted" style="font-size:0.8rem;">
       ${audit.fixtureId.split(',').join(', ')} · ${trial.modelId ?? trial.strategyId} · seed ${seed}${attempt} ·
-      cold load ${fmtMs(audit.loadDurationMs)} · warm inference ${fmtMs(audit.inferenceDurationMs)}
+      cold load ${fmtMs(audit.loadDurationMs)} · warm inference ${fmtMs(audit.inferenceDurationMs)}${audit.promptVersion ? ` · prompt ${audit.promptVersion}` : ''}
       ${trial.compactChars > 0 && audit.outputKind !== 'batch-compare' ? html` · caption ${trial.compactChars}/6200 chars` : nothing}
     </div>
   `;
@@ -604,6 +748,12 @@ function renderBatchSection(audit: HarvestExtractionAuditMetrics): TemplateResul
       color: COLOR_MATCHED,
       text: 'Correct link',
       pair,
+    })),
+    ...(audit.kindMismatches ?? []).map((m) => ({
+      mark: '~',
+      color: COLOR_EXTRA,
+      text: `Right images, wrong kind (model: ${m.predictedKind}, truth: ${m.groundTruthKind})`,
+      pair: { kind: m.predictedKind, imageA: m.imageA, imageB: m.imageB },
     })),
     ...pred.falsePositives.map((pair) => ({
       mark: '✗',
@@ -797,6 +947,7 @@ export function renderHarvestTrialInspectSection(
             : html`
                 ${renderBoxSection(audit, options?.fixtureImageUrl ?? '', options?.aspectRatio || '4 / 3')}
                 ${renderPaletteSection(audit)}
+                ${renderFidelitySection(audit)}
                 ${renderSidecarSection(audit)}
               `
       }

@@ -23,7 +23,13 @@ export interface HarvestRollupRow {
   readonly bboxPrecision: number | null;
   /** System 1 semantic sidecar F1 when available, otherwise the exact-string F1. */
   readonly sidecarF1: number | null;
+  /** Mean System 1 identity agreement over matched required elements (single task). */
+  readonly identityAgreement: number | null;
+  /** Mean share of must-mention attributes the caption states (single task). */
+  readonly captionFidelity: number | null;
   readonly cooccurrenceF1: number | null;
+  /** Share of correctly linked pairs that carry the right kind (compare task). */
+  readonly kindAccuracy: number | null;
   readonly d1BalancedAccuracy: number | null;
   readonly warmMsP50: number | null;
   readonly warmMsP95: number | null;
@@ -108,8 +114,14 @@ export function buildHarvestRollup(
         group.task === 'single'
           ? mean(present(audits.map((a) => a.semanticSidecarTagF1 ?? a.sidecarTagF1)))
           : null,
+      identityAgreement:
+        group.task === 'single' ? mean(present(audits.map((a) => a.identityScore))) : null,
+      captionFidelity:
+        group.task === 'single' ? mean(present(audits.map((a) => a.fidelityScore))) : null,
       cooccurrenceF1:
         group.task === 'compare' ? mean(present(audits.map((a) => a.cooccurrenceF1))) : null,
+      kindAccuracy:
+        group.task === 'compare' ? mean(present(audits.map((a) => a.kindAccuracy))) : null,
       d1BalancedAccuracy:
         group.task === 'probe' ? mean(present(audits.map((a) => a.d1BalancedAccuracy))) : null,
       warmMsP50: percentile(warm, 0.5),

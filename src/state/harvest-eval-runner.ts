@@ -6,7 +6,13 @@
  * `GET /api/vision/jobs/:jobId`, persists `EvalRunRecord` incrementally after each finished
  * trial via `POST /api/evals/runs`, and ACKs `completedBuffer` only after `persistedToDisk === true`.
  */
-import { renderLabeledComparisonThumb, runStage0PixelPass } from '../harvest/stage0-pixel-pass.js';
+
+import { computeMeanMinPaletteDeltaE } from '../harvest/oklab-color.js';
+import {
+  measureElementPalettes,
+  renderLabeledComparisonThumb,
+  runStage0PixelPass,
+} from '../harvest/stage0-pixel-pass.js';
 import type {
   BatchComparisonResult,
   CandidateConfirmationItem,
@@ -21,7 +27,12 @@ import type {
   VisionJobResponseEnvelope,
   VisionQueueSnapshot,
 } from '../schema/harvest-types.js';
-import { SIDECAR_EQUIVALENCE_THRESHOLD } from '../schema/harvest-types.js';
+import {
+  HARVEST_PROMPT_VERSION,
+  MAX_SIDECAR_PAIRS_PER_REQUEST,
+  SIDECAR_EQUIVALENCE_THRESHOLD,
+} from '../schema/harvest-types.js';
+import { normalizeHexColor } from '../schema/ideogram-validator.js';
 import {
   type EvalCaseSpec,
   type EvalRunConfig,
@@ -35,10 +46,17 @@ import {
   summarizeEvalTrials,
 } from './eval-metrics.js';
 import {
+  injectMeasuredColor,
+  listBoxedElements,
+  type MeasuredColorInjection,
+} from './harvest-eval-color.js';
+import { collectFidelityPairs, resolveFidelity, resolveIdentity } from './harvest-eval-fidelity.js';
+import {
+  buildCaptionFidelityCheck,
+  buildIdentityAgreementCheck,
   collectNonExactSidecarPairs,
   computeSemanticSidecarTagF1,
   computeStage0NearestNeighborHitRate,
-  type SidecarVerdict,
   scoreBatchCooccurrenceHarvestTrial,
   scoreConfirmationHarvestTrial,
   scoreSingleImageHarvestTrial,
@@ -68,6 +86,8 @@ interface PendingJobDescriptor {
   readonly fixture?: HarvestEvalFixtureEntry;
   readonly fixtures?: readonly HarvestEvalFixtureEntry[];
   readonly stage0Report?: Stage0PixelReport;
+  /** Full-resolution fixture image, used to measure per-element crop palettes after extraction. */
+  readonly sourceBlob?: Blob;
   readonly stage0TopKRecall?: number | null;
   readonly expectedPresenceByPairId?: Readonly<Record<string, boolean>>;
   readonly confirmMeta?: Readonly<
@@ -192,12 +212,51 @@ function makeSkippedOrErrorTrial(
   };
 }
 
+interface TrialColorInjection extends MeasuredColorInjection {
+  /** `false` when crop measurement failed and per-element palettes were dropped rather than guessed. */
+  readonly elementColorsMeasured: boolean;
+}
+
+/**
+ * Replaces the model's guessed palettes with measured ones (Stage 0 global palette and a
+ * center-weighted OKLab crop for each predicted box). Returns `null` for anything that is not a
+ * completed single-image extraction. A decode failure keeps the global palette and drops element
+ * palettes, which the rubric then scores as missing, so a measurement problem is never hidden.
+ */
+async function measureTrialColor(
+  desc: PendingJobDescriptor,
+  envelope: VisionJobResponseEnvelope,
+): Promise<TrialColorInjection | null> {
+  if (desc.evalCase.topology !== 'single-quality' || !desc.fixture) return null;
+  if (envelope.summary.phase !== 'completed' || !envelope.result) return null;
+  const obs = envelope.result as HarvestObservation;
+  const boxed = listBoxedElements(obs);
+  const globalPalette = desc.stage0Report?.globalPalette ?? [];
+  let elementPalettes = new Map<number, readonly string[]>();
+  let measured = true;
+  if (boxed.length > 0) {
+    try {
+      if (!desc.sourceBlob) throw new Error('source image unavailable');
+      const palettes = await measureElementPalettes(
+        desc.sourceBlob,
+        boxed.map((b) => b.bbox),
+      );
+      elementPalettes = new Map(boxed.map((b, i) => [b.elementIndex, palettes[i] ?? []]));
+    } catch {
+      measured = false;
+    }
+  }
+  const injection = injectMeasuredColor(obs, { globalPalette, elementPalettes });
+  return { ...injection, elementColorsMeasured: measured };
+}
+
 function scoreTerminalEnvelope(
   runId: string,
   desc: PendingJobDescriptor,
   envelope: VisionJobResponseEnvelope,
   minScore: number,
   requireSchemaValid: boolean,
+  injection: TrialColorInjection | null = null,
 ): EvalTrialRecord {
   const { summary, result, error } = envelope;
   const modelId = desc.strategy.modelId ?? summary.modelId;
@@ -217,7 +276,14 @@ function scoreTerminalEnvelope(
   }
 
   if (desc.evalCase.topology === 'single-quality' && desc.fixture) {
-    const obs = result as HarvestObservation;
+    // Score the caption as delivered: model-guessed palettes were replaced by measured ones.
+    const obs = injection?.observation ?? (result as HarvestObservation);
+    const vlmPalette = injection?.vlmPalette ?? [];
+    const gtPalette = desc.fixture.expectedPalette.map(normalizeHexColor);
+    const vlmPaletteDeltaE =
+      vlmPalette.length > 0
+        ? computeMeanMinPaletteDeltaE(vlmPalette.map(normalizeHexColor), gtPalette)
+        : null;
     const scored = scoreSingleImageHarvestTrial(obs, desc.fixture, {
       stage0Palette: desc.stage0Report?.globalPalette,
     });
@@ -249,6 +315,16 @@ function scoreTerminalEnvelope(
       boxMatches: scored.boxMatches,
       stage0PaletteDeltaE: scored.stage0PaletteDeltaE,
       seedSent: obs.inferenceParams.seed ?? null,
+      promptVersion: HARVEST_PROMPT_VERSION,
+      vlmPalette,
+      vlmPaletteDeltaE: vlmPaletteDeltaE !== null ? Number(vlmPaletteDeltaE.toFixed(4)) : null,
+      elementPalettes: scored.elementPalettes,
+      fidelityUnits: scored.fidelityResults,
+      fidelityScore: scored.fidelityScore,
+      identityUnits: scored.identityResults,
+      identityScore: scored.identityScore,
+      mustMentionStatus: desc.fixture.mustMentionStatus ?? 'draft',
+      predictedElementIndices: scored.predictedElementIndices,
       loadDurationMs: obs.loadDurationMs,
       inferenceDurationMs: obs.inferenceDurationMs,
       predictedBoxes: scored.predictedBoxes,
@@ -293,7 +369,9 @@ function scoreTerminalEnvelope(
       durationMs: (obs.loadDurationMs ?? 0) + obs.inferenceDurationMs,
       llmDurationMs: obs.inferenceDurationMs,
       llmProvider: obs.provider,
-      llmSummary: `${scored.predictedBoxes.length} box(es) · ${scored.bboxMatch.matched.length}/${desc.fixture.groundTruthBoxes.length} GT matched`,
+      llmSummary: `${scored.predictedBoxes.length} box(es) · ${scored.bboxMatch.matched.length}/${desc.fixture.groundTruthBoxes.length} GT matched${
+        injection?.elementColorsMeasured === false ? ' · element colors unmeasured' : ''
+      }`,
       cacheHit: false,
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.checks,
@@ -418,6 +496,9 @@ function scoreTerminalEnvelope(
     d1AgreementRate: null,
     stage0Recall: desc.stage0TopKRecall ?? null,
     bisectCount: scored.bisectCount,
+    promptVersion: HARVEST_PROMPT_VERSION,
+    kindAccuracy: scored.kindAccuracy,
+    kindMismatches: scored.kindMismatches,
     activeWeightSum: scored.activeWeightSum,
     seedSent: desc.seed,
     batchPrediction: {
@@ -470,7 +551,9 @@ function scoreTerminalEnvelope(
     durationMs: (batchRes.loadDurationMs ?? 0) + batchRes.inferenceDurationMs,
     llmDurationMs: batchRes.inferenceDurationMs,
     llmProvider: 'ollama-chat',
-    llmSummary: `${batchRes.entityLinks.length} link(s) · pairwise F1 ${scored.cooccurrenceF1.toFixed(2)} (TP ${scored.truePositives.length} / FP ${scored.falsePositives.length} / FN ${scored.falseNegatives.length})`,
+    llmSummary: `${batchRes.entityLinks.length} link(s) · pairwise F1 ${scored.cooccurrenceF1.toFixed(2)} (TP ${scored.truePositives.length} / FP ${scored.falsePositives.length} / FN ${scored.falseNegatives.length}) · kind ${
+      scored.kindAccuracy === null ? 'n/a' : `${Math.round(scored.kindAccuracy * 100)}%`
+    }`,
     cacheHit: false,
     compositeScore: scored.compositeScore,
     scoreBreakdown: scored.checks,
@@ -673,7 +756,8 @@ export async function runHarvestExtractionSuite(params: {
           width: first.report.normalizedWidth,
           height: first.report.normalizedHeight,
           promptTemplate,
-          promptVersion: 'p1-v1',
+          promptVersion: HARVEST_PROMPT_VERSION,
+          measuredPalette: first.report.globalPalette,
           seed: item.seed,
           allowFallback: false,
         };
@@ -684,10 +768,12 @@ export async function runHarvestExtractionSuite(params: {
             type: first.mid1024.type || 'image/webp',
           }),
         );
+        const sourceBlob = stage0Cache.get(first.fx.fixtureId)?.blob;
         descBase = {
           ...item,
           fixture: first.fx,
           stage0Report: first.report,
+          ...(sourceBlob ? { sourceBlob } : {}),
         };
       } else if (item.strategy.stimulus === 'ollama-systemone') {
         const targetClusters = new Map<
@@ -818,7 +904,7 @@ export async function runHarvestExtractionSuite(params: {
           imageIds,
           imageLabels,
           promptTemplate,
-          promptVersion: 'p1-v1',
+          promptVersion: HARVEST_PROMPT_VERSION,
           seed: item.seed,
           allowFallback: false,
         };
@@ -891,7 +977,15 @@ export async function runHarvestExtractionSuite(params: {
         const env = (await res.json()) as VisionJobResponseEnvelope;
         const phase = env.summary.phase;
         if (phase === 'completed' || phase === 'failed' || phase === 'cancelled') {
-          const scoredTrial = scoreTerminalEnvelope(runId, desc, env, minScore, requireSchemaValid);
+          const injection = await measureTrialColor(desc, env);
+          const scoredTrial = scoreTerminalEnvelope(
+            runId,
+            desc,
+            env,
+            minScore,
+            requireSchemaValid,
+            injection,
+          );
           trials.push(scoredTrial);
           remaining.delete(jobId);
           const updated = updateRun(remaining.size > 0 ? 'running' : 'completed');
@@ -946,11 +1040,16 @@ export async function runHarvestExtractionSuite(params: {
 }
 
 /**
- * Deduplicates non-exact `(field, predicted, groundTruth)` sidecar tag pairs across all
- * single-image harvest trials in a run, judges them in one batched text-only call to
- * `POST /api/vision/compare-sidecar` (`d1-omni:2b`), attaches `semanticSidecarTagF1` +
- * `sidecarSemanticMatches`, and updates the `sidecar-tag-f1` check, `compositeScore`,
- * and `status` (while preserving exact-string `harvestAudit.sidecarTagF1`).
+ * Deduplicates the text-only judgements a run needs from System 1 (`d1-omni:2b`) and settles them in
+ * batched calls to `POST /api/vision/compare-sidecar`:
+ *
+ * - non-exact sidecar tag pairs (`sidecar-tag-f1`),
+ * - caption-fidelity `attribute` pairs that the lexical shortcut did not satisfy (`caption-fidelity`),
+ * - element `identity` pairs (`identity-agreement`).
+ *
+ * Verdicts are stored in run metadata (`harvestAudit`), the three checks and the composite are
+ * recomputed from them, and `status` is re-derived. Exact-string `harvestAudit.sidecarTagF1` and the
+ * lexical (provisional) fidelity/identity scores stay recoverable from the stored units.
  */
 export async function runSemanticSidecarPassForTrials(
   trials: readonly EvalTrialRecord[],
@@ -975,28 +1074,38 @@ export async function runSemanticSidecarPassForTrials(
   const dedupedPairs = new Map<string, SidecarSemanticPairRequest>();
   for (const trial of trials) {
     const audit = trial.harvestAudit;
-    if (!audit?.predictedSidecar || !audit?.groundTruthSidecar) continue;
-    const pairs = collectNonExactSidecarPairs(audit.predictedSidecar, audit.groundTruthSidecar);
-    for (const pair of pairs) {
-      if (!dedupedPairs.has(pair.pairId)) {
-        dedupedPairs.set(pair.pairId, pair);
+    if (!audit) continue;
+    if (audit.predictedSidecar && audit.groundTruthSidecar) {
+      for (const pair of collectNonExactSidecarPairs(
+        audit.predictedSidecar,
+        audit.groundTruthSidecar,
+      )) {
+        if (!dedupedPairs.has(pair.pairId)) dedupedPairs.set(pair.pairId, pair);
       }
+    }
+    for (const pair of collectFidelityPairs(audit.fidelityUnits ?? [], audit.identityUnits ?? [])) {
+      if (!dedupedPairs.has(pair.pairId)) dedupedPairs.set(pair.pairId, pair);
     }
   }
 
   const pairList = [...dedupedPairs.values()];
   const outcomeByPairId = new Map<string, SidecarSemanticPairOutcome>();
-  const verdictByPairId = new Map<string, SidecarVerdict>();
+  const verdictByPairId = new Map<
+    string,
+    { readonly equivalent: boolean; readonly confidence: number }
+  >();
   let usedModelId = modelId?.trim() || 'd1-omni:2b';
 
-  if (pairList.length > 0) {
+  // The route rejects more than `MAX_SIDECAR_PAIRS_PER_REQUEST` pairs, so large runs are chunked.
+  for (let start = 0; start < pairList.length; start += MAX_SIDECAR_PAIRS_PER_REQUEST) {
+    const chunk = pairList.slice(start, start + MAX_SIDECAR_PAIRS_PER_REQUEST);
     try {
       const res = await fetch('/api/vision/compare-sidecar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           ...(modelId?.trim() ? { modelId: modelId.trim() } : {}),
-          pairs: pairList,
+          pairs: chunk,
         }),
       });
       if (!res.ok) {
@@ -1037,36 +1146,61 @@ export async function runSemanticSidecarPassForTrials(
   let updatedCount = 0;
   const updatedTrials = trials.map((trial) => {
     const audit = trial.harvestAudit;
-    if (!audit?.predictedSidecar || !audit?.groundTruthSidecar) return trial;
-    const pairs = collectNonExactSidecarPairs(audit.predictedSidecar, audit.groundTruthSidecar);
+    if (!audit) return trial;
+
+    const hasSidecar = Boolean(audit.predictedSidecar && audit.groundTruthSidecar);
     const trialMatches: SidecarSemanticPairOutcome[] = [];
-    for (const pair of pairs) {
-      const outcome = outcomeByPairId.get(pair.pairId);
-      if (outcome) trialMatches.push(outcome);
+    let semanticF1: number | null = null;
+    if (hasSidecar && audit.predictedSidecar && audit.groundTruthSidecar) {
+      for (const pair of collectNonExactSidecarPairs(
+        audit.predictedSidecar,
+        audit.groundTruthSidecar,
+      )) {
+        const outcome = outcomeByPairId.get(pair.pairId);
+        if (outcome) trialMatches.push(outcome);
+      }
+      semanticF1 = computeSemanticSidecarTagF1(
+        audit.predictedSidecar,
+        audit.groundTruthSidecar,
+        verdictByPairId,
+      );
     }
-    const semanticF1 = computeSemanticSidecarTagF1(
-      audit.predictedSidecar,
-      audit.groundTruthSidecar,
-      verdictByPairId,
-    );
+    const fidelity =
+      audit.fidelityUnits && audit.fidelityUnits.length > 0
+        ? resolveFidelity(audit.fidelityUnits, verdictByPairId)
+        : null;
+    const identity =
+      audit.identityUnits && audit.identityUnits.length > 0
+        ? resolveIdentity(audit.identityUnits, verdictByPairId)
+        : null;
+    if (semanticF1 === null && !fidelity && !identity) return trial;
     updatedCount += 1;
 
     const exactLabel = audit.sidecarTagF1 !== null ? audit.sidecarTagF1.toFixed(2) : '—';
-    const nextBreakdown =
-      semanticF1 !== null && trial.scoreBreakdown && trial.scoreBreakdown.length > 0
-        ? trial.scoreBreakdown.map((chk) => {
-            if (chk.id !== 'sidecar-tag-f1') return chk;
-            return {
-              ...chk,
-              earned: Number((chk.max * semanticF1).toFixed(2)),
-              passed: semanticF1 >= 0.5,
-              reason: `Macro-averaged 6-field sidecar F1=${semanticF1.toFixed(2)} (exact=${exactLabel}; System 1 ${usedModelId} equivalence at confidence ≥ ${SIDECAR_EQUIVALENCE_THRESHOLD}).`,
-            };
-          })
-        : trial.scoreBreakdown;
+    const nextBreakdown = trial.scoreBreakdown?.map((chk) => {
+      if (chk.id === 'sidecar-tag-f1' && semanticF1 !== null) {
+        return {
+          ...chk,
+          earned: Number((chk.max * semanticF1).toFixed(2)),
+          passed: semanticF1 >= 0.5,
+          reason: `Macro-averaged 6-field sidecar F1=${semanticF1.toFixed(2)} (exact=${exactLabel}; System 1 ${usedModelId} equivalence at confidence ≥ ${SIDECAR_EQUIVALENCE_THRESHOLD}).`,
+        };
+      }
+      if (chk.id === 'caption-fidelity' && fidelity && fidelity.score !== null) {
+        return buildCaptionFidelityCheck(
+          fidelity.results,
+          fidelity.score,
+          audit.mustMentionStatus === 'draft',
+        );
+      }
+      if (chk.id === 'identity-agreement' && identity && identity.score !== null) {
+        return buildIdentityAgreementCheck(identity.results, identity.score);
+      }
+      return chk;
+    });
 
     let nextComposite = trial.compositeScore;
-    if (semanticF1 !== null && nextBreakdown && nextBreakdown.length > 0) {
+    if (nextBreakdown && nextBreakdown.length > 0) {
       const totalEarned = nextBreakdown.reduce((sum, chk) => sum + chk.earned, 0);
       const totalMax = nextBreakdown.reduce((sum, chk) => sum + chk.max, 0);
       if (totalMax > 0) {
@@ -1090,10 +1224,26 @@ export async function runSemanticSidecarPassForTrials(
       ...(nextBreakdown ? { scoreBreakdown: nextBreakdown } : {}),
       harvestAudit: {
         ...audit,
-        semanticSidecarTagF1: semanticF1 !== null ? Number(semanticF1.toFixed(4)) : null,
-        sidecarSemanticMatches: trialMatches,
-        sidecarSemanticModelId: usedModelId,
-        sidecarSemanticThreshold: SIDECAR_EQUIVALENCE_THRESHOLD,
+        ...(hasSidecar
+          ? {
+              semanticSidecarTagF1: semanticF1 !== null ? Number(semanticF1.toFixed(4)) : null,
+              sidecarSemanticMatches: trialMatches,
+              sidecarSemanticModelId: usedModelId,
+              sidecarSemanticThreshold: SIDECAR_EQUIVALENCE_THRESHOLD,
+            }
+          : {}),
+        ...(fidelity
+          ? {
+              fidelityUnits: fidelity.results,
+              fidelityScore: fidelity.score !== null ? Number(fidelity.score.toFixed(4)) : null,
+            }
+          : {}),
+        ...(identity
+          ? {
+              identityUnits: identity.results,
+              identityScore: identity.score !== null ? Number(identity.score.toFixed(4)) : null,
+            }
+          : {}),
       },
     };
   });

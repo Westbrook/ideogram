@@ -292,6 +292,8 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
                     stage0Palette: ['#1E3A5F'],
                     predictedPalette: ['#1E3A5F', '#D97706'],
                     groundTruthPalette: ['#1E3A5F', '#D97706'],
+                    vlmPalette: ['#233E63', '#B45309'],
+                    vlmPaletteDeltaE: 0.08,
                     predictedSidecar: {
                       characters: ['captain'],
                       costumes: ['yellow coat'],
@@ -403,7 +405,9 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('G1');
     await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('P1');
     await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Matched');
-    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Palette');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Whole-image palette');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('In the caption');
+    await expect(evalsApp.locator('.harvest-inspect-section')).toContainText('Model’s own guess');
     await expect(evalsApp.locator('#evals-trial-drawer ideogram-expandable-image')).toHaveCount(1);
     await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generate Image(s)');
     await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generated Output');

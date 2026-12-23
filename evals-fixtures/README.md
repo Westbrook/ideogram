@@ -22,6 +22,15 @@ On a clean checkout where `evals-fixtures/images/` is empty, open `/evals`, swit
 ## Scoring-relevant manifest fields
 
 - `exhaustive` (fixture, default `true`): set `false` when `groundTruthBoxes` are only the salient subset (the Widow's Bay fixtures label people only). Extra predicted boxes are then reported in the Inspector but not penalized; bbox scoring uses recall + IoU (a spam allowance still applies).
-- `entityClusters[].visualDescriptor` (optional): a name-free visual description (e.g. `bearded older man with a grey beard`). The d1-omni presence probe sends it as the query instead of `label`, since a 2B model cannot recognize a character by name. Falls back to `label`.
+- `entities[]` (fixture): the single source for cross-image identity. Each entry has `entityId`, `kind` (`character`, `costume`, `location`, …), a name-free `visualDescriptor` (e.g. `bearded older man with a grey beard`), an optional `identityName` (the real name, kept out of every scored description), and `linkAcrossImages` (default `true`; set `false` for one-off items that should not be clustered). Clusters and the GT sidecar are derived from `entities[]`; the older `entityClusters[].visualDescriptor` still loads and is normalized into the same shape. The d1-omni presence probe sends `visualDescriptor` as the query, since a 2B model cannot recognize a character by name.
+- `groundTruthBoxes[]`:
+  - `entityId` ties a box to an entity.
+  - `desc` is name-free and describes the *presentation* (clothing, pose, expression, gaze, action, relation to other items), not who it is.
+  - `required` (default `true`): when `false`, a missed box is never penalized and is shown grey in the Inspector.
+  - `mustMention` lists phrases a regeneration caption must carry for this box. The `caption-fidelity` check looks for each one in the matched predicted element (a missed box scores 0 for its phrases).
+  - `colorPalette` is the per-box reference palette (Stage 0 output, ≤5 hex).
+- `mustMentionStatus` (fixture): `draft` or `reviewed`. Drafts were written from existing GT text without viewing the image, so add expression, pose and scene details, then set `reviewed`. The Inspector shows a draft badge until then. `sceneMustMention` lists scene-level phrases (lighting, camera, mood).
+- Palettes: `expectedPalette` and each box's `colorPalette` come from Stage 0 pixel measurement. The score compares them with *measured* palettes the runner injects into the model's caption (global and per-element crop). The VLM is told not to guess hex values; its own guess is only kept in run metadata as a diagnostic.
+- Kind labels: a predicted element linked to the right images under the wrong `kind` counts as linked for pair F1 and is scored by `link-kind-accuracy`.
 
 The d1-omni presence probe covers every `(cluster, image)` pair, so absent clusters (negatives) are measured; the score is balanced accuracy `(recall + specificity) / 2`.

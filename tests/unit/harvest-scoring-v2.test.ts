@@ -114,13 +114,14 @@ describe('single-image scoring v2', () => {
     const exhaustive = scoreSingleImageHarvestTrial(obs, makeFixture());
     const subset = scoreSingleImageHarvestTrial(obs, makeFixture({ exhaustive: false }));
     const bboxOf = (r: typeof exhaustive) => r.checks.find((c) => c.id === 'bbox-grounding');
-    expect(bboxOf(subset)?.earned).toBe(30);
-    expect(bboxOf(exhaustive)?.earned ?? 0).toBeLessThan(30);
+    expect(bboxOf(subset)?.max).toBe(25);
+    expect(bboxOf(subset)?.earned).toBe(25);
+    expect(bboxOf(exhaustive)?.earned ?? 0).toBeLessThan(25);
     expect(subset.bboxExhaustive).toBe(false);
     expect(subset.boxMatches).toEqual([{ predIndex: 0, gtIndex: 0, iou: 1 }]);
   });
 
-  it('treats schema survival as a gate and the palette as informational', () => {
+  it('treats schema survival as a gate and scores measured palettes', () => {
     const invalid = { ...t2iObservation([[100, 100, 500, 500]]), validationErrors: ['bad'] };
     const bad = scoreSingleImageHarvestTrial(
       { ...invalid, outputKind: 'unstructured', captionPayload: null },
@@ -134,9 +135,10 @@ describe('single-image scoring v2', () => {
     const ok = scoreSingleImageHarvestTrial(t2iObservation([[100, 100, 500, 500]]), makeFixture(), {
       stage0Palette: ['#1E3A5F'],
     });
-    const palette = ok.checks.find((c) => c.id === 'oklab-palette');
-    expect(palette?.kind).toBe('info');
-    expect(palette?.max).toBe(0);
+    const palette = ok.checks.find((c) => c.id === 'palette-global');
+    expect(palette?.kind).toBe('points');
+    expect(palette?.max).toBe(5);
+    expect(palette?.earned).toBe(5);
     expect(ok.stage0PaletteDeltaE).toBe(0);
     expect(ok.gatesPassed).toBe(true);
   });
@@ -236,7 +238,9 @@ describe('batch and probe scoring v2', () => {
     expect(scored.falsePositives).toEqual([{ kind: 'character', imageA: 'fx1', imageB: 'fx3' }]);
     expect(scored.invalidImageIdCount).toBe(1);
     expect(scored.gatesPassed).toBe(false);
-    expect(scored.compositeScore).toBeCloseTo((100 * (2 * 0.5 * 1)) / 1.5, 1);
+    // Pairwise F1 is worth 85 points and the one correct link has the right kind (15 points).
+    expect(scored.compositeScore).toBeCloseTo((85 * (2 * 0.5 * 1)) / 1.5 + 15, 1);
+    expect(scored.kindAccuracy).toBe(1);
   });
 
   it('scores the d1-omni probe by balanced accuracy so always-yes gets 50', () => {
