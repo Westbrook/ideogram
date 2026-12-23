@@ -22,8 +22,10 @@ import {
   type HarvestEntityLinkKind,
   type HarvestObservation,
   type SidecarElementAnnotation,
+  type SidecarElementKind,
   type SidecarExtractionMetadata,
   type SidecarSemanticPairOutcome,
+  type SidecarSemanticPairRequest,
   type SidecarTagComparisonRequest,
   type SidecarTagComparisonResult,
   type SingleImageExtractionRequest,
@@ -212,6 +214,20 @@ const EXTRACTION_FORMAT_SCHEMA = {
             required: ['elementIndex'],
             properties: {
               elementIndex: { type: 'integer', minimum: 0 },
+              kind: {
+                type: 'string',
+                enum: ['character', 'costume', 'prop', 'location', 'text', 'other'],
+              },
+              identity: {
+                type: 'string',
+                description:
+                  'What the element IS, free of pose/expression/action, valid in any other image.',
+              },
+              pose: { type: 'string' },
+              expression: { type: 'string' },
+              gaze: { type: 'string' },
+              action: { type: 'string' },
+              relation: { type: 'string' },
               style: { type: 'string' },
               background: { type: 'string' },
             },
@@ -262,11 +278,21 @@ const COMPARE_FORMAT_SCHEMA = {
           label: { type: 'string' },
           kind: { type: 'string', enum: ['character', 'costume', 'location', 'text'] },
           imageLabels: { type: 'array', items: { type: 'string' } },
+          evidence: { type: 'string' },
         },
       },
     },
   },
 } as const;
+
+const SIDECAR_ELEMENT_KINDS: ReadonlySet<string> = new Set([
+  'character',
+  'costume',
+  'prop',
+  'location',
+  'text',
+  'other',
+]);
 
 function sanitizeSidecar(raw: unknown): SidecarExtractionMetadata {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -283,10 +309,23 @@ function sanitizeSidecar(raw: unknown): SidecarExtractionMetadata {
       if (!item || typeof item !== 'object') continue;
       const rec = item as Record<string, unknown>;
       if (typeof rec.elementIndex !== 'number' || !Number.isFinite(rec.elementIndex)) continue;
+      const text = (value: unknown): string | undefined =>
+        typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+      const kind = text(rec.kind);
+      const fields = {
+        identity: text(rec.identity),
+        pose: text(rec.pose),
+        expression: text(rec.expression),
+        gaze: text(rec.gaze),
+        action: text(rec.action),
+        relation: text(rec.relation),
+      };
       elements.push({
         elementIndex: rec.elementIndex,
         ...(typeof rec.style === 'string' ? { style: rec.style } : {}),
         ...(typeof rec.background === 'string' ? { background: rec.background } : {}),
+        ...(kind && SIDECAR_ELEMENT_KINDS.has(kind) ? { kind: kind as SidecarElementKind } : {}),
+        ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
       });
     }
   }
@@ -422,6 +461,52 @@ function isAbortError(err: unknown): boolean {
   return err instanceof DOMException
     ? err.name === 'AbortError'
     : err instanceof Error && err.name === 'AbortError';
+}
+
+/**
+ * Text-only System 1 question for a sidecar pair. `attribute` asks for containment (does the caption
+ * text state or clearly imply the ground-truth attribute), `identity` for same-subject equivalence,
+ * and every other field for tag equivalence.
+ */
+function buildSidecarQuestion(pair: SidecarSemanticPairRequest): {
+  readonly instructions: string;
+  readonly criteria: { readonly true: string; readonly false: string };
+} {
+  if (pair.field === 'attribute') {
+    return {
+      instructions: `Caption text: "${pair.predicted}". Determine whether this caption text states or clearly implies the attribute "${pair.groundTruth}" for the subject.`,
+      criteria: {
+        true: `The caption text explicitly states or clearly implies "${pair.groundTruth}" (synonyms and more specific wording count).`,
+        false: `The caption text does not mention "${pair.groundTruth}", omits it, or contradicts it.`,
+      },
+    };
+  }
+  if (pair.field === 'identity') {
+    return {
+      instructions: `Determine whether the predicted subject description "${pair.predicted}" and the ground-truth description "${pair.groundTruth}" can describe the same person or object, ignoring pose, expression and extra detail.`,
+      criteria: {
+        true: 'Both descriptions could refer to the same subject: no contradiction in the identifying features they share (age, sex, hair, facial hair, garment type).',
+        false:
+          'The descriptions contradict each other on an identifying feature, or describe different kinds of subject.',
+      },
+    };
+  }
+  return {
+    instructions: `Determine whether the predicted ${pair.field} tag "${pair.predicted}" describes essentially the same concept or visual item as the ground-truth tag "${pair.groundTruth}".`,
+    criteria: {
+      true: `Both tags refer to the same ${pair.field} concept, even with different wording or detail.`,
+      false: `The tags refer to different, contradictory, or unrelated ${pair.field} concepts.`,
+    },
+  };
+}
+
+/** Tolerates `[IMG_1]`, `IMG_1`, `img 1` and `img-1` so a formatting slip does not drop a link. */
+function normalizeImageLabel(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[[\]\s-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
 }
 
 function computeAllPairs(ids: readonly string[]): Array<readonly [string, string]> {
@@ -850,11 +935,22 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
     onProgress?: (event: VisionProgressEvent) => void,
   ): Promise<HarvestObservation> {
     const startedAt = Date.now();
-    const prompt = (req.promptTemplate ?? DEFAULT_EXTRACTION_PROMPT).trim();
+    const basePrompt = (req.promptTemplate ?? DEFAULT_EXTRACTION_PROMPT).trim();
+    // The hash identifies the template; the per-image measured palette is context, not template.
+    const promptHash = sha256Short(basePrompt);
+    const measured = (req.measuredPalette ?? []).filter((hex) => /^#[0-9a-f]{6}$/i.test(hex));
+    const prompt =
+      measured.length > 0
+        ? `${basePrompt}\nMeasured dominant colors of this image (unordered): ${measured
+            .slice(0, 8)
+            .map((hex) => hex.toUpperCase())
+            .join(
+              ', ',
+            )}. Use them only to name colors accurately in words (for example olive, rust, slate blue); do not output them as a palette.`
+        : basePrompt;
     const temperature = req.temperature ?? 0.1;
     const think = req.think ?? false;
-    const numPredict = req.numPredict ?? 2048;
-    const promptHash = sha256Short(prompt);
+    const numPredict = req.numPredict ?? 2560;
 
     if (req.provider === 'comfyui-magic-prompt') {
       if (!this.#comfyClient) {
@@ -1016,7 +1112,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
       const imageIds: string[] = [];
       for (const lbl of rec.imageLabels) {
         if (typeof lbl !== 'string') continue;
-        const mapped = labelToImageId.get(lbl.trim());
+        const mapped = labelToImageId.get(normalizeImageLabel(lbl));
         if (mapped && !imageIds.includes(mapped)) imageIds.push(mapped);
       }
       if (imageIds.length >= 2) {
@@ -1024,6 +1120,9 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
           label: rec.label.trim(),
           kind: rec.kind as HarvestEntityLinkKind,
           imageIds,
+          ...(typeof rec.evidence === 'string' && rec.evidence.trim()
+            ? { evidence: rec.evidence.trim() }
+            : {}),
         });
       }
     }
@@ -1078,7 +1177,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
       const labelToImageId = new Map<string, string>();
       const labelsList: string[] = [];
       for (const img of subset) {
-        labelToImageId.set(img.label.trim(), img.imageId);
+        labelToImageId.set(normalizeImageLabel(img.label), img.imageId);
         labelsList.push(img.label.trim());
       }
 
@@ -1362,11 +1461,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             questions: {
               equivalent: {
                 type: 'noul',
-                instructions: `Determine whether the predicted ${pair.field} tag "${pair.predicted}" describes essentially the same concept or visual item as the ground-truth tag "${pair.groundTruth}".`,
-                criteria: {
-                  true: `Both tags refer to the same ${pair.field} concept, even with different wording or detail.`,
-                  false: `The tags refer to different, contradictory, or unrelated ${pair.field} concepts.`,
-                },
+                ...buildSidecarQuestion(pair),
               },
             },
           }),

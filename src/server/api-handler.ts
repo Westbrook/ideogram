@@ -1,6 +1,10 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import {
   detectRasterImageMimeType,
+  HARVEST_PROMPT_VERSION,
+  MAX_SIDECAR_PAIRS_PER_REQUEST,
+  type SidecarSemanticField,
+  type SidecarSemanticPairRequest,
   VISION_QUEUE_LIMITS,
   type VisionJobConfigPayload,
   type VisionStatusResponse,
@@ -652,29 +656,27 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         if (!Array.isArray(body?.pairs)) {
           return jsonResponse({ error: 'Expected { pairs: SidecarSemanticPairRequest[] }.' }, 400);
         }
-        const validFields = new Set([
+        const validFields: ReadonlySet<string> = new Set<SidecarSemanticField>([
           'characters',
           'costumes',
           'locations',
           'timeOfDay',
           'season',
           'composition',
+          'identity',
+          'attribute',
         ]);
-        const pairs = body.pairs.slice(0, 200).filter(
-          (
-            p,
-          ): p is {
-            readonly pairId: string;
-            readonly field:
-              | 'characters'
-              | 'costumes'
-              | 'locations'
-              | 'timeOfDay'
-              | 'season'
-              | 'composition';
-            readonly predicted: string;
-            readonly groundTruth: string;
-          } =>
+        if (body.pairs.length > MAX_SIDECAR_PAIRS_PER_REQUEST) {
+          // Fail loudly: silently truncating would deflate every score judged after the cut.
+          return jsonResponse(
+            {
+              error: `Too many pairs (${body.pairs.length}); send at most ${MAX_SIDECAR_PAIRS_PER_REQUEST} per request.`,
+            },
+            413,
+          );
+        }
+        const pairs = body.pairs.filter(
+          (p): p is SidecarSemanticPairRequest =>
             Boolean(p) &&
             typeof p === 'object' &&
             typeof (p as { pairId?: unknown }).pairId === 'string' &&
@@ -879,11 +881,18 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               width: Math.max(1, config.width ?? 1024),
               height: Math.max(1, config.height ?? 1024),
               promptTemplate: config.promptTemplate,
-              promptVersion: config.promptVersion ?? 'p1-v1',
+              promptVersion: config.promptVersion ?? HARVEST_PROMPT_VERSION,
               temperature: config.temperature,
               think: config.think,
               numPredict: config.numPredict,
               ...(typeof config.seed === 'number' ? { seed: config.seed } : {}),
+              ...(Array.isArray(config.measuredPalette) && config.measuredPalette.length > 0
+                ? {
+                    measuredPalette: config.measuredPalette.filter(
+                      (hex): hex is string => typeof hex === 'string',
+                    ),
+                  }
+                : {}),
               allowFallback: false,
             },
           };
@@ -955,7 +964,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               modelId: config.modelId.trim(),
               images,
               promptTemplate: config.promptTemplate,
-              promptVersion: config.promptVersion ?? 'p1-v1',
+              promptVersion: config.promptVersion ?? HARVEST_PROMPT_VERSION,
               temperature: config.temperature,
               think: config.think,
               numPredict: config.numPredict,
