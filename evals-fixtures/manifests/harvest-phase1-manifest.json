@@ -10,6 +10,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#11100E",
         "#26231C",
@@ -18,11 +20,52 @@
         "#7D6340",
         "#9E8B68"
       ],
+      "entities": [
+        {
+          "entityId": "char-wyck-crawford",
+          "kind": "character",
+          "visualDescriptor": "bearded older man with a grey beard",
+          "identityName": "Wyck Crawford (Stephen Root)"
+        },
+        {
+          "entityId": "char-patricia-moyer",
+          "kind": "character",
+          "visualDescriptor": "dark-haired woman",
+          "identityName": "Patricia Moyer (Kate O'Flynn)"
+        },
+        {
+          "entityId": "cost-utility-vest",
+          "kind": "costume",
+          "visualDescriptor": "sherpa-lined utility vest"
+        },
+        {
+          "entityId": "cost-plaid-flannel",
+          "kind": "costume",
+          "visualDescriptor": "plaid flannel shirt"
+        },
+        {
+          "entityId": "cost-daisy-top",
+          "kind": "costume",
+          "visualDescriptor": "navy daisy-embroidered top"
+        },
+        {
+          "entityId": "loc-concrete-room",
+          "kind": "location",
+          "visualDescriptor": "dim concrete room"
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [83, 158, 1000, 980],
-          "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay local and outspoken curse believer in a sherpa-lined olive utility vest and orange-brown plaid flannel shirt, extending both hands forward in the storm shelter",
+          "entityId": "char-wyck-crawford",
+          "desc": "bearded older man in a sherpa-lined olive utility vest over an orange-brown plaid flannel shirt, extending both hands forward",
+          "mustMention": [
+            "bearded",
+            "sherpa-lined olive utility vest",
+            "orange-brown plaid flannel shirt",
+            "both hands extended forward"
+          ],
           "colorPalette": [
             "#13120F",
             "#383426",
@@ -34,7 +77,14 @@
         {
           "type": "obj",
           "bbox": [188, 496, 995, 762],
-          "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant in a navy daisy-embroidered top, holding a wooden clipboard beside Wyck",
+          "entityId": "char-patricia-moyer",
+          "desc": "dark-haired woman in a navy top with embroidered daisies, holding a wooden clipboard beside the man",
+          "mustMention": [
+            "dark hair",
+            "navy top with daisy embroidery",
+            "holding a wooden clipboard",
+            "standing beside the older man"
+          ],
           "colorPalette": [
             "#13110F",
             "#24211A",
@@ -45,57 +95,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "wyck crawford",
-          "patricia moyer"
-        ],
-        "costumes": [
-          "sherpa-lined utility vest",
-          "plaid flannel shirt",
-          "navy daisy-embroidered top"
-        ],
-        "locations": [
-          "dim concrete room"
-        ],
         "timeOfDay": null,
         "season": null,
         "composition": "medium two-shot left-center foreground subject"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-wyck-crawford",
-          "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
-          "visualDescriptor": "bearded older man with a grey beard"
-        },
-        {
-          "clusterId": "char-patricia-moyer",
-          "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
-          "visualDescriptor": "dark-haired woman"
-        },
-        {
-          "clusterId": "cost-utility-vest",
-          "kind": "costume",
-          "label": "sherpa-lined utility vest"
-        },
-        {
-          "clusterId": "cost-plaid-flannel",
-          "kind": "costume",
-          "label": "plaid flannel shirt"
-        },
-        {
-          "clusterId": "cost-daisy-top",
-          "kind": "costume",
-          "label": "navy daisy-embroidered top"
-        },
-        {
-          "clusterId": "loc-concrete-room",
-          "kind": "location",
-          "label": "dim concrete room"
-        }
-      ]
+      }
     },
     {
       "fixtureId": "fx-harbor-02",
@@ -105,6 +108,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#101113",
         "#222523",
@@ -113,11 +118,34 @@
         "#684D2C",
         "#8B6C3C"
       ],
+      "entities": [
+        {
+          "entityId": "char-wyck-crawford",
+          "kind": "character",
+          "visualDescriptor": "bearded older man with a grey beard",
+          "identityName": "Wyck Crawford (Stephen Root)"
+        },
+        {
+          "entityId": "cost-rain-jacket",
+          "kind": "costume",
+          "visualDescriptor": "dark hooded rain jacket"
+        },
+        {
+          "entityId": "loc-dim-hallway",
+          "kind": "location",
+          "visualDescriptor": "dim interior hallway"
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [4, 2, 1000, 735],
-          "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay resident and supernatural history believer wearing a wet dark hooded rain jacket",
+          "entityId": "char-wyck-crawford",
+          "desc": "bearded older man in a wet dark hooded rain jacket",
+          "mustMention": [
+            "bearded",
+            "wet dark hooded rain jacket"
+          ],
           "colorPalette": [
             "#101112",
             "#202422",
@@ -128,38 +156,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "wyck crawford"
-        ],
-        "costumes": [
-          "dark hooded rain jacket"
-        ],
-        "locations": [
-          "dim interior hallway"
-        ],
         "timeOfDay": null,
         "season": null,
         "composition": "close-up left-center portrait"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-wyck-crawford",
-          "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
-          "visualDescriptor": "bearded older man with a grey beard"
-        },
-        {
-          "clusterId": "cost-rain-jacket",
-          "kind": "costume",
-          "label": "dark hooded rain jacket"
-        },
-        {
-          "clusterId": "loc-dim-hallway",
-          "kind": "location",
-          "label": "dim interior hallway"
-        }
-      ]
+      }
     },
     {
       "fixtureId": "fx-harbor-03",
@@ -169,6 +169,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#0E1212",
         "#101C22",
@@ -177,11 +179,35 @@
         "#497184",
         "#9E958E"
       ],
+      "entities": [
+        {
+          "entityId": "char-patricia-moyer",
+          "kind": "character",
+          "visualDescriptor": "dark-haired woman",
+          "identityName": "Patricia Moyer (Kate O'Flynn)"
+        },
+        {
+          "entityId": "cost-daisy-top",
+          "kind": "costume",
+          "visualDescriptor": "navy daisy-embroidered top"
+        },
+        {
+          "entityId": "loc-wood-study",
+          "kind": "location",
+          "visualDescriptor": "wood-paneled study"
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [46, 208, 1000, 753],
-          "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's eccentric Town Hall assistant wearing a short-sleeve navy top with blue and white embroidered daisies",
+          "entityId": "char-patricia-moyer",
+          "desc": "dark-haired woman in a short-sleeve navy top with blue and white embroidered daisies",
+          "mustMention": [
+            "dark hair",
+            "short-sleeve navy top",
+            "blue and white embroidered daisies"
+          ],
           "colorPalette": [
             "#090E10",
             "#101C22",
@@ -192,38 +218,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "patricia moyer"
-        ],
-        "costumes": [
-          "navy daisy-embroidered top"
-        ],
-        "locations": [
-          "wood-paneled study"
-        ],
         "timeOfDay": null,
         "season": null,
         "composition": "centered medium close-up portrait"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-patricia-moyer",
-          "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
-          "visualDescriptor": "dark-haired woman"
-        },
-        {
-          "clusterId": "cost-daisy-top",
-          "kind": "costume",
-          "label": "navy daisy-embroidered top"
-        },
-        {
-          "clusterId": "loc-wood-study",
-          "kind": "location",
-          "label": "wood-paneled study"
-        }
-      ]
+      }
     },
     {
       "fixtureId": "fx-harbor-04",
@@ -233,6 +231,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#1B1716",
         "#1F292C",
@@ -241,11 +241,40 @@
         "#C8BA95",
         "#F3F5EA"
       ],
+      "entities": [
+        {
+          "entityId": "char-wyck-crawford",
+          "kind": "character",
+          "visualDescriptor": "bearded older man with a grey beard",
+          "identityName": "Wyck Crawford (Stephen Root)"
+        },
+        {
+          "entityId": "cost-utility-vest",
+          "kind": "costume",
+          "visualDescriptor": "sherpa-lined utility vest"
+        },
+        {
+          "entityId": "cost-plaid-flannel",
+          "kind": "costume",
+          "visualDescriptor": "plaid flannel shirt"
+        },
+        {
+          "entityId": "loc-wooden-cabin",
+          "kind": "location",
+          "visualDescriptor": "wooden cabin interior"
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [114, 97, 1000, 636],
-          "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay local seadog and curse believer wearing a sherpa-lined slate-green utility vest over a blue-and-tan plaid flannel shirt",
+          "entityId": "char-wyck-crawford",
+          "desc": "bearded older man in a sherpa-lined slate-green utility vest over a blue-and-tan plaid flannel shirt",
+          "mustMention": [
+            "bearded",
+            "sherpa-lined slate-green utility vest",
+            "blue-and-tan plaid flannel shirt"
+          ],
           "colorPalette": [
             "#1B1919",
             "#1F292C",
@@ -256,44 +285,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "wyck crawford"
-        ],
-        "costumes": [
-          "sherpa-lined utility vest",
-          "plaid flannel shirt"
-        ],
-        "locations": [
-          "wooden cabin interior"
-        ],
         "timeOfDay": "day",
         "season": null,
         "composition": "over-the-shoulder medium left-third subject"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-wyck-crawford",
-          "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
-          "visualDescriptor": "bearded older man with a grey beard"
-        },
-        {
-          "clusterId": "cost-utility-vest",
-          "kind": "costume",
-          "label": "sherpa-lined utility vest"
-        },
-        {
-          "clusterId": "cost-plaid-flannel",
-          "kind": "costume",
-          "label": "plaid flannel shirt"
-        },
-        {
-          "clusterId": "loc-wooden-cabin",
-          "kind": "location",
-          "label": "wooden cabin interior"
-        }
-      ]
+      }
     },
     {
       "fixtureId": "fx-harbor-05",
@@ -303,6 +298,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#0C0704",
         "#262016",
@@ -311,11 +308,35 @@
         "#854127",
         "#9FA498"
       ],
+      "entities": [
+        {
+          "entityId": "char-patricia-moyer",
+          "kind": "character",
+          "visualDescriptor": "dark-haired woman",
+          "identityName": "Patricia Moyer (Kate O'Flynn)"
+        },
+        {
+          "entityId": "cost-orange-tshirt",
+          "kind": "costume",
+          "visualDescriptor": "oversized orange t-shirt"
+        },
+        {
+          "entityId": "loc-staircase-entryway",
+          "kind": "location",
+          "visualDescriptor": "staircase entryway"
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [203, 620, 1000, 817],
-          "desc": "Patricia Moyer (Kate O'Flynn), Widow's Bay Town Hall assistant and Boogeyman survivor in an oversized bright orange t-shirt standing behind a wooden staircase railing",
+          "entityId": "char-patricia-moyer",
+          "desc": "dark-haired woman in an oversized bright orange t-shirt standing behind a wooden staircase railing",
+          "mustMention": [
+            "dark hair",
+            "oversized bright orange t-shirt",
+            "standing behind a wooden staircase railing"
+          ],
           "colorPalette": [
             "#090403",
             "#392418",
@@ -326,38 +347,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "patricia moyer"
-        ],
-        "costumes": [
-          "oversized orange t-shirt"
-        ],
-        "locations": [
-          "staircase entryway"
-        ],
         "timeOfDay": "day",
         "season": null,
         "composition": "medium wide right-third subject behind staircase banister"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-patricia-moyer",
-          "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
-          "visualDescriptor": "dark-haired woman"
-        },
-        {
-          "clusterId": "cost-orange-tshirt",
-          "kind": "costume",
-          "label": "oversized orange t-shirt"
-        },
-        {
-          "clusterId": "loc-staircase-entryway",
-          "kind": "location",
-          "label": "staircase entryway"
-        }
-      ]
+      }
     },
     {
       "fixtureId": "fx-harbor-06",
@@ -367,6 +360,8 @@
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
       "expectedPalette": [
         "#0D0A04",
         "#271A0C",
@@ -375,11 +370,60 @@
         "#B8844A",
         "#F0D8D2"
       ],
+      "entities": [
+        {
+          "entityId": "char-wyck-crawford",
+          "kind": "character",
+          "visualDescriptor": "bearded older man with a grey beard",
+          "identityName": "Wyck Crawford (Stephen Root)"
+        },
+        {
+          "entityId": "char-patricia-moyer",
+          "kind": "character",
+          "visualDescriptor": "dark-haired woman",
+          "identityName": "Patricia Moyer (Kate O'Flynn)"
+        },
+        {
+          "entityId": "char-tom-loftis",
+          "kind": "character",
+          "visualDescriptor": "short-haired man in a dark t-shirt",
+          "identityName": "Tom Loftis (Matthew Rhys)"
+        },
+        {
+          "entityId": "cost-plaid-flannel",
+          "kind": "costume",
+          "visualDescriptor": "plaid flannel shirt"
+        },
+        {
+          "entityId": "loc-wooden-cabin",
+          "kind": "location",
+          "visualDescriptor": "wooden cabin interior"
+        },
+        {
+          "entityId": "cost-plaid-skirt",
+          "kind": "costume",
+          "visualDescriptor": "plaid skirt",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "cost-dark-t-shirt",
+          "kind": "costume",
+          "visualDescriptor": "dark t-shirt",
+          "linkAcrossImages": false
+        }
+      ],
       "groundTruthBoxes": [
         {
           "type": "obj",
           "bbox": [462, 87, 1000, 321],
-          "desc": "Patricia Moyer (Kate O'Flynn), Mayor Tom Loftis's assistant in a dark sweater and plaid skirt seated at the historical museum table holding a pen",
+          "entityId": "char-patricia-moyer",
+          "desc": "dark-haired woman in a dark sweater and plaid skirt, seated at a table holding a pen",
+          "mustMention": [
+            "dark sweater",
+            "plaid skirt",
+            "seated at the table",
+            "holding a pen"
+          ],
           "colorPalette": [
             "#080803",
             "#291A0A",
@@ -391,7 +435,13 @@
         {
           "type": "obj",
           "bbox": [165, 428, 740, 622],
-          "desc": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer in a blue-and-tan plaid flannel shirt with a white bandage wrapped around his left hand",
+          "entityId": "char-wyck-crawford",
+          "desc": "bearded older man in a blue-and-tan plaid flannel shirt with a white bandage wrapped around his left hand",
+          "mustMention": [
+            "bearded",
+            "blue-and-tan plaid flannel shirt",
+            "white bandage wrapped around the left hand"
+          ],
           "colorPalette": [
             "#1D160E",
             "#342B22",
@@ -403,7 +453,14 @@
         {
           "type": "obj",
           "bbox": [43, 684, 1000, 880],
-          "desc": "Tom Loftis (Matthew Rhys), skeptical Mayor of Widow's Bay in a dark t-shirt and dark jeans standing in profile beside the table",
+          "entityId": "char-tom-loftis",
+          "desc": "short-haired man in a dark t-shirt and dark jeans, standing in profile beside the table",
+          "mustMention": [
+            "short hair",
+            "dark t-shirt",
+            "dark jeans",
+            "standing in profile beside the table"
+          ],
           "colorPalette": [
             "#0D0B04",
             "#22160A",
@@ -414,54 +471,10 @@
         }
       ],
       "groundTruthSidecar": {
-        "characters": [
-          "patricia moyer",
-          "wyck crawford",
-          "tom loftis"
-        ],
-        "costumes": [
-          "plaid flannel shirt",
-          "plaid skirt",
-          "dark t-shirt"
-        ],
-        "locations": [
-          "wooden cabin interior"
-        ],
         "timeOfDay": "night",
         "season": null,
         "composition": "wide three-person tableau around wooden table"
-      },
-      "exhaustive": false,
-      "entityClusters": [
-        {
-          "clusterId": "char-wyck-crawford",
-          "kind": "character",
-          "label": "Wyck Crawford (Stephen Root), bearded Widow's Bay curse believer",
-          "visualDescriptor": "bearded older man with a grey beard"
-        },
-        {
-          "clusterId": "char-patricia-moyer",
-          "kind": "character",
-          "label": "Patricia Moyer (Kate O'Flynn), dark-haired Town Hall assistant",
-          "visualDescriptor": "dark-haired woman"
-        },
-        {
-          "clusterId": "char-tom-loftis",
-          "kind": "character",
-          "label": "Tom Loftis (Matthew Rhys), short-haired Mayor of Widow's Bay",
-          "visualDescriptor": "short-haired man in a dark t-shirt"
-        },
-        {
-          "clusterId": "cost-plaid-flannel",
-          "kind": "costume",
-          "label": "plaid flannel shirt"
-        },
-        {
-          "clusterId": "loc-wooden-cabin",
-          "kind": "location",
-          "label": "wooden cabin interior"
-        }
-      ]
+      }
     }
   ]
 }

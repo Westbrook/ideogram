@@ -58,7 +58,22 @@
         "desc": {
           "type": "string",
           "minLength": 1,
-          "description": "Concise visual description of the object/character, or for 'text' the surface carrying the text (e.g. 'Weathered wooden pier sign')."
+          "description": "Name-free visual description a vision model could produce: for characters and props, what it is plus how it is presented here (clothing, pose, expression, relation). Never put actor or character names here; use entities[].identityName. For 'text' the surface carrying the text (e.g. 'Weathered wooden pier sign')."
+        },
+        "entityId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Entity in the fixture's entities[] that this box depicts. The scorer derives the box's visualDescriptor and identityName from it."
+        },
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "When false the box is optional: matching it earns credit, missing it costs nothing, and a prediction matching it is never counted as extra."
+        },
+        "mustMention": {
+          "type": "array",
+          "description": "Presentation attributes (clothing detail, pose, expression, held props, relations) a regeneration-grade caption must state for this element. Judged by System 1 against the matched predicted element text. Pre-filled drafts must be marked with the fixture-level mustMentionStatus 'draft'.",
+          "items": { "type": "string", "minLength": 1 }
         },
         "text": {
           "type": "string",
@@ -87,9 +102,9 @@
     },
     "HarvestGroundTruthSidecar": {
       "type": "object",
-      "description": "Six world-building sidecar fields (SidecarExtractionMetadata omitting 'elements'). Scoring trims, lowercases, collapses whitespace, and computes exact set F1 per non-empty field. Use concise canonical lowercase phrases and set nullable scalar fields to null if genuinely ambiguous.",
+      "description": "Six world-building sidecar fields (SidecarExtractionMetadata omitting 'elements'). When the fixture declares entities[], characters/costumes/locations are derived from the entities' visualDescriptor and should be omitted here. Scoring trims, lowercases, collapses whitespace, and computes exact set F1 per non-empty field. Use concise canonical lowercase phrases and set nullable scalar fields to null if genuinely ambiguous.",
       "additionalProperties": false,
-      "required": ["characters", "costumes", "locations", "timeOfDay", "season", "composition"],
+      "required": ["timeOfDay", "season", "composition"],
       "properties": {
         "characters": {
           "type": "array",
@@ -120,6 +135,35 @@
           "type": ["string", "null"],
           "minLength": 1,
           "description": "Concise lowercase framing and subject placement description (e.g. 'medium wide left-third subject'), or null if ambiguous."
+        }
+      }
+    },
+    "HarvestManifestEntity": {
+      "type": "object",
+      "description": "Single source of truth for a character, costume, location or text entity. Sidecar ground-truth tags, batch entityClusters and d1-omni presence-probe queries are derived from it.",
+      "additionalProperties": false,
+      "required": ["entityId", "kind", "visualDescriptor"],
+      "properties": {
+        "entityId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Stable kebab-case id reused identically in every fixture that depicts the same entity (it becomes the clusterId)."
+        },
+        "kind": { "enum": ["character", "costume", "location", "text"] },
+        "visualDescriptor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name-free phrase, lowercase where possible, describing what the entity IS and nothing about this frame's pose or expression (e.g. 'bearded older man with a grey beard')."
+        },
+        "identityName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Character, actor or place name a vision model cannot know. Metadata only; never scored or sent to a model."
+        },
+        "linkAcrossImages": {
+          "type": "boolean",
+          "default": true,
+          "description": "When false the entity stays in this fixture's sidecar ground truth but is excluded from batch co-occurrence clusters and d1-omni probes (use for items that may recur in other frames unannotated)."
         }
       }
     },
@@ -164,8 +208,7 @@
         "licenseNote",
         "expectedPalette",
         "groundTruthBoxes",
-        "groundTruthSidecar",
-        "entityClusters"
+        "groundTruthSidecar"
       ],
       "properties": {
         "fixtureId": {
@@ -224,9 +267,23 @@
           "default": true,
           "description": "When false, groundTruthBoxes are a salient subset (e.g. people only): extra predicted boxes are reported but not penalized, and bbox scoring uses recall + IoU. Defaults to true."
         },
+        "entities": {
+          "type": "array",
+          "description": "Entities declared once per fixture. Preferred over hand-written entityClusters and sidecar character/costume/location lists, which are derived from it.",
+          "items": { "$ref": "#/$defs/HarvestManifestEntity" }
+        },
+        "sceneMustMention": {
+          "type": "array",
+          "description": "Scene-level attributes (lighting direction and quality, camera angle, mood, setting detail) the caption's high_level_description, style and background must state. Judged by System 1.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "mustMentionStatus": {
+          "enum": ["draft", "reviewed"],
+          "description": "'draft' marks mustMention lists that were pre-filled from existing descriptions and not yet checked against the image by a human. The Inspector flags caption-fidelity scores accordingly."
+        },
         "entityClusters": {
           "type": "array",
-          "description": "Entity cluster tags linking recurring characters, costumes, locations, and text across fixtures.",
+          "description": "Legacy hand-written entity cluster tags (prefer entities[]). Entity cluster tags linking recurring characters, costumes, locations, and text across fixtures.",
           "items": {
             "$ref": "#/$defs/HarvestEntityClusterTag"
           }

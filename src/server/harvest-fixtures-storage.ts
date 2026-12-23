@@ -7,11 +7,12 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { normalizeHarvestFixture, validateManifestFixture } from '../schema/harvest-manifest.js';
 import {
   detectRasterImageMimeType,
   type HarvestEvalFixtureEntry,
-  type HarvestEvalFixtureManifest,
   type HarvestFixturesApiResponse,
+  type HarvestManifestFile,
 } from '../schema/harvest-types.js';
 
 export class HarvestFixtureError extends Error {
@@ -67,7 +68,7 @@ export class HarvestFixturesStorage {
     for (const file of files) {
       try {
         const raw = await readFile(join(this.manifestsDir, file), 'utf8');
-        const parsed = JSON.parse(raw) as HarvestEvalFixtureManifest;
+        const parsed = JSON.parse(raw) as HarvestManifestFile;
         if (parsed?.manifestVersion === 1 && Array.isArray(parsed.fixtures)) {
           for (const item of parsed.fixtures) {
             if (item && typeof item.fixtureId === 'string' && typeof item.filename === 'string') {
@@ -79,7 +80,11 @@ export class HarvestFixturesStorage {
               } else {
                 seenIds.set(item.fixtureId, file);
               }
-              entries.push(item);
+              const problems = validateManifestFixture(item);
+              if (problems.length > 0) {
+                console.warn(`[harvest-fixtures] ${file}: ${problems.join(' ')}`);
+              }
+              entries.push(normalizeHarvestFixture(item));
             }
           }
         }

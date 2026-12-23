@@ -73,10 +73,26 @@ export interface Stage0PixelReport {
   readonly computeDurationMs: number;
 }
 
+export type SidecarElementKind = 'character' | 'costume' | 'prop' | 'location' | 'text' | 'other';
+
+/**
+ * Per-element reuse metadata that lives outside the Ideogram caption.
+ *
+ * `identity` answers "what is it" in words that stay true in any other image (used to link
+ * entities across images). `pose`/`expression`/`gaze`/`action`/`relation` answer "how does it
+ * appear in this one image" (used for regeneration fidelity and deliberately not for linking).
+ */
 export interface SidecarElementAnnotation {
   readonly elementIndex: number;
   readonly style?: string;
   readonly background?: string;
+  readonly kind?: SidecarElementKind;
+  readonly identity?: string;
+  readonly pose?: string;
+  readonly expression?: string;
+  readonly gaze?: string;
+  readonly action?: string;
+  readonly relation?: string;
 }
 
 export interface SidecarExtractionMetadata {
@@ -160,6 +176,12 @@ export interface SingleImageExtractionRequest {
   readonly numPredict?: number;
   /** Forwarded to Ollama `options.seed` so repeated trials are reproducible. */
   readonly seed?: number;
+  /**
+   * Stage 0 measured dominant colors (`#RRGGBB`). Shown to the model as a color-naming aid; the
+   * caller injects the measured values into the final caption, so the model is told not to emit a
+   * palette of its own.
+   */
+  readonly measuredPalette?: readonly string[];
   readonly allowFallback?: false;
 }
 
@@ -189,6 +211,8 @@ export interface BatchEntityLink {
   readonly label: string;
   readonly kind: HarvestEntityLinkKind;
   readonly imageIds: readonly string[];
+  /** Short visual justification returned by the model; diagnostic only. */
+  readonly evidence?: string;
 }
 
 export interface BatchComparisonResult {
@@ -240,7 +264,11 @@ export type SidecarSemanticField =
   | 'locations'
   | 'timeOfDay'
   | 'season'
-  | 'composition';
+  | 'composition'
+  /** Equivalence of a predicted element identity phrase and a ground-truth visual descriptor. */
+  | 'identity'
+  /** Containment: does the predicted caption text state or clearly imply the GT attribute? */
+  | 'attribute';
 
 export interface SidecarSemanticPairRequest {
   readonly pairId: string;
@@ -321,9 +349,26 @@ export interface VisionJobResponseEnvelope {
 export interface HarvestGroundTruthBox {
   readonly type: 'obj' | 'text';
   readonly bbox: IdeogramBBox;
+  /** Name-free visual description (identity plus presentation) a vision model could produce. */
   readonly desc: string;
   readonly text?: string;
   readonly colorPalette?: readonly string[];
+  /** Entity in the fixture's `entities[]` this box depicts. */
+  readonly entityId?: string;
+  /** Name-free identity phrase of the depicted entity (derived from `entityId`). */
+  readonly visualDescriptor?: string;
+  /** Character/actor name or other label a model cannot know. Metadata only. */
+  readonly identityName?: string;
+  /**
+   * `false` marks a box that is nice to find but not required: matching it earns credit, missing
+   * it costs nothing, and it is never reported as an "extra" prediction. Defaults to `true`.
+   */
+  readonly required?: boolean;
+  /**
+   * Presentation attributes (clothing detail, pose, expression, held props, relations) that a
+   * regeneration-grade caption must state for this element. Judged by System 1.
+   */
+  readonly mustMention?: readonly string[];
 }
 
 export interface HarvestEntityClusterTag {
@@ -351,15 +396,67 @@ export interface HarvestEvalFixtureEntry {
    * that match no GT box are reported as "extra" and are not penalized. Defaults to `true`.
    */
   readonly exhaustive?: boolean;
+  /** Scene-level attributes (lighting, camera, mood, setting detail) the caption must state. */
+  readonly sceneMustMention?: readonly string[];
+  /**
+   * `draft` means the `mustMention` lists were pre-filled from existing descriptions and have not
+   * been reviewed against the image by a human; the Inspector flags fidelity scores accordingly.
+   */
+  readonly mustMentionStatus?: 'draft' | 'reviewed';
+  /** Present when the manifest declares entities once; see `normalizeHarvestFixture`. */
+  readonly entities?: readonly HarvestManifestEntity[];
   readonly expectedPalette: readonly string[];
   readonly groundTruthBoxes: readonly HarvestGroundTruthBox[];
   readonly groundTruthSidecar: Omit<SidecarExtractionMetadata, 'elements'>;
   readonly entityClusters: readonly HarvestEntityClusterTag[];
 }
 
+/** Single source of truth for an entity (character, costume, location) in a fixture manifest. */
+export interface HarvestManifestEntity {
+  /** Stable across fixtures: the same `entityId` in two fixtures is the same entity. */
+  readonly entityId: string;
+  readonly kind: HarvestEntityLinkKind;
+  /** Name-free visual phrase; becomes the sidecar tag and the d1-omni presence query. */
+  readonly visualDescriptor: string;
+  /** Character/actor/place name a vision model cannot know. Metadata only. */
+  readonly identityName?: string;
+  /**
+   * `false` keeps the entity in the fixture's sidecar ground truth but out of batch co-occurrence
+   * clusters and d1-omni presence probes, for items that may recur in other frames unannotated.
+   * Defaults to `true`.
+   */
+  readonly linkAcrossImages?: boolean;
+}
+
+export interface HarvestManifestGroundTruthBox
+  extends Omit<HarvestGroundTruthBox, 'visualDescriptor' | 'identityName'> {
+  readonly entityId?: string;
+}
+
+/**
+ * On-disk manifest fixture. When `entities` is present, `groundTruthSidecar` character/costume/
+ * location tags and `entityClusters` are derived from it by `normalizeHarvestFixture`.
+ */
+export interface HarvestManifestFixtureEntry
+  extends Omit<
+    HarvestEvalFixtureEntry,
+    'groundTruthBoxes' | 'groundTruthSidecar' | 'entityClusters'
+  > {
+  readonly groundTruthBoxes: readonly HarvestManifestGroundTruthBox[];
+  readonly groundTruthSidecar: Partial<Omit<SidecarExtractionMetadata, 'elements'>> &
+    Pick<SidecarExtractionMetadata, 'timeOfDay' | 'season' | 'composition'>;
+  readonly entityClusters?: readonly HarvestEntityClusterTag[];
+}
+
 export interface HarvestEvalFixtureManifest {
   readonly manifestVersion: 1;
   readonly fixtures: readonly HarvestEvalFixtureEntry[];
+}
+
+/** Manifest file as stored on disk (may use `entities[]`); see `normalizeHarvestFixture`. */
+export interface HarvestManifestFile {
+  readonly manifestVersion: 1;
+  readonly fixtures: readonly (HarvestManifestFixtureEntry | HarvestEvalFixtureEntry)[];
 }
 
 export interface HarvestFixturesApiResponse {
@@ -384,6 +481,8 @@ export interface VisionJobConfigPayload {
   readonly think?: boolean;
   readonly numPredict?: number;
   readonly seed?: number;
+  /** Stage 0 measured palette forwarded to the extraction prompt as a color-naming aid. */
+  readonly measuredPalette?: readonly string[];
   readonly imageIds?: readonly string[];
   readonly imageLabels?: readonly string[];
   /**
@@ -603,28 +702,67 @@ export const VISION_QUEUE_LIMITS = Object.freeze({
   ollamaConfirmConcurrency: 2,
 });
 
+/** Hard cap per `POST /api/vision/compare-sidecar` request; callers chunk larger batches. */
+export const MAX_SIDECAR_PAIRS_PER_REQUEST = 200;
+
 /**
  * Minimum d1-omni:2b `noul` confidence for two sidecar tags to count as equivalent.
  * 0.5 is a coin flip (observed false positives at 0.50-0.60), so the baseline uses 0.7.
  */
 export const SIDECAR_EQUIVALENCE_THRESHOLD = 0.7;
 
-export const DEFAULT_EXTRACTION_PROMPT = [
-  'Analyze the provided image and return strictly JSON matching the provided schema.',
-  'Emit `caption` as a valid Ideogram 4.6 Dev text-to-image caption with sequential keys:',
-  '1) high_level_description, 2) style_description (mutually exclusive photo OR art_style, color_palette <= 16 uppercase #RRGGBB hex strings),',
-  '3) compositional_deconstruction (required background string + elements[] where each item uses type "obj" or "text",',
-  'tight bbox [y_min, x_min, y_max, x_max] integer coordinates in 0..1000 space, concise desc,',
-  'mandatory verbatim text when type is "text" (omit text when type is "obj"),',
-  'and optional color_palette <= 5 uppercase #RRGGBB hex strings).',
-  'Do not box full-frame backgrounds or spanning surfaces (sky, wall, floor, water, room > 55% of image area) as "obj" elements.',
-  'Never emit typography or style/background inside caption.elements[].',
-  'Place element-level style/background cues and 6 world-building fields (characters, costumes, locations, timeOfDay, season, composition) in `sidecar`.',
-  'Use concise canonical lowercase phrases in `sidecar` tags and set timeOfDay, season, or composition to null if genuinely ambiguous.',
-].join(' ');
+/**
+ * Version stamped on every extract/compare job so runs made with different prompts are never
+ * compared by accident. Bump whenever either default prompt or its response schema changes.
+ */
+export const HARVEST_PROMPT_VERSION = 'p2-v1';
 
+/**
+ * Extraction prompt. Goals, in order:
+ * 1. A caption another artist (or Ideogram) can regenerate the image from without pixel references:
+ *    camera, lighting, layered background, and per-element appearance plus presentation.
+ * 2. Reuse metadata in `sidecar`, split into what an element IS (`identity`, stable across images and
+ *    used for linking) and how it is PRESENTED here (pose, expression, gaze, action, relation).
+ * 3. Colors come from pixels (Stage 0), not from the model, so the model is told to omit palettes.
+ */
+export const DEFAULT_EXTRACTION_PROMPT = [
+  'You are documenting ONE image so that an artist could recreate it faithfully from your JSON alone, without seeing the image. Return strictly JSON matching the provided schema.',
+  '',
+  '`caption` is an Ideogram 4.6 Dev text-to-image caption with sequential keys:',
+  '1) high_level_description: 2-3 sentences covering who or what is in frame and how many, the setting, the mood, the camera (shot size, angle, lens feel, depth of field) and the lighting (direction, quality, color temperature).',
+  '2) style_description: exactly one of `photo` (camera, film and grade look) or `art_style`. Do not emit color_palette anywhere: colors are measured from pixels separately, so name colors in words inside descriptions.',
+  '3) compositional_deconstruction: `background` (describe the foreground, midground and background layers and any visible light sources) and `elements[]`.',
+  'Each element has type "obj" or "text", a tight bbox [y_min, x_min, y_max, x_max] of integers in 0..1000, and `desc`.',
+  'For an "obj", `desc` is one sentence stating WHAT it is (age, build, hair, clothing with colors and materials) and HOW it appears here (pose, expression, gaze, action, and one relation to another element such as "standing left of the woman").',
+  'For "text", copy the visible words verbatim into `text` and omit it for "obj".',
+  'Box every person and every prop a person is holding or sitting at. Do not box full-frame surfaces (sky, wall, floor, water, a room > 55% of the image).',
+  'Never put typography, style or background inside caption.elements[].',
+  '',
+  '`sidecar` holds reuse metadata outside the caption.',
+  '- `elements[]`: one entry per caption element with `elementIndex`, `kind` (character | costume | prop | location | text | other), `identity`, `pose`, `expression`, `gaze`, `action`, `relation`.',
+  '  `identity` says what the thing IS in words that would still describe it in a different image (age, hair, build, garment and color). Never put pose, expression or action in `identity`.',
+  '  `pose`, `expression`, `gaze`, `action`, `relation` say how it is PRESENTED in this image. Use an empty string when not visible.',
+  '- `characters`, `costumes`, `locations`: concise canonical lowercase noun phrases, worded like the matching `identity` values.',
+  '- `timeOfDay`, `season`, `composition`: short lowercase phrases, or null if genuinely ambiguous.',
+  '',
+  'Shape example (content is unrelated to your image): {"caption":{"high_level_description":"A woman in a yellow raincoat stands on a wet pier at dusk, shot at eye level on a 50mm lens with shallow depth of field, lit by a low warm sun from camera-right.","style_description":{"photo":"muted 35mm film look with soft grain"},"compositional_deconstruction":{"background":"Foreground: wet planks. Midground: the woman. Background: calm grey water and a faint orange horizon.","elements":[{"type":"obj","bbox":[120,310,980,640],"desc":"Middle-aged woman with short grey hair in a bright yellow rain jacket, standing with arms crossed, squinting toward the sea, a coiled rope at her feet."}]}},"sidecar":{"elements":[{"elementIndex":0,"kind":"character","identity":"middle-aged woman with short grey hair in a yellow rain jacket","pose":"standing, arms crossed","expression":"squinting","gaze":"toward the sea","action":"waiting","relation":"alone in frame"}],"characters":["middle-aged woman with short grey hair"],"costumes":["yellow rain jacket"],"locations":["wet wooden pier"],"timeOfDay":"dusk","season":null,"composition":"centered medium-wide shot"}}',
+].join('\n');
+
+/**
+ * Compare prompt. Defines what "same" means per kind, requires at least two images per link,
+ * allows an empty answer, and asks for a visual `evidence` sentence so wrong links are diagnosable.
+ * The server appends the exact image labels for each (sub)batch.
+ */
 export const DEFAULT_COMPARE_PROMPT = [
-  'Compare the provided margin-labeled images ([IMG_1]..[IMG_6]).',
-  'Identify recurring entities across 2 or more images and return strictly JSON with `entityLinks`.',
-  'Each entry must include `label`, `kind` ("character" | "costume" | "location" | "text"), and `imageLabels` referencing only the exact margin labels provided.',
-].join(' ');
+  'Compare the margin-labeled images and find entities that visibly recur in TWO OR MORE of them. Return strictly JSON: {"entityLinks":[{"label","kind","imageLabels","evidence"}]}.',
+  'kind definitions:',
+  '- character: the same individual person (match face, hair, facial hair and build even when pose, expression, camera angle or lighting differ).',
+  '- costume: the same specific garment or accessory (same cut, color, pattern or material), no matter who wears it.',
+  '- location: the same physical place or set (same architecture, materials, furnishings), not just a similar kind of room.',
+  '- text: the same visible words.',
+  'Rules:',
+  '- `imageLabels` must use exactly the labels provided and list EVERY image where the entity appears (at least two).',
+  '- Make one link per entity. Do not link generic things such as "a person", "a wall" or "a room": require distinguishing visual features.',
+  '- `label` is a short visual description without names. `evidence` is one short sentence naming the matching features.',
+  '- If nothing clearly recurs, return {"entityLinks":[]}.',
+].join('\n');
