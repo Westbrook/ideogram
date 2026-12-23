@@ -48,10 +48,10 @@
           "linkAcrossImages": true
         },
         {
-          "entityId": "cost-plaid-flannel",
+          "entityId": "cost-plaid-flannel-orange-gray",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt",
-          "linkAcrossImages": true
+          "visualDescriptor": "orange and gray plaid flannel shirt",
+          "linkAcrossImages": false
         },
         {
           "entityId": "cost-daisy-top",
@@ -77,10 +77,10 @@
           ],
           "entityId": "char-wyck-crawford",
           "required": true,
-          "desc": "Bearded older man with wavy brown-grey hair and a full grey beard in a dark olive sherpa-lined utility vest over an orange-brown plaid flannel shirt with a black wristwatch and bandaged left palm, standing in the left foreground with furrowed brows and parted lips while extending both arms forward with open palms toward the right beside the dark-haired woman.",
+          "desc": "Bearded older man with wavy brown-grey hair and a full grey beard in a dark olive sherpa-lined utility vest over an orange and gray plaid flannel shirt with a black wristwatch and bandaged left palm, standing in the left foreground with furrowed brows and parted lips while extending both arms forward with open palms toward the right beside the dark-haired woman.",
           "mustMention": [
             "older man with a full grey beard",
-            "olive sherpa-lined utility vest over an orange-brown plaid flannel shirt",
+            "olive sherpa-lined utility vest over an orange and gray plaid flannel shirt",
             "both arms extended forward with open palms in a calming gesture",
             "furrowed brow and slightly parted lips gazing to the right",
             "standing in the left foreground beside the dark-haired woman"
@@ -346,9 +346,9 @@
           "linkAcrossImages": true
         },
         {
-          "entityId": "cost-plaid-flannel",
+          "entityId": "cost-plaid-flannel-blue-white-red",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt",
+          "visualDescriptor": "blue, white, and red plaid flannel shirt",
           "linkAcrossImages": true
         },
         {
@@ -369,11 +369,11 @@
           ],
           "entityId": "char-wyck-crawford",
           "required": true,
-          "desc": "Bearded older man with tousled brown-grey hair and a full grey beard wearing an open slate-green sherpa-lined utility vest over a navy-and-tan plaid flannel shirt, standing on the left facing right with wide alert eyes, pressed lips, and an expectant gaze toward a blurred foreground listener.",
+          "desc": "Bearded older man with tousled brown-grey hair and a full grey beard wearing an open slate-green sherpa-lined utility vest over a blue, white, and red plaid flannel shirt, standing on the left facing right with wide alert eyes, pressed lips, and an expectant gaze toward a blurred foreground listener.",
           "mustMention": [
             "older man with a full grey beard",
             "slate-green sherpa-lined utility vest",
-            "navy-and-tan plaid flannel shirt",
+            "blue, white, and red plaid flannel shirt",
             "wide-eyed tight-lipped expression gazing toward the right foreground",
             "standing on the left facing an out-of-focus person in the right foreground"
           ],
@@ -537,9 +537,9 @@
           "linkAcrossImages": true
         },
         {
-          "entityId": "cost-plaid-flannel",
+          "entityId": "cost-plaid-flannel-blue-white-red",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt",
+          "visualDescriptor": "blue, white, and red plaid flannel shirt",
           "linkAcrossImages": true
         },
         {
@@ -598,10 +598,10 @@
           ],
           "entityId": "char-wyck-crawford",
           "required": true,
-          "desc": "Bearded older man with a full grey beard in a grey-and-tan plaid flannel shirt with rolled cuffs and a white bandage wrapped around his left hand, standing centered behind the wooden table with narrowed wary eyes directed sideways toward the short-haired man on the right.",
+          "desc": "Bearded older man with a full grey beard in a blue, white, and red plaid flannel shirt with rolled cuffs and a white bandage wrapped around his left hand, standing centered behind the wooden table with narrowed wary eyes directed sideways toward the short-haired man on the right.",
           "mustMention": [
             "older man with a full grey beard",
-            "grey-and-tan plaid flannel shirt with rolled cuffs",
+            "blue, white, and red plaid flannel shirt with rolled cuffs",
             "white bandage wrapped around his left hand",
             "standing behind the center of the wooden table",
             "wary sideways gaze toward the short-haired man on the right"
