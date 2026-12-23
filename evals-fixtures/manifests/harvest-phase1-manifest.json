@@ -13,86 +13,119 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#11100E",
-        "#26231C",
-        "#464F44",
-        "#5B472B",
-        "#7D6340",
-        "#9E8B68"
+        "#0D0D0C",
+        "#1A1915",
+        "#2A2920",
+        "#353326",
+        "#3B4135",
+        "#4F3A21",
+        "#8A714B",
+        "#5D4629",
+        "#775F3B",
+        "#6C5331",
+        "#475246",
+        "#9C8762"
       ],
       "entities": [
         {
           "entityId": "char-wyck-crawford",
           "kind": "character",
           "visualDescriptor": "bearded older man with a grey beard",
-          "identityName": "Wyck Crawford (Stephen Root)"
+          "identityName": "Wyck Crawford (Stephen Root)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "char-patricia-moyer",
           "kind": "character",
           "visualDescriptor": "dark-haired woman",
-          "identityName": "Patricia Moyer (Kate O'Flynn)"
+          "identityName": "Patricia Moyer (Kate O'Flynn)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-utility-vest",
           "kind": "costume",
-          "visualDescriptor": "sherpa-lined utility vest"
+          "visualDescriptor": "sherpa-lined utility vest",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-plaid-flannel",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt"
+          "visualDescriptor": "plaid flannel shirt",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-daisy-top",
           "kind": "costume",
-          "visualDescriptor": "navy daisy-embroidered top"
+          "visualDescriptor": "navy daisy-embroidered top",
+          "linkAcrossImages": true
         },
         {
           "entityId": "loc-concrete-room",
           "kind": "location",
-          "visualDescriptor": "dim concrete room"
+          "visualDescriptor": "dim concrete room",
+          "linkAcrossImages": false
         }
       ],
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [83, 158, 1000, 980],
+          "bbox": [
+            83,
+            158,
+            1000,
+            980
+          ],
           "entityId": "char-wyck-crawford",
-          "desc": "bearded older man in a sherpa-lined olive utility vest over an orange-brown plaid flannel shirt, extending both hands forward",
+          "required": true,
+          "desc": "Bearded older man with wavy brown-grey hair and a full grey beard in a dark olive sherpa-lined utility vest over an orange-brown plaid flannel shirt with a black wristwatch and bandaged left palm, standing in the left foreground with furrowed brows and parted lips while extending both arms forward with open palms toward the right beside the dark-haired woman.",
           "mustMention": [
-            "bearded",
-            "sherpa-lined olive utility vest",
-            "orange-brown plaid flannel shirt",
-            "both hands extended forward"
+            "older man with a full grey beard",
+            "olive sherpa-lined utility vest over an orange-brown plaid flannel shirt",
+            "both arms extended forward with open palms in a calming gesture",
+            "furrowed brow and slightly parted lips gazing to the right",
+            "standing in the left foreground beside the dark-haired woman"
           ],
           "colorPalette": [
-            "#13120F",
+            "#12110E",
+            "#222019",
             "#383426",
-            "#464F44",
-            "#5E4B30",
-            "#856C48"
+            "#614D30",
+            "#89714B"
           ]
         },
         {
           "type": "obj",
-          "bbox": [188, 496, 995, 762],
+          "bbox": [
+            188,
+            496,
+            995,
+            762
+          ],
           "entityId": "char-patricia-moyer",
-          "desc": "dark-haired woman in a navy top with embroidered daisies, holding a wooden clipboard beside the man",
+          "required": true,
+          "desc": "Woman with straight shoulder-length dark brown hair in a dark navy top with blue and white embroidered daisies at the collar, standing in the center midground beside and slightly behind the bearded older man, holding a wooden clipboard against her chest while gazing intently to the right.",
           "mustMention": [
-            "dark hair",
-            "navy top with daisy embroidery",
-            "holding a wooden clipboard",
-            "standing beside the older man"
+            "straight shoulder-length dark brown hair",
+            "dark navy top with blue and white embroidered daisies",
+            "holding a wooden clipboard against her chest",
+            "tense attentive expression gazing toward the right",
+            "standing beside and slightly behind the bearded older man"
           ],
           "colorPalette": [
-            "#13110F",
-            "#24211A",
-            "#443522",
-            "#665031",
-            "#826E49"
+            "#12110E",
+            "#232019",
+            "#413421",
+            "#675030",
+            "#85704A"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "eye-level medium two-shot with shallow depth of field",
+        "low-key warm directional key light from the upper right with deep shadow falloff",
+        "muted earthy amber and cool slate-grey color mood",
+        "out-of-focus dark foreground occlusion in the lower-right corner",
+        "weathered grey concrete walls and dark doorway recess in the background"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -111,49 +144,72 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#101113",
-        "#222523",
-        "#313B35",
-        "#474E44",
-        "#684D2C",
-        "#8B6C3C"
+        "#101112",
+        "#303933",
+        "#212522",
+        "#8A6B3B",
+        "#63492A",
+        "#7B5C31",
+        "#4C3923",
+        "#987D4B",
+        "#424C43",
+        "#5A5B49",
+        "#656F5E",
+        "#768473"
       ],
       "entities": [
         {
           "entityId": "char-wyck-crawford",
           "kind": "character",
           "visualDescriptor": "bearded older man with a grey beard",
-          "identityName": "Wyck Crawford (Stephen Root)"
+          "identityName": "Wyck Crawford (Stephen Root)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-rain-jacket",
           "kind": "costume",
-          "visualDescriptor": "dark hooded rain jacket"
+          "visualDescriptor": "dark hooded rain jacket",
+          "linkAcrossImages": false
         },
         {
           "entityId": "loc-dim-hallway",
           "kind": "location",
-          "visualDescriptor": "dim interior hallway"
+          "visualDescriptor": "dim interior hallway",
+          "linkAcrossImages": false
         }
       ],
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [4, 2, 1000, 735],
+          "bbox": [
+            4,
+            2,
+            1000,
+            735
+          ],
           "entityId": "char-wyck-crawford",
-          "desc": "bearded older man in a wet dark hooded rain jacket",
+          "required": true,
+          "desc": "Bearded older man with damp tousled hair, wet forehead, and a thick grey beard wearing a dark hooded waterproof rain jacket beaded with water droplets, framed in a chest-up three-quarter close-up on the left with deeply furrowed brows, tightly set mouth, and an intense gaze directed downward and right.",
           "mustMention": [
-            "bearded",
-            "wet dark hooded rain jacket"
+            "older man with a thick grey beard and damp skin",
+            "wet dark hooded rain jacket beaded with water droplets",
+            "chest-up three-quarter close-up on the left side of frame",
+            "deeply furrowed brows and set mouth with an intense downward-right gaze"
           ],
           "colorPalette": [
-            "#101112",
-            "#202422",
-            "#343932",
-            "#5A503C",
-            "#876D42"
+            "#0F1012",
+            "#1F2320",
+            "#323830",
+            "#574F3B",
+            "#846D44"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "tight eye-level close-up portrait with shallow depth of field",
+        "dramatic low-key chiaroscuro lighting leaving the left side of the face in deep shadow",
+        "cool slate-teal hallway shadows contrasting with warm amber interior light behind",
+        "out-of-focus dim hallway with a warmly lit wood-toned doorway in the right background"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -172,50 +228,75 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#0E1212",
-        "#101C22",
+        "#060A0A",
         "#43321B",
-        "#655C4F",
-        "#497184",
-        "#9E958E"
+        "#151615",
+        "#2A2016",
+        "#524434",
+        "#5E574B",
+        "#706758",
+        "#323331",
+        "#837667",
+        "#3C4A4D",
+        "#94897F",
+        "#A59C93",
+        "#658189",
+        "#446F82"
       ],
       "entities": [
         {
           "entityId": "char-patricia-moyer",
           "kind": "character",
           "visualDescriptor": "dark-haired woman",
-          "identityName": "Patricia Moyer (Kate O'Flynn)"
+          "identityName": "Patricia Moyer (Kate O'Flynn)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-daisy-top",
           "kind": "costume",
-          "visualDescriptor": "navy daisy-embroidered top"
+          "visualDescriptor": "navy daisy-embroidered top",
+          "linkAcrossImages": true
         },
         {
           "entityId": "loc-wood-study",
           "kind": "location",
-          "visualDescriptor": "wood-paneled study"
+          "visualDescriptor": "wood-paneled study",
+          "linkAcrossImages": false
         }
       ],
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [46, 208, 1000, 753],
+          "bbox": [
+            46,
+            208,
+            1000,
+            753
+          ],
           "entityId": "char-patricia-moyer",
-          "desc": "dark-haired woman in a short-sleeve navy top with blue and white embroidered daisies",
+          "required": true,
+          "desc": "Woman with straight shoulder-length dark brown hair in a short-sleeve dark navy knit top embroidered with light-blue and white daisies around the crew neckline, seated in a dark chair beside a wooden desk leaning slightly forward with her right arm resting over the chair back, furrowed brows, and eyes glancing toward the left.",
           "mustMention": [
-            "dark hair",
-            "short-sleeve navy top",
-            "blue and white embroidered daisies"
+            "straight shoulder-length dark brown hair",
+            "short-sleeve dark navy top with light-blue and white daisy embroidery around the collar",
+            "seated leaning slightly forward with her right arm draped over a dark chair back",
+            "concerned skeptical expression with furrowed brows",
+            "eyes glancing toward the left"
           ],
           "colorPalette": [
-            "#090E10",
-            "#101C22",
-            "#497184",
-            "#635A51",
-            "#888078"
+            "#0D1011",
+            "#392C1D",
+            "#4C3F2E",
+            "#6D645B",
+            "#908982"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "eye-level medium close-up portrait with shallow depth of field",
+        "soft diffused key light from the right casting gentle shadow on the left",
+        "warm wood-paneled wall occupying the left background",
+        "blurred wooden bookshelves with stacked books and a desk with a dark notebook on the right"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -234,55 +315,83 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#1B1716",
-        "#1F292C",
-        "#4C3A2B",
-        "#79644B",
-        "#C8BA95",
-        "#F3F5EA"
+        "#151212",
+        "#201C18",
+        "#342418",
+        "#443426",
+        "#212C2E",
+        "#574331",
+        "#69533A",
+        "#7C664A",
+        "#8D775D",
+        "#D2C39A",
+        "#DAD2B4",
+        "#636051",
+        "#EFF1E6",
+        "#A2926F",
+        "#B6AB81"
       ],
       "entities": [
         {
           "entityId": "char-wyck-crawford",
           "kind": "character",
           "visualDescriptor": "bearded older man with a grey beard",
-          "identityName": "Wyck Crawford (Stephen Root)"
+          "identityName": "Wyck Crawford (Stephen Root)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-utility-vest",
           "kind": "costume",
-          "visualDescriptor": "sherpa-lined utility vest"
+          "visualDescriptor": "sherpa-lined utility vest",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-plaid-flannel",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt"
+          "visualDescriptor": "plaid flannel shirt",
+          "linkAcrossImages": true
         },
         {
           "entityId": "loc-wooden-cabin",
           "kind": "location",
-          "visualDescriptor": "wooden cabin interior"
+          "visualDescriptor": "wooden cabin interior",
+          "linkAcrossImages": true
         }
       ],
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [114, 97, 1000, 636],
+          "bbox": [
+            114,
+            97,
+            1000,
+            636
+          ],
           "entityId": "char-wyck-crawford",
-          "desc": "bearded older man in a sherpa-lined slate-green utility vest over a blue-and-tan plaid flannel shirt",
+          "required": true,
+          "desc": "Bearded older man with tousled brown-grey hair and a full grey beard wearing an open slate-green sherpa-lined utility vest over a navy-and-tan plaid flannel shirt, standing on the left facing right with wide alert eyes, pressed lips, and an expectant gaze toward a blurred foreground listener.",
           "mustMention": [
-            "bearded",
-            "sherpa-lined slate-green utility vest",
-            "blue-and-tan plaid flannel shirt"
+            "older man with a full grey beard",
+            "slate-green sherpa-lined utility vest",
+            "navy-and-tan plaid flannel shirt",
+            "wide-eyed tight-lipped expression gazing toward the right foreground",
+            "standing on the left facing an out-of-focus person in the right foreground"
           ],
           "colorPalette": [
-            "#1B1919",
-            "#1F292C",
-            "#584638",
-            "#91765F",
-            "#DDD7BE"
+            "#1A1818",
+            "#282724",
+            "#554436",
+            "#8E745C",
+            "#D5D0B3"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "eye-level over-the-shoulder medium shot with shallow depth of field",
+        "heavily blurred dark-haired head and ear in the right foreground",
+        "warm amber interior light mixed with bright daylight from background cabin windows",
+        "glowing cream-white tiered glass pendant lamp hanging in the center-right midground",
+        "rustic exposed-beam wooden cabin interior in the background"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "day",
@@ -301,50 +410,75 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#0C0704",
-        "#262016",
-        "#433326",
-        "#656458",
-        "#854127",
-        "#9FA498"
+        "#060302",
+        "#2A2418",
+        "#1E1A11",
+        "#140D07",
+        "#362D22",
+        "#737569",
+        "#4B4639",
+        "#636255",
+        "#888D7D",
+        "#9BA194",
+        "#AFB4AC",
+        "#53220F",
+        "#69311C",
+        "#8A4327"
       ],
       "entities": [
         {
           "entityId": "char-patricia-moyer",
           "kind": "character",
           "visualDescriptor": "dark-haired woman",
-          "identityName": "Patricia Moyer (Kate O'Flynn)"
+          "identityName": "Patricia Moyer (Kate O'Flynn)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-orange-tshirt",
           "kind": "costume",
-          "visualDescriptor": "oversized orange t-shirt"
+          "visualDescriptor": "oversized orange t-shirt",
+          "linkAcrossImages": false
         },
         {
           "entityId": "loc-staircase-entryway",
           "kind": "location",
-          "visualDescriptor": "staircase entryway"
+          "visualDescriptor": "staircase entryway",
+          "linkAcrossImages": false
         }
       ],
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [203, 620, 1000, 817],
+          "bbox": [
+            203,
+            620,
+            1000,
+            817
+          ],
           "entityId": "char-patricia-moyer",
-          "desc": "dark-haired woman in an oversized bright orange t-shirt standing behind a wooden staircase railing",
+          "required": true,
+          "desc": "Woman with straight shoulder-length dark hair wearing a long oversized bright orange short-sleeve t-shirt, paused near the bottom of an indoor staircase behind white vertical balusters and a dark wooden handrail with her left forearm held across her waist, looking warily toward the front door on the left.",
           "mustMention": [
-            "dark hair",
-            "oversized bright orange t-shirt",
-            "standing behind a wooden staircase railing"
+            "straight shoulder-length dark hair",
+            "oversized bright orange short-sleeve t-shirt",
+            "standing on a staircase partially occluded behind white balusters and a dark wooden handrail",
+            "wary guarded expression looking toward the left"
           ],
           "colorPalette": [
-            "#090403",
-            "#392418",
-            "#5C3A2A",
-            "#854127",
-            "#73665C"
+            "#070301",
+            "#180F08",
+            "#281D13",
+            "#543525",
+            "#756458"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "eye-level medium-wide interior shot framed across a foreground staircase banister",
+        "dim low-key interior lit by soft cool daylight filtering through sheer lace sidelight curtains",
+        "white paneled front door flanked by two tall lace-curtained sidelight windows on the left",
+        "diagonal dark wooden handrail and white balusters rising across the right foreground",
+        "hanging coats in the center shadow and a shaded table lamp in the lower-left foreground"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "day",
@@ -363,41 +497,56 @@
       "exhaustive": false,
       "mustMentionStatus": "draft",
       "expectedPalette": [
-        "#0D0A04",
-        "#271A0C",
-        "#4E3622",
-        "#7B583A",
-        "#B8844A",
-        "#F0D8D2"
+        "#0A0803",
+        "#1C1207",
+        "#291B0C",
+        "#382614",
+        "#493320",
+        "#60442B",
+        "#765539",
+        "#8D6544",
+        "#AC7848",
+        "#FDEEF8",
+        "#C38B48",
+        "#D49E5F",
+        "#9C8171",
+        "#F0D2C8",
+        "#E8BD91",
+        "#C4977A"
       ],
       "entities": [
         {
           "entityId": "char-wyck-crawford",
           "kind": "character",
           "visualDescriptor": "bearded older man with a grey beard",
-          "identityName": "Wyck Crawford (Stephen Root)"
+          "identityName": "Wyck Crawford (Stephen Root)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "char-patricia-moyer",
           "kind": "character",
           "visualDescriptor": "dark-haired woman",
-          "identityName": "Patricia Moyer (Kate O'Flynn)"
+          "identityName": "Patricia Moyer (Kate O'Flynn)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "char-tom-loftis",
           "kind": "character",
-          "visualDescriptor": "short-haired man in a dark t-shirt",
-          "identityName": "Tom Loftis (Matthew Rhys)"
+          "visualDescriptor": "short-haired man with dark hair",
+          "identityName": "Tom Loftis (Matthew Rhys)",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-plaid-flannel",
           "kind": "costume",
-          "visualDescriptor": "plaid flannel shirt"
+          "visualDescriptor": "plaid flannel shirt",
+          "linkAcrossImages": true
         },
         {
           "entityId": "loc-wooden-cabin",
           "kind": "location",
-          "visualDescriptor": "wooden cabin interior"
+          "visualDescriptor": "wooden cabin interior",
+          "linkAcrossImages": true
         },
         {
           "entityId": "cost-plaid-skirt",
@@ -415,65 +564,414 @@
       "groundTruthBoxes": [
         {
           "type": "obj",
-          "bbox": [462, 87, 1000, 321],
+          "bbox": [
+            462,
+            87,
+            1000,
+            321
+          ],
           "entityId": "char-patricia-moyer",
-          "desc": "dark-haired woman in a dark sweater and plaid skirt, seated at a table holding a pen",
+          "required": true,
+          "desc": "Woman with straight dark hair in a dark long-sleeve sweater and brown-and-tan plaid skirt, seated in right-facing profile at the left end of a wooden table holding a pen beside a dark red mug and open ledger while looking across the table toward the standing short-haired man.",
           "mustMention": [
-            "dark sweater",
-            "plaid skirt",
-            "seated at the table",
-            "holding a pen"
+            "straight dark hair",
+            "dark long-sleeve sweater and plaid skirt",
+            "seated in profile at the left end of the wooden table",
+            "holding a pen near a dark red mug and open ledger",
+            "attentive serious gaze across the table toward the standing short-haired man"
           ],
           "colorPalette": [
-            "#080803",
-            "#291A0A",
-            "#5D3D27",
-            "#976C53",
-            "#E8D3CF"
+            "#070802",
+            "#281909",
+            "#573821",
+            "#966B50",
+            "#EDD5D2"
           ]
         },
         {
           "type": "obj",
-          "bbox": [165, 428, 740, 622],
+          "bbox": [
+            165,
+            428,
+            740,
+            622
+          ],
           "entityId": "char-wyck-crawford",
-          "desc": "bearded older man in a blue-and-tan plaid flannel shirt with a white bandage wrapped around his left hand",
+          "required": true,
+          "desc": "Bearded older man with a full grey beard in a grey-and-tan plaid flannel shirt with rolled cuffs and a white bandage wrapped around his left hand, standing centered behind the wooden table with narrowed wary eyes directed sideways toward the short-haired man on the right.",
           "mustMention": [
-            "bearded",
-            "blue-and-tan plaid flannel shirt",
-            "white bandage wrapped around the left hand"
+            "older man with a full grey beard",
+            "grey-and-tan plaid flannel shirt with rolled cuffs",
+            "white bandage wrapped around his left hand",
+            "standing behind the center of the wooden table",
+            "wary sideways gaze toward the short-haired man on the right"
           ],
           "colorPalette": [
-            "#1D160E",
-            "#342B22",
-            "#554235",
-            "#7E5D49",
-            "#E8D3CF"
+            "#1C160D",
+            "#352B22",
+            "#5B4637",
+            "#916C56",
+            "#D3B8AC"
           ]
         },
         {
           "type": "obj",
-          "bbox": [43, 684, 1000, 880],
+          "bbox": [
+            43,
+            684,
+            1000,
+            880
+          ],
           "entityId": "char-tom-loftis",
-          "desc": "short-haired man in a dark t-shirt and dark jeans, standing in profile beside the table",
+          "required": true,
+          "desc": "Short-haired man with dark wavy hair and light stubble in a fitted dark t-shirt, dark jeans, wristwatch, and forearm bandage, standing in left-facing profile on the right beside the corner of the wooden table and looking downward across the table toward the seated woman.",
           "mustMention": [
-            "short hair",
-            "dark t-shirt",
-            "dark jeans",
-            "standing in profile beside the table"
+            "short wavy dark hair and light stubble",
+            "dark short-sleeve t-shirt and dark jeans",
+            "standing in left-facing profile beside the right end of the wooden table",
+            "serious downward gaze across the table toward the seated woman"
           ],
           "colorPalette": [
-            "#0D0B04",
-            "#22160A",
-            "#3C2A19",
-            "#6E4F34",
+            "#0C0A03",
+            "#211509",
+            "#3D2B19",
+            "#6E5036",
             "#BA8751"
           ]
         }
+      ],
+      "sceneMustMention": [
+        "eye-level medium-wide three-person tableau gathered around a wooden table",
+        "warm low-key tungsten interior lighting with a bright overhead light pool illuminating papers on the table",
+        "wrought-iron electric candle chandelier hanging from the upper-left ceiling",
+        "horizontal wood-planked cabin walls with a small shaded lamp on the left and lit glass display cases on the right",
+        "dark shadowed foreground vignette framing the left and right edges"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "night",
         "season": null,
         "composition": "wide three-person tableau around wooden table"
+      }
+    },
+    {
+      "fixtureId": "fx-harbor-07",
+      "filename": "fx-harbor-07.png",
+      "contentHash": "b968d3ee66345b81b054d9d65e73a38c287ca71ce8cc81ef348aa2bf7aa9afae",
+      "isPlaceholderHash": false,
+      "normalizedWidth": 1920,
+      "normalizedHeight": 1080,
+      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "exhaustive": false,
+      "mustMentionStatus": "draft",
+      "expectedPalette": [
+        "#0D0D0D",
+        "#161614",
+        "#24231C",
+        "#353427",
+        "#434331",
+        "#52513A",
+        "#6F7056",
+        "#605F46",
+        "#919583",
+        "#A9AB9D",
+        "#85846B",
+        "#FAF9F6",
+        "#A69F6B",
+        "#DCD8C7",
+        "#5A4354"
+      ],
+      "entities": [
+        {
+          "entityId": "char-tom-loftis",
+          "kind": "character",
+          "visualDescriptor": "short-haired man with dark hair",
+          "identityName": "Tom Loftis (Matthew Rhys)",
+          "linkAcrossImages": true
+        },
+        {
+          "entityId": "cost-brown-blazer",
+          "kind": "costume",
+          "visualDescriptor": "brown blazer",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "loc-town-hall-exterior",
+          "kind": "location",
+          "visualDescriptor": "white clapboard town hall exterior",
+          "identityName": "Widow's Bay Town Hall",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-town-hall-header",
+          "kind": "text",
+          "visualDescriptor": "painted white wooden post-mounted sign",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-township-mayor",
+          "kind": "text",
+          "visualDescriptor": "top-left hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-fishing-hunting",
+          "kind": "text",
+          "visualDescriptor": "top-right hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-town-clerk",
+          "kind": "text",
+          "visualDescriptor": "second-left hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-vital-statistics",
+          "kind": "text",
+          "visualDescriptor": "second-right hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-tax-assessor",
+          "kind": "text",
+          "visualDescriptor": "third-left hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-board-of-health",
+          "kind": "text",
+          "visualDescriptor": "third-right hanging white wooden directory slat",
+          "linkAcrossImages": false
+        },
+        {
+          "entityId": "text-slat-town-records",
+          "kind": "text",
+          "visualDescriptor": "bottom-left hanging white wooden directory slat",
+          "linkAcrossImages": false
+        }
+      ],
+      "groundTruthBoxes": [
+        {
+          "type": "obj",
+          "bbox": [
+            470,
+            509,
+            700,
+            554
+          ],
+          "entityId": "char-tom-loftis",
+          "required": true,
+          "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
+          "mustMention": [
+            "short-haired man with dark hair",
+            "brown blazer over a dark sweater and white collared shirt",
+            "standing upright facing forward with arms at his sides",
+            "framed inside the warmly lit open double doorway at the top of the entrance steps"
+          ],
+          "colorPalette": [
+            "#0F0E0E",
+            "#1C1814",
+            "#312719",
+            "#483C29",
+            "#896D4A"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            458,
+            720,
+            576,
+            942
+          ],
+          "entityId": "text-town-hall-header",
+          "required": true,
+          "text": "WIDOW'S BAY TOWN HALL",
+          "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
+          "mustMention": [
+            "painted white wooden signboard mounted between two vertical wooden posts",
+            "dark uppercase serif lettering in two stacked lines",
+            "positioned on the right lawn in front of the clapboard building"
+          ],
+          "colorPalette": [
+            "#141212",
+            "#3F3B2A",
+            "#554E36",
+            "#726B4B",
+            "#2B2820"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            580,
+            735,
+            608,
+            822
+          ],
+          "entityId": "text-slat-township-mayor",
+          "required": false,
+          "text": "TOWNSHIP MAYOR",
+          "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#1D1C19",
+            "#323126",
+            "#423E2C",
+            "#27261F",
+            "#534D33"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            568,
+            838,
+            598,
+            930
+          ],
+          "entityId": "text-slat-fishing-hunting",
+          "required": false,
+          "text": "FISHING & HUNTING LICENSES",
+          "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#161614",
+            "#47432E",
+            "#29241C",
+            "#564F35",
+            "#393224"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            615,
+            736,
+            643,
+            823
+          ],
+          "entityId": "text-slat-town-clerk",
+          "required": false,
+          "text": "TOWN CLERK",
+          "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#1F1D19",
+            "#504A32",
+            "#2A2920",
+            "#3D3928",
+            "#635C3E"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            603,
+            839,
+            633,
+            931
+          ],
+          "entityId": "text-slat-vital-statistics",
+          "required": false,
+          "text": "VITAL STATISTICS",
+          "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#191815",
+            "#49442F",
+            "#373123",
+            "#25231C"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            649,
+            736,
+            677,
+            824
+          ],
+          "entityId": "text-slat-tax-assessor",
+          "required": false,
+          "text": "TAX ASSESSOR",
+          "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#222019",
+            "#585133",
+            "#312F21",
+            "#453F27",
+            "#675F3D"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            638,
+            840,
+            668,
+            932
+          ],
+          "entityId": "text-slat-board-of-health",
+          "required": false,
+          "text": "BOARD OF HEALTH",
+          "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#161613",
+            "#45412D",
+            "#23201B",
+            "#322E22"
+          ]
+        },
+        {
+          "type": "text",
+          "bbox": [
+            683,
+            737,
+            710,
+            825
+          ],
+          "entityId": "text-slat-town-records",
+          "required": false,
+          "text": "TOWN RECORDS",
+          "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
+          "mustMention": [
+            "chain-hung notched white wooden slat with dark uppercase lettering"
+          ],
+          "colorPalette": [
+            "#181610",
+            "#6D6341",
+            "#5B5133",
+            "#433D26",
+            "#2F291B"
+          ]
+        }
+      ],
+      "sceneMustMention": [
+        "low-angle wide exterior night shot looking up concrete steps toward a columned clapboard building",
+        "cool exterior floodlights and porch pendant lantern contrasting with warm interior light from the open doorway",
+        "stone entrance staircase with dark metal handrails leading up to a portico with square columns",
+        "post-mounted wooden municipal directory sign with hanging department slats on the grassy right foreground",
+        "dark night sky and shadowed trees framing the illuminated white clapboard facade"
+      ],
+      "groundTruthSidecar": {
+        "timeOfDay": "night",
+        "season": null,
+        "composition": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign"
       }
     }
   ]
