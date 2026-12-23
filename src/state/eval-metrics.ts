@@ -166,6 +166,32 @@ export interface HarvestExtractionAuditMetrics {
   readonly d1Recall?: number | null;
   readonly d1Specificity?: number | null;
   readonly d1BalancedAccuracy?: number | null;
+  /** Prompt template version the trial ran with (see `HARVEST_PROMPT_VERSION`). */
+  readonly promptVersion?: string;
+  /** The model's own emitted global palette, kept as a diagnostic before measured colors replace it. */
+  readonly vlmPalette?: readonly string[];
+  /** OKLab ΔE of the model's own palette vs the GT palette (diagnostic, unscored). */
+  readonly vlmPaletteDeltaE?: number | null;
+  /** Per-element measured crop palettes vs the matched GT box palettes. */
+  readonly elementPalettes?: readonly import('./harvest-eval-scoring.js').HarvestElementPaletteResult[];
+  /** Caption-fidelity units (GT `mustMention` attributes) and how each resolved. */
+  readonly fidelityUnits?: readonly import('./harvest-eval-fidelity.js').HarvestFidelityUnitResult[];
+  readonly fidelityScore?: number | null;
+  /** Identity-agreement units (predicted identity phrase vs GT visual descriptor). */
+  readonly identityUnits?: readonly import('./harvest-eval-fidelity.js').HarvestIdentityUnitResult[];
+  readonly identityScore?: number | null;
+  /** `draft` until the fixture's `mustMention` lists are reviewed by a person. */
+  readonly mustMentionStatus?: 'draft' | 'reviewed';
+  /** Caption element index of each predicted box (sidecar `elementIndex` space). */
+  readonly predictedElementIndices?: readonly number[];
+  /** Compare strategies: right images, wrong kind. */
+  readonly kindMismatches?: readonly {
+    readonly predictedKind: string;
+    readonly groundTruthKind: string;
+    readonly imageA: string;
+    readonly imageB: string;
+  }[];
+  readonly kindAccuracy?: number | null;
 }
 
 export interface HarvestBoxMatchRecord {
@@ -1107,7 +1133,7 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      'Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) on single-image grounding of the people in each frame (bbox recall/IoU against a salient-subset ground truth) and 6-field world-building sidecar tags (System 1-judged equivalence). The measured Stage 0 palette is reported against ground truth for reference. Verbatim OCR scoring activates only when a fixture has text boxes (none do yet). ComfyUI Ideogram46MagicPrompt is an opt-in probe.',
+      "Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) on single-image extraction meant to be regenerable without the pixels: required-box recall and IoU (optional boxes are free), identity agreement per matched element (System 1), caption fidelity against reviewed must-mention attributes such as pose, expression and lighting (System 1), world-building sidecar tags, and color. Color is scored from measured pixels, not the model: the global palette and each element's crop palette are measured by Stage 0 and injected into the final caption, then compared with ground truth; the model's own palette is kept as a diagnostic. Verbatim OCR scoring activates only when a fixture has text boxes (none do yet). ComfyUI Ideogram46MagicPrompt is an opt-in probe.",
     cases: [
       'fx-harbor-01',
       'fx-harbor-02',
@@ -1126,7 +1152,8 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
       targetAssertions: [
         'Valid Ideogram 4.6 Dev sequential JSON caption (type: "obj" | "text")',
         'No leaked element-level style/background or world-building keys inside caption JSON',
-        'Bounding-box F1 >= 0.50 with minimal hallucinations and spanning-surface boxes',
+        'Required-box F1 >= 0.50 with minimal hallucinations and spanning-surface boxes',
+        'Identity and presentation details (pose, expression, lighting) stated in the caption',
       ],
       strategies: [
         {
@@ -1169,7 +1196,7 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      'Compares three local VLMs on cross-image relational comparison at batch sizes 2, 4 and 6 (pairwise co-occurrence F1 vs. manifest entity clusters; floor N=2 bisection), and runs a d1-omni:2b presence probe on the same fixtures. The probe asks about every ground-truth cluster in every image (negatives included) and is scored as balanced accuracy; it is not a verification of Compare output.',
+      'Compares three local VLMs on cross-image relational comparison at batch sizes 2, 4 and 6 (pairwise co-occurrence F1 vs. manifest entity clusters, plus a separate kind-accuracy check for links that join the right images under the wrong kind; floor N=2 bisection), and runs a d1-omni:2b presence probe on the same fixtures. The probe asks about every ground-truth cluster in every image (negatives included) and is scored as balanced accuracy; it is not a verification of Compare output.',
     cases: [
       {
         size: 2,

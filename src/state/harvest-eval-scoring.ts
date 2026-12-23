@@ -16,7 +16,21 @@ import type {
 import type { IdeogramBBox, IdeogramElement } from '../schema/ideogram-types.js';
 import { normalizeHexColor, validateCaptionPayload } from '../schema/ideogram-validator.js';
 import type { EvalScoreCheck } from './eval-metrics.js';
+import {
+  buildFidelityUnits,
+  buildIdentityUnits,
+  type FidelityVerdict,
+  type HarvestFidelityUnit,
+  type HarvestFidelityUnitResult,
+  type HarvestIdentityUnit,
+  type HarvestIdentityUnitResult,
+  resolveFidelity,
+  resolveIdentity,
+} from './harvest-eval-fidelity.js';
+import { buildSidecarPairKey } from './harvest-eval-keys.js';
 import { isSpanningSurfaceElementDesc } from './prompt-coherency.js';
+
+export { buildSidecarPairKey };
 
 export interface BBoxMatchResult {
   readonly matched: readonly {
@@ -35,8 +49,59 @@ export interface BBoxMatchResult {
 }
 
 export interface HarvestSingleScoreOptions {
-  /** Measured Stage 0 OKLab palette; compared to GT as a pipeline reference (unscored). */
+  /** Measured Stage 0 OKLab palette; its ΔE vs GT is recorded as a diagnostic. */
   readonly stage0Palette?: readonly string[];
+  /**
+   * System 1 verdicts keyed by `buildSidecarPairKey` for `attribute` and `identity` pairs. Absent
+   * verdicts leave those checks at their provisional lexical score.
+   */
+  readonly verdicts?: ReadonlyMap<string, FidelityVerdict>;
+}
+
+export interface HarvestElementPaletteResult {
+  readonly gtIndex: number;
+  readonly predIndex: number | null;
+  readonly deltaE: number | null;
+  /** `0..1`; `0` when the box was missed or the prediction carries no palette. */
+  readonly score: number;
+}
+
+/** `caption-fidelity` (30 pts) from resolved units; `unjudged` units keep the lexical score. */
+export function buildCaptionFidelityCheck(
+  results: readonly HarvestFidelityUnitResult[],
+  score: number,
+  draft: boolean,
+): EvalScoreCheck {
+  const satisfied = results.filter((r) => r.satisfied).length;
+  const unjudged = results.filter((r) => r.status === 'unjudged').length;
+  return {
+    id: 'caption-fidelity',
+    label: 'Caption fidelity (mustMention)',
+    earned: Number((30 * score).toFixed(2)),
+    max: 30,
+    kind: 'points',
+    passed: score >= 0.6,
+    reason: `${satisfied}/${results.length} required attribute(s) stated${
+      unjudged > 0 ? ` (${unjudged} awaiting System 1; provisional lexical score)` : ''
+    }.${draft ? ' mustMention is a draft.' : ''}`,
+  };
+}
+
+/** `identity-agreement` (10 pts) from resolved units. */
+export function buildIdentityAgreementCheck(
+  results: readonly HarvestIdentityUnitResult[],
+  score: number,
+): EvalScoreCheck {
+  const agreed = results.filter((r) => r.agreed >= 1).length;
+  return {
+    id: 'identity-agreement',
+    label: 'Element identity agreement',
+    earned: Number((10 * score).toFixed(2)),
+    max: 10,
+    kind: 'points',
+    passed: score >= 0.5,
+    reason: `${agreed}/${results.length} required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement).`,
+  };
 }
 
 export interface HarvestSingleScoreResult {
@@ -58,7 +123,16 @@ export interface HarvestSingleScoreResult {
   readonly sidecarTagF1: number | null;
   readonly checks: readonly EvalScoreCheck[];
   readonly predictedBoxes: readonly HarvestGroundTruthBox[];
+  /** Caption element index of each predicted box (sidecar `elementIndex` space). */
+  readonly predictedElementIndices: readonly number[];
   readonly predictedPalette: readonly string[];
+  readonly elementPalettes: readonly HarvestElementPaletteResult[];
+  readonly fidelityUnits: readonly HarvestFidelityUnit[];
+  readonly fidelityResults: readonly HarvestFidelityUnitResult[];
+  readonly fidelityScore: number | null;
+  readonly identityUnits: readonly HarvestIdentityUnit[];
+  readonly identityResults: readonly HarvestIdentityUnitResult[];
+  readonly identityScore: number | null;
 }
 
 export interface HarvestBatchPair {
@@ -79,6 +153,19 @@ export interface HarvestBatchScoreResult {
   readonly truePositives: readonly HarvestBatchPair[];
   readonly falsePositives: readonly HarvestBatchPair[];
   readonly falseNegatives: readonly HarvestBatchPair[];
+  /**
+   * Predicted links that connect the right images under the wrong kind (for example a costume
+   * labelled as a character). They count as correct linking and cost points only through
+   * `kindAccuracy`.
+   */
+  readonly kindMismatches: readonly {
+    readonly predictedKind: string;
+    readonly groundTruthKind: string;
+    readonly imageA: string;
+    readonly imageB: string;
+  }[];
+  /** Exact-kind share of correctly linked pairs; `null` when nothing linked correctly. */
+  readonly kindAccuracy: number | null;
   readonly groundTruthClusters: readonly {
     readonly clusterId: string;
     readonly kind: string;
@@ -318,15 +405,6 @@ const SIDECAR_SEMANTIC_FIELDS = [
   'composition',
 ] as const;
 
-export function buildSidecarPairKey(
-  field: (typeof SIDECAR_SEMANTIC_FIELDS)[number],
-  predicted: string,
-  groundTruth: string,
-): string {
-  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-  return `${field}::${norm(predicted)}::${norm(groundTruth)}`;
-}
-
 export function collectNonExactSidecarPairs(
   predicted: Omit<SidecarExtractionMetadata, 'elements'>,
   groundTruth: Omit<SidecarExtractionMetadata, 'elements'>,
@@ -471,20 +549,23 @@ export function computeSemanticSidecarTagF1(
 
 function extractPredictedElements(observation: HarvestObservation): {
   readonly boxes: readonly HarvestGroundTruthBox[];
+  readonly elementIndices: readonly number[];
   readonly palette: readonly string[];
 } {
   if (observation.outputKind !== 't2i-caption' || !observation.captionPayload) {
-    return { boxes: [], palette: [] };
+    return { boxes: [], elementIndices: [], palette: [] };
   }
   if ('instruction_caption' in observation.captionPayload) {
-    return { boxes: [], palette: [] };
+    return { boxes: [], elementIndices: [], palette: [] };
   }
   const t2i = observation.captionPayload;
   const palette = (t2i.style_description?.color_palette ?? []).map(normalizeHexColor);
   const rawElements: readonly IdeogramElement[] = t2i.compositional_deconstruction?.elements ?? [];
   const boxes: HarvestGroundTruthBox[] = [];
-  for (const el of rawElements) {
+  const elementIndices: number[] = [];
+  for (const [elementIndex, el] of rawElements.entries()) {
     if (!el.bbox || el.bbox.length !== 4) continue;
+    elementIndices.push(elementIndex);
     boxes.push({
       type: el.type,
       bbox: el.bbox,
@@ -493,7 +574,7 @@ function extractPredictedElements(observation: HarvestObservation): {
       ...(el.color_palette ? { colorPalette: el.color_palette.map(normalizeHexColor) } : {}),
     });
   }
-  return { boxes, palette };
+  return { boxes, elementIndices, palette };
 }
 
 /**
@@ -593,13 +674,19 @@ export function computeStage0NearestNeighborHitRate(
 }
 
 /**
- * Single-image grounding rubric. Points are re-normalized by `activeWeightSum`:
+ * Single-image grounding rubric (weights are re-normalized by `activeWeightSum`):
  * - `schema-survival` is a **gate** (no points): a trial cannot pass without a valid caption.
- * - `bbox-grounding` (30): recall + IoU when GT boxes are a salient subset (`exhaustive: false`),
- *   F1 + IoU when exhaustive; extras are reported, and only penalized when GT is exhaustive.
- * - `oklab-palette` is **informational**: models guess colors rather than measure them, so the
- *   measured Stage 0 palette and the model palette are both reported against GT without scoring.
- * - `ocr-accuracy` (15, active when GT has text boxes) and `sidecar-tag-f1` (20).
+ * - `bbox-grounding` (25): recall of *required* GT boxes + IoU; F1 when GT is exhaustive. Optional GT
+ *   boxes never cost anything; extras are reported and only penalized when GT is exhaustive.
+ * - `palette-global` (5) and `palette-elements` (10): the palette in the caption is measured from
+ *   pixels (Stage 0 for the whole frame, a center-weighted crop of each predicted box for elements),
+ *   then compared with GT in OKLab. The global part is a pipeline regression check; the element part
+ *   depends on where the model put its boxes, so box quality turns into color accuracy.
+ * - `caption-fidelity` (30): share of GT `mustMention` attributes the caption states (lexical
+ *   shortcut, then System 1 text containment).
+ * - `identity-agreement` (10): for matched boxes, does the model's identity phrase describe the same
+ *   subject as the GT `visualDescriptor` (System 1 equivalence)?
+ * - `sidecar-tag-f1` (20) and `ocr-accuracy` (15, active only when GT has text boxes).
  */
 export function scoreSingleImageHarvestTrial(
   observation: HarvestObservation,
@@ -641,10 +728,26 @@ export function scoreSingleImageHarvestTrial(
   let earnedTotal = 0;
   let activeWeightSum = 0;
 
-  // 2. Bounding-box grounding (30 pts, active when gtBoxes.length > 0)
-  const bboxMatch = matchBoundingBoxes(extracted.boxes, gtBoxes, 0.5);
+  // 2. Bounding-box grounding (25 pts, active when gtBoxes.length > 0)
+  const rawMatch = matchBoundingBoxes(extracted.boxes, gtBoxes, 0.5);
+  const requiredCount = gtBoxes.filter((b) => b.required !== false).length;
+  const matchedRequired = rawMatch.matched.filter(
+    (m) => gtBoxes[m.gtIdx]?.required !== false,
+  ).length;
+  const hasOptional = requiredCount < gtBoxes.length;
+  const requiredRecall = requiredCount > 0 ? matchedRequired / requiredCount : 1;
+  const bboxMatch: BBoxMatchResult = hasOptional
+    ? {
+        ...rawMatch,
+        recall: requiredRecall,
+        f1:
+          rawMatch.precision + requiredRecall > 0
+            ? (2 * rawMatch.precision * requiredRecall) / (rawMatch.precision + requiredRecall)
+            : 0,
+      }
+    : rawMatch;
   if (gtBoxes.length > 0) {
-    activeWeightSum += 30;
+    activeWeightSum += 25;
     let bboxPts = 0;
     const extraCount = bboxMatch.unmatchedPredIndices.length;
     if (observation.outputKind === 't2i-caption') {
@@ -657,23 +760,26 @@ export function scoreSingleImageHarvestTrial(
           ? bboxMatch.hallucinatedCount * 3
           : Math.max(0, extracted.boxes.length - spamAllowance)) +
         bboxMatch.spanningSurfaceCount * 3;
-      bboxPts = clamp(30 * core - penalty, 0, 30);
+      bboxPts = clamp(25 * core - penalty, 0, 25);
     }
     earnedTotal += bboxPts;
+    const optionalNote = hasOptional
+      ? ` ${gtBoxes.length - requiredCount} optional box(es) cost nothing when missed.`
+      : '';
     checks.push({
       id: 'bbox-grounding',
       label: 'Bounding-box IoU/F1',
       earned: Number(bboxPts.toFixed(2)),
-      max: 30,
+      max: 25,
       kind: 'points',
       passed: (exhaustive ? bboxMatch.f1 : bboxMatch.recall) >= 0.5,
       reason: exhaustive
-        ? `F1=${bboxMatch.f1.toFixed(2)}, meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, ungrounded=${bboxMatch.hallucinatedCount}, spanning=${bboxMatch.spanningSurfaceCount}.`
-        : `Recall=${bboxMatch.recall.toFixed(2)} (${bboxMatch.matched.length}/${gtBoxes.length} labelled boxes), meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, extra boxes=${extraCount} (not penalized: GT labels a salient subset), spanning=${bboxMatch.spanningSurfaceCount}.`,
+        ? `F1=${bboxMatch.f1.toFixed(2)}, meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, ungrounded=${bboxMatch.hallucinatedCount}, spanning=${bboxMatch.spanningSurfaceCount}.${optionalNote}`
+        : `Recall=${bboxMatch.recall.toFixed(2)} (${matchedRequired}/${requiredCount} required boxes), meanIoU=${bboxMatch.meanMatchedIoU.toFixed(2)}, extra boxes=${extraCount} (not penalized: GT labels a salient subset), spanning=${bboxMatch.spanningSurfaceCount}.${optionalNote}`,
     });
   }
 
-  // 3. Palette (informational): measured Stage 0 vs model-emitted, both against GT
+  // 3. Palette: measured colors in the final caption vs GT (global 5 pts + per-element 10 pts)
   const globalPaletteDeltaE =
     observation.outputKind === 't2i-caption'
       ? computeMeanMinPaletteDeltaE(extracted.palette, gtPalette)
@@ -682,16 +788,63 @@ export function scoreSingleImageHarvestTrial(
     options?.stage0Palette && options.stage0Palette.length > 0
       ? computeMeanMinPaletteDeltaE(options.stage0Palette.map(normalizeHexColor), gtPalette)
       : null;
+  const fmt = (v: number | null): string => (v === null ? 'n/a' : v.toFixed(3));
+  const deltaEToUnit = (deltaE: number | null): number =>
+    deltaE === null ? 0 : clamp(1 - deltaE / 0.2, 0, 1);
   if (gtPalette.length > 0) {
-    const fmt = (v: number | null): string => (v === null ? 'n/a' : v.toFixed(3));
+    activeWeightSum += 5;
+    const pts = 5 * deltaEToUnit(globalPaletteDeltaE);
+    earnedTotal += pts;
     checks.push({
-      id: 'oklab-palette',
-      label: 'Palette ΔE vs ground truth (diagnostic)',
-      earned: 0,
-      max: 0,
-      kind: 'info',
-      passed: true,
-      reason: `Measured Stage 0 ΔE=${fmt(stage0PaletteDeltaE)}; model-emitted palette ΔE=${fmt(globalPaletteDeltaE)} (0 = identical, 0.20 = unrelated). Not scored.`,
+      id: 'palette-global',
+      label: 'Whole-image palette ΔE',
+      earned: Number(pts.toFixed(2)),
+      max: 5,
+      kind: 'points',
+      passed: globalPaletteDeltaE !== null && globalPaletteDeltaE <= 0.1,
+      reason:
+        globalPaletteDeltaE !== null
+          ? `Caption palette vs ground truth ΔE=${fmt(globalPaletteDeltaE)} (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline.`
+          : 'No palette in the caption.',
+    });
+  }
+
+  const elementPalettes: HarvestElementPaletteResult[] = [];
+  const matchedPredByGt = new Map(bboxMatch.matched.map((m) => [m.gtIdx, m.predIdx]));
+  gtBoxes.forEach((gt, gtIndex) => {
+    if (gt.required === false || !gt.colorPalette || gt.colorPalette.length === 0) return;
+    const predIndex = matchedPredByGt.get(gtIndex);
+    const predPalette =
+      predIndex !== undefined ? extracted.boxes[predIndex]?.colorPalette : undefined;
+    const deltaE =
+      predPalette && predPalette.length > 0
+        ? computeMeanMinPaletteDeltaE(predPalette, gt.colorPalette.map(normalizeHexColor))
+        : null;
+    elementPalettes.push({
+      gtIndex,
+      predIndex: predIndex ?? null,
+      deltaE: deltaE !== null ? Number(deltaE.toFixed(4)) : null,
+      score: deltaEToUnit(deltaE),
+    });
+  });
+  if (elementPalettes.length > 0) {
+    activeWeightSum += 10;
+    const meanUnit = elementPalettes.reduce((sum, e) => sum + e.score, 0) / elementPalettes.length;
+    const pts = 10 * meanUnit;
+    earnedTotal += pts;
+    const measured = elementPalettes.filter((e) => e.deltaE !== null);
+    checks.push({
+      id: 'palette-elements',
+      label: 'Per-element palette ΔE',
+      earned: Number(pts.toFixed(2)),
+      max: 10,
+      kind: 'points',
+      passed: meanUnit >= 0.5,
+      reason: `${measured.length}/${elementPalettes.length} required box(es) matched and measured; mean ΔE=${fmt(
+        measured.length > 0
+          ? measured.reduce((sum, e) => sum + (e.deltaE ?? 0), 0) / measured.length
+          : null,
+      )}. A missed box scores 0 for its colors.`,
     });
   }
 
@@ -747,6 +900,37 @@ export function scoreSingleImageHarvestTrial(
     });
   }
 
+  // 6. Caption fidelity (30 pts) and identity agreement (10 pts), judged by lexical shortcut then System 1
+  const unitInput = {
+    observation,
+    fixture,
+    matches: bboxMatch.matched.map((m) => ({ predIndex: m.predIdx, gtIndex: m.gtIdx })),
+    elementIndexByPredBox: extracted.elementIndices,
+    predictedDescs: extracted.boxes.map((b) => b.desc),
+  };
+  const verdicts = options?.verdicts ?? new Map<string, FidelityVerdict>();
+  const fidelityUnits = buildFidelityUnits(unitInput);
+  const fidelity = resolveFidelity(fidelityUnits, verdicts);
+  if (fidelity.score !== null) {
+    const check = buildCaptionFidelityCheck(
+      fidelity.results,
+      fidelity.score,
+      fixture.mustMentionStatus === 'draft',
+    );
+    activeWeightSum += check.max;
+    earnedTotal += check.earned;
+    checks.push(check);
+  }
+
+  const identityUnits = buildIdentityUnits(unitInput);
+  const identity = resolveIdentity(identityUnits, verdicts);
+  if (identity.score !== null) {
+    const check = buildIdentityAgreementCheck(identity.results, identity.score);
+    activeWeightSum += check.max;
+    earnedTotal += check.earned;
+    checks.push(check);
+  }
+
   const normalizedScore =
     activeWeightSum > 0 ? clamp((earnedTotal / activeWeightSum) * 100, 0, 100) : 0;
 
@@ -770,7 +954,15 @@ export function scoreSingleImageHarvestTrial(
     sidecarTagF1: sidecarTagF1 !== null ? Number(sidecarTagF1.toFixed(4)) : null,
     checks,
     predictedBoxes: extracted.boxes,
+    predictedElementIndices: extracted.elementIndices,
     predictedPalette: extracted.palette,
+    elementPalettes,
+    fidelityUnits,
+    fidelityResults: fidelity.results,
+    fidelityScore: fidelity.score !== null ? Number(fidelity.score.toFixed(4)) : null,
+    identityUnits,
+    identityResults: identity.results,
+    identityScore: identity.score !== null ? Number(identity.score.toFixed(4)) : null,
   };
 }
 
@@ -785,8 +977,9 @@ function pairKey(pair: HarvestBatchPair): string {
 /**
  * Batch co-occurrence rubric for VLM `compareBatch` strategies:
  * - `batch-parse-attribution` is a **gate**: every returned image ID must be valid.
- * - `pairwise-cluster-f1` carries all `100` points: pairwise F1 over GT recurring
- *   `(kind, clusterId)` image pairs (`uncomparedPairs` count as false negatives when positive in GT).
+ * - `pairwise-cluster-f1` (85): pairwise F1 over GT recurring `(kind, clusterId)` image pairs. A link
+ *   that joins the right images under the wrong kind still counts as a correct link.
+ * - `link-kind-accuracy` (15): exact-kind share of the correctly linked pairs.
  * - Bisect count and link count are informational (the plan targets a bisect rate, not a penalty).
  * Link `label` text is deliberately ignored so naming drift cannot be punished.
  */
@@ -844,22 +1037,54 @@ export function scoreBatchCooccurrenceHarvestTrial(
   const truePositives: HarvestBatchPair[] = [];
   const falsePositives: HarvestBatchPair[] = [];
   const falseNegatives: HarvestBatchPair[] = [];
+  const kindMismatches: HarvestBatchScoreResult['kindMismatches'][number][] = [];
+  const consumedGt = new Set<string>();
+  const unmatchedPred: HarvestBatchPair[] = [];
   for (const [key, pair] of predPairs) {
-    if (gtPairs.has(key)) truePositives.push(pair);
-    else falsePositives.push(pair);
+    if (gtPairs.has(key)) {
+      truePositives.push(pair);
+      consumedGt.add(key);
+    } else {
+      unmatchedPred.push(pair);
+    }
+  }
+  // Right images, wrong kind: link correctly, charge the kind separately.
+  for (const pair of unmatchedPred) {
+    let found: HarvestBatchPair | null = null;
+    for (const [key, gt] of gtPairs) {
+      if (consumedGt.has(key)) continue;
+      if (gt.imageA === pair.imageA && gt.imageB === pair.imageB) {
+        found = gt;
+        consumedGt.add(key);
+        break;
+      }
+    }
+    if (found) {
+      kindMismatches.push({
+        predictedKind: pair.kind,
+        groundTruthKind: found.kind,
+        imageA: pair.imageA,
+        imageB: pair.imageB,
+      });
+    } else {
+      falsePositives.push(pair);
+    }
   }
   for (const [key, pair] of gtPairs) {
-    if (!predPairs.has(key)) falseNegatives.push(pair);
+    if (!consumedGt.has(key)) falseNegatives.push(pair);
   }
-  const tp = truePositives.length;
+  const exactTp = truePositives.length;
+  const tp = exactTp + kindMismatches.length;
   const fp = falsePositives.length;
   const fn = falseNegatives.length;
+  const kindAccuracy = tp > 0 ? exactTp / tp : null;
   const precision = tp + fp > 0 ? tp / (tp + fp) : gtPairs.size === 0 ? 1 : 0;
   const recall = tp + fn > 0 ? tp / (tp + fn) : gtPairs.size === 0 ? 1 : 0;
   const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
 
   const gatesPassed = invalidIdCount === 0;
-  const clusterPts = 100 * f1;
+  const clusterPts = 85 * f1;
+  const kindPts = 15 * (kindAccuracy ?? 0);
 
   const checks: EvalScoreCheck[] = [
     {
@@ -875,10 +1100,22 @@ export function scoreBatchCooccurrenceHarvestTrial(
       id: 'pairwise-cluster-f1',
       label: 'Pairwise co-occurrence F1',
       earned: Number(clusterPts.toFixed(2)),
-      max: 100,
+      max: 85,
       kind: 'points',
       passed: f1 >= 0.5,
-      reason: `TP=${tp}, FP=${fp}, FN=${fn} (P=${precision.toFixed(2)}, R=${recall.toFixed(2)}, F1=${f1.toFixed(2)}) from ${result.entityLinks.length} returned link(s).`,
+      reason: `TP=${tp} (${kindMismatches.length} under the wrong kind), FP=${fp}, FN=${fn} (P=${precision.toFixed(2)}, R=${recall.toFixed(2)}, F1=${f1.toFixed(2)}) from ${result.entityLinks.length} returned link(s).`,
+    },
+    {
+      id: 'link-kind-accuracy',
+      label: 'Link kind accuracy',
+      earned: Number(kindPts.toFixed(2)),
+      max: 15,
+      kind: 'points',
+      passed: kindAccuracy !== null && kindAccuracy >= 0.8,
+      reason:
+        kindAccuracy !== null
+          ? `${exactTp}/${tp} correctly linked pair(s) carry the right kind (character, costume, location or text).`
+          : 'No pair was linked correctly, so kind accuracy is not defined (0 points).',
     },
     {
       id: 'batch-bisects',
@@ -892,7 +1129,7 @@ export function scoreBatchCooccurrenceHarvestTrial(
   ];
 
   return {
-    compositeScore: Number(clamp(clusterPts, 0, 100).toFixed(2)),
+    compositeScore: Number(clamp(clusterPts + kindPts, 0, 100).toFixed(2)),
     activeWeightSum: 100,
     gatesPassed,
     cooccurrenceF1: Number(f1.toFixed(4)),
@@ -903,6 +1140,8 @@ export function scoreBatchCooccurrenceHarvestTrial(
     truePositives,
     falsePositives,
     falseNegatives,
+    kindMismatches,
+    kindAccuracy: kindAccuracy !== null ? Number(kindAccuracy.toFixed(4)) : null,
     groundTruthClusters: [...clusterMembers.values()].map((entry) => ({
       clusterId: entry.clusterId,
       kind: entry.kind,
