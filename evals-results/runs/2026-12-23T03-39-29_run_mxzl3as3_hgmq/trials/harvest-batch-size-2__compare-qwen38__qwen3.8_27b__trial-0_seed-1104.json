@@ -1,0 +1,161 @@
+{
+  "id": "run_mxzl3as3_hgmq__harvest-batch-cooccurrence-v1__harvest-batch-size-2__compare-qwen38__qwen3.8:27b__t0_s1104",
+  "runId": "run_mxzl3as3_hgmq",
+  "suiteId": "harvest-batch-cooccurrence-v1",
+  "caseId": "harvest-batch-size-2",
+  "strategyId": "compare-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 339,
+  "estimatedTokens": 100,
+  "durationMs": 12730,
+  "llmDurationMs": 6112,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "1 link(s) · pairwise F1 1.00 (TP 1 / FP 0 / FN 0) · kind 100%",
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "batch-parse-attribution",
+      "label": "Valid image attribution",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "invalidImageIds=0, uncomparedPairs=0."
+    },
+    {
+      "id": "pairwise-cluster-f1",
+      "label": "Pairwise co-occurrence F1",
+      "earned": 85,
+      "max": 85,
+      "kind": "points",
+      "passed": true,
+      "reason": "TP=1 (0 under the wrong kind), FP=0, FN=0 (P=1.00, R=1.00, F1=1.00) from 1 returned link(s)."
+    },
+    {
+      "id": "link-kind-accuracy",
+      "label": "Link kind accuracy",
+      "earned": 15,
+      "max": 15,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 correctly linked pair(s) carry the right kind (character, costume, location or text)."
+    },
+    {
+      "id": "batch-bisects",
+      "label": "Bisection count (diagnostic)",
+      "earned": 0,
+      "max": 0,
+      "kind": "info",
+      "passed": true,
+      "reason": "bisectCount=0."
+    }
+  ],
+  "compiledPrompt": "",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01,fx-harbor-02",
+    "batchSize": 2,
+    "outputKind": "batch-compare",
+    "schemaValid": true,
+    "bboxPrecision": null,
+    "bboxRecall": null,
+    "bboxF1": null,
+    "meanMatchedIoU": null,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": null,
+    "cooccurrenceF1": 1,
+    "d1AgreementRate": null,
+    "stage0Recall": 1,
+    "bisectCount": 0,
+    "promptVersion": "p2-v1",
+    "kindAccuracy": 1,
+    "kindMismatches": [],
+    "activeWeightSum": 100,
+    "seedSent": 1104,
+    "batchPrediction": {
+      "links": [
+        {
+          "label": "Man with grey beard",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02"
+          ]
+        }
+      ],
+      "truePositives": [
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-02"
+        }
+      ],
+      "falsePositives": [],
+      "falseNegatives": [],
+      "uncomparedPairs": [],
+      "groundTruthClusters": [
+        {
+          "clusterId": "char-wyck-crawford",
+          "kind": "character",
+          "label": "Wyck Crawford (Stephen Root): bearded older man with a grey beard",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02"
+          ]
+        },
+        {
+          "clusterId": "char-patricia-moyer",
+          "kind": "character",
+          "label": "Patricia Moyer (Kate O'Flynn): dark-haired woman",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-utility-vest",
+          "kind": "costume",
+          "label": "sherpa-lined utility vest",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-plaid-flannel",
+          "kind": "costume",
+          "label": "plaid flannel shirt",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-daisy-top",
+          "kind": "costume",
+          "label": "navy daisy-embroidered top",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        }
+      ],
+      "rawText": "{\n  \"entityLinks\": [\n    {\n      \"label\": \"Man with grey beard\",\n      \"kind\": \"character\",\n      \"imageLabels\": [\n        \"IMG_1\",\n        \"IMG_2\"\n      ],\n      \"evidence\": \"The same individual is visible in both images, identified by his distinctive facial features, including a grey beard, mustache, and receding hairline.\"\n    }\n  ]\n}"
+    },
+    "loadDurationMs": 6618,
+    "inferenceDurationMs": 6112,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [],
+    "stage0Palette": [],
+    "predictedPalette": [],
+    "groundTruthPalette": [],
+    "predictedSidecar": null,
+    "groundTruthSidecar": null
+  },
+  "completedAt": "2026-12-23T03:40:16.493Z"
+}

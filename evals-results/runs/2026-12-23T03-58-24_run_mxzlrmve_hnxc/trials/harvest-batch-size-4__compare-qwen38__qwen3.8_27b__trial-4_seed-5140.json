@@ -1,0 +1,217 @@
+{
+  "id": "run_mxzlrmve_hnxc__harvest-batch-cooccurrence-v1__harvest-batch-size-4__compare-qwen38__qwen3.8:27b__t4_s5140",
+  "runId": "run_mxzlrmve_hnxc",
+  "suiteId": "harvest-batch-cooccurrence-v1",
+  "caseId": "harvest-batch-size-4",
+  "strategyId": "compare-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 4,
+  "seed": 5140,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 937,
+  "estimatedTokens": 276,
+  "durationMs": 11745,
+  "llmDurationMs": 11740,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "3 link(s) · pairwise F1 0.91 (TP 5 / FP 0 / FN 1) · kind 100%",
+  "cacheHit": false,
+  "compositeScore": 92.27,
+  "scoreBreakdown": [
+    {
+      "id": "batch-parse-attribution",
+      "label": "Valid image attribution",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "invalidImageIds=0, uncomparedPairs=0."
+    },
+    {
+      "id": "pairwise-cluster-f1",
+      "label": "Pairwise co-occurrence F1",
+      "earned": 77.27,
+      "max": 85,
+      "kind": "points",
+      "passed": true,
+      "reason": "TP=5 (0 under the wrong kind), FP=0, FN=1 (P=1.00, R=0.83, F1=0.91) from 3 returned link(s)."
+    },
+    {
+      "id": "link-kind-accuracy",
+      "label": "Link kind accuracy",
+      "earned": 15,
+      "max": 15,
+      "kind": "points",
+      "passed": true,
+      "reason": "5/5 correctly linked pair(s) carry the right kind (character, costume, location or text)."
+    },
+    {
+      "id": "batch-bisects",
+      "label": "Bisection count (diagnostic)",
+      "earned": 0,
+      "max": 0,
+      "kind": "info",
+      "passed": true,
+      "reason": "bisectCount=0."
+    }
+  ],
+  "compiledPrompt": "",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01,fx-harbor-02,fx-harbor-03,fx-harbor-04",
+    "batchSize": 4,
+    "outputKind": "batch-compare",
+    "schemaValid": true,
+    "bboxPrecision": null,
+    "bboxRecall": null,
+    "bboxF1": null,
+    "meanMatchedIoU": null,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": null,
+    "cooccurrenceF1": 0.9091,
+    "d1AgreementRate": null,
+    "stage0Recall": 0.5,
+    "bisectCount": 0,
+    "promptVersion": "p2-v1",
+    "kindAccuracy": 1,
+    "kindMismatches": [],
+    "activeWeightSum": 100,
+    "seedSent": 5140,
+    "batchPrediction": {
+      "links": [
+        {
+          "label": "Man with grey beard",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02",
+            "fx-harbor-04"
+          ]
+        },
+        {
+          "label": "Woman with dark hair",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03"
+          ]
+        },
+        {
+          "label": "Green vest over plaid shirt",
+          "kind": "costume",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-04"
+          ]
+        }
+      ],
+      "truePositives": [
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-02"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-04"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-02",
+          "imageB": "fx-harbor-04"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-03"
+        },
+        {
+          "kind": "costume",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-04"
+        }
+      ],
+      "falsePositives": [],
+      "falseNegatives": [
+        {
+          "kind": "costume",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-03"
+        }
+      ],
+      "uncomparedPairs": [],
+      "groundTruthClusters": [
+        {
+          "clusterId": "char-wyck-crawford",
+          "kind": "character",
+          "label": "Wyck Crawford (Stephen Root): bearded older man with a grey beard",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02",
+            "fx-harbor-04"
+          ]
+        },
+        {
+          "clusterId": "char-patricia-moyer",
+          "kind": "character",
+          "label": "Patricia Moyer (Kate O'Flynn): dark-haired woman",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03"
+          ]
+        },
+        {
+          "clusterId": "cost-utility-vest",
+          "kind": "costume",
+          "label": "sherpa-lined utility vest",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-04"
+          ]
+        },
+        {
+          "clusterId": "cost-plaid-flannel",
+          "kind": "costume",
+          "label": "plaid flannel shirt",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-04"
+          ]
+        },
+        {
+          "clusterId": "cost-daisy-top",
+          "kind": "costume",
+          "label": "navy daisy-embroidered top",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03"
+          ]
+        },
+        {
+          "clusterId": "loc-wooden-cabin",
+          "kind": "location",
+          "label": "wooden cabin interior",
+          "imageIds": [
+            "fx-harbor-04"
+          ]
+        }
+      ],
+      "rawText": "{\n  \"entityLinks\": [\n    {\n      \"label\": \"Man with grey beard\",\n      \"kind\": \"character\",\n      \"imageLabels\": [\n        \"IMG_1\",\n        \"IMG_2\",\n        \"IMG_4\"\n      ],\n      \"evidence\": \"The same man with a grey beard, receding hairline, and similar facial structure appears in all three images, despite different clothing and lighting.\"\n    },\n    {\n      \"label\": \"Woman with dark hair\",\n      \"kind\": \"character\",\n      \"imageLabels\": [\n        \"IMG_1\",\n        \"IMG_3\"\n      ],\n      \"evidence\": \"The same woman with long dark hair and similar facial features is visible in the background of IMG_1 and in the foreground of IMG_3.\"\n    },\n    {\n      \"label\": \"Green vest over plaid shirt\",\n      \"kind\": \"costume\",\n      \"imageLabels\": [\n        \"IMG_1\",\n        \"IMG_4\"\n      ],\n      \"evidence\": \"The man is wearing a dark green vest over a plaid shirt in both images, with the same pattern and layering visible.\"\n    }\n  ]\n}"
+    },
+    "loadDurationMs": 5,
+    "inferenceDurationMs": 11740,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [],
+    "stage0Palette": [],
+    "predictedPalette": [],
+    "groundTruthPalette": [],
+    "predictedSidecar": null,
+    "groundTruthSidecar": null
+  },
+  "completedAt": "2026-12-23T04:01:49.247Z"
+}

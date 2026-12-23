@@ -1,0 +1,175 @@
+{
+  "id": "run_mxzlrmve_hnxc__harvest-batch-cooccurrence-v1__harvest-batch-size-2__compare-qwen4__qwen4:latest__t4_s5140",
+  "runId": "run_mxzlrmve_hnxc",
+  "suiteId": "harvest-batch-cooccurrence-v1",
+  "caseId": "harvest-batch-size-2",
+  "strategyId": "compare-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 4,
+  "seed": 5140,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 833,
+  "estimatedTokens": 245,
+  "durationMs": 4972,
+  "llmDurationMs": 4960,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "2 link(s) · pairwise F1 0.67 (TP 1 / FP 1 / FN 0) · kind 100%",
+  "cacheHit": false,
+  "compositeScore": 71.67,
+  "scoreBreakdown": [
+    {
+      "id": "batch-parse-attribution",
+      "label": "Valid image attribution",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "invalidImageIds=0, uncomparedPairs=0."
+    },
+    {
+      "id": "pairwise-cluster-f1",
+      "label": "Pairwise co-occurrence F1",
+      "earned": 56.67,
+      "max": 85,
+      "kind": "points",
+      "passed": true,
+      "reason": "TP=1 (0 under the wrong kind), FP=1, FN=0 (P=0.50, R=1.00, F1=0.67) from 2 returned link(s)."
+    },
+    {
+      "id": "link-kind-accuracy",
+      "label": "Link kind accuracy",
+      "earned": 15,
+      "max": 15,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 correctly linked pair(s) carry the right kind (character, costume, location or text)."
+    },
+    {
+      "id": "batch-bisects",
+      "label": "Bisection count (diagnostic)",
+      "earned": 0,
+      "max": 0,
+      "kind": "info",
+      "passed": true,
+      "reason": "bisectCount=0."
+    }
+  ],
+  "compiledPrompt": "",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01,fx-harbor-02",
+    "batchSize": 2,
+    "outputKind": "batch-compare",
+    "schemaValid": true,
+    "bboxPrecision": null,
+    "bboxRecall": null,
+    "bboxF1": null,
+    "meanMatchedIoU": null,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": null,
+    "cooccurrenceF1": 0.6667,
+    "d1AgreementRate": null,
+    "stage0Recall": 1,
+    "bisectCount": 0,
+    "promptVersion": "p2-v1",
+    "kindAccuracy": 1,
+    "kindMismatches": [],
+    "activeWeightSum": 100,
+    "seedSent": 5140,
+    "batchPrediction": {
+      "links": [
+        {
+          "label": "bearded man in a plaid shirt and vest",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02"
+          ]
+        },
+        {
+          "label": "interior hallway",
+          "kind": "location",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02"
+          ]
+        }
+      ],
+      "truePositives": [
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-02"
+        }
+      ],
+      "falsePositives": [
+        {
+          "kind": "location",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-02"
+        }
+      ],
+      "falseNegatives": [],
+      "uncomparedPairs": [],
+      "groundTruthClusters": [
+        {
+          "clusterId": "char-wyck-crawford",
+          "kind": "character",
+          "label": "Wyck Crawford (Stephen Root): bearded older man with a grey beard",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02"
+          ]
+        },
+        {
+          "clusterId": "char-patricia-moyer",
+          "kind": "character",
+          "label": "Patricia Moyer (Kate O'Flynn): dark-haired woman",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-utility-vest",
+          "kind": "costume",
+          "label": "sherpa-lined utility vest",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-plaid-flannel",
+          "kind": "costume",
+          "label": "plaid flannel shirt",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        },
+        {
+          "clusterId": "cost-daisy-top",
+          "kind": "costume",
+          "label": "navy daisy-embroidered top",
+          "imageIds": [
+            "fx-harbor-01"
+          ]
+        }
+      ],
+      "rawText": "{\"entityLinks\":[{\"label\":\"bearded man in a plaid shirt and vest\",\"kind\":\"character\",\"imageLabels\":[\"IMG_1\",\"IMG_2\"],\"evidence\":\"The man with the same distinct facial features, graying hair, and beard is present in both images.\"},{\"label\":\"plaid shirt and dark vest\",\"kind\":\"costume\",\"imageLabels\":[\"IMG_1\"],\"evidence\":\"This specific outfit is only visible in one image.\"},{\"label\":\"dark raincoat\",\"kind\":\"costume\",\"imageLabels\":[\"IMG_2\"],\"evidence\":\"This specific garment is only visible in one image.\"},{\"label\":\"woman with dark hair\",\"kind\":\"character\",\"imageLabels\":[\"IMG_1\"],\"evidence\":\"This individual is only visible in one image.\"},{\"label\":\"interior hallway\",\"kind\":\"location\",\"imageLabels\":[\"IMG_1\",\"IMG_2\"],\"evidence\":\"Both images show the same interior space with similar wall textures and a doorway in the background.\"}]}"
+    },
+    "loadDurationMs": 12,
+    "inferenceDurationMs": 4960,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [],
+    "stage0Palette": [],
+    "predictedPalette": [],
+    "groundTruthPalette": [],
+    "predictedSidecar": null,
+    "groundTruthSidecar": null
+  },
+  "completedAt": "2026-12-23T04:03:52.764Z"
+}

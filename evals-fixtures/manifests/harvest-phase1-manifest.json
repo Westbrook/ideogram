@@ -11,7 +11,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#0D0D0C",
         "#1A1915",
@@ -142,7 +142,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#101112",
         "#303933",
@@ -226,7 +226,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#060A0A",
         "#43321B",
@@ -313,7 +313,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#151212",
         "#201C18",
@@ -408,7 +408,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#060302",
         "#2A2418",
@@ -495,7 +495,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#0A0803",
         "#1C1207",
@@ -662,7 +662,7 @@
       "normalizedHeight": 1080,
       "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
-      "mustMentionStatus": "draft",
+      "mustMentionStatus": "reviewed",
       "expectedPalette": [
         "#0D0D0D",
         "#161614",
