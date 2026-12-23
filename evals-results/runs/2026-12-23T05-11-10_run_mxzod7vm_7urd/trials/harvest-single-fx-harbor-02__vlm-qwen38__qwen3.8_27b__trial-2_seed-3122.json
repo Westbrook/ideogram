@@ -1,0 +1,412 @@
+{
+  "id": "run_mxzod7vm_7urd__harvest-single-grounding-v1__harvest-single-fx-harbor-02__vlm-qwen38__qwen3.8:27b__t2_s3122",
+  "runId": "run_mxzod7vm_7urd",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-02",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1413,
+  "estimatedTokens": 416,
+  "durationMs": 30698,
+  "llmDurationMs": 30667,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "1 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 46.19,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 22.98,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.73, extra boxes=0 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 8.21,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.036. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 10,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.50 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 0,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/8 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"An elderly man with a white beard and wet, curly hair stands in a dimly lit interior, wearing a dark, rain-soaked jacket. The scene is captured in a medium close-up with a shallow depth of field, focusing sharply on his intense, wide-eyed expression while the background remains soft and out of focus. The lighting is low-key and moody, casting deep shadows across his face and highlighting the water droplets on his clothing, creating a tense and mysterious atmosphere.\",\"style_description\":{\"photo\":\"cinematic film still with a desaturated, cool-toned color grade and high contrast, emphasizing deep blacks and muted earth tones\",\"color_palette\":[\"#101112\",\"#303933\",\"#212522\",\"#8A6B3B\",\"#63492A\",\"#7B5C31\",\"#4C3923\",\"#987D4B\",\"#424C43\",\"#5A5B49\",\"#656F5E\",\"#768473\"]},\"compositional_deconstruction\":{\"background\":\"The background is a blurred interior space, likely a hallway or room, featuring a warm, out-of-focus light source on the right and a darker, indistinct doorway on the left. The depth of field is very shallow, isolating the subject from the environment.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[0,10,1000,990],\"desc\":\"An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.\",\"color_palette\":[\"#121315\",\"#2B302A\",\"#404338\",\"#725B39\",\"#8F7446\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-02",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 1,
+    "bboxRecall": 1,
+    "bboxF1": 1,
+    "meanMatchedIoU": 0.7309,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.7309
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v1",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0359,
+        "score": 0.8206636339146153
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "older man with a thick grey beard and damp skin",
+        "text": "An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.; elderly man with white beard and curly hair wearing a dark rain jacket; standing, leaning slightly forward; intense, wide-eyed stare; directly at the camera; staring; centered in the frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5276838861211791,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "wet dark hooded rain jacket beaded with water droplets",
+        "text": "An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.; elderly man with white beard and curly hair wearing a dark rain jacket; standing, leaning slightly forward; intense, wide-eyed stare; directly at the camera; staring; centered in the frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.33959636670436405,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "chest-up three-quarter close-up on the left side of frame",
+        "text": "An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.; elderly man with white beard and curly hair wearing a dark rain jacket; standing, leaning slightly forward; intense, wide-eyed stare; directly at the camera; staring; centered in the frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.16188639601073848,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "deeply furrowed brows and set mouth with an intense downward-right gaze",
+        "text": "An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.; elderly man with white beard and curly hair wearing a dark rain jacket; standing, leaning slightly forward; intense, wide-eyed stare; directly at the camera; staring; centered in the frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.07791586044145017,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "tight eye-level close-up portrait with shallow depth of field",
+        "text": "An elderly man with a white beard and wet, curly hair stands in a dimly lit interior, wearing a dark, rain-soaked jacket. The scene is captured in a medium close-up with a shallow depth of field, focusing sharply on his intense, wide-eyed expression while the background remains soft and out of focus. The lighting is low-key and moody, casting deep shadows across his face and highlighting the water droplets on his clothing, creating a tense and mysterious atmosphere.; cinematic film still with a desaturated, cool-toned color grade and high contrast, emphasizing deep blacks and muted earth tones; The background is a blurred interior space, likely a hallway or room, featuring a warm, out-of-fo…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.564303777488876,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "dramatic low-key chiaroscuro lighting leaving the left side of the face in deep shadow",
+        "text": "An elderly man with a white beard and wet, curly hair stands in a dimly lit interior, wearing a dark, rain-soaked jacket. The scene is captured in a medium close-up with a shallow depth of field, focusing sharply on his intense, wide-eyed expression while the background remains soft and out of focus. The lighting is low-key and moody, casting deep shadows across his face and highlighting the water droplets on his clothing, creating a tense and mysterious atmosphere.; cinematic film still with a desaturated, cool-toned color grade and high contrast, emphasizing deep blacks and muted earth tones; The background is a blurred interior space, likely a hallway or room, featuring a warm, out-of-fo…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.4493683853076317,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "cool slate-teal hallway shadows contrasting with warm amber interior light behind",
+        "text": "An elderly man with a white beard and wet, curly hair stands in a dimly lit interior, wearing a dark, rain-soaked jacket. The scene is captured in a medium close-up with a shallow depth of field, focusing sharply on his intense, wide-eyed expression while the background remains soft and out of focus. The lighting is low-key and moody, casting deep shadows across his face and highlighting the water droplets on his clothing, creating a tense and mysterious atmosphere.; cinematic film still with a desaturated, cool-toned color grade and high contrast, emphasizing deep blacks and muted earth tones; The background is a blurred interior space, likely a hallway or room, featuring a warm, out-of-fo…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.13401026586157738,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "out-of-focus dim hallway with a warmly lit wood-toned doorway in the right background",
+        "text": "An elderly man with a white beard and wet, curly hair stands in a dimly lit interior, wearing a dark, rain-soaked jacket. The scene is captured in a medium close-up with a shallow depth of field, focusing sharply on his intense, wide-eyed expression while the background remains soft and out of focus. The lighting is low-key and moody, casting deep shadows across his face and highlighting the water droplets on his clothing, creating a tense and mysterious atmosphere.; cinematic film still with a desaturated, cool-toned color grade and high contrast, emphasizing deep blacks and muted earth tones; The background is a blurred interior space, likely a hallway or room, featuring a warm, out-of-fo…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0724584079701037,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "elderly man with white beard and curly hair wearing a dark rain jacket",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 0.6,
+        "status": "system1",
+        "confidence": 0.39093215462697795,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0
+    ],
+    "loadDurationMs": 31,
+    "inferenceDurationMs": 30667,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          10,
+          1000,
+          990
+        ],
+        "desc": "An elderly man with a thick white beard and wet, curly hair, wearing a dark, wet rain jacket, standing with a forward-leaning posture and staring intensely at the viewer with wide eyes.",
+        "colorPalette": [
+          "#121315",
+          "#2B302A",
+          "#404338",
+          "#725B39",
+          "#8F7446"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          4,
+          2,
+          1000,
+          735
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with damp tousled hair, wet forehead, and a thick grey beard wearing a dark hooded waterproof rain jacket beaded with water droplets, framed in a chest-up three-quarter close-up on the left with deeply furrowed brows, tightly set mouth, and an intense gaze directed downward and right.",
+        "mustMention": [
+          "older man with a thick grey beard and damp skin",
+          "wet dark hooded rain jacket beaded with water droplets",
+          "chest-up three-quarter close-up on the left side of frame",
+          "deeply furrowed brows and set mouth with an intense downward-right gaze"
+        ],
+        "colorPalette": [
+          "#0F1012",
+          "#1F2320",
+          "#323830",
+          "#574F3B",
+          "#846D44"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      }
+    ],
+    "stage0Palette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "groundTruthPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "elderly man with white beard and curly hair"
+      ],
+      "costumes": [
+        "dark rain jacket"
+      ],
+      "locations": [
+        "dimly lit interior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "centered medium close-up"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard"
+      ],
+      "costumes": [
+        "dark hooded rain jacket"
+      ],
+      "locations": [
+        "dim interior hallway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "close-up left-center portrait"
+    },
+    "semanticSidecarTagF1": 0.5,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::elderly man with white beard and curly hair::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "elderly man with white beard and curly hair",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.5868652795397331
+      },
+      {
+        "pairId": "costumes::dark rain jacket::dark hooded rain jacket",
+        "field": "costumes",
+        "predicted": "dark rain jacket",
+        "groundTruth": "dark hooded rain jacket",
+        "equivalent": true,
+        "confidence": 0.9726220768544296
+      },
+      {
+        "pairId": "locations::dimly lit interior::dim interior hallway",
+        "field": "locations",
+        "predicted": "dimly lit interior",
+        "groundTruth": "dim interior hallway",
+        "equivalent": true,
+        "confidence": 0.8525958793746765
+      },
+      {
+        "pairId": "composition::centered medium close-up::close-up left-center portrait",
+        "field": "composition",
+        "predicted": "centered medium close-up",
+        "groundTruth": "close-up left-center portrait",
+        "equivalent": false,
+        "confidence": 0.5823789059128922
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-23T05:26:53.266Z"
+}

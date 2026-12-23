@@ -1,0 +1,33 @@
+{
+  "suiteId": "harvest-batch-cooccurrence-v1",
+  "pinnedAt": "2026-12-23T23:05:08.594Z",
+  "sourceRunId": "run_my085bm4_e51z",
+  "strategyPassPowK": {
+    "harvest-batch-size-2::compare-inkling2-mini": 1,
+    "harvest-batch-size-2::compare-qwen38": 1,
+    "harvest-batch-size-2::compare-qwen4": 1,
+    "harvest-batch-size-2::confirm-d1-omni": 1,
+    "harvest-batch-size-4::compare-inkling2-mini": 1,
+    "harvest-batch-size-4::compare-qwen38": 1,
+    "harvest-batch-size-4::compare-qwen4": 1,
+    "harvest-batch-size-4::confirm-d1-omni": 1,
+    "harvest-batch-size-6::compare-inkling2-mini": 1,
+    "harvest-batch-size-6::compare-qwen38": 1,
+    "harvest-batch-size-6::compare-qwen4": 1,
+    "harvest-batch-size-6::confirm-d1-omni": 1
+  },
+  "strategyComposite": {
+    "harvest-batch-size-2::compare-inkling2-mini": 71.67,
+    "harvest-batch-size-2::compare-qwen38": 100,
+    "harvest-batch-size-2::compare-qwen4": 90.55666666666667,
+    "harvest-batch-size-2::confirm-d1-omni": 90,
+    "harvest-batch-size-4::compare-inkling2-mini": 83,
+    "harvest-batch-size-4::compare-qwen38": 92.27,
+    "harvest-batch-size-4::compare-qwen4": 92.27,
+    "harvest-batch-size-4::confirm-d1-omni": 83.92,
+    "harvest-batch-size-6::compare-inkling2-mini": 86.61666666666667,
+    "harvest-batch-size-6::compare-qwen38": 83,
+    "harvest-batch-size-6::compare-qwen4": 86.64333333333333,
+    "harvest-batch-size-6::confirm-d1-omni": 83.06
+  }
+}

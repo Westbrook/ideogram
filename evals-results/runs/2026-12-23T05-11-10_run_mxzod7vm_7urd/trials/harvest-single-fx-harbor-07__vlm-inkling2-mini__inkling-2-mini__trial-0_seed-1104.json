@@ -1,0 +1,993 @@
+{
+  "id": "run_mxzod7vm_7urd__harvest-single-grounding-v1__harvest-single-fx-harbor-07__vlm-inkling2-mini__inkling-2-mini__t0_s1104",
+  "runId": "run_mxzod7vm_7urd",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-07",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 3224,
+  "estimatedTokens": 949,
+  "durationMs": 54773,
+  "llmDurationMs": 54752,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "12 box(es) · 0/9 GT matched",
+  "cacheHit": false,
+  "compositeScore": 11.89,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 25,
+      "kind": "points",
+      "passed": false,
+      "reason": "Recall=0.00 (0/2 required boxes), meanIoU=0.00, extra boxes=12 (not penalized: GT labels a salient subset), spanning=0. 7 optional box(es) cost nothing when missed."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/2 required box(es) matched and measured; mean ΔE=n/a. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "ocr-accuracy",
+      "label": "Verbatim OCR accuracy",
+      "earned": 0,
+      "max": 15,
+      "kind": "points",
+      "passed": false,
+      "reason": "Mean normalized Levenshtein accuracy=0.0% across 8 text box(es)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 8.67,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.43 (exact=0.20; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 0,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/19 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/2 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.\",\"style_description\":{\"photo\":\"muted 35mm film look with soft grain and low-key night grade\",\"color_palette\":[\"#0D0D0D\",\"#161614\",\"#24231C\",\"#353427\",\"#434331\",\"#52513A\",\"#6F7056\",\"#605F46\",\"#919583\",\"#A9AB9D\",\"#85846B\",\"#FAF9F6\",\"#A69F6B\",\"#DCD8C7\",\"#5A4354\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[380,470,560,710],\"desc\":\"Man in a dark coat and reddish shirt standing in the open doorway, looking outward.\",\"color_palette\":[\"#1A1916\",\"#343022\",\"#4B4C38\",\"#656951\",\"#7E8164\"]},{\"type\":\"obj\",\"bbox\":[450,180,560,260],\"desc\":\"White porch pillars and entablature supporting the roof over the entrance.\",\"color_palette\":[\"#141412\",\"#24241C\",\"#373728\",\"#50523E\",\"#737B67\"]},{\"type\":\"obj\",\"bbox\":[180,400,330,700],\"desc\":\"Left shuttered window with dark louvered shutters on the white facade.\",\"color_palette\":[\"#161614\",\"#393828\",\"#5C5C45\",\"#F7F4ED\",\"#A49376\"]},{\"type\":\"obj\",\"bbox\":[600,400,680,600],\"desc\":\"Right shuttered window with dark louvered shutters on the white facade.\",\"color_palette\":[\"#0F0E0E\",\"#2D291F\",\"#36392E\",\"#454B3C\",\"#1B1B18\"]},{\"type\":\"obj\",\"bbox\":[790,280,950,480],\"desc\":\"Right-side window with dark shutters and warm interior light.\",\"color_palette\":[\"#131210\",\"#1F1C16\",\"#443925\",\"#6D5D3A\",\"#9A8C62\"]},{\"type\":\"obj\",\"bbox\":[150,700,620,1000],\"desc\":\"Stone staircase with metal handrails leading up to the porch.\",\"color_palette\":[\"#121212\",\"#303026\",\"#4F4C37\",\"#787961\",\"#CCCEC5\"]},{\"type\":\"obj\",\"bbox\":[700,420,990,950],\"desc\":\"Large white sign board listing town hall departments, with a dark silhouetted figure at its base.\",\"color_palette\":[\"#0E0E0D\",\"#1E1B15\",\"#423B23\",\"#645B39\",\"#938659\"]},{\"type\":\"obj\",\"bbox\":[0,830,100,1000],\"desc\":\"Partial dark car roof at the lower-left edge.\",\"color_palette\":[\"#0D0D0D\"]},{\"type\":\"text\",\"bbox\":[370,220,540,290],\"text\":\"TOWN HALL\",\"desc\":\"Text on the porch entablature.\",\"color_palette\":[\"#131312\",\"#2A2B22\",\"#474939\",\"#6A715E\",\"#A2A99D\"]},{\"type\":\"text\",\"bbox\":[720,460,930,580],\"text\":\"WIDOW'S BAY TOWN HALL\",\"desc\":\"Large sign lettering.\",\"color_palette\":[\"#121211\",\"#2A271D\",\"#494431\",\"#726B50\"]},{\"type\":\"text\",\"bbox\":[730,580,930,700],\"text\":\"TOWN BOARD MEMBERS / TOWN CLERK / TAX ASSESSOR / TOWN RECORDS\",\"desc\":\"Left column of sign text.\",\"color_palette\":[\"#0F0E0D\",\"#1C1B12\",\"#3C381F\",\"#595733\",\"#7A7951\"]},{\"type\":\"text\",\"bbox\":[840,580,940,700],\"text\":\"CHIEF BUILDING INSPECTOR / VITAL STATISTICS / BOARD OF HEALTH / BOARD OF MEMBERS\",\"desc\":\"Right column of sign text.\",\"color_palette\":[\"#0E0D0D\",\"#2E2313\",\"#4C3A1B\",\"#77612F\",\"#9D9763\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-07",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 10,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": 0,
+    "sidecarTagF1": 0.2,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 115,
+    "bboxExhaustive": false,
+    "boxMatches": [],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 1104,
+    "promptVersion": "p2-v1",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "short-haired man with dark hair",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.1581615630375259,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "brown blazer over a dark sweater and white collared shirt",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.33959636670436405,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "standing upright facing forward with arms at his sides",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5046185732034129,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "framed inside the warmly lit open double doorway at the top of the entrance steps",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6520684603109765,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "painted white wooden signboard mounted between two vertical wooden posts",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06882056530534762,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "dark uppercase serif lettering in two stacked lines",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.05077418342657226,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "positioned on the right lawn in front of the clapboard building",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.2313216957190065,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:0",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:3:0",
+        "scope": "box",
+        "gtIndex": 3,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:4:0",
+        "scope": "box",
+        "gtIndex": 4,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:5:0",
+        "scope": "box",
+        "gtIndex": 5,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:6:0",
+        "scope": "box",
+        "gtIndex": 6,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:7:0",
+        "scope": "box",
+        "gtIndex": 7,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:8:0",
+        "scope": "box",
+        "gtIndex": 8,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; Man in…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0694149011607113,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "low-angle wide exterior night shot looking up concrete steps toward a columned clapboard building",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; low-an…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5276838861211791,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "cool exterior floodlights and porch pendant lantern contrasting with warm interior light from the open doorway",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; low-an…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.11121233515856108,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "stone entrance staircase with dark metal handrails leading up to a portico with square columns",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; low-an…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.4815335848713242,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "post-mounted wooden municipal directory sign with hanging department slats on the grassy right foreground",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; low-an…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.31122100173206346,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "dark night sky and shadowed trees framing the illuminated white clapboard facade",
+        "text": "A lone man stands in the open doorway of a white wooden town hall at night, framed by a porch and staircase. The scene is shot from a low angle slightly below the porch, with a shallow depth of field and a moody, cinematic feel. Lighting is warm and artificial, coming from porch lamps and exterior fixtures, casting deep shadows across the facade and surrounding darkness.; muted 35mm film look with soft grain and low-key night grade; Foreground: dark grass, a partial car at lower left, and a large sign at lower right. Midground: stone steps with metal railings leading up to the porch. Background: the white-sided town hall with columns, shuttered windows, a balcony, and a lit doorway.; low-an…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10411496917327646,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predicted": "",
+        "groundTruth": "short-haired man with dark hair",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predicted": "",
+        "groundTruth": "painted white wooden post-mounted sign",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "loadDurationMs": 21,
+    "inferenceDurationMs": 54752,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          380,
+          470,
+          560,
+          710
+        ],
+        "desc": "Man in a dark coat and reddish shirt standing in the open doorway, looking outward.",
+        "colorPalette": [
+          "#1A1916",
+          "#343022",
+          "#4B4C38",
+          "#656951",
+          "#7E8164"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          450,
+          180,
+          560,
+          260
+        ],
+        "desc": "White porch pillars and entablature supporting the roof over the entrance.",
+        "colorPalette": [
+          "#141412",
+          "#24241C",
+          "#373728",
+          "#50523E",
+          "#737B67"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          180,
+          400,
+          330,
+          700
+        ],
+        "desc": "Left shuttered window with dark louvered shutters on the white facade.",
+        "colorPalette": [
+          "#161614",
+          "#393828",
+          "#5C5C45",
+          "#F7F4ED",
+          "#A49376"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          600,
+          400,
+          680,
+          600
+        ],
+        "desc": "Right shuttered window with dark louvered shutters on the white facade.",
+        "colorPalette": [
+          "#0F0E0E",
+          "#2D291F",
+          "#36392E",
+          "#454B3C",
+          "#1B1B18"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          790,
+          280,
+          950,
+          480
+        ],
+        "desc": "Right-side window with dark shutters and warm interior light.",
+        "colorPalette": [
+          "#131210",
+          "#1F1C16",
+          "#443925",
+          "#6D5D3A",
+          "#9A8C62"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          700,
+          620,
+          1000
+        ],
+        "desc": "Stone staircase with metal handrails leading up to the porch.",
+        "colorPalette": [
+          "#121212",
+          "#303026",
+          "#4F4C37",
+          "#787961",
+          "#CCCEC5"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          700,
+          420,
+          990,
+          950
+        ],
+        "desc": "Large white sign board listing town hall departments, with a dark silhouetted figure at its base.",
+        "colorPalette": [
+          "#0E0E0D",
+          "#1E1B15",
+          "#423B23",
+          "#645B39",
+          "#938659"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          830,
+          100,
+          1000
+        ],
+        "desc": "Partial dark car roof at the lower-left edge.",
+        "colorPalette": [
+          "#0D0D0D"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          370,
+          220,
+          540,
+          290
+        ],
+        "desc": "Text on the porch entablature.",
+        "text": "TOWN HALL",
+        "colorPalette": [
+          "#131312",
+          "#2A2B22",
+          "#474939",
+          "#6A715E",
+          "#A2A99D"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          720,
+          460,
+          930,
+          580
+        ],
+        "desc": "Large sign lettering.",
+        "text": "WIDOW'S BAY TOWN HALL",
+        "colorPalette": [
+          "#121211",
+          "#2A271D",
+          "#494431",
+          "#726B50"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          730,
+          580,
+          930,
+          700
+        ],
+        "desc": "Left column of sign text.",
+        "text": "TOWN BOARD MEMBERS / TOWN CLERK / TAX ASSESSOR / TOWN RECORDS",
+        "colorPalette": [
+          "#0F0E0D",
+          "#1C1B12",
+          "#3C381F",
+          "#595733",
+          "#7A7951"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          840,
+          580,
+          940,
+          700
+        ],
+        "desc": "Right column of sign text.",
+        "text": "CHIEF BUILDING INSPECTOR / VITAL STATISTICS / BOARD OF HEALTH / BOARD OF MEMBERS",
+        "colorPalette": [
+          "#0E0D0D",
+          "#2E2313",
+          "#4C3A1B",
+          "#77612F",
+          "#9D9763"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          470,
+          509,
+          700,
+          554
+        ],
+        "entityId": "char-tom-loftis",
+        "required": true,
+        "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
+        "mustMention": [
+          "short-haired man with dark hair",
+          "brown blazer over a dark sweater and white collared shirt",
+          "standing upright facing forward with arms at his sides",
+          "framed inside the warmly lit open double doorway at the top of the entrance steps"
+        ],
+        "colorPalette": [
+          "#0F0E0E",
+          "#1C1814",
+          "#312719",
+          "#483C29",
+          "#896D4A"
+        ],
+        "visualDescriptor": "short-haired man with dark hair",
+        "identityName": "Tom Loftis (Matthew Rhys)"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          458,
+          720,
+          576,
+          942
+        ],
+        "entityId": "text-town-hall-header",
+        "required": true,
+        "text": "WIDOW'S BAY TOWN HALL",
+        "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
+        "mustMention": [
+          "painted white wooden signboard mounted between two vertical wooden posts",
+          "dark uppercase serif lettering in two stacked lines",
+          "positioned on the right lawn in front of the clapboard building"
+        ],
+        "colorPalette": [
+          "#141212",
+          "#3F3B2A",
+          "#554E36",
+          "#726B4B",
+          "#2B2820"
+        ],
+        "visualDescriptor": "painted white wooden post-mounted sign"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          735,
+          608,
+          822
+        ],
+        "entityId": "text-slat-township-mayor",
+        "required": false,
+        "text": "TOWNSHIP MAYOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#1D1C19",
+          "#323126",
+          "#423E2C",
+          "#27261F",
+          "#534D33"
+        ],
+        "visualDescriptor": "top-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          568,
+          838,
+          598,
+          930
+        ],
+        "entityId": "text-slat-fishing-hunting",
+        "required": false,
+        "text": "FISHING & HUNTING LICENSES",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#161614",
+          "#47432E",
+          "#29241C",
+          "#564F35",
+          "#393224"
+        ],
+        "visualDescriptor": "top-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          615,
+          736,
+          643,
+          823
+        ],
+        "entityId": "text-slat-town-clerk",
+        "required": false,
+        "text": "TOWN CLERK",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#1F1D19",
+          "#504A32",
+          "#2A2920",
+          "#3D3928",
+          "#635C3E"
+        ],
+        "visualDescriptor": "second-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          603,
+          839,
+          633,
+          931
+        ],
+        "entityId": "text-slat-vital-statistics",
+        "required": false,
+        "text": "VITAL STATISTICS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#191815",
+          "#49442F",
+          "#373123",
+          "#25231C"
+        ],
+        "visualDescriptor": "second-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          649,
+          736,
+          677,
+          824
+        ],
+        "entityId": "text-slat-tax-assessor",
+        "required": false,
+        "text": "TAX ASSESSOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#222019",
+          "#585133",
+          "#312F21",
+          "#453F27",
+          "#675F3D"
+        ],
+        "visualDescriptor": "third-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          638,
+          840,
+          668,
+          932
+        ],
+        "entityId": "text-slat-board-of-health",
+        "required": false,
+        "text": "BOARD OF HEALTH",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#161613",
+          "#45412D",
+          "#23201B",
+          "#322E22"
+        ],
+        "visualDescriptor": "third-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          683,
+          737,
+          710,
+          825
+        ],
+        "entityId": "text-slat-town-records",
+        "required": false,
+        "text": "TOWN RECORDS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#181610",
+          "#6D6341",
+          "#5B5133",
+          "#433D26",
+          "#2F291B"
+        ],
+        "visualDescriptor": "bottom-left hanging white wooden directory slat"
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "groundTruthPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "man in a dark coat and reddish shirt"
+      ],
+      "costumes": [
+        "dark coat",
+        "reddish shirt"
+      ],
+      "locations": [
+        "white wooden town hall",
+        "stone staircase",
+        "town hall sign"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle medium-wide shot"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "short-haired man with dark hair"
+      ],
+      "costumes": [
+        "brown blazer"
+      ],
+      "locations": [
+        "white clapboard town hall exterior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign"
+    },
+    "semanticSidecarTagF1": 0.4333,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::man in a dark coat and reddish shirt::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "man in a dark coat and reddish shirt",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.09188130864985314
+      },
+      {
+        "pairId": "costumes::dark coat::brown blazer",
+        "field": "costumes",
+        "predicted": "dark coat",
+        "groundTruth": "brown blazer",
+        "equivalent": true,
+        "confidence": 0.7686783042809935
+      },
+      {
+        "pairId": "costumes::reddish shirt::brown blazer",
+        "field": "costumes",
+        "predicted": "reddish shirt",
+        "groundTruth": "brown blazer",
+        "equivalent": false,
+        "confidence": 0.06882056530534762
+      },
+      {
+        "pairId": "locations::white wooden town hall::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "white wooden town hall",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": true,
+        "confidence": 0.9643517158367327
+      },
+      {
+        "pairId": "locations::stone staircase::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "stone staircase",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.015485943896015972
+      },
+      {
+        "pairId": "locations::town hall sign::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "town hall sign",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.5046185732034129
+      },
+      {
+        "pairId": "composition::low-angle medium-wide shot::low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "field": "composition",
+        "predicted": "low-angle medium-wide shot",
+        "groundTruth": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "equivalent": false,
+        "confidence": 0.6645346338301221
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-23T05:21:29.759Z"
+}

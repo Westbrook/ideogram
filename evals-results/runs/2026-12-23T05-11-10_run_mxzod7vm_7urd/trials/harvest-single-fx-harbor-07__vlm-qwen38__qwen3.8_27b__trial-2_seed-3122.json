@@ -1,0 +1,883 @@
+{
+  "id": "run_mxzod7vm_7urd__harvest-single-grounding-v1__harvest-single-fx-harbor-07__vlm-qwen38__qwen3.8:27b__t2_s3122",
+  "runId": "run_mxzod7vm_7urd",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-07",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": false,
+  "coherencyConflictCount": 0,
+  "compactChars": 2558,
+  "estimatedTokens": 753,
+  "durationMs": 62186,
+  "llmDurationMs": 62133,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "6 box(es) · 0/9 GT matched",
+  "cacheHit": false,
+  "compositeScore": 10.83,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": false,
+      "reason": "outputKind=t2i-caption (2 validation error(s))."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 25,
+      "kind": "points",
+      "passed": false,
+      "reason": "Recall=0.00 (0/2 required boxes), meanIoU=0.00, extra boxes=6 (not penalized: GT labels a salient subset), spanning=0. 7 optional box(es) cost nothing when missed."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/2 required box(es) matched and measured; mean ΔE=n/a. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "ocr-accuracy",
+      "label": "Verbatim OCR accuracy",
+      "earned": 0,
+      "max": 15,
+      "kind": "points",
+      "passed": false,
+      "reason": "Mean normalized Levenshtein accuracy=0.0% across 8 text box(es)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 6.67,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.33 (exact=0.20; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 0.79,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "1/19 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/2 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.\",\"style_description\":{\"photo\":\"cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade\",\"color_palette\":[\"#0D0D0D\",\"#161614\",\"#24231C\",\"#353427\",\"#434331\",\"#52513A\",\"#6F7056\",\"#605F46\",\"#919583\",\"#A9AB9D\",\"#85846B\",\"#FAF9F6\",\"#A69F6B\",\"#DCD8C7\",\"#5A4354\"]},\"compositional_deconstruction\":{\"background\":\"The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch and a large sign to the right. The foreground includes a set of stone steps leading up to the porch and a dark car in the bottom left corner. Light sources include a hanging lamp on the porch, wall-mounted spotlights on the building, and a light on the sign.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[450,460,710,710],\"desc\":\"A man with short dark hair and a beard, wearing a dark suit jacket over a maroon shirt, standing in the open doorway with a neutral expression, looking directly at the camera.\",\"color_palette\":[\"#131312\",\"#2C291D\",\"#3E3E2F\",\"#52553F\",\"#6E735A\"]},{\"type\":\"text\",\"bbox\":[480,700,920,560],\"text\":\"WIDOW'S BAY TOWN HALL\",\"desc\":\"Large white text on a wooden sign, positioned to the right of the building entrance.\",\"color_palette\":[\"#11110F\",\"#27251C\",\"#40402C\",\"#5F5F40\",\"#888B6A\"]},{\"type\":\"text\",\"bbox\":[220,370,530,250],\"text\":\"1870 TOWN HALL\",\"desc\":\"Faded text on the building's facade above the porch, partially obscured by shadows.\",\"color_palette\":[\"#131413\",\"#292A23\",\"#61644B\",\"#494B37\"]},{\"type\":\"obj\",\"bbox\":[170,600,620,990],\"desc\":\"A set of stone steps with metal handrails leading up to the porch, illuminated by the porch light.\",\"color_palette\":[\"#141413\",\"#313127\",\"#4C4B37\",\"#6F7157\",\"#AAB0A3\"]},{\"type\":\"obj\",\"bbox\":[510,330,540,380],\"desc\":\"A hanging lamp with a white shade, casting a warm glow on the man and the doorway.\",\"color_palette\":[\"#0D0C0D\",\"#1D1F1E\",\"#2C2E26\",\"#373B31\",\"#4A4933\"]},{\"type\":\"obj\",\"bbox\":[0,830,100,990],\"desc\":\"The front corner of a dark car, visible in the bottom left corner of the frame.\",\"color_palette\":[\"#0D0D0D\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-07",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": false,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 5,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": 0,
+    "sidecarTagF1": 0.2,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 115,
+    "bboxExhaustive": false,
+    "boxMatches": [],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v1",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "short-haired man with dark hair",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "brown blazer over a dark sweater and white collared shirt",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.3437519231552034,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "standing upright facing forward with arms at his sides",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6265150089762718,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "framed inside the warmly lit open double doorway at the top of the entrance steps",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.1885421823367939,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "painted white wooden signboard mounted between two vertical wooden posts",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.18295405397272538,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "dark uppercase serif lettering in two stacked lines",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.050997249708046484,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "positioned on the right lawn in front of the clapboard building",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.15693551471122663,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:0",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:3:0",
+        "scope": "box",
+        "gtIndex": 3,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:4:0",
+        "scope": "box",
+        "gtIndex": 4,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:5:0",
+        "scope": "box",
+        "gtIndex": 5,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:6:0",
+        "scope": "box",
+        "gtIndex": 6,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:7:0",
+        "scope": "box",
+        "gtIndex": 7,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:8:0",
+        "scope": "box",
+        "gtIndex": 8,
+        "attribute": "chain-hung notched white wooden slat with dark uppercase lettering",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03677658101365707,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "low-angle wide exterior night shot looking up concrete steps toward a columned clapboard building",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.41762109408710774,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "cool exterior floodlights and porch pendant lantern contrasting with warm interior light from the open doorway",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.09823616871498607,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "stone entrance staircase with dark metal handrails leading up to a portico with square columns",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04201268284536186,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "post-mounted wooden municipal directory sign with hanging department slats on the grassy right foreground",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.058389251320224315,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "dark night sky and shadowed trees framing the illuminated white clapboard facade",
+        "text": "A man in a dark suit stands in the doorway of a white clapboard building at night, illuminated by a single hanging lamp and flanked by a large sign. The scene is set in a dark, atmospheric environment with a cinematic, film-noir quality, shot from a low angle with a wide lens that captures the full facade and the surrounding darkness. The lighting is low-key and moody, with warm artificial light sources contrasting against the deep black of the night.; cinematic film still with high contrast, deep shadows, and a desaturated, moody color grade; The background is almost entirely black, suggesting a dense night setting. The midground features the white clapboard building with a central porch a…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.12265033176247284,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.0263,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predicted": "",
+        "groundTruth": "short-haired man with dark hair",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predicted": "",
+        "groundTruth": "painted white wooden post-mounted sign",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "loadDurationMs": 53,
+    "inferenceDurationMs": 62133,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          450,
+          460,
+          710,
+          710
+        ],
+        "desc": "A man with short dark hair and a beard, wearing a dark suit jacket over a maroon shirt, standing in the open doorway with a neutral expression, looking directly at the camera.",
+        "colorPalette": [
+          "#131312",
+          "#2C291D",
+          "#3E3E2F",
+          "#52553F",
+          "#6E735A"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          480,
+          700,
+          920,
+          560
+        ],
+        "desc": "Large white text on a wooden sign, positioned to the right of the building entrance.",
+        "text": "WIDOW'S BAY TOWN HALL",
+        "colorPalette": [
+          "#11110F",
+          "#27251C",
+          "#40402C",
+          "#5F5F40",
+          "#888B6A"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          220,
+          370,
+          530,
+          250
+        ],
+        "desc": "Faded text on the building's facade above the porch, partially obscured by shadows.",
+        "text": "1870 TOWN HALL",
+        "colorPalette": [
+          "#131413",
+          "#292A23",
+          "#61644B",
+          "#494B37"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          170,
+          600,
+          620,
+          990
+        ],
+        "desc": "A set of stone steps with metal handrails leading up to the porch, illuminated by the porch light.",
+        "colorPalette": [
+          "#141413",
+          "#313127",
+          "#4C4B37",
+          "#6F7157",
+          "#AAB0A3"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          510,
+          330,
+          540,
+          380
+        ],
+        "desc": "A hanging lamp with a white shade, casting a warm glow on the man and the doorway.",
+        "colorPalette": [
+          "#0D0C0D",
+          "#1D1F1E",
+          "#2C2E26",
+          "#373B31",
+          "#4A4933"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          830,
+          100,
+          990
+        ],
+        "desc": "The front corner of a dark car, visible in the bottom left corner of the frame.",
+        "colorPalette": [
+          "#0D0D0D"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          470,
+          509,
+          700,
+          554
+        ],
+        "entityId": "char-tom-loftis",
+        "required": true,
+        "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
+        "mustMention": [
+          "short-haired man with dark hair",
+          "brown blazer over a dark sweater and white collared shirt",
+          "standing upright facing forward with arms at his sides",
+          "framed inside the warmly lit open double doorway at the top of the entrance steps"
+        ],
+        "colorPalette": [
+          "#0F0E0E",
+          "#1C1814",
+          "#312719",
+          "#483C29",
+          "#896D4A"
+        ],
+        "visualDescriptor": "short-haired man with dark hair",
+        "identityName": "Tom Loftis (Matthew Rhys)"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          458,
+          720,
+          576,
+          942
+        ],
+        "entityId": "text-town-hall-header",
+        "required": true,
+        "text": "WIDOW'S BAY TOWN HALL",
+        "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
+        "mustMention": [
+          "painted white wooden signboard mounted between two vertical wooden posts",
+          "dark uppercase serif lettering in two stacked lines",
+          "positioned on the right lawn in front of the clapboard building"
+        ],
+        "colorPalette": [
+          "#141212",
+          "#3F3B2A",
+          "#554E36",
+          "#726B4B",
+          "#2B2820"
+        ],
+        "visualDescriptor": "painted white wooden post-mounted sign"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          735,
+          608,
+          822
+        ],
+        "entityId": "text-slat-township-mayor",
+        "required": false,
+        "text": "TOWNSHIP MAYOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#1D1C19",
+          "#323126",
+          "#423E2C",
+          "#27261F",
+          "#534D33"
+        ],
+        "visualDescriptor": "top-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          568,
+          838,
+          598,
+          930
+        ],
+        "entityId": "text-slat-fishing-hunting",
+        "required": false,
+        "text": "FISHING & HUNTING LICENSES",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#161614",
+          "#47432E",
+          "#29241C",
+          "#564F35",
+          "#393224"
+        ],
+        "visualDescriptor": "top-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          615,
+          736,
+          643,
+          823
+        ],
+        "entityId": "text-slat-town-clerk",
+        "required": false,
+        "text": "TOWN CLERK",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#1F1D19",
+          "#504A32",
+          "#2A2920",
+          "#3D3928",
+          "#635C3E"
+        ],
+        "visualDescriptor": "second-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          603,
+          839,
+          633,
+          931
+        ],
+        "entityId": "text-slat-vital-statistics",
+        "required": false,
+        "text": "VITAL STATISTICS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#191815",
+          "#49442F",
+          "#373123",
+          "#25231C"
+        ],
+        "visualDescriptor": "second-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          649,
+          736,
+          677,
+          824
+        ],
+        "entityId": "text-slat-tax-assessor",
+        "required": false,
+        "text": "TAX ASSESSOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#222019",
+          "#585133",
+          "#312F21",
+          "#453F27",
+          "#675F3D"
+        ],
+        "visualDescriptor": "third-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          638,
+          840,
+          668,
+          932
+        ],
+        "entityId": "text-slat-board-of-health",
+        "required": false,
+        "text": "BOARD OF HEALTH",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#161613",
+          "#45412D",
+          "#23201B",
+          "#322E22"
+        ],
+        "visualDescriptor": "third-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          683,
+          737,
+          710,
+          825
+        ],
+        "entityId": "text-slat-town-records",
+        "required": false,
+        "text": "TOWN RECORDS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
+        "mustMention": [
+          "chain-hung notched white wooden slat with dark uppercase lettering"
+        ],
+        "colorPalette": [
+          "#181610",
+          "#6D6341",
+          "#5B5133",
+          "#433D26",
+          "#2F291B"
+        ],
+        "visualDescriptor": "bottom-left hanging white wooden directory slat"
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "groundTruthPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "man with short dark hair and beard in a dark suit and maroon shirt"
+      ],
+      "costumes": [
+        "dark suit jacket",
+        "maroon shirt"
+      ],
+      "locations": [
+        "widow's bay town hall",
+        "stone steps",
+        "porch"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low angle wide shot, centered subject"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "short-haired man with dark hair"
+      ],
+      "costumes": [
+        "brown blazer"
+      ],
+      "locations": [
+        "white clapboard town hall exterior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign"
+    },
+    "semanticSidecarTagF1": 0.3333,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::man with short dark hair and beard in a dark suit and maroon shirt::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "man with short dark hair and beard in a dark suit and maroon shirt",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.4585271642489061
+      },
+      {
+        "pairId": "costumes::dark suit jacket::brown blazer",
+        "field": "costumes",
+        "predicted": "dark suit jacket",
+        "groundTruth": "brown blazer",
+        "equivalent": true,
+        "confidence": 0.891497486942518
+      },
+      {
+        "pairId": "costumes::maroon shirt::brown blazer",
+        "field": "costumes",
+        "predicted": "maroon shirt",
+        "groundTruth": "brown blazer",
+        "equivalent": false,
+        "confidence": 0.15939537882519952
+      },
+      {
+        "pairId": "locations::widow's bay town hall::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "widow's bay town hall",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.6808036590284466
+      },
+      {
+        "pairId": "locations::stone steps::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "stone steps",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.017506690964034836
+      },
+      {
+        "pairId": "locations::porch::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "porch",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.1158602914044548
+      },
+      {
+        "pairId": "composition::low angle wide shot, centered subject::low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "field": "composition",
+        "predicted": "low angle wide shot, centered subject",
+        "groundTruth": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "equivalent": false,
+        "confidence": 0.3354653661698779
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-23T05:41:40.278Z"
+}

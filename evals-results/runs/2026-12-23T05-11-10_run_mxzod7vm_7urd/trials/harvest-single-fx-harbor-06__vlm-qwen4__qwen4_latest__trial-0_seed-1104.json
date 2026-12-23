@@ -1,0 +1,863 @@
+{
+  "id": "run_mxzod7vm_7urd__harvest-single-grounding-v1__harvest-single-fx-harbor-06__vlm-qwen4__qwen4:latest__t0_s1104",
+  "runId": "run_mxzod7vm_7urd",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-06",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 3082,
+  "estimatedTokens": 907,
+  "durationMs": 37558,
+  "llmDurationMs": 37551,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "8 box(es) · 0/3 GT matched",
+  "cacheHit": false,
+  "compositeScore": 20.7,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 0,
+      "max": 25,
+      "kind": "points",
+      "passed": false,
+      "reason": "Recall=0.00 (0/3 required boxes), meanIoU=0.00, extra boxes=8 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/3 required box(es) matched and measured; mean ΔE=n/a. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 13.33,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.67 (exact=0.27; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 2.37,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "2/19 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 0,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "0/3 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.\",\"style_description\":{\"photo\":\"cinematic film still with warm color grading, high contrast, and soft grain\",\"color_palette\":[\"#0A0803\",\"#1C1207\",\"#291B0C\",\"#382614\",\"#493320\",\"#60442B\",\"#765539\",\"#8D6544\",\"#AC7848\",\"#FDEEF8\",\"#C38B48\",\"#D49E5F\",\"#9C8171\",\"#F0D2C8\",\"#E8BD91\",\"#C4977A\"]},\"compositional_deconstruction\":{\"background\":\"The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. The midground is dominated by a large wooden table where the interaction takes place. The foreground is dark and out of focus, framing the scene. Visible light sources include a chandelier with candle bulbs, a wall sconce, and a bright, focused light on the table surface.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[458,163,621,728],\"desc\":\"An older man with grey hair and a beard, wearing a plaid button-down shirt, stands behind the table looking towards the man on the right.\",\"color_palette\":[\"#1E150A\",\"#352516\",\"#544132\",\"#825E3F\",\"#C58F50\"]},{\"type\":\"obj\",\"bbox\":[686,44,881,995],\"desc\":\"A middle-aged man with short dark hair and a beard, wearing a dark t-shirt, stands in profile on the right, facing the other two people.\",\"color_palette\":[\"#0D0A03\",\"#3D2816\",\"#684A35\",\"#F8E3E5\",\"#BB8E71\"]},{\"type\":\"obj\",\"bbox\":[89,461,290,995],\"desc\":\"A woman with dark hair pulled back, wearing a dark long-sleeved top, sits at the table on the left, looking up at the standing men.\",\"color_palette\":[\"#0D0A04\",\"#211609\",\"#372614\",\"#65462F\",\"#9B6C50\"]},{\"type\":\"obj\",\"bbox\":[246,0,426,237],\"desc\":\"A dark metal chandelier with multiple candle-style light bulbs hangs from the ceiling in the upper left.\",\"color_palette\":[\"#0C0802\",\"#251607\",\"#39220B\"]},{\"type\":\"obj\",\"bbox\":[303,339,348,432],\"desc\":\"A wall sconce with a small, illuminated lampshade is mounted on the log wall in the background.\",\"color_palette\":[\"#261708\",\"#522C0C\",\"#3C2109\",\"#63360F\",\"#D59E50\"]},{\"type\":\"obj\",\"bbox\":[268,702,307,781],\"desc\":\"A red mug sits on the wooden table near the woman's left arm.\",\"color_palette\":[\"#131007\",\"#342615\",\"#271B0D\",\"#463727\",\"#584736\"]},{\"type\":\"obj\",\"bbox\":[452,732,646,783],\"desc\":\"Several sheets of white paper or a document lie flat on the table, brightly illuminated by a focused light source.\",\"color_palette\":[\"#1C1007\",\"#543F2E\",\"#3B2919\",\"#6B5443\",\"#C19463\"]},{\"type\":\"obj\",\"bbox\":[252,708,690,995],\"desc\":\"A large, sturdy wooden table with a natural finish occupies the lower center of the frame, holding papers and a mug.\",\"color_palette\":[\"#110C04\",\"#3E2A14\",\"#75532F\",\"#BA874B\",\"#F5DED7\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-06",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0,
+    "bboxRecall": 0,
+    "bboxF1": 0,
+    "meanMatchedIoU": 0,
+    "hallucinatedElementCount": 2,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0.2667,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 1104,
+    "promptVersion": "p2-v1",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      },
+      {
+        "gtIndex": 2,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "straight dark hair",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06823094509080678,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "dark long-sleeve sweater and plaid skirt",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0837472463955294,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "seated in profile at the left end of the wooden table",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5046185732034129,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "holding a pen near a dark red mug and open ledger",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.05351291785940304,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "attribute": "attentive serious gaze across the table toward the standing short-haired man",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.11872939918771942,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "older man with a full grey beard",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06423304604322017,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "blue, white, and red plaid flannel shirt with rolled cuffs",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06313147690248719,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "white bandage wrapped around his left hand",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0452889776623008,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:3",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "standing behind the center of the wooden table",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:1:4",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "wary sideways gaze toward the short-haired man on the right",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.08304114636484339,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:0",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "short wavy dark hair and light stubble",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06706572750513862,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:1",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "dark short-sleeve t-shirt and dark jeans",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.07434310606874565,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:2",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "standing in left-facing profile beside the right end of the wooden table",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.09905751459920678,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:3",
+        "scope": "box",
+        "gtIndex": 2,
+        "attribute": "serious downward gaze across the table toward the seated woman",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.12668213620344002,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "eye-level medium-wide three-person tableau gathered around a wooden table",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7998906991830943,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "warm low-key tungsten interior lighting with a bright overhead light pool illuminating papers on the table",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.47231611387882083,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "wrought-iron electric candle chandelier hanging from the upper-left ceiling",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.30335614031864166,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "horizontal wood-planked cabin walls with a small shaded lamp on the left and lit glass display cases on the right",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.3479315396890235,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "dark shadowed foreground vignette framing the left and right edges",
+        "text": "Three people are gathered around a wooden table in a dimly lit, rustic log cabin. A woman sits on the left while two men stand on the right, engaged in a serious discussion over documents illuminated by a focused light source. The camera captures the scene in a medium-wide shot at eye level with a standard lens feel and moderate depth of field. The lighting is warm and low-key, primarily coming from a chandelier and a practical light on the table, creating deep shadows and a moody atmosphere.; cinematic film still with warm color grading, high contrast, and soft grain; The background consists of horizontal log walls of a cabin, a window with curtains on the right, and a wall-mounted lamp. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10240429011492894,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.0789,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predicted": "",
+        "groundTruth": "dark-haired woman",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predicted": "",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      },
+      {
+        "unitId": "identity:2",
+        "gtIndex": 2,
+        "predicted": "",
+        "groundTruth": "short-haired man with dark hair",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "loadDurationMs": 7,
+    "inferenceDurationMs": 37551,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          458,
+          163,
+          621,
+          728
+        ],
+        "desc": "An older man with grey hair and a beard, wearing a plaid button-down shirt, stands behind the table looking towards the man on the right.",
+        "colorPalette": [
+          "#1E150A",
+          "#352516",
+          "#544132",
+          "#825E3F",
+          "#C58F50"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          686,
+          44,
+          881,
+          995
+        ],
+        "desc": "A middle-aged man with short dark hair and a beard, wearing a dark t-shirt, stands in profile on the right, facing the other two people.",
+        "colorPalette": [
+          "#0D0A03",
+          "#3D2816",
+          "#684A35",
+          "#F8E3E5",
+          "#BB8E71"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          89,
+          461,
+          290,
+          995
+        ],
+        "desc": "A woman with dark hair pulled back, wearing a dark long-sleeved top, sits at the table on the left, looking up at the standing men.",
+        "colorPalette": [
+          "#0D0A04",
+          "#211609",
+          "#372614",
+          "#65462F",
+          "#9B6C50"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          246,
+          0,
+          426,
+          237
+        ],
+        "desc": "A dark metal chandelier with multiple candle-style light bulbs hangs from the ceiling in the upper left.",
+        "colorPalette": [
+          "#0C0802",
+          "#251607",
+          "#39220B"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          303,
+          339,
+          348,
+          432
+        ],
+        "desc": "A wall sconce with a small, illuminated lampshade is mounted on the log wall in the background.",
+        "colorPalette": [
+          "#261708",
+          "#522C0C",
+          "#3C2109",
+          "#63360F",
+          "#D59E50"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          268,
+          702,
+          307,
+          781
+        ],
+        "desc": "A red mug sits on the wooden table near the woman's left arm.",
+        "colorPalette": [
+          "#131007",
+          "#342615",
+          "#271B0D",
+          "#463727",
+          "#584736"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          452,
+          732,
+          646,
+          783
+        ],
+        "desc": "Several sheets of white paper or a document lie flat on the table, brightly illuminated by a focused light source.",
+        "colorPalette": [
+          "#1C1007",
+          "#543F2E",
+          "#3B2919",
+          "#6B5443",
+          "#C19463"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          252,
+          708,
+          690,
+          995
+        ],
+        "desc": "A large, sturdy wooden table with a natural finish occupies the lower center of the frame, holding papers and a mug.",
+        "colorPalette": [
+          "#110C04",
+          "#3E2A14",
+          "#75532F",
+          "#BA874B",
+          "#F5DED7"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          462,
+          87,
+          1000,
+          321
+        ],
+        "entityId": "char-patricia-moyer",
+        "required": true,
+        "desc": "Woman with straight dark hair in a dark long-sleeve sweater and brown-and-tan plaid skirt, seated in right-facing profile at the left end of a wooden table holding a pen beside a dark red mug and open ledger while looking across the table toward the standing short-haired man.",
+        "mustMention": [
+          "straight dark hair",
+          "dark long-sleeve sweater and plaid skirt",
+          "seated in profile at the left end of the wooden table",
+          "holding a pen near a dark red mug and open ledger",
+          "attentive serious gaze across the table toward the standing short-haired man"
+        ],
+        "colorPalette": [
+          "#070802",
+          "#281909",
+          "#573821",
+          "#966B50",
+          "#EDD5D2"
+        ],
+        "visualDescriptor": "dark-haired woman",
+        "identityName": "Patricia Moyer (Kate O'Flynn)"
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          165,
+          428,
+          740,
+          622
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with a full grey beard in a blue, white, and red plaid flannel shirt with rolled cuffs and a white bandage wrapped around his left hand, standing centered behind the wooden table with narrowed wary eyes directed sideways toward the short-haired man on the right.",
+        "mustMention": [
+          "older man with a full grey beard",
+          "blue, white, and red plaid flannel shirt with rolled cuffs",
+          "white bandage wrapped around his left hand",
+          "standing behind the center of the wooden table",
+          "wary sideways gaze toward the short-haired man on the right"
+        ],
+        "colorPalette": [
+          "#1C160D",
+          "#352B22",
+          "#5B4637",
+          "#916C56",
+          "#D3B8AC"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          43,
+          684,
+          1000,
+          880
+        ],
+        "entityId": "char-tom-loftis",
+        "required": true,
+        "desc": "Short-haired man with dark wavy hair and light stubble in a fitted dark t-shirt, dark jeans, wristwatch, and forearm bandage, standing in left-facing profile on the right beside the corner of the wooden table and looking downward across the table toward the seated woman.",
+        "mustMention": [
+          "short wavy dark hair and light stubble",
+          "dark short-sleeve t-shirt and dark jeans",
+          "standing in left-facing profile beside the right end of the wooden table",
+          "serious downward gaze across the table toward the seated woman"
+        ],
+        "colorPalette": [
+          "#0C0A03",
+          "#211509",
+          "#3D2B19",
+          "#6E5036",
+          "#BA8751"
+        ],
+        "visualDescriptor": "short-haired man with dark hair",
+        "identityName": "Tom Loftis (Matthew Rhys)"
+      }
+    ],
+    "stage0Palette": [
+      "#0A0803",
+      "#1C1207",
+      "#291B0C",
+      "#382614",
+      "#493320",
+      "#60442B",
+      "#765539",
+      "#8D6544",
+      "#AC7848",
+      "#FDEEF8",
+      "#C38B48",
+      "#D49E5F",
+      "#9C8171",
+      "#F0D2C8",
+      "#E8BD91",
+      "#C4977A"
+    ],
+    "predictedPalette": [
+      "#0A0803",
+      "#1C1207",
+      "#291B0C",
+      "#382614",
+      "#493320",
+      "#60442B",
+      "#765539",
+      "#8D6544",
+      "#AC7848",
+      "#FDEEF8",
+      "#C38B48",
+      "#D49E5F",
+      "#9C8171",
+      "#F0D2C8",
+      "#E8BD91",
+      "#C4977A"
+    ],
+    "groundTruthPalette": [
+      "#0A0803",
+      "#1C1207",
+      "#291B0C",
+      "#382614",
+      "#493320",
+      "#60442B",
+      "#765539",
+      "#8D6544",
+      "#AC7848",
+      "#FDEEF8",
+      "#C38B48",
+      "#D49E5F",
+      "#9C8171",
+      "#F0D2C8",
+      "#E8BD91",
+      "#C4977A"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "older man with grey hair",
+        "middle-aged man with dark hair",
+        "woman with dark hair"
+      ],
+      "costumes": [
+        "plaid button-down shirt",
+        "dark t-shirt",
+        "dark long-sleeved top"
+      ],
+      "locations": [
+        "rustic log cabin interior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "medium-wide shot, eye-level, triangular grouping"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard",
+        "dark-haired woman",
+        "short-haired man with dark hair"
+      ],
+      "costumes": [
+        "blue, white, and red plaid flannel shirt",
+        "plaid skirt",
+        "dark t-shirt"
+      ],
+      "locations": [
+        "wooden cabin interior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "wide three-person tableau around wooden table"
+    },
+    "semanticSidecarTagF1": 0.6667,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::older man with grey hair::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "older man with grey hair",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": true,
+        "confidence": 0.9155412026068427
+      },
+      {
+        "pairId": "characters::older man with grey hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "older man with grey hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.018654292486058262
+      },
+      {
+        "pairId": "characters::older man with grey hair::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "older man with grey hair",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.19426041233355298
+      },
+      {
+        "pairId": "characters::middle-aged man with dark hair::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "middle-aged man with dark hair",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.38654219337986817
+      },
+      {
+        "pairId": "characters::middle-aged man with dark hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "middle-aged man with dark hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.029284414681946962
+      },
+      {
+        "pairId": "characters::middle-aged man with dark hair::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "middle-aged man with dark hair",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.6002353914612737
+      },
+      {
+        "pairId": "characters::woman with dark hair::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "woman with dark hair",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.01770640809980672
+      },
+      {
+        "pairId": "characters::woman with dark hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "woman with dark hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": true,
+        "confidence": 0.9750897809883781
+      },
+      {
+        "pairId": "characters::woman with dark hair::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "woman with dark hair",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.027011363742891818
+      },
+      {
+        "pairId": "costumes::plaid button-down shirt::blue, white, and red plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "plaid button-down shirt",
+        "groundTruth": "blue, white, and red plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.9183548312260755
+      },
+      {
+        "pairId": "costumes::plaid button-down shirt::plaid skirt",
+        "field": "costumes",
+        "predicted": "plaid button-down shirt",
+        "groundTruth": "plaid skirt",
+        "equivalent": false,
+        "confidence": 0.05122124310517613
+      },
+      {
+        "pairId": "costumes::dark long-sleeved top::blue, white, and red plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark long-sleeved top",
+        "groundTruth": "blue, white, and red plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.1383566090744389
+      },
+      {
+        "pairId": "costumes::dark long-sleeved top::plaid skirt",
+        "field": "costumes",
+        "predicted": "dark long-sleeved top",
+        "groundTruth": "plaid skirt",
+        "equivalent": false,
+        "confidence": 0.02750118057091872
+      },
+      {
+        "pairId": "locations::rustic log cabin interior::wooden cabin interior",
+        "field": "locations",
+        "predicted": "rustic log cabin interior",
+        "groundTruth": "wooden cabin interior",
+        "equivalent": true,
+        "confidence": 0.9275415920298963
+      },
+      {
+        "pairId": "composition::medium-wide shot, eye-level, triangular grouping::wide three-person tableau around wooden table",
+        "field": "composition",
+        "predicted": "medium-wide shot, eye-level, triangular grouping",
+        "groundTruth": "wide three-person tableau around wooden table",
+        "equivalent": false,
+        "confidence": 0.23462303275059349
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-23T05:47:10.316Z"
+}

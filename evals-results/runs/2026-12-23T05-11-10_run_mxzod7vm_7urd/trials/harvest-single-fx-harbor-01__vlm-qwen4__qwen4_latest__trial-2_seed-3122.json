@@ -1,0 +1,756 @@
+{
+  "id": "run_mxzod7vm_7urd__harvest-single-grounding-v1__harvest-single-fx-harbor-01__vlm-qwen4__qwen4:latest__t2_s3122",
+  "runId": "run_mxzod7vm_7urd",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-01",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1875,
+  "estimatedTokens": 552,
+  "durationMs": 21782,
+  "llmDurationMs": 21761,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "3 box(es) · 2/2 GT matched",
+  "cacheHit": false,
+  "compositeScore": 55.6,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 23.27,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (2/2 required boxes), meanIoU=0.77, extra boxes=1 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.83,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "2/2 required box(es) matched and measured; mean ΔE=0.003. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 6.5,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.33 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 6,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "3/15 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 5,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/2 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.\",\"style_description\":{\"photo\":\"cinematic film still with a desaturated, cool-toned color grade and soft grain\",\"color_palette\":[\"#0D0D0C\",\"#1A1915\",\"#2A2920\",\"#353326\",\"#3B4135\",\"#4F3A21\",\"#8A714B\",\"#5D4629\",\"#775F3B\",\"#6C5331\",\"#475246\",\"#9C8762\"]},\"compositional_deconstruction\":{\"background\":\"The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied by the man, and the midground contains the woman and another partially visible person.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,80,990,780],\"desc\":\"A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.\",\"color_palette\":[\"#13120F\",\"#232119\",\"#383425\",\"#634D2E\",\"#88704A\"]},{\"type\":\"obj\",\"bbox\":[180,490,980,750],\"desc\":\"A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.\",\"color_palette\":[\"#12110E\",\"#232119\",\"#443521\",\"#675131\",\"#846F49\"]},{\"type\":\"obj\",\"bbox\":[150,810,995,1000],\"desc\":\"A partially visible person on the far right, wearing a dark cap and jacket, is seen in profile, looking towards the left.\",\"color_palette\":[\"#11100E\",\"#1B1915\",\"#7C623F\",\"#4B3620\",\"#958561\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.6667,
+    "bboxRecall": 1,
+    "bboxF1": 0.8,
+    "meanMatchedIoU": 0.7695,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 1,
+        "gtIndex": 1,
+        "iou": 0.9082
+      },
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.6307
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v1",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0036,
+        "score": 0.9820032295539727
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": 1,
+        "deltaE": 0.0033,
+        "score": 0.9833176419686606
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "older man with a full grey beard",
+        "text": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.; middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest; standing with both hands outstretched; surprised or concerned; off-camera to the right; gesturing; in front of the woman",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.564303777488876,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "olive sherpa-lined utility vest over an orange and gray plaid flannel shirt",
+        "text": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.; middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest; standing with both hands outstretched; surprised or concerned; off-camera to the right; gesturing; in front of the woman",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.33959636670436405,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "both arms extended forward with open palms in a calming gesture",
+        "text": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.; middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest; standing with both hands outstretched; surprised or concerned; off-camera to the right; gesturing; in front of the woman",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6727210548220054,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "furrowed brow and slightly parted lips gazing to the right",
+        "text": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.; middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest; standing with both hands outstretched; surprised or concerned; off-camera to the right; gesturing; in front of the woman",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.11776626283014877,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "standing in the left foreground beside the dark-haired woman",
+        "text": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.; middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest; standing with both hands outstretched; surprised or concerned; off-camera to the right; gesturing; in front of the woman",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.3151950568869307,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "attribute": "straight shoulder-length dark brown hair",
+        "text": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.; woman with long, dark hair, wearing a dark jacket over a patterned shirt; standing; concerned; off-camera to the right; looking on; standing behind the man",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.21687012639376738,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "attribute": "dark navy top with blue and white embroidered daisies",
+        "text": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.; woman with long, dark hair, wearing a dark jacket over a patterned shirt; standing; concerned; off-camera to the right; looking on; standing behind the man",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.15450663483945684,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "attribute": "holding a wooden clipboard against her chest",
+        "text": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.; woman with long, dark hair, wearing a dark jacket over a patterned shirt; standing; concerned; off-camera to the right; looking on; standing behind the man",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04609453408009768,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:3",
+        "scope": "box",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "attribute": "tense attentive expression gazing toward the right",
+        "text": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.; woman with long, dark hair, wearing a dark jacket over a patterned shirt; standing; concerned; off-camera to the right; looking on; standing behind the man",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7586767970626954,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:1:4",
+        "scope": "box",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "attribute": "standing beside and slightly behind the bearded older man",
+        "text": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.; woman with long, dark hair, wearing a dark jacket over a patterned shirt; standing; concerned; off-camera to the right; looking on; standing behind the man",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7448895683358385,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "eye-level medium two-shot with shallow depth of field",
+        "text": "A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.; cinematic film still with a desaturated, cool-toned color grade and soft grain; The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied b…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8278348594555742,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "low-key warm directional key light from the upper right with deep shadow falloff",
+        "text": "A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.; cinematic film still with a desaturated, cool-toned color grade and soft grain; The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied b…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.057381755289171686,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "muted earthy amber and cool slate-grey color mood",
+        "text": "A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.; cinematic film still with a desaturated, cool-toned color grade and soft grain; The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied b…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.1297798939823162,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "out-of-focus dark foreground occlusion in the lower-right corner",
+        "text": "A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.; cinematic film still with a desaturated, cool-toned color grade and soft grain; The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied b…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.09421989233560074,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "weathered grey concrete walls and dark doorway recess in the background",
+        "text": "A middle-aged man with a grey beard and a woman with dark hair are in a dimly lit, narrow interior space, possibly a hallway or basement. The man in the foreground is gesturing with both hands outstretched, while the woman stands behind him looking on. The camera is at eye level in a medium shot with a shallow depth of field, and the scene is lit by a cool, directional light from the left, creating deep shadows.; cinematic film still with a desaturated, cool-toned color grade and soft grain; The background consists of a dimly lit, narrow interior with indistinct walls and a doorway. A faint light source is visible in the upper left, casting light into the space. The foreground is occupied b…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.1885421823367939,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.2,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "middle-aged man with reddish-brown hair, a grey beard, a plaid shirt, and a fleece-lined vest",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 0.8,
+        "status": "system1",
+        "confidence": 0.6686405967878948,
+        "agreed": 0
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predIndex": 1,
+        "predicted": "woman with long, dark hair, wearing a dark jacket over a patterned shirt",
+        "groundTruth": "dark-haired woman",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.825185779515122,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 0.5,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2
+    ],
+    "loadDurationMs": 21,
+    "inferenceDurationMs": 21761,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          160,
+          80,
+          990,
+          780
+        ],
+        "desc": "A middle-aged man with reddish-brown hair, a grey beard, and a weathered face, wearing a red and yellow plaid shirt under a dark, fleece-lined vest, is gesturing with both hands outstretched in front of him.",
+        "colorPalette": [
+          "#13120F",
+          "#232119",
+          "#383425",
+          "#634D2E",
+          "#88704A"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          180,
+          490,
+          980,
+          750
+        ],
+        "desc": "A woman with long, dark hair and a concerned expression stands behind the man, wearing a dark jacket over a patterned shirt, looking towards the right.",
+        "colorPalette": [
+          "#12110E",
+          "#232119",
+          "#443521",
+          "#675131",
+          "#846F49"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          810,
+          995,
+          1000
+        ],
+        "desc": "A partially visible person on the far right, wearing a dark cap and jacket, is seen in profile, looking towards the left.",
+        "colorPalette": [
+          "#11100E",
+          "#1B1915",
+          "#7C623F",
+          "#4B3620",
+          "#958561"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          83,
+          158,
+          1000,
+          980
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with wavy brown-grey hair and a full grey beard in a dark olive sherpa-lined utility vest over an orange and gray plaid flannel shirt with a black wristwatch and bandaged left palm, standing in the left foreground with furrowed brows and parted lips while extending both arms forward with open palms toward the right beside the dark-haired woman.",
+        "mustMention": [
+          "older man with a full grey beard",
+          "olive sherpa-lined utility vest over an orange and gray plaid flannel shirt",
+          "both arms extended forward with open palms in a calming gesture",
+          "furrowed brow and slightly parted lips gazing to the right",
+          "standing in the left foreground beside the dark-haired woman"
+        ],
+        "colorPalette": [
+          "#12110E",
+          "#222019",
+          "#383426",
+          "#614D30",
+          "#89714B"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          188,
+          496,
+          995,
+          762
+        ],
+        "entityId": "char-patricia-moyer",
+        "required": true,
+        "desc": "Woman with straight shoulder-length dark brown hair in a dark navy top with blue and white embroidered daisies at the collar, standing in the center midground beside and slightly behind the bearded older man, holding a wooden clipboard against her chest while gazing intently to the right.",
+        "mustMention": [
+          "straight shoulder-length dark brown hair",
+          "dark navy top with blue and white embroidered daisies",
+          "holding a wooden clipboard against her chest",
+          "tense attentive expression gazing toward the right",
+          "standing beside and slightly behind the bearded older man"
+        ],
+        "colorPalette": [
+          "#12110E",
+          "#232019",
+          "#413421",
+          "#675030",
+          "#85704A"
+        ],
+        "visualDescriptor": "dark-haired woman",
+        "identityName": "Patricia Moyer (Kate O'Flynn)"
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0C",
+      "#1A1915",
+      "#2A2920",
+      "#353326",
+      "#3B4135",
+      "#4F3A21",
+      "#8A714B",
+      "#5D4629",
+      "#775F3B",
+      "#6C5331",
+      "#475246",
+      "#9C8762"
+    ],
+    "predictedPalette": [
+      "#0D0D0C",
+      "#1A1915",
+      "#2A2920",
+      "#353326",
+      "#3B4135",
+      "#4F3A21",
+      "#8A714B",
+      "#5D4629",
+      "#775F3B",
+      "#6C5331",
+      "#475246",
+      "#9C8762"
+    ],
+    "groundTruthPalette": [
+      "#0D0D0C",
+      "#1A1915",
+      "#2A2920",
+      "#353326",
+      "#3B4135",
+      "#4F3A21",
+      "#8A714B",
+      "#5D4629",
+      "#775F3B",
+      "#6C5331",
+      "#475246",
+      "#9C8762"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "middle-aged man with reddish-brown hair and a grey beard",
+        "woman with long, dark hair",
+        "person in a dark cap"
+      ],
+      "costumes": [
+        "red and yellow plaid shirt",
+        "dark fleece-lined vest",
+        "dark jacket",
+        "patterned shirt",
+        "dark cap"
+      ],
+      "locations": [
+        "dimly lit interior hallway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium shot, eye-level"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard",
+        "dark-haired woman"
+      ],
+      "costumes": [
+        "sherpa-lined utility vest",
+        "orange and gray plaid flannel shirt",
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "dim concrete room"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium two-shot left-center foreground subject"
+    },
+    "semanticSidecarTagF1": 0.325,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::middle-aged man with reddish-brown hair and a grey beard::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "middle-aged man with reddish-brown hair and a grey beard",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": true,
+        "confidence": 0.7378047607696733
+      },
+      {
+        "pairId": "characters::middle-aged man with reddish-brown hair and a grey beard::dark-haired woman",
+        "field": "characters",
+        "predicted": "middle-aged man with reddish-brown hair and a grey beard",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.018194901519149213
+      },
+      {
+        "pairId": "characters::woman with long, dark hair::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "woman with long, dark hair",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.018153693471847542
+      },
+      {
+        "pairId": "characters::woman with long, dark hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "woman with long, dark hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": true,
+        "confidence": 0.9065655017707449
+      },
+      {
+        "pairId": "characters::person in a dark cap::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "person in a dark cap",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.1695479558263946
+      },
+      {
+        "pairId": "characters::person in a dark cap::dark-haired woman",
+        "field": "characters",
+        "predicted": "person in a dark cap",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.17749532190190964
+      },
+      {
+        "pairId": "costumes::red and yellow plaid shirt::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "red and yellow plaid shirt",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.03793918441706252
+      },
+      {
+        "pairId": "costumes::red and yellow plaid shirt::orange and gray plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "red and yellow plaid shirt",
+        "groundTruth": "orange and gray plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.23795689987778595
+      },
+      {
+        "pairId": "costumes::red and yellow plaid shirt::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "red and yellow plaid shirt",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.036940544808178814
+      },
+      {
+        "pairId": "costumes::dark fleece-lined vest::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark fleece-lined vest",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": true,
+        "confidence": 0.7483844103298748
+      },
+      {
+        "pairId": "costumes::dark fleece-lined vest::orange and gray plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark fleece-lined vest",
+        "groundTruth": "orange and gray plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.03202764869938517
+      },
+      {
+        "pairId": "costumes::dark fleece-lined vest::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark fleece-lined vest",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.029415995683163602
+      },
+      {
+        "pairId": "costumes::dark jacket::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.23795689987778598
+      },
+      {
+        "pairId": "costumes::dark jacket::orange and gray plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "orange and gray plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.05304697472832994
+      },
+      {
+        "pairId": "costumes::dark jacket::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.03231526702069449
+      },
+      {
+        "pairId": "costumes::patterned shirt::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "patterned shirt",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.04257391093934686
+      },
+      {
+        "pairId": "costumes::patterned shirt::orange and gray plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "patterned shirt",
+        "groundTruth": "orange and gray plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.9688204297783053
+      },
+      {
+        "pairId": "costumes::patterned shirt::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "patterned shirt",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.5322859469928101
+      },
+      {
+        "pairId": "costumes::dark cap::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark cap",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.019607463186111614
+      },
+      {
+        "pairId": "costumes::dark cap::orange and gray plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark cap",
+        "groundTruth": "orange and gray plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.01831907726597283
+      },
+      {
+        "pairId": "costumes::dark cap::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark cap",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": false,
+        "confidence": 0.02117514175389663
+      },
+      {
+        "pairId": "locations::dimly lit interior hallway::dim concrete room",
+        "field": "locations",
+        "predicted": "dimly lit interior hallway",
+        "groundTruth": "dim concrete room",
+        "equivalent": false,
+        "confidence": 0.5414728357510938
+      },
+      {
+        "pairId": "composition::medium shot, eye-level::medium two-shot left-center foreground subject",
+        "field": "composition",
+        "predicted": "medium shot, eye-level",
+        "groundTruth": "medium two-shot left-center foreground subject",
+        "equivalent": false,
+        "confidence": 0.2030828733902863
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-23T05:42:51.270Z"
+}

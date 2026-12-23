@@ -1,7 +1,31 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T05:02:59.072Z",
+  "updatedAt": "2026-12-23T23:24:47.888Z",
   "runs": [
+    {
+      "runId": "run_my085bm4_e51z",
+      "dirName": "2026-12-23T14-24-54_run_my085bm4_e51z",
+      "startedAt": "2026-12-23T14:24:54.808Z",
+      "completedAt": "2026-12-23T14:30:09.064Z",
+      "status": "completed",
+      "suiteIds": [
+        "harvest-batch-cooccurrence-v1"
+      ],
+      "trialCount": 36,
+      "modelLabel": "multi-model-vision"
+    },
+    {
+      "runId": "run_mxzod7vm_7urd",
+      "dirName": "2026-12-23T05-11-10_run_mxzod7vm_7urd",
+      "startedAt": "2026-12-23T05:11:10.894Z",
+      "completedAt": "2026-12-23T05:52:42.484Z",
+      "status": "completed",
+      "suiteIds": [
+        "harvest-single-grounding-v1"
+      ],
+      "trialCount": 63,
+      "modelLabel": "multi-model-vision"
+    },
     {
       "runId": "run_mxzlrmve_hnxc",
       "dirName": "2026-12-23T03-58-24_run_mxzlrmve_hnxc",
@@ -27,5 +51,90 @@
       "modelLabel": "multi-model-vision"
     }
   ],
-  "baselines": {}
+  "baselines": {
+    "harvest-batch-cooccurrence-v1": {
+      "suiteId": "harvest-batch-cooccurrence-v1",
+      "pinnedAt": "2026-12-23T23:05:08.594Z",
+      "sourceRunId": "run_my085bm4_e51z",
+      "strategyPassPowK": {
+        "harvest-batch-size-2::compare-inkling2-mini": 1,
+        "harvest-batch-size-2::compare-qwen38": 1,
+        "harvest-batch-size-2::compare-qwen4": 1,
+        "harvest-batch-size-2::confirm-d1-omni": 1,
+        "harvest-batch-size-4::compare-inkling2-mini": 1,
+        "harvest-batch-size-4::compare-qwen38": 1,
+        "harvest-batch-size-4::compare-qwen4": 1,
+        "harvest-batch-size-4::confirm-d1-omni": 1,
+        "harvest-batch-size-6::compare-inkling2-mini": 1,
+        "harvest-batch-size-6::compare-qwen38": 1,
+        "harvest-batch-size-6::compare-qwen4": 1,
+        "harvest-batch-size-6::confirm-d1-omni": 1
+      },
+      "strategyComposite": {
+        "harvest-batch-size-2::compare-inkling2-mini": 71.67,
+        "harvest-batch-size-2::compare-qwen38": 100,
+        "harvest-batch-size-2::compare-qwen4": 90.55666666666667,
+        "harvest-batch-size-2::confirm-d1-omni": 90,
+        "harvest-batch-size-4::compare-inkling2-mini": 83,
+        "harvest-batch-size-4::compare-qwen38": 92.27,
+        "harvest-batch-size-4::compare-qwen4": 92.27,
+        "harvest-batch-size-4::confirm-d1-omni": 83.92,
+        "harvest-batch-size-6::compare-inkling2-mini": 86.61666666666667,
+        "harvest-batch-size-6::compare-qwen38": 83,
+        "harvest-batch-size-6::compare-qwen4": 86.64333333333333,
+        "harvest-batch-size-6::confirm-d1-omni": 83.06
+      }
+    },
+    "harvest-single-grounding-v1": {
+      "suiteId": "harvest-single-grounding-v1",
+      "pinnedAt": "2026-12-23T23:24:47.882Z",
+      "sourceRunId": "run_mxzod7vm_7urd",
+      "strategyPassPowK": {
+        "harvest-single-fx-harbor-01::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-01::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-01::vlm-qwen4": 0,
+        "harvest-single-fx-harbor-02::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-02::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-02::vlm-qwen4": 0,
+        "harvest-single-fx-harbor-03::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-03::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-03::vlm-qwen4": 0.2962962962962962,
+        "harvest-single-fx-harbor-04::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-04::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-04::vlm-qwen4": 0,
+        "harvest-single-fx-harbor-05::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-05::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-05::vlm-qwen4": 0,
+        "harvest-single-fx-harbor-06::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-06::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-06::vlm-qwen4": 0,
+        "harvest-single-fx-harbor-07::vlm-inkling2-mini": 0,
+        "harvest-single-fx-harbor-07::vlm-qwen38": 0,
+        "harvest-single-fx-harbor-07::vlm-qwen4": 0
+      },
+      "strategyComposite": {
+        "harvest-single-fx-harbor-01::vlm-inkling2-mini": 33.13666666666666,
+        "harvest-single-fx-harbor-01::vlm-qwen38": 44.836666666666666,
+        "harvest-single-fx-harbor-01::vlm-qwen4": 43.953333333333326,
+        "harvest-single-fx-harbor-02::vlm-inkling2-mini": 52.77333333333333,
+        "harvest-single-fx-harbor-02::vlm-qwen38": 47.85666666666666,
+        "harvest-single-fx-harbor-02::vlm-qwen4": 51.92666666666668,
+        "harvest-single-fx-harbor-03::vlm-inkling2-mini": 37.17,
+        "harvest-single-fx-harbor-03::vlm-qwen38": 56.54666666666666,
+        "harvest-single-fx-harbor-03::vlm-qwen4": 72.77333333333333,
+        "harvest-single-fx-harbor-04::vlm-inkling2-mini": 24.003333333333334,
+        "harvest-single-fx-harbor-04::vlm-qwen38": 63.89333333333334,
+        "harvest-single-fx-harbor-04::vlm-qwen4": 23.83666666666667,
+        "harvest-single-fx-harbor-05::vlm-inkling2-mini": 10.89,
+        "harvest-single-fx-harbor-05::vlm-qwen38": 52.55666666666667,
+        "harvest-single-fx-harbor-05::vlm-qwen4": 15.666666666666666,
+        "harvest-single-fx-harbor-06::vlm-inkling2-mini": 19.37,
+        "harvest-single-fx-harbor-06::vlm-qwen38": 51.57999999999999,
+        "harvest-single-fx-harbor-06::vlm-qwen4": 20.036666666666665,
+        "harvest-single-fx-harbor-07::vlm-inkling2-mini": 13.816666666666668,
+        "harvest-single-fx-harbor-07::vlm-qwen38": 7.22,
+        "harvest-single-fx-harbor-07::vlm-qwen4": 18.173333333333336
+      }
+    }
+  }
 }

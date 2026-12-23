@@ -1,0 +1,283 @@
+{
+  "id": "run_my085bm4_e51z__harvest-batch-cooccurrence-v1__harvest-batch-size-6__compare-inkling2-mini__inkling-2-mini__t0_s1104",
+  "runId": "run_my085bm4_e51z",
+  "suiteId": "harvest-batch-cooccurrence-v1",
+  "caseId": "harvest-batch-size-6",
+  "strategyId": "compare-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 601,
+  "estimatedTokens": 177,
+  "durationMs": 8191,
+  "llmDurationMs": 8168,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "3 link(s) · pairwise F1 0.81 (TP 11 / FP 1 / FN 4) · kind 100%",
+  "cacheHit": false,
+  "compositeScore": 84.26,
+  "scoreBreakdown": [
+    {
+      "id": "batch-parse-attribution",
+      "label": "Valid image attribution",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "invalidImageIds=0, uncomparedPairs=0."
+    },
+    {
+      "id": "pairwise-cluster-f1",
+      "label": "Pairwise co-occurrence F1",
+      "earned": 69.26,
+      "max": 85,
+      "kind": "points",
+      "passed": true,
+      "reason": "TP=11 (0 under the wrong kind), FP=1, FN=4 (P=0.92, R=0.73, F1=0.81) from 3 returned link(s)."
+    },
+    {
+      "id": "link-kind-accuracy",
+      "label": "Link kind accuracy",
+      "earned": 15,
+      "max": 15,
+      "kind": "points",
+      "passed": true,
+      "reason": "11/11 correctly linked pair(s) carry the right kind (character, costume, location or text)."
+    },
+    {
+      "id": "batch-bisects",
+      "label": "Bisection count (diagnostic)",
+      "earned": 0,
+      "max": 0,
+      "kind": "info",
+      "passed": true,
+      "reason": "bisectCount=0."
+    }
+  ],
+  "compiledPrompt": "",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-01,fx-harbor-02,fx-harbor-03,fx-harbor-04,fx-harbor-05,fx-harbor-06",
+    "batchSize": 6,
+    "outputKind": "batch-compare",
+    "schemaValid": true,
+    "bboxPrecision": null,
+    "bboxRecall": null,
+    "bboxF1": null,
+    "meanMatchedIoU": null,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": null,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": null,
+    "cooccurrenceF1": 0.8148,
+    "d1AgreementRate": null,
+    "stage0Recall": 0.6666666666666666,
+    "bisectCount": 0,
+    "promptVersion": "p2-v1",
+    "kindAccuracy": 1,
+    "kindMismatches": [],
+    "activeWeightSum": 100,
+    "seedSent": 1104,
+    "batchPrediction": {
+      "links": [
+        {
+          "label": "bearded older man",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02",
+            "fx-harbor-04",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "label": "dark-haired woman",
+          "kind": "character",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03",
+            "fx-harbor-05",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "label": "wood-paneled office/study",
+          "kind": "location",
+          "imageIds": [
+            "fx-harbor-03",
+            "fx-harbor-06"
+          ]
+        }
+      ],
+      "truePositives": [
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-02"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-04"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-06"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-02",
+          "imageB": "fx-harbor-04"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-02",
+          "imageB": "fx-harbor-06"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-04",
+          "imageB": "fx-harbor-06"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-03"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-05"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-03",
+          "imageB": "fx-harbor-05"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-03",
+          "imageB": "fx-harbor-06"
+        },
+        {
+          "kind": "character",
+          "imageA": "fx-harbor-05",
+          "imageB": "fx-harbor-06"
+        }
+      ],
+      "falsePositives": [
+        {
+          "kind": "location",
+          "imageA": "fx-harbor-03",
+          "imageB": "fx-harbor-06"
+        }
+      ],
+      "falseNegatives": [
+        {
+          "kind": "costume",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-04"
+        },
+        {
+          "kind": "costume",
+          "imageA": "fx-harbor-01",
+          "imageB": "fx-harbor-03"
+        },
+        {
+          "kind": "costume",
+          "imageA": "fx-harbor-04",
+          "imageB": "fx-harbor-06"
+        },
+        {
+          "kind": "location",
+          "imageA": "fx-harbor-04",
+          "imageB": "fx-harbor-06"
+        }
+      ],
+      "uncomparedPairs": [],
+      "groundTruthClusters": [
+        {
+          "clusterId": "char-wyck-crawford",
+          "kind": "character",
+          "label": "Wyck Crawford (Stephen Root): bearded older man with a grey beard",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-02",
+            "fx-harbor-04",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "clusterId": "char-patricia-moyer",
+          "kind": "character",
+          "label": "Patricia Moyer (Kate O'Flynn): dark-haired woman",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03",
+            "fx-harbor-05",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "clusterId": "cost-utility-vest",
+          "kind": "costume",
+          "label": "sherpa-lined utility vest",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-04"
+          ]
+        },
+        {
+          "clusterId": "cost-daisy-top",
+          "kind": "costume",
+          "label": "navy daisy-embroidered top",
+          "imageIds": [
+            "fx-harbor-01",
+            "fx-harbor-03"
+          ]
+        },
+        {
+          "clusterId": "cost-plaid-flannel-blue-white-red",
+          "kind": "costume",
+          "label": "blue, white, and red plaid flannel shirt",
+          "imageIds": [
+            "fx-harbor-04",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "clusterId": "loc-wooden-cabin",
+          "kind": "location",
+          "label": "wooden cabin interior",
+          "imageIds": [
+            "fx-harbor-04",
+            "fx-harbor-06"
+          ]
+        },
+        {
+          "clusterId": "char-tom-loftis",
+          "kind": "character",
+          "label": "Tom Loftis (Matthew Rhys): short-haired man with dark hair",
+          "imageIds": [
+            "fx-harbor-06"
+          ]
+        }
+      ],
+      "rawText": "{\"entityLinks\":[{\"label\":\"bearded older man\",\"kind\":\"character\",\"imageLabels\":[\"IMG_1\",\"IMG_2\",\"IMG_4\",\"IMG_6\"],\"evidence\":\"Same gray-bearded, balding man with plaid shirt and vest appears across multiple scenes.\"},{\"label\":\"dark-haired woman\",\"kind\":\"character\",\"imageLabels\":[\"IMG_1\",\"IMG_3\",\"IMG_5\",\"IMG_6\"],\"evidence\":\"Same dark-haired woman with straight shoulder-length hair appears in different poses and outfits.\"},{\"label\":\"wood-paneled office/study\",\"kind\":\"location\",\"imageLabels\":[\"IMG_3\",\"IMG_6\"],\"evidence\":\"Wood paneling, shelves/books and warm lamp lighting recur in both settings.\"}]}"
+    },
+    "loadDurationMs": 23,
+    "inferenceDurationMs": 8168,
+    "predictedBoxes": [],
+    "groundTruthBoxes": [],
+    "stage0Palette": [],
+    "predictedPalette": [],
+    "groundTruthPalette": [],
+    "predictedSidecar": null,
+    "groundTruthSidecar": null
+  },
+  "completedAt": "2026-12-23T14:25:44.895Z"
+}
