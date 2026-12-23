@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T04:07:17.422Z",
+  "updatedAt": "2026-12-23T05:02:59.072Z",
   "runs": [
     {
       "runId": "run_mxzlrmve_hnxc",
@@ -15,18 +15,6 @@
       "modelLabel": "multi-model-vision"
     },
     {
-      "runId": "run_mxzl3as3_hgmq",
-      "dirName": "2026-12-23T03-39-29_run_mxzl3as3_hgmq",
-      "startedAt": "2026-12-23T03:39:29.249Z",
-      "completedAt": "2026-12-23T03:41:57.210Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-batch-cooccurrence-v1"
-      ],
-      "trialCount": 12,
-      "modelLabel": "multi-model-vision"
-    },
-    {
       "runId": "run_mxzje8wv_e6ww",
       "dirName": "2026-12-23T02-52-00_run_mxzje8wv_e6ww",
       "startedAt": "2026-12-23T02:52:00.810Z",
@@ -36,30 +24,6 @@
         "harvest-single-grounding-v1"
       ],
       "trialCount": 18,
-      "modelLabel": "multi-model-vision"
-    },
-    {
-      "runId": "run_mxyp6yc4_drmf",
-      "dirName": "2026-12-22T12-46-32_run_mxyp6yc4_drmf",
-      "startedAt": "2026-12-22T12:46:32.032Z",
-      "completedAt": "2026-12-22T22:41:32.382Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-batch-cooccurrence-v1"
-      ],
-      "trialCount": 8,
-      "modelLabel": "multi-model-vision"
-    },
-    {
-      "runId": "run_mxye34rb_syj3",
-      "dirName": "2026-12-22T07-35-37_run_mxye34rb_syj3",
-      "startedAt": "2026-12-22T07:35:37.952Z",
-      "completedAt": "2026-12-22T12:40:29.526Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-single-grounding-v1"
-      ],
-      "trialCount": 24,
       "modelLabel": "multi-model-vision"
     }
   ],
