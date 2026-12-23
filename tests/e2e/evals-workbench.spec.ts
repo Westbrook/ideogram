@@ -384,6 +384,10 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('[data-testid="evals-harvest-rollup"]')).toContainText(
       'qwen4:latest',
     );
+    await expect(evalsApp.locator('[data-testid="evals-pin-baseline-btn"]')).toHaveCount(1);
+    await expect(
+      evalsApp.locator('[data-testid="evals-results-table"]').getByText('Pin Baseline'),
+    ).toHaveCount(0);
 
     // Open Prompts drawer on a harvest case and verify real extraction prompt + modelId (never ceramicist fallback)
     await evalsApp

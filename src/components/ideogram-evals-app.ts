@@ -836,7 +836,7 @@ export class IdeogramEvalsApp extends LitElement {
           ? `Schema & LLM checks completed (${llmCount} LLM runs, ${totalSec}s). To compare actual image quality over time, ensure ComfyUI is reachable and run in "VRAM Two-Phase" mode or click Inspect → "Generate Image(s)".`
           : hasPinnedBaseline
             ? `Rendered ${renderedCount} image(s) with ${llmCount} LLM call(s) in ${totalSec}s. No regressions against your pinned baseline.`
-            : `Rendered ${renderedCount} image(s) with ${llmCount} LLM call(s) in ${totalSec}s. Click "Pin Baseline" on a suite row to lock these scores for future regression detection.`,
+            : `Rendered ${renderedCount} image(s) with ${llmCount} LLM call(s) in ${totalSec}s. Click "Pin Baseline" above the results table to lock these scores for future regression detection.`,
     };
   }
 
@@ -1457,6 +1457,34 @@ export class IdeogramEvalsApp extends LitElement {
                         `
                         : nothing
                     }
+                    ${(() => {
+                      const activeSuiteIds = [...new Set(activeSummaries.map((s) => s.suiteId))];
+                      return activeSuiteIds.map((suiteId) => {
+                        const suiteSpec = suites.find((st) => st.id === suiteId);
+                        const isPinnedFromActive =
+                          baselines[suiteId]?.sourceRunId === activeRun.runId;
+                        const label =
+                          activeSuiteIds.length === 1
+                            ? isPinnedFromActive
+                              ? 'Baseline Pinned'
+                              : 'Pin Baseline'
+                            : isPinnedFromActive
+                              ? `Pinned: ${suiteSpec?.title ?? suiteId}`
+                              : `Pin Baseline: ${suiteSpec?.title ?? suiteId}`;
+                        return html`
+                          <en-button
+                            data-testid="evals-pin-baseline-btn"
+                            data-suite-id=${suiteId}
+                            variant=${isPinnedFromActive ? 'ghost' : 'secondary'}
+                            size="small"
+                            title=${`Snapshot all results for "${suiteId}" to evals-results/baselines/${suiteId}.baseline.json for regression detection`}
+                            @click=${() => void this.#store.pinCurrentSuiteBaseline(suiteId)}
+                          >
+                            ${label}
+                          </en-button>
+                        `;
+                      });
+                    })()}
                     <en-button
                       id="evals-delete-run-btn"
                       variant="ghost"
@@ -1548,14 +1576,6 @@ export class IdeogramEvalsApp extends LitElement {
                                 }}
                               >
                                 Prompts
-                              </en-button>
-                              <en-button
-                                variant="ghost"
-                                size="small"
-                                title="Snapshot this suite's pass^k and composite scores to evals-results/baselines/ to detect regressions in future runs"
-                                @click=${() => void this.#store.pinCurrentSuiteBaseline(s.suiteId)}
-                              >
-                                Pin Baseline
                               </en-button>
                             </td>
                           </tr>
