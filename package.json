@@ -24,7 +24,8 @@
     "format": "biome check --write",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
-    "test": "npm run build && vitest run && playwright test"
+    "test": "npm run build && vitest run && playwright test",
+    "harvest:stamp": "node scripts/stamp-harvest-fixture.mjs"
   },
   "dependencies": {
     "@en-reve/elements": "file:vendor/en-reve-elements-0.1.0.tgz",

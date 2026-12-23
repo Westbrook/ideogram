@@ -17,6 +17,16 @@ This directory separates **Git-tracked benchmark metadata** from **local gitigno
 shasum -a 256 evals-fixtures/images/*
 ```
 
+Or stamp `contentHash`, `isPlaceholderHash: false`, EXIF-normalized dimensions, `expectedPalette`, and each box's `colorPalette` in one step using the exact Stage 0 pixel math (via headless Chromium):
+
+```bash
+npm run harvest:stamp -- fx-text-01
+# or for every fixture whose image is present locally:
+npm run harvest:stamp -- --all
+# preview without writing, or cap global palette size (default 16):
+npm run harvest:stamp -- fx-text-01 --max-colors 6 --dry-run
+```
+
 On a clean checkout where `evals-fixtures/images/` is empty, open `/evals`, switch to **Harvest Extraction**, and drag-and-drop local images directly onto the fixture readiness banner to bind them in the browser by matching `SHA-256`.
 
 ## Scoring-relevant manifest fields
