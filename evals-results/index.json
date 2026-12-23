@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-23T23:24:47.888Z",
+  "updatedAt": "2026-12-23T23:30:02.194Z",
   "runs": [
     {
       "runId": "run_my085bm4_e51z",
@@ -24,30 +24,6 @@
         "harvest-single-grounding-v1"
       ],
       "trialCount": 63,
-      "modelLabel": "multi-model-vision"
-    },
-    {
-      "runId": "run_mxzlrmve_hnxc",
-      "dirName": "2026-12-23T03-58-24_run_mxzlrmve_hnxc",
-      "startedAt": "2026-12-23T03:58:24.664Z",
-      "completedAt": "2026-12-23T04:07:17.403Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-batch-cooccurrence-v1"
-      ],
-      "trialCount": 60,
-      "modelLabel": "multi-model-vision"
-    },
-    {
-      "runId": "run_mxzje8wv_e6ww",
-      "dirName": "2026-12-23T02-52-00_run_mxzje8wv_e6ww",
-      "startedAt": "2026-12-23T02:52:00.810Z",
-      "completedAt": "2026-12-23T03:04:54.426Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-single-grounding-v1"
-      ],
-      "trialCount": 18,
       "modelLabel": "multi-model-vision"
     }
   ],
