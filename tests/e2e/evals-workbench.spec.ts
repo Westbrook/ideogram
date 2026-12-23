@@ -285,9 +285,20 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
                     activeWeightSum: 100,
                     loadDurationMs: 120,
                     inferenceDurationMs: 130,
-                    predictedBoxes: [{ type: 'obj', bbox: [110, 110, 490, 490], desc: 'Boat' }],
+                    predictedBoxes: [
+                      {
+                        type: 'obj',
+                        bbox: [110, 110, 490, 490],
+                        desc: 'Woman with straight shoulder-length dark brown hair in a short-sleeve navy top with daisy embroidery holding a wooden clipboard',
+                      },
+                    ],
                     groundTruthBoxes: [
-                      { type: 'obj', bbox: [100, 100, 500, 500], desc: 'Wooden boat' },
+                      {
+                        type: 'obj',
+                        bbox: [100, 100, 500, 500],
+                        desc: 'Dark-haired woman in a navy top with embroidered daisies beside the harbor wooden pier',
+                        identityName: "Patricia Moyer (Kate O'Flynn)",
+                      },
                     ],
                     stage0Palette: ['#1E3A5F'],
                     predictedPalette: ['#1E3A5F', '#D97706'],
@@ -411,6 +422,33 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(evalsApp.locator('#evals-trial-drawer ideogram-expandable-image')).toHaveCount(1);
     await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generate Image(s)');
     await expect(evalsApp.locator('#evals-trial-drawer')).not.toContainText('Generated Output');
+
+    // Inspector drawer is wide on desktop and stays free of horizontal overflow at desktop & mobile widths
+    const drawerOverflowAt = async (width: number, height: number) => {
+      await page.setViewportSize({ width, height });
+      return page.evaluate(() => {
+        const app = document.querySelector('ideogram-evals-app');
+        const drawer = app?.shadowRoot?.querySelector('#evals-trial-drawer');
+        const surface = drawer?.shadowRoot?.querySelector('dialog');
+        const body = app?.shadowRoot?.querySelector('.drawer-body');
+        return {
+          surfaceWidth: surface ? Math.round(surface.getBoundingClientRect().width) : 0,
+          surfaceScroll: surface ? surface.scrollWidth : 0,
+          surfaceClient: surface ? surface.clientWidth : 0,
+          bodyScroll: body ? body.scrollWidth : 0,
+          bodyClient: body ? body.clientWidth : 0,
+        };
+      });
+    };
+    const desktopMetrics = await drawerOverflowAt(1280, 900);
+    expect(desktopMetrics.surfaceWidth).toBeGreaterThan(640);
+    expect(desktopMetrics.surfaceScroll).toBeLessThanOrEqual(desktopMetrics.surfaceClient + 1);
+    expect(desktopMetrics.bodyScroll).toBeLessThanOrEqual(desktopMetrics.bodyClient + 1);
+
+    const mobileMetrics = await drawerOverflowAt(430, 844);
+    expect(mobileMetrics.surfaceScroll).toBeLessThanOrEqual(mobileMetrics.surfaceClient + 1);
+    expect(mobileMetrics.bodyScroll).toBeLessThanOrEqual(mobileMetrics.bodyClient + 1);
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     // Keyboard close via Escape
     await page.keyboard.press('Escape');

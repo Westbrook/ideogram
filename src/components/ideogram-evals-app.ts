@@ -354,10 +354,29 @@ export class IdeogramEvalsApp extends LitElement {
       margin: 0;
     }
 
+    #evals-trial-drawer {
+      --en-overlay-max-inline-size: min(56rem, 96vw);
+    }
+
+    #evals-trial-drawer::part(surface) {
+      inline-size: min(56rem, calc(100vw - var(--en-space-8, 2rem)));
+    }
+
+    #evals-trial-drawer::part(body) {
+      min-inline-size: 0;
+    }
+
     .drawer-body {
+      container-type: inline-size;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.9rem;
       padding: 0.5rem 0;
+      min-inline-size: 0;
+    }
+
+    .drawer-body > * {
+      min-inline-size: 0;
     }
 
     .trial-card {
@@ -365,7 +384,108 @@ export class IdeogramEvalsApp extends LitElement {
       border-radius: 8px;
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.55rem;
+      min-inline-size: 0;
+    }
+
+    .trial-card > * {
+      min-inline-size: 0;
+    }
+
+    .harvest-inspect-section {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .harvest-inspect-section > * {
+      min-inline-size: 0;
+    }
+
+    .harvest-table-wrap {
+      inline-size: 100%;
+      max-inline-size: 100%;
+      min-inline-size: 0;
+      overflow-x: auto;
+    }
+
+    .harvest-table {
+      inline-size: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      overflow-wrap: anywhere;
+    }
+
+    .harvest-table th,
+    .harvest-table td {
+      vertical-align: top;
+    }
+
+    .score-breakdown {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.35rem;
+      padding: 0.55rem;
+      border-radius: 6px;
+      background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
+      min-inline-size: 0;
+    }
+
+    .score-breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+      min-inline-size: 0;
+    }
+
+    .score-breakdown-row > span {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .score-breakdown-row > en-badge {
+      flex-shrink: 0;
+    }
+
+    @container (max-width: 520px) {
+      .score-breakdown-row {
+        flex-wrap: wrap;
+        gap: 0.25rem 0.5rem;
+      }
+
+      .harvest-table--stack,
+      .harvest-table--stack tbody,
+      .harvest-table--stack tr,
+      .harvest-table--stack th,
+      .harvest-table--stack td {
+        display: block;
+        inline-size: 100%;
+      }
+
+      .harvest-table--stack thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      .harvest-table--stack tr {
+        padding-block: 0.4rem;
+      }
+
+      .harvest-table--stack td,
+      .harvest-table--stack th {
+        padding: 0.15rem 0 !important;
+      }
+
+      .harvest-table--stack td[data-label]::before {
+        content: attr(data-label) ': ';
+        font-weight: 600;
+        opacity: 0.75;
+      }
     }
 
     .compare-grid {
@@ -434,6 +554,10 @@ export class IdeogramEvalsApp extends LitElement {
       border-radius: 6px;
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.06));
       font-size: 0.74rem;
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       overflow-x: auto;
       max-block-size: 14rem;
     }
@@ -1609,11 +1733,11 @@ export class IdeogramEvalsApp extends LitElement {
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`
-                            <div style="display:grid;gap:0.3rem;padding:0.5rem;border-radius:6px;background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));">
+                            <div class="score-breakdown">
                               <span class="compare-label">Score Breakdown (${t.compositeScore} / 100)</span>
                               ${t.scoreBreakdown.map(
                                 (chk) => html`
-                                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;font-size:0.78rem;">
+                                  <div class="score-breakdown-row">
                                     <span>
                                       <strong>${chk.kind === 'info' ? 'ⓘ' : chk.passed ? '✓' : '✗'} ${chk.label}:</strong>
                                       <span class="muted">${chk.reason}</span>

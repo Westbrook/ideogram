@@ -421,10 +421,10 @@ function renderBoxSection(
     : 'salient subset (people only), so extra predictions are not penalized';
 
   return html`
-    <div style="display:grid;gap:0.45rem;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.45rem;min-inline-size:0;">
       <div
         class="inspect-bbox-stage"
-        style=${`position:relative;inline-size:100%;max-inline-size:520px;aspect-ratio:${aspectRatio};border-radius:8px;overflow:hidden;border:1px solid var(--en-color-border, #2e3340);background:#111318;--ideogram-expandable-fit:fill;`}
+        style=${`position:relative;inline-size:100%;max-inline-size:640px;aspect-ratio:${aspectRatio};border-radius:8px;overflow:hidden;border:1px solid var(--en-color-border, #2e3340);background:#111318;--ideogram-expandable-fit:fill;`}
       >
         ${
           imageUrl
@@ -444,7 +444,7 @@ function renderBoxSection(
         ${renderBoxTags(model.groundTruth)}
         ${renderBoxTags(model.predicted)}
       </div>
-      <div style="font-size:0.76rem;display:flex;flex-wrap:wrap;gap:0.4rem 0.9rem;align-items:center;">
+      <div style="font-size:0.76rem;display:flex;flex-wrap:wrap;gap:0.4rem 0.9rem;align-items:center;min-inline-size:0;overflow-wrap:anywhere;">
         <span><strong>G</strong> dashed = ground truth from the manifest (${model.groundTruth.length}, ${gtNote})</span>
         <span><strong>P</strong> solid = model prediction (${model.predicted.length})</span>
         <span style=${`color:${COLOR_MATCHED};`}>■ matched</span>
@@ -455,38 +455,46 @@ function renderBoxSection(
       ${
         all.length > 0
           ? html`
-              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
-                <thead>
-                  <tr style=${HEAD_ROW}>
-                    <th scope="col" style=${CELL}>Box</th>
-                    <th scope="col" style=${CELL}>From</th>
-                    <th scope="col" style=${CELL}>Result</th>
-                    <th scope="col" style=${CELL}>Color (measured)</th>
-                    <th scope="col" style=${CELL}>Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${all.map((b) => {
-                    const text = b.box.text ?? b.box.desc;
-                    const palette = b.box.colorPalette ?? [];
-                    return html`
-                      <tr style=${ROW_BORDER}>
-                        <td style=${`${CELL}font-weight:600;color:${boxColor(b.state, b.optional)};`}>${b.source === 'ground-truth' ? 'G' : 'P'}${b.number}</td>
-                        <td style=${CELL}>${b.source === 'ground-truth' ? `Ground truth · ${b.box.type} · ${b.optional ? 'optional' : 'required'}${b.identityName ? ` · name “${b.identityName}” (metadata)` : ''}` : `Model · ${b.box.type}`}</td>
-                        <td style=${CELL}>${boxStatusText(b, model.exhaustive)}</td>
-                        <td style=${`${CELL}min-inline-size:7rem;`}>
-                          ${
-                            palette.length > 0
-                              ? html`<ideogram-color-strip size="thin" label=${`${b.source === 'ground-truth' ? 'Ground-truth' : 'Measured'} colors for box ${b.number}`} .colors=${palette}></ideogram-color-strip>${b.paletteDeltaE !== null ? html`<span style="font-size:0.7rem;opacity:0.8;">ΔE ${fmtNum(b.paletteDeltaE, 3)}</span>` : nothing}`
-                              : '—'
-                          }
-                        </td>
-                        <td style=${`${CELL}max-inline-size:26rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`} title=${text}>${text}</td>
-                      </tr>
-                    `;
-                  })}
-                </tbody>
-              </table>
+              <div class="harvest-table-wrap">
+                <table class="harvest-table harvest-table--stack">
+                  <thead>
+                    <tr style=${HEAD_ROW}>
+                      <th scope="col" style=${`${CELL}inline-size:3rem;`}>Box</th>
+                      <th scope="col" style=${`${CELL}inline-size:11rem;`}>From</th>
+                      <th scope="col" style=${`${CELL}inline-size:9.5rem;`}>Result</th>
+                      <th scope="col" style=${`${CELL}inline-size:7rem;`}>Color</th>
+                      <th scope="col" style=${CELL}>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${all.map((b) => {
+                      const text = b.box.text ?? b.box.desc;
+                      const palette = b.box.colorPalette ?? [];
+                      return html`
+                        <tr style=${ROW_BORDER}>
+                          <td data-label="Box" style=${`${CELL}font-weight:600;color:${boxColor(b.state, b.optional)};`}>${b.source === 'ground-truth' ? 'G' : 'P'}${b.number}</td>
+                          <td data-label="From" style=${CELL}>
+                            ${
+                              b.source === 'ground-truth'
+                                ? html`<div>GT · ${b.box.type} · ${b.optional ? 'optional' : 'required'}</div>${b.identityName ? html`<div style="font-size:0.72rem;opacity:0.75;">name “${b.identityName}”</div>` : nothing}`
+                                : html`Model · ${b.box.type}`
+                            }
+                          </td>
+                          <td data-label="Result" style=${CELL}>${boxStatusText(b, model.exhaustive)}</td>
+                          <td data-label="Color" style=${CELL}>
+                            ${
+                              palette.length > 0
+                                ? html`<div style="max-inline-size:7.5rem;"><ideogram-color-strip size="thin" label=${`${b.source === 'ground-truth' ? 'Ground-truth' : 'Measured'} colors for box ${b.number}`} .colors=${palette}></ideogram-color-strip>${b.paletteDeltaE !== null ? html`<span style="font-size:0.7rem;opacity:0.8;">ΔE ${fmtNum(b.paletteDeltaE, 3)}</span>` : nothing}</div>`
+                                : '—'
+                            }
+                          </td>
+                          <td data-label="Description" style=${`${CELL}white-space:normal;overflow-wrap:anywhere;`} title=${text}>${text}</td>
+                        </tr>
+                      `;
+                    })}
+                  </tbody>
+                </table>
+              </div>
             `
           : nothing
       }
@@ -497,10 +505,10 @@ function renderBoxSection(
 function renderPaletteRow(label: string, hint: string, colors: readonly string[]): TemplateResult {
   if (colors.length === 0) return html`${nothing}`;
   return html`
-    <div>
-      <div style="font-size:0.76rem;margin-bottom:0.2rem;"><strong>${label}</strong> <span style="opacity:0.75;">${hint}</span></div>
+    <div style="min-inline-size:0;">
+      <div style="font-size:0.76rem;margin-bottom:0.2rem;overflow-wrap:anywhere;"><strong>${label}</strong> <span style="opacity:0.75;">${hint}</span></div>
       <ideogram-color-strip size="medium" label=${label} .colors=${colors}></ideogram-color-strip>
-      <code style="font-size:0.7rem;opacity:0.8;">${colors.join(' ')}</code>
+      <code style="display:block;font-size:0.7rem;opacity:0.8;overflow-wrap:anywhere;">${colors.join(' ')}</code>
     </div>
   `;
 }
@@ -515,7 +523,7 @@ function renderPaletteSection(audit: HarvestExtractionAuditMetrics): TemplateRes
   }
   const vlm = audit.vlmPalette ?? [];
   return html`
-    <div style="display:grid;gap:0.45rem;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.45rem;min-inline-size:0;">
       <div style="font-size:0.78rem;font-weight:600;">Whole-image palette (scored 5 pts; element colors are in the box table, 10 pts)</div>
       ${renderPaletteRow('Ground truth', 'manifest (itself Stage 0 output)', audit.groundTruthPalette)}
       ${renderPaletteRow(
@@ -551,7 +559,7 @@ function renderFidelitySection(audit: HarvestExtractionAuditMetrics): TemplateRe
   const model = buildInspectorFidelityModel(audit);
   if (!model) return html`${nothing}`;
   return html`
-    <div style="display:grid;gap:0.6rem;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.6rem;min-inline-size:0;">
       <div style="font-size:0.78rem;font-weight:600;">
         Regeneration fidelity (scored 40 pts) · could a new image be drawn from this caption alone?
       </div>
@@ -563,78 +571,82 @@ function renderFidelitySection(audit: HarvestExtractionAuditMetrics): TemplateRe
       ${
         model.identity.length > 0
           ? html`
-              <div style="font-size:0.76rem;"><strong>Identity</strong> · ${fmtNum(model.identityScore)} · does the model’s description of each matched element name the same subject as the ground-truth descriptor? (System 1)</div>
-              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
-                <thead>
-                  <tr style=${HEAD_ROW}>
-                    <th scope="col" style=${CELL}>Box</th>
-                    <th scope="col" style=${CELL}>Ground-truth descriptor</th>
-                    <th scope="col" style=${CELL}>Model said</th>
-                    <th scope="col" style=${CELL}>Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${model.identity.map((u) => {
-                    const ok = u.agreed >= 1;
-                    const half = u.agreed > 0 && u.agreed < 1;
-                    const color = ok ? COLOR_MATCHED : half ? COLOR_EXTRA : COLOR_MISSED;
-                    const label =
-                      u.status === 'missed'
-                        ? '✗ no description (box missed)'
-                        : u.status === 'system1'
-                          ? `${ok ? '✓ same subject' : '✗ different subject'} (System 1 ${fmtNum(u.confidence)})`
-                          : `${half ? '~ half credit' : '✗ no match'} (System 1 not run; word overlap ${fmtNum(u.lexicalOverlap)})`;
-                    return html`
-                      <tr style=${`${ROW_BORDER}vertical-align:top;`}>
-                        <td style=${CELL}>G${u.gtIndex + 1}${u.predIndex !== undefined ? html` ↔ P${u.predIndex + 1}` : nothing}</td>
-                        <td style=${CELL}>${u.groundTruth}</td>
-                        <td style=${CELL}>${u.predicted || '—'}</td>
-                        <td style=${`${CELL}color:${color};`}>${label}</td>
-                      </tr>
-                    `;
-                  })}
-                </tbody>
-              </table>
+              <div style="font-size:0.76rem;overflow-wrap:anywhere;"><strong>Identity</strong> · ${fmtNum(model.identityScore)} · does the model’s description of each matched element name the same subject as the ground-truth descriptor? (System 1)</div>
+              <div class="harvest-table-wrap">
+                <table class="harvest-table harvest-table--stack">
+                  <thead>
+                    <tr style=${HEAD_ROW}>
+                      <th scope="col" style=${`${CELL}inline-size:5.5rem;`}>Box</th>
+                      <th scope="col" style=${CELL}>Ground-truth descriptor</th>
+                      <th scope="col" style=${CELL}>Model said</th>
+                      <th scope="col" style=${`${CELL}inline-size:12rem;`}>Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${model.identity.map((u) => {
+                      const ok = u.agreed >= 1;
+                      const half = u.agreed > 0 && u.agreed < 1;
+                      const color = ok ? COLOR_MATCHED : half ? COLOR_EXTRA : COLOR_MISSED;
+                      const label =
+                        u.status === 'missed'
+                          ? '✗ no description (box missed)'
+                          : u.status === 'system1'
+                            ? `${ok ? '✓ same subject' : '✗ different subject'} (System 1 ${fmtNum(u.confidence)})`
+                            : `${half ? '~ half credit' : '✗ no match'} (System 1 not run; word overlap ${fmtNum(u.lexicalOverlap)})`;
+                      return html`
+                        <tr style=${ROW_BORDER}>
+                          <td data-label="Box" style=${CELL}>G${u.gtIndex + 1}${u.predIndex !== undefined ? html` ↔ P${u.predIndex + 1}` : nothing}</td>
+                          <td data-label="Ground truth" style=${CELL}>${u.groundTruth}</td>
+                          <td data-label="Model said" style=${CELL}>${u.predicted || '—'}</td>
+                          <td data-label="Result" style=${`${CELL}color:${color};`}>${label}</td>
+                        </tr>
+                      `;
+                    })}
+                  </tbody>
+                </table>
+              </div>
             `
           : nothing
       }
       ${
         model.fidelity.length > 0
           ? html`
-              <div style="font-size:0.76rem;"><strong>Presentation details the caption must state</strong> · ${fmtNum(model.fidelityScore)} · ground-truth <code>mustMention</code> attributes (pose, expression, lighting, relationships)</div>
-              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
-                <thead>
-                  <tr style=${HEAD_ROW}>
-                    <th scope="col" style=${CELL}>Where</th>
-                    <th scope="col" style=${CELL}>Must state</th>
-                    <th scope="col" style=${CELL}>Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${model.fidelity.map((u) => {
-                    const color = u.satisfied
-                      ? COLOR_MATCHED
-                      : u.status === 'unjudged'
-                        ? COLOR_EXTRA
-                        : COLOR_MISSED;
-                    const label =
-                      u.status === 'lexical'
-                        ? '✓ stated (words found)'
-                        : u.status === 'system1'
-                          ? `${u.satisfied ? '✓ stated' : '✗ not stated'} (System 1 ${fmtNum(u.confidence)})`
-                          : u.status === 'missed'
-                            ? '✗ nothing to check (box missed)'
-                            : '… not judged (System 1 not run)';
-                    return html`
-                      <tr style=${`${ROW_BORDER}vertical-align:top;`}>
-                        <td style=${CELL}>${fidelityWhere(u, audit)}</td>
-                        <td style=${CELL}>${u.attribute}</td>
-                        <td style=${`${CELL}color:${color};`}>${label}</td>
-                      </tr>
-                    `;
-                  })}
-                </tbody>
-              </table>
+              <div style="font-size:0.76rem;overflow-wrap:anywhere;"><strong>Presentation details the caption must state</strong> · ${fmtNum(model.fidelityScore)} · ground-truth <code>mustMention</code> attributes (pose, expression, lighting, relationships)</div>
+              <div class="harvest-table-wrap">
+                <table class="harvest-table harvest-table--stack">
+                  <thead>
+                    <tr style=${HEAD_ROW}>
+                      <th scope="col" style=${`${CELL}inline-size:11rem;`}>Where</th>
+                      <th scope="col" style=${CELL}>Must state</th>
+                      <th scope="col" style=${`${CELL}inline-size:12rem;`}>Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${model.fidelity.map((u) => {
+                      const color = u.satisfied
+                        ? COLOR_MATCHED
+                        : u.status === 'unjudged'
+                          ? COLOR_EXTRA
+                          : COLOR_MISSED;
+                      const label =
+                        u.status === 'lexical'
+                          ? '✓ stated (words found)'
+                          : u.status === 'system1'
+                            ? `${u.satisfied ? '✓ stated' : '✗ not stated'} (System 1 ${fmtNum(u.confidence)})`
+                            : u.status === 'missed'
+                              ? '✗ nothing to check (box missed)'
+                              : '… not judged (System 1 not run)';
+                      return html`
+                        <tr style=${ROW_BORDER}>
+                          <td data-label="Where" style=${CELL}>${fidelityWhere(u, audit)}</td>
+                          <td data-label="Must state" style=${CELL}>${u.attribute}</td>
+                          <td data-label="Result" style=${`${CELL}color:${color};`}>${label}</td>
+                        </tr>
+                      `;
+                    })}
+                  </tbody>
+                </table>
+              </div>
             `
           : nothing
       }
@@ -677,38 +689,40 @@ function renderSidecarSection(audit: HarvestExtractionAuditMetrics): TemplateRes
       : `exact-string ${fmtNum(audit.sidecarTagF1)} (System 1 pass not run)`;
 
   return html`
-    <div style="display:grid;gap:0.35rem;">
-      <div style="font-size:0.78rem;font-weight:600;">World-building tags · F1 ${semanticLine}</div>
-      <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
-        <thead>
-          <tr style=${HEAD_ROW}>
-            <th scope="col" style=${CELL}>Field</th>
-            <th scope="col" style=${CELL}>Model predicted</th>
-            <th scope="col" style=${CELL}>Ground truth</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${pairings.map(
-            (p) => html`
-              <tr style=${`${ROW_BORDER}vertical-align:top;`}>
-                <th scope="row" style=${`${CELL}text-align:left;font-weight:600;`}>
-                  ${SIDECAR_FIELD_LABELS[p.field] ?? p.field}<br /><span style="font-weight:400;opacity:0.75;">F1 ${fmtNum(p.f1)}</span>
-                </th>
-                <td style=${CELL}>
-                  ${p.exact.map((t) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${t} · exact</div>`)}
-                  ${p.semantic.map((m) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${m.predicted} · same as “${m.groundTruth}” (System 1 ${fmtNum(m.confidence)})</div>`)}
-                  ${p.unmatchedPredicted.map((t) => html`<div style=${`color:${COLOR_MISSED};`}>✗ ${t} · no match${closestRejected(audit, p.field, t)}</div>`)}
-                  ${p.exact.length + p.semantic.length + p.unmatchedPredicted.length === 0 ? '—' : nothing}
-                </td>
-                <td style=${CELL}>
-                  ${[...p.exact, ...p.semantic.map((m) => m.groundTruth)].map((t) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${t}</div>`)}
-                  ${p.unmatchedGroundTruth.map((t) => html`<div style=${`color:${COLOR_MISSED};`}>✗ ${t} · missed</div>`)}
-                </td>
-              </tr>
-            `,
-          )}
-        </tbody>
-      </table>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.35rem;min-inline-size:0;">
+      <div style="font-size:0.78rem;font-weight:600;overflow-wrap:anywhere;">World-building tags · F1 ${semanticLine}</div>
+      <div class="harvest-table-wrap">
+        <table class="harvest-table harvest-table--stack">
+          <thead>
+            <tr style=${HEAD_ROW}>
+              <th scope="col" style=${`${CELL}inline-size:7.5rem;`}>Field</th>
+              <th scope="col" style=${CELL}>Model predicted</th>
+              <th scope="col" style=${CELL}>Ground truth</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pairings.map(
+              (p) => html`
+                <tr style=${ROW_BORDER}>
+                  <th scope="row" style=${`${CELL}text-align:left;font-weight:600;`}>
+                    ${SIDECAR_FIELD_LABELS[p.field] ?? p.field}<br /><span style="font-weight:400;opacity:0.75;">F1 ${fmtNum(p.f1)}</span>
+                  </th>
+                  <td data-label="Model predicted" style=${CELL}>
+                    ${p.exact.map((t) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${t} · exact</div>`)}
+                    ${p.semantic.map((m) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${m.predicted} · same as “${m.groundTruth}” (System 1 ${fmtNum(m.confidence)})</div>`)}
+                    ${p.unmatchedPredicted.map((t) => html`<div style=${`color:${COLOR_MISSED};`}>✗ ${t} · no match${closestRejected(audit, p.field, t)}</div>`)}
+                    ${p.exact.length + p.semantic.length + p.unmatchedPredicted.length === 0 ? '—' : nothing}
+                  </td>
+                  <td data-label="Ground truth" style=${CELL}>
+                    ${[...p.exact, ...p.semantic.map((m) => m.groundTruth)].map((t) => html`<div style=${`color:${COLOR_MATCHED};`}>✓ ${t}</div>`)}
+                    ${p.unmatchedGroundTruth.map((t) => html`<div style=${`color:${COLOR_MISSED};`}>✗ ${t} · missed</div>`)}
+                  </td>
+                </tr>
+              `,
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
 }
@@ -720,7 +734,7 @@ function renderMetaLine(
   const seed = audit.seedSent ?? trial.seed;
   const attempt = trial.attempt && trial.attempt > 1 ? ` · attempt ${trial.attempt}` : '';
   return html`
-    <div class="muted" style="font-size:0.8rem;">
+    <div class="muted" style="font-size:0.8rem;min-inline-size:0;overflow-wrap:anywhere;">
       ${audit.fixtureId.split(',').join(', ')} · ${trial.modelId ?? trial.strategyId} · seed ${seed}${attempt} ·
       cold load ${fmtMs(audit.loadDurationMs)} · warm inference ${fmtMs(audit.inferenceDurationMs)}${audit.promptVersion ? ` · prompt ${audit.promptVersion}` : ''}
       ${trial.compactChars > 0 && audit.outputKind !== 'batch-compare' ? html` · caption ${trial.compactChars}/6200 chars` : nothing}
@@ -769,13 +783,13 @@ function renderBatchSection(audit: HarvestExtractionAuditMetrics): TemplateResul
     })),
   ];
   return html`
-    <div style="display:grid;gap:0.6rem;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.6rem;min-inline-size:0;">
       ${
         pred.links.length === 0
           ? html`<en-alert variant="warning">The model returned no cross-image links, so every ground-truth pair counts as missed.</en-alert>`
           : nothing
       }
-      <div style="font-size:0.78rem;">
+      <div style="font-size:0.78rem;overflow-wrap:anywhere;">
         <strong>Ground-truth clusters</strong> (what a perfect answer links):
         <ul style="margin:0.25rem 0 0;padding-inline-start:1.1rem;">
           ${pred.groundTruthClusters
@@ -783,7 +797,7 @@ function renderBatchSection(audit: HarvestExtractionAuditMetrics): TemplateResul
             .map((c) => html`<li>${c.kind} · ${c.label} → ${c.imageIds.join(', ')}</li>`)}
         </ul>
       </div>
-      <div style="font-size:0.78rem;">
+      <div style="font-size:0.78rem;overflow-wrap:anywhere;">
         <strong>Model links</strong> (${pred.links.length}):
         ${pred.links.length === 0 ? '—' : nothing}
         <ul style="margin:0.25rem 0 0;padding-inline-start:1.1rem;">
@@ -793,26 +807,28 @@ function renderBatchSection(audit: HarvestExtractionAuditMetrics): TemplateResul
       ${
         rows.length > 0
           ? html`
-              <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
-                <thead>
-                  <tr style=${HEAD_ROW}>
-                    <th scope="col" style=${CELL}>Result</th>
-                    <th scope="col" style=${CELL}>Kind</th>
-                    <th scope="col" style=${CELL}>Image pair</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rows.map(
-                    (r) => html`
-                      <tr style=${ROW_BORDER}>
-                        <td style=${`${CELL}color:${r.color};`}>${r.mark} ${r.text}</td>
-                        <td style=${CELL}>${r.pair.kind}</td>
-                        <td style=${CELL}>${pairLabel(r.pair)}</td>
-                      </tr>
-                    `,
-                  )}
-                </tbody>
-              </table>
+              <div class="harvest-table-wrap">
+                <table class="harvest-table harvest-table--stack">
+                  <thead>
+                    <tr style=${HEAD_ROW}>
+                      <th scope="col" style=${CELL}>Result</th>
+                      <th scope="col" style=${`${CELL}inline-size:6.5rem;`}>Kind</th>
+                      <th scope="col" style=${CELL}>Image pair</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map(
+                      (r) => html`
+                        <tr style=${ROW_BORDER}>
+                          <td data-label="Result" style=${`${CELL}color:${r.color};`}>${r.mark} ${r.text}</td>
+                          <td data-label="Kind" style=${CELL}>${r.pair.kind}</td>
+                          <td data-label="Image pair" style=${CELL}>${pairLabel(r.pair)}</td>
+                        </tr>
+                      `,
+                    )}
+                  </tbody>
+                </table>
+              </div>
             `
           : nothing
       }
@@ -860,31 +876,33 @@ function renderProbeSection(audit: HarvestExtractionAuditMetrics): TemplateResul
   }
 
   return html`
-    <div style="display:grid;gap:0.6rem;">
-      <div style="font-size:0.78rem;">
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.6rem;min-inline-size:0;">
+      <div style="font-size:0.78rem;overflow-wrap:anywhere;">
         Presence probe against manifest ground truth: ${probes.length} probes · recall ${fmtPct(audit.d1Recall)} ·
         specificity ${fmtPct(audit.d1Specificity)} · precision ${fmtPct(audit.d1Precision)}.
         This does not verify the Compare output.
       </div>
-      <table style="font-size:0.78rem;border-collapse:collapse;">
-        <thead>
-          <tr style=${HEAD_ROW}>
-            <th scope="col" style=${CELL}>Kind</th>
-            <th scope="col" style=${CELL}>Hit (present, said yes)</th>
-            <th scope="col" style=${CELL}>Miss (present, said no)</th>
-            <th scope="col" style=${CELL}>False alarm (absent, said yes)</th>
-            <th scope="col" style=${CELL}>Correct reject</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${[...kinds].map(
-            ([kind, c]) =>
-              html`<tr style=${ROW_BORDER}><td style=${CELL}>${kind}</td><td style=${CELL}>${c.tp}</td><td style=${CELL}>${c.fn}</td><td style=${CELL}>${c.fp}</td><td style=${CELL}>${c.tn}</td></tr>`,
-          )}
-        </tbody>
-      </table>
-      <div style="max-block-size:20rem;overflow:auto;">
-        <table style="inline-size:100%;border-collapse:collapse;font-size:0.78rem;">
+      <div class="harvest-table-wrap">
+        <table class="harvest-table">
+          <thead>
+            <tr style=${HEAD_ROW}>
+              <th scope="col" style=${CELL}>Kind</th>
+              <th scope="col" style=${CELL}>Hit (present, said yes)</th>
+              <th scope="col" style=${CELL}>Miss (present, said no)</th>
+              <th scope="col" style=${CELL}>False alarm (absent, said yes)</th>
+              <th scope="col" style=${CELL}>Correct reject</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[...kinds].map(
+              ([kind, c]) =>
+                html`<tr style=${ROW_BORDER}><td style=${CELL}>${kind}</td><td style=${CELL}>${c.tp}</td><td style=${CELL}>${c.fn}</td><td style=${CELL}>${c.fp}</td><td style=${CELL}>${c.tn}</td></tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div class="harvest-table-wrap" style="max-block-size:20rem;overflow:auto;">
+        <table class="harvest-table harvest-table--stack">
           <thead>
             <tr style=${HEAD_ROW}>
               <th scope="col" style=${CELL}>Query sent</th>
@@ -905,11 +923,11 @@ function renderProbeSection(audit: HarvestExtractionAuditMetrics): TemplateResul
                     : 'absent';
               return html`
                 <tr style=${`${ROW_BORDER}${wrong || p.confirmed === null ? `color:${COLOR_MISSED};` : ''}`}>
-                  <td style=${CELL}>${p.kind} · ${p.query}</td>
-                  <td style=${CELL}>${p.imageId}</td>
-                  <td style=${CELL}>${p.expected ? 'present' : 'absent'}</td>
-                  <td style=${CELL}>${wrong ? '✗' : p.confirmed === null ? '—' : '✓'} ${said}</td>
-                  <td style=${CELL}>${fmtNum(p.confidence)}</td>
+                  <td data-label="Query" style=${CELL}>${p.kind} · ${p.query}</td>
+                  <td data-label="Image" style=${CELL}>${p.imageId}</td>
+                  <td data-label="Ground truth" style=${CELL}>${p.expected ? 'present' : 'absent'}</td>
+                  <td data-label="d1-omni said" style=${CELL}>${wrong ? '✗' : p.confirmed === null ? '—' : '✓'} ${said}</td>
+                  <td data-label="Confidence" style=${CELL}>${fmtNum(p.confidence)}</td>
                 </tr>
               `;
             })}
@@ -937,7 +955,7 @@ export function renderHarvestTrialInspectSection(
   if (!audit) return html`${nothing}`;
 
   return html`
-    <div class="harvest-inspect-section" style="display:grid;gap:0.9rem;margin-top:0.5rem;">
+    <div class="harvest-inspect-section" style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.9rem;margin-top:0.5rem;min-inline-size:0;">
       ${renderMetaLine(trial, audit)}
       ${
         audit.outputKind === 'confirmation'
