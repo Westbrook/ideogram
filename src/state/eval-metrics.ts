@@ -638,6 +638,110 @@ function harvestBatchStrategies(size: number): EvalStrategySpec[] {
   ];
 }
 
+function harvestSingleStrategies(): readonly EvalStrategySpec[] {
+  return [
+    {
+      id: 'vlm-qwen4',
+      label: 'Ollama Vision',
+      description: 'qwen4:latest via /api/chat (stream: true, allowFallback: false).',
+      stimulus: 'ollama-vision' as const,
+      modelId: 'qwen4:latest',
+    },
+    {
+      id: 'vlm-qwen38',
+      label: 'Ollama Vision',
+      description: 'qwen3.8:27b via /api/chat (stream: true, allowFallback: false).',
+      stimulus: 'ollama-vision' as const,
+      modelId: 'qwen3.8:27b',
+    },
+    {
+      id: 'vlm-inkling2-mini',
+      label: 'Ollama Vision',
+      description: 'inkling-2-mini via /api/chat (stream: true, allowFallback: false).',
+      stimulus: 'ollama-vision' as const,
+      modelId: 'inkling-2-mini',
+    },
+    {
+      id: 'comfy-magic-prompt-probe',
+      label: 'ComfyUI MagicPrompt Probe',
+      description:
+        'Opt-in Ideogram46MagicPrompt reference-image output classification probe (excluded from default runs).',
+      stimulus: 'comfy-magic-prompt' as const,
+      modelId: 'Ideogram46MagicPrompt',
+      usesMagicPromptLora: true,
+      optIn: true,
+    },
+  ];
+}
+
+export interface HarvestSingleFixtureRef {
+  readonly fixtureId: string;
+  readonly hasTextBoxes?: boolean;
+}
+
+/**
+ * Builds Suite 9 (`harvest-single-grounding-v1`) cases from manifest fixtures so newly added
+ * fixtures (such as OCR frames) appear automatically without editing static suite lists.
+ */
+export function buildHarvestSingleImageCases(
+  fixtures: readonly HarvestSingleFixtureRef[],
+  existingCases: readonly EvalCaseSpec[] = [],
+): readonly EvalCaseSpec[] {
+  const existingById = new Map(existingCases.map((c) => [c.id, c]));
+  return fixtures.map(({ fixtureId, hasTextBoxes }, idx) => {
+    const id = `harvest-single-${fixtureId}`;
+    const existing = existingById.get(id);
+    const targetAssertions = [
+      'Valid Ideogram 4.6 Dev sequential JSON caption (type: "obj" | "text")',
+      'No leaked element-level style/background or world-building keys inside caption JSON',
+      'Required-box F1 >= 0.50 with minimal hallucinations and spanning-surface boxes',
+      'Identity and presentation details (pose, expression, lighting) stated in the caption',
+      ...(hasTextBoxes
+        ? ['Verbatim OCR text matches ground truth with normalized Levenshtein accuracy >= 80%']
+        : []),
+    ];
+    return {
+      id,
+      suiteId: 'harvest-single-grounding-v1',
+      title: `Fixture ${idx + 1}: ${fixtureId}`,
+      description: `Single-image extraction grounding shootout against manifest entry ${fixtureId}.`,
+      topology: 'single-quality' as const,
+      fixtureIds: [fixtureId],
+      batchSize: 1,
+      targetAssertions,
+      strategies: existing ? existing.strategies : harvestSingleStrategies(),
+    };
+  });
+}
+
+/**
+ * Returns `suites` with Suite 9's cases synchronized to the loaded manifest fixture list.
+ * Leaves other suites untouched and preserves custom strategies on matching cases.
+ */
+export function syncHarvestSuitesWithFixtures(
+  suites: readonly EvalSuiteSpec[],
+  fixtures: readonly HarvestSingleFixtureRef[],
+): readonly EvalSuiteSpec[] {
+  if (fixtures.length === 0) return suites;
+  return suites.map((suite) => {
+    if (suite.id !== 'harvest-single-grounding-v1') return suite;
+    return {
+      ...suite,
+      cases: buildHarvestSingleImageCases(fixtures, suite.cases),
+    };
+  });
+}
+
+const DEFAULT_HARVEST_SINGLE_FIXTURES: readonly HarvestSingleFixtureRef[] = [
+  { fixtureId: 'fx-harbor-01' },
+  { fixtureId: 'fx-harbor-02' },
+  { fixtureId: 'fx-harbor-03' },
+  { fixtureId: 'fx-harbor-04' },
+  { fixtureId: 'fx-harbor-05' },
+  { fixtureId: 'fx-harbor-06' },
+  { fixtureId: 'fx-harbor-07', hasTextBoxes: true },
+];
+
 export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
   {
     id: 'prompt-quality',
@@ -1133,62 +1237,8 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
     category: 'harvest',
     trackKind: 'harvest-extraction',
     summary:
-      "Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) on single-image extraction meant to be regenerable without the pixels: required-box recall and IoU (optional boxes are free), identity agreement per matched element (System 1), caption fidelity against reviewed must-mention attributes such as pose, expression and lighting (System 1), world-building sidecar tags, and color. Color is scored from measured pixels, not the model: the global palette and each element's crop palette are measured by Stage 0 and injected into the final caption, then compared with ground truth; the model's own palette is kept as a diagnostic. Verbatim OCR scoring activates only when a fixture has text boxes (none do yet). ComfyUI Ideogram46MagicPrompt is an opt-in probe.",
-    cases: [
-      'fx-harbor-01',
-      'fx-harbor-02',
-      'fx-harbor-03',
-      'fx-harbor-04',
-      'fx-harbor-05',
-      'fx-harbor-06',
-    ].map((fixtureId, idx) => ({
-      id: `harvest-single-${fixtureId}`,
-      suiteId: 'harvest-single-grounding-v1',
-      title: `Fixture ${idx + 1}: ${fixtureId}`,
-      description: `Single-image extraction grounding shootout against manifest entry ${fixtureId}.`,
-      topology: 'single-quality' as const,
-      fixtureIds: [fixtureId],
-      batchSize: 1,
-      targetAssertions: [
-        'Valid Ideogram 4.6 Dev sequential JSON caption (type: "obj" | "text")',
-        'No leaked element-level style/background or world-building keys inside caption JSON',
-        'Required-box F1 >= 0.50 with minimal hallucinations and spanning-surface boxes',
-        'Identity and presentation details (pose, expression, lighting) stated in the caption',
-      ],
-      strategies: [
-        {
-          id: 'vlm-qwen4',
-          label: 'Ollama Vision',
-          description: 'qwen4:latest via /api/chat (stream: true, allowFallback: false).',
-          stimulus: 'ollama-vision' as const,
-          modelId: 'qwen4:latest',
-        },
-        {
-          id: 'vlm-qwen38',
-          label: 'Ollama Vision',
-          description: 'qwen3.8:27b via /api/chat (stream: true, allowFallback: false).',
-          stimulus: 'ollama-vision' as const,
-          modelId: 'qwen3.8:27b',
-        },
-        {
-          id: 'vlm-inkling2-mini',
-          label: 'Ollama Vision',
-          description: 'inkling-2-mini via /api/chat (stream: true, allowFallback: false).',
-          stimulus: 'ollama-vision' as const,
-          modelId: 'inkling-2-mini',
-        },
-        {
-          id: 'comfy-magic-prompt-probe',
-          label: 'ComfyUI MagicPrompt Probe',
-          description:
-            'Opt-in Ideogram46MagicPrompt reference-image output classification probe (excluded from default runs).',
-          stimulus: 'comfy-magic-prompt' as const,
-          modelId: 'Ideogram46MagicPrompt',
-          usesMagicPromptLora: true,
-          optIn: true,
-        },
-      ],
-    })),
+      "Compares local Ollama vision models (qwen4:latest, qwen3.8:27b, inkling-2-mini) on single-image extraction meant to be regenerable without the pixels: required-box recall and IoU (optional boxes are free), identity agreement per matched element (System 1), caption fidelity against reviewed must-mention attributes such as pose, expression and lighting (System 1), world-building sidecar tags, and color. Color is scored from measured pixels, not the model: the global palette and each element's crop palette are measured by Stage 0 and injected into the final caption, then compared with ground truth; the model's own palette is kept as a diagnostic. Cases are loaded dynamically from the Harvest manifest, and verbatim OCR scoring activates automatically for any fixture with text boxes. ComfyUI Ideogram46MagicPrompt is an opt-in probe.",
+    cases: buildHarvestSingleImageCases(DEFAULT_HARVEST_SINGLE_FIXTURES),
   },
   {
     id: 'harvest-batch-cooccurrence-v1',

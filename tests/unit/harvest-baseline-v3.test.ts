@@ -16,9 +16,11 @@ import {
 } from '../../src/schema/harvest-types.js';
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
 import { LocalVisionExtractor } from '../../src/server/vision-extractor.js';
-import type {
-  EvalTrialRecord,
-  HarvestExtractionAuditMetrics,
+import {
+  type EvalTrialRecord,
+  type HarvestExtractionAuditMetrics,
+  SEEDED_EVAL_SUITES,
+  syncHarvestSuitesWithFixtures,
 } from '../../src/state/eval-metrics.js';
 import { injectMeasuredColor, listBoxedElements } from '../../src/state/harvest-eval-color.js';
 import { collectFidelityPairs } from '../../src/state/harvest-eval-fidelity.js';
@@ -33,6 +35,7 @@ import {
   scoreBatchCooccurrenceHarvestTrial,
   scoreSingleImageHarvestTrial,
 } from '../../src/state/harvest-eval-scoring.js';
+import { IdeogramEvalsStore } from '../../src/state/ideogram-evals-store.js';
 
 const TINY_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -731,5 +734,92 @@ describe('inspector and rollup models for rubric v3', () => {
     expect(single?.identityAgreement).toBeCloseTo(0.75, 5);
     expect(single?.captionFidelity).toBeCloseTo(0.5, 5);
     expect(rows.find((r) => r.task === 'compare')?.kindAccuracy).toBe(0.5);
+  });
+});
+
+describe('dynamic Suite 9 manifest loading', () => {
+  it('includes fx-harbor-07 with an OCR assertion in seeded defaults', () => {
+    const suite9 = SEEDED_EVAL_SUITES.find((s) => s.id === 'harvest-single-grounding-v1');
+    expect(suite9).toBeDefined();
+    const fx07 = suite9?.cases.find((c) => c.id === 'harvest-single-fx-harbor-07');
+    expect(fx07?.fixtureIds).toEqual(['fx-harbor-07']);
+    expect(fx07?.targetAssertions.some((a) => a.includes('OCR'))).toBe(true);
+  });
+
+  it('syncs Suite 9 from manifest fixtures while preserving custom strategies on existing cases', () => {
+    const customStrategy = {
+      id: 'custom-strat',
+      label: 'Custom Variant',
+      description: 'Added by user',
+      stimulus: 'ollama-vision' as const,
+      modelId: 'custom-model',
+    };
+    const withCustom = SEEDED_EVAL_SUITES.map((s) =>
+      s.id !== 'harvest-single-grounding-v1'
+        ? s
+        : {
+            ...s,
+            cases: s.cases.map((c) =>
+              c.id === 'harvest-single-fx-harbor-01'
+                ? { ...c, strategies: [...c.strategies, customStrategy] }
+                : c,
+            ),
+          },
+    );
+
+    const synced = syncHarvestSuitesWithFixtures(withCustom, [
+      { fixtureId: 'fx-harbor-01' },
+      { fixtureId: 'fx-ocr-new', hasTextBoxes: true },
+    ]);
+    const suite9 = synced.find((s) => s.id === 'harvest-single-grounding-v1');
+    expect(suite9?.cases.map((c) => c.id)).toEqual([
+      'harvest-single-fx-harbor-01',
+      'harvest-single-fx-ocr-new',
+    ]);
+    expect(suite9?.cases[0]?.strategies.some((st) => st.id === 'custom-strat')).toBe(true);
+    expect(suite9?.cases[1]?.targetAssertions.some((a) => a.includes('OCR'))).toBe(true);
+
+    // Other suites stay untouched
+    expect(synced.find((s) => s.id === 'harvest-batch-cooccurrence-v1')).toEqual(
+      withCustom.find((s) => s.id === 'harvest-batch-cooccurrence-v1'),
+    );
+  });
+
+  it('updates filteredCases dynamically when the store receives manifest fixtures', () => {
+    const store = new IdeogramEvalsStore();
+    store.setTrackFilter('harvest-extraction');
+    store.setSelectedSuite('harvest-single-grounding-v1');
+    store.setFixturesResponse({
+      manifestVersion: 1,
+      fixturesDir: 'evals-fixtures/images',
+      fixtures: [
+        {
+          fixtureId: 'fx-custom-ocr',
+          filename: 'fx-custom-ocr.png',
+          contentHash: '0'.repeat(64),
+          isPlaceholderHash: true,
+          normalizedWidth: 1920,
+          normalizedHeight: 1080,
+          licenseNote: 'test',
+          expectedPalette: [],
+          groundTruthBoxes: [
+            { type: 'text', bbox: [100, 100, 200, 400], desc: 'sign', text: 'OPEN' },
+          ],
+          groundTruthSidecar: {
+            characters: [],
+            costumes: [],
+            locations: [],
+            timeOfDay: null,
+            season: null,
+            composition: null,
+          },
+          entityClusters: [],
+          availableOnDisk: false,
+        },
+      ],
+    });
+    const cases = store.filteredCases.get();
+    expect(cases.map((c) => c.fixtureIds)).toEqual([['fx-custom-ocr']]);
+    expect(cases[0]?.targetAssertions.some((a) => a.includes('OCR'))).toBe(true);
   });
 });

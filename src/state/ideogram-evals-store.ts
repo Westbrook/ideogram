@@ -53,6 +53,7 @@ import {
   type EvalTrialRecord,
   SEEDED_EVAL_SUITES,
   summarizeEvalTrials,
+  syncHarvestSuitesWithFixtures,
 } from './eval-metrics.js';
 import {
   pollQueueSnapshot,
@@ -330,8 +331,18 @@ export class IdeogramEvalsStore {
     this.#visionQueueSnapshot.set(snapshot);
   }
 
-  setFixturesResponse(response: HarvestFixturesApiResponse | null): void {
+  #applyFixturesResponse(response: HarvestFixturesApiResponse | null): void {
     this.#fixturesResponse.set(response);
+    if (!response || response.fixtures.length === 0) return;
+    const refs = response.fixtures.map((fx) => ({
+      fixtureId: fx.fixtureId,
+      hasTextBoxes: fx.groundTruthBoxes.some((box) => box.type === 'text'),
+    }));
+    this.#suites.set(syncHarvestSuitesWithFixtures(this.#suites.get(), refs));
+  }
+
+  setFixturesResponse(response: HarvestFixturesApiResponse | null): void {
+    this.#applyFixturesResponse(response);
   }
 
   async refreshFixtures(): Promise<HarvestFixturesApiResponse | null> {
@@ -340,7 +351,7 @@ export class IdeogramEvalsStore {
       const res = await fetch('/api/evals/harvest-fixtures', { cache: 'no-store' });
       if (!res.ok) return this.#fixturesResponse.get();
       const data = (await res.json()) as HarvestFixturesApiResponse;
-      this.#fixturesResponse.set(data);
+      this.#applyFixturesResponse(data);
       return data;
     } catch {
       return this.#fixturesResponse.get();
