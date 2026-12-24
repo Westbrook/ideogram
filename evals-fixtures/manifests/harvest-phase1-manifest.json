@@ -9,7 +9,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -79,11 +79,14 @@
           "required": true,
           "desc": "Bearded older man with wavy brown-grey hair and a full grey beard in a dark olive sherpa-lined utility vest over an orange and gray plaid flannel shirt with a black wristwatch and bandaged left palm, standing in the left foreground with furrowed brows and parted lips while extending both arms forward with open palms toward the right beside the dark-haired woman.",
           "mustMention": [
-            "older man with a full grey beard",
-            "olive sherpa-lined utility vest over an orange and gray plaid flannel shirt",
-            "both arms extended forward with open palms in a calming gesture",
-            "furrowed brow and slightly parted lips gazing to the right",
-            "standing in the left foreground beside the dark-haired woman"
+            "older man",
+            "full grey beard",
+            "olive sherpa-lined utility vest",
+            "orange and gray plaid flannel shirt",
+            "both arms extended forward with open palms",
+            "furrowed brow",
+            "gazing to the right",
+            "standing beside the dark-haired woman"
           ],
           "colorPalette": [
             "#12110E",
@@ -105,11 +108,13 @@
           "required": true,
           "desc": "Woman with straight shoulder-length dark brown hair in a dark navy top with blue and white embroidered daisies at the collar, standing in the center midground beside and slightly behind the bearded older man, holding a wooden clipboard against her chest while gazing intently to the right.",
           "mustMention": [
-            "straight shoulder-length dark brown hair",
-            "dark navy top with blue and white embroidered daisies",
-            "holding a wooden clipboard against her chest",
-            "tense attentive expression gazing toward the right",
-            "standing beside and slightly behind the bearded older man"
+            "shoulder-length dark brown hair",
+            "dark navy top",
+            "blue and white embroidered daisies",
+            "holding a wooden clipboard",
+            "tense attentive expression",
+            "gazing to the right",
+            "standing beside the older man"
           ],
           "colorPalette": [
             "#12110E",
@@ -121,11 +126,12 @@
         }
       ],
       "sceneMustMention": [
-        "eye-level medium two-shot with shallow depth of field",
-        "low-key warm directional key light from the upper right with deep shadow falloff",
-        "muted earthy amber and cool slate-grey color mood",
-        "out-of-focus dark foreground occlusion in the lower-right corner",
-        "weathered grey concrete walls and dark doorway recess in the background"
+        "eye-level medium two-shot",
+        "shallow depth of field",
+        "low-key warm key light from the upper right",
+        "muted amber and slate-grey color mood",
+        "blurred dark foreground in the lower-right corner",
+        "weathered grey concrete walls and dark doorway in the background"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -140,7 +146,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -191,10 +197,13 @@
           "required": true,
           "desc": "Bearded older man with damp tousled hair, wet forehead, and a thick grey beard wearing a dark hooded waterproof rain jacket beaded with water droplets, framed in a chest-up three-quarter close-up on the left with deeply furrowed brows, tightly set mouth, and an intense gaze directed downward and right.",
           "mustMention": [
-            "older man with a thick grey beard and damp skin",
-            "wet dark hooded rain jacket beaded with water droplets",
-            "chest-up three-quarter close-up on the left side of frame",
-            "deeply furrowed brows and set mouth with an intense downward-right gaze"
+            "older man",
+            "thick grey beard",
+            "damp skin",
+            "wet dark hooded rain jacket",
+            "water droplets on jacket",
+            "furrowed brows",
+            "intense downward-right gaze"
           ],
           "colorPalette": [
             "#0F1012",
@@ -206,10 +215,11 @@
         }
       ],
       "sceneMustMention": [
-        "tight eye-level close-up portrait with shallow depth of field",
-        "dramatic low-key chiaroscuro lighting leaving the left side of the face in deep shadow",
-        "cool slate-teal hallway shadows contrasting with warm amber interior light behind",
-        "out-of-focus dim hallway with a warmly lit wood-toned doorway in the right background"
+        "tight eye-level close-up portrait",
+        "shallow depth of field",
+        "dramatic low-key lighting leaving one side of the face in deep shadow",
+        "cool slate-teal hallway shadows",
+        "warmly lit doorway in the right background"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -224,7 +234,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -277,11 +287,13 @@
           "required": true,
           "desc": "Woman with straight shoulder-length dark brown hair in a short-sleeve dark navy knit top embroidered with light-blue and white daisies around the crew neckline, seated in a dark chair beside a wooden desk leaning slightly forward with her right arm resting over the chair back, furrowed brows, and eyes glancing toward the left.",
           "mustMention": [
-            "straight shoulder-length dark brown hair",
-            "short-sleeve dark navy top with light-blue and white daisy embroidery around the collar",
-            "seated leaning slightly forward with her right arm draped over a dark chair back",
-            "concerned skeptical expression with furrowed brows",
-            "eyes glancing toward the left"
+            "shoulder-length dark brown hair",
+            "short-sleeve dark navy top",
+            "daisy embroidery around the collar",
+            "seated leaning slightly forward",
+            "concerned skeptical expression",
+            "furrowed brows",
+            "glancing to the left"
           ],
           "colorPalette": [
             "#0D1011",
@@ -293,10 +305,12 @@
         }
       ],
       "sceneMustMention": [
-        "eye-level medium close-up portrait with shallow depth of field",
-        "soft diffused key light from the right casting gentle shadow on the left",
-        "warm wood-paneled wall occupying the left background",
-        "blurred wooden bookshelves with stacked books and a desk with a dark notebook on the right"
+        "eye-level medium close-up portrait",
+        "shallow depth of field",
+        "soft diffused key light from the right",
+        "warm wood-paneled wall on the left",
+        "blurred wooden bookshelves with books",
+        "desk with a dark notebook on the right"
       ],
       "groundTruthSidecar": {
         "timeOfDay": null,
@@ -311,7 +325,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -371,11 +385,13 @@
           "required": true,
           "desc": "Bearded older man with tousled brown-grey hair and a full grey beard wearing an open slate-green sherpa-lined utility vest over a blue, white, and red plaid flannel shirt, standing on the left facing right with wide alert eyes, pressed lips, and an expectant gaze toward a blurred foreground listener.",
           "mustMention": [
-            "older man with a full grey beard",
+            "older man",
+            "full grey beard",
             "slate-green sherpa-lined utility vest",
             "blue, white, and red plaid flannel shirt",
-            "wide-eyed tight-lipped expression gazing toward the right foreground",
-            "standing on the left facing an out-of-focus person in the right foreground"
+            "wide-eyed tight-lipped expression",
+            "gazing toward the right foreground",
+            "facing a blurred foreground person"
           ],
           "colorPalette": [
             "#1A1818",
@@ -387,11 +403,12 @@
         }
       ],
       "sceneMustMention": [
-        "eye-level over-the-shoulder medium shot with shallow depth of field",
-        "heavily blurred dark-haired head and ear in the right foreground",
-        "warm amber interior light mixed with bright daylight from background cabin windows",
-        "glowing cream-white tiered glass pendant lamp hanging in the center-right midground",
-        "rustic exposed-beam wooden cabin interior in the background"
+        "over-the-shoulder medium shot",
+        "shallow depth of field",
+        "blurred dark-haired head in the right foreground",
+        "warm amber interior light mixed with daylight from windows",
+        "glowing tiered glass pendant lamp",
+        "exposed-beam wooden cabin interior"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "day",
@@ -406,7 +423,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -459,10 +476,12 @@
           "required": true,
           "desc": "Woman with straight shoulder-length dark hair wearing a long oversized bright orange short-sleeve t-shirt, paused near the bottom of an indoor staircase behind white vertical balusters and a dark wooden handrail with her left forearm held across her waist, looking warily toward the front door on the left.",
           "mustMention": [
-            "straight shoulder-length dark hair",
+            "shoulder-length dark hair",
             "oversized bright orange short-sleeve t-shirt",
-            "standing on a staircase partially occluded behind white balusters and a dark wooden handrail",
-            "wary guarded expression looking toward the left"
+            "standing on a staircase",
+            "partially behind staircase balusters and handrail",
+            "wary guarded expression",
+            "looking toward the left"
           ],
           "colorPalette": [
             "#070301",
@@ -474,11 +493,12 @@
         }
       ],
       "sceneMustMention": [
-        "eye-level medium-wide interior shot framed across a foreground staircase banister",
-        "dim low-key interior lit by soft cool daylight filtering through sheer lace sidelight curtains",
-        "white paneled front door flanked by two tall lace-curtained sidelight windows on the left",
-        "diagonal dark wooden handrail and white balusters rising across the right foreground",
-        "hanging coats in the center shadow and a shaded table lamp in the lower-left foreground"
+        "eye-level medium-wide interior shot",
+        "dim low-key interior lit by cool daylight through lace curtains",
+        "white paneled front door with sidelight windows on the left",
+        "dark wooden handrail and white balusters in the right foreground",
+        "hanging coats in the center shadow",
+        "shaded table lamp in the lower-left foreground"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "day",
@@ -493,7 +513,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -575,10 +595,12 @@
           "desc": "Woman with straight dark hair in a dark long-sleeve sweater and brown-and-tan plaid skirt, seated in right-facing profile at the left end of a wooden table holding a pen beside a dark red mug and open ledger while looking across the table toward the standing short-haired man.",
           "mustMention": [
             "straight dark hair",
-            "dark long-sleeve sweater and plaid skirt",
-            "seated in profile at the left end of the wooden table",
-            "holding a pen near a dark red mug and open ledger",
-            "attentive serious gaze across the table toward the standing short-haired man"
+            "dark long-sleeve sweater",
+            "plaid skirt",
+            "seated in profile at the left end of the table",
+            "holding a pen",
+            "dark red mug and open ledger nearby",
+            "serious gaze across the table"
           ],
           "colorPalette": [
             "#070802",
@@ -600,11 +622,12 @@
           "required": true,
           "desc": "Bearded older man with a full grey beard in a blue, white, and red plaid flannel shirt with rolled cuffs and a white bandage wrapped around his left hand, standing centered behind the wooden table with narrowed wary eyes directed sideways toward the short-haired man on the right.",
           "mustMention": [
-            "older man with a full grey beard",
-            "blue, white, and red plaid flannel shirt with rolled cuffs",
-            "white bandage wrapped around his left hand",
-            "standing behind the center of the wooden table",
-            "wary sideways gaze toward the short-haired man on the right"
+            "older man",
+            "full grey beard",
+            "blue, white, and red plaid flannel shirt",
+            "white bandage on left hand",
+            "standing behind the wooden table",
+            "wary sideways gaze to the right"
           ],
           "colorPalette": [
             "#1C160D",
@@ -626,10 +649,11 @@
           "required": true,
           "desc": "Short-haired man with dark wavy hair and light stubble in a fitted dark t-shirt, dark jeans, wristwatch, and forearm bandage, standing in left-facing profile on the right beside the corner of the wooden table and looking downward across the table toward the seated woman.",
           "mustMention": [
-            "short wavy dark hair and light stubble",
-            "dark short-sleeve t-shirt and dark jeans",
-            "standing in left-facing profile beside the right end of the wooden table",
-            "serious downward gaze across the table toward the seated woman"
+            "short dark hair",
+            "dark short-sleeve t-shirt",
+            "dark jeans",
+            "standing in profile beside the right end of the table",
+            "serious downward gaze toward the seated woman"
           ],
           "colorPalette": [
             "#0C0A03",
@@ -641,11 +665,12 @@
         }
       ],
       "sceneMustMention": [
-        "eye-level medium-wide three-person tableau gathered around a wooden table",
-        "warm low-key tungsten interior lighting with a bright overhead light pool illuminating papers on the table",
-        "wrought-iron electric candle chandelier hanging from the upper-left ceiling",
-        "horizontal wood-planked cabin walls with a small shaded lamp on the left and lit glass display cases on the right",
-        "dark shadowed foreground vignette framing the left and right edges"
+        "eye-level medium-wide three-person shot",
+        "warm low-key tungsten interior lighting",
+        "overhead light pool on table papers",
+        "wrought-iron candle chandelier",
+        "wood-planked cabin walls",
+        "lit glass display cases on the right"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "night",
@@ -660,7 +685,7 @@
       "isPlaceholderHash": false,
       "normalizedWidth": 1920,
       "normalizedHeight": 1080,
-      "licenseNote": "Apple TV's \"Widow's Bay\" — authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
+      "licenseNote": "Apple TV's \"Widow's Bay\" \u2014 authorized local evaluation fixture stored in gitignored evals-fixtures/images/ (never committed to Git or Git LFS).",
       "exhaustive": false,
       "mustMentionStatus": "reviewed",
       "expectedPalette": [
@@ -763,10 +788,11 @@
           "required": true,
           "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
           "mustMention": [
-            "short-haired man with dark hair",
-            "brown blazer over a dark sweater and white collared shirt",
-            "standing upright facing forward with arms at his sides",
-            "framed inside the warmly lit open double doorway at the top of the entrance steps"
+            "short dark hair",
+            "brown blazer",
+            "dark sweater over white collared shirt",
+            "standing upright facing forward",
+            "framed in the open lit doorway"
           ],
           "colorPalette": [
             "#0F0E0E",
@@ -789,9 +815,9 @@
           "text": "WIDOW'S BAY TOWN HALL",
           "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
           "mustMention": [
-            "painted white wooden signboard mounted between two vertical wooden posts",
-            "dark uppercase serif lettering in two stacked lines",
-            "positioned on the right lawn in front of the clapboard building"
+            "white wooden signboard between two posts",
+            "dark uppercase lettering",
+            "on the right lawn in front of the building"
           ],
           "colorPalette": [
             "#141212",
@@ -814,7 +840,7 @@
           "text": "TOWNSHIP MAYOR",
           "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#1D1C19",
@@ -837,7 +863,7 @@
           "text": "FISHING & HUNTING LICENSES",
           "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#161614",
@@ -860,7 +886,7 @@
           "text": "TOWN CLERK",
           "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#1F1D19",
@@ -883,7 +909,7 @@
           "text": "VITAL STATISTICS",
           "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#191815",
@@ -905,7 +931,7 @@
           "text": "TAX ASSESSOR",
           "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#222019",
@@ -928,7 +954,7 @@
           "text": "BOARD OF HEALTH",
           "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#161613",
@@ -950,7 +976,7 @@
           "text": "TOWN RECORDS",
           "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
           "mustMention": [
-            "chain-hung notched white wooden slat with dark uppercase lettering"
+            "hanging white wooden directory slat"
           ],
           "colorPalette": [
             "#181610",
@@ -962,11 +988,13 @@
         }
       ],
       "sceneMustMention": [
-        "low-angle wide exterior night shot looking up concrete steps toward a columned clapboard building",
-        "cool exterior floodlights and porch pendant lantern contrasting with warm interior light from the open doorway",
-        "stone entrance staircase with dark metal handrails leading up to a portico with square columns",
-        "post-mounted wooden municipal directory sign with hanging department slats on the grassy right foreground",
-        "dark night sky and shadowed trees framing the illuminated white clapboard facade"
+        "low-angle wide exterior night shot",
+        "cool exterior floodlights and porch lantern",
+        "warm interior light from the open doorway",
+        "stone entrance steps with metal handrails",
+        "white clapboard building with square columns",
+        "post-mounted wooden directory sign on the right lawn",
+        "dark night sky and shadowed trees"
       ],
       "groundTruthSidecar": {
         "timeOfDay": "night",
