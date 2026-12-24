@@ -15,7 +15,7 @@ import {
   type SidecarElementAnnotation,
 } from '../../src/schema/harvest-types.js';
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
-import { LocalVisionExtractor } from '../../src/server/vision-extractor.js';
+import { classifyCaptionOutput, LocalVisionExtractor } from '../../src/server/vision-extractor.js';
 import {
   type EvalTrialRecord,
   type HarvestExtractionAuditMetrics,
@@ -152,7 +152,7 @@ describe('manifest entities[] normalization', () => {
     for (const raw of manifest.fixtures) {
       expect(validateManifestFixture(raw)).toEqual([]);
       const fixture = normalizeHarvestFixture(raw);
-      expect(fixture.mustMentionStatus).toBe('draft');
+      expect(fixture.mustMentionStatus).toBe('reviewed');
       for (const box of fixture.groundTruthBoxes) {
         expect(box.entityId).toBeDefined();
         expect(box.visualDescriptor?.length ?? 0).toBeGreaterThan(0);
@@ -580,7 +580,24 @@ describe('prompt v2 plumbing', () => {
         ],
       },
     };
-    const bodies: { messages?: { content?: string }[] }[] = [];
+    const bodies: {
+      messages?: { content?: string }[];
+      format?: {
+        properties?: {
+          caption?: {
+            properties?: {
+              compositional_deconstruction?: {
+                properties?: {
+                  elements?: {
+                    items?: { properties?: { bbox?: { type?: string; required?: string[] } } };
+                  };
+                };
+              };
+            };
+          };
+        };
+      };
+    }[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).endsWith('/api/chat')) {
         bodies.push(JSON.parse(String(init?.body)));
@@ -601,7 +618,7 @@ describe('prompt v2 plumbing', () => {
       contentHash: 'h',
       width: 1,
       height: 1,
-      promptVersion: 'p2-v1',
+      promptVersion: 'p2-v2',
       measuredPalette: ['#1E3A5F'],
       allowFallback: false,
     });
@@ -615,6 +632,94 @@ describe('prompt v2 plumbing', () => {
       relation: 'left of the boat',
     });
     expect(JSON.stringify(bodies[0]?.messages)).toContain('#1E3A5F');
+    const bboxSchema =
+      bodies[0]?.format?.properties?.caption?.properties?.compositional_deconstruction?.properties
+        ?.elements?.items?.properties?.bbox;
+    expect(bboxSchema?.type).toBe('object');
+    expect(bboxSchema?.required).toEqual(['x_min', 'y_min', 'x_max', 'y_max']);
+  });
+
+  it('converts named {x_min, y_min, x_max, y_max} bboxes to Ideogram [y_min, x_min, y_max, x_max] and keeps legacy arrays working', () => {
+    const namedRaw = JSON.stringify({
+      caption: {
+        high_level_description: 'Harbor sign',
+        style_description: { photo: 'night exterior photo' },
+        compositional_deconstruction: {
+          background: 'dark lawn and building',
+          elements: [
+            {
+              type: 'text',
+              bbox: { x_min: 738, y_min: 455, x_max: 915, y_max: 565 },
+              text: "WIDOW'S BAY TOWN HALL",
+              desc: 'painted white wooden signboard',
+            },
+            {
+              type: 'obj',
+              bbox: [120, 310, 980, 640],
+              desc: 'standing man in a brown blazer',
+            },
+          ],
+        },
+      },
+      sidecar: emptySidecarMetadata(),
+    });
+    const classified = classifyCaptionOutput(namedRaw);
+    expect(classified.outputKind).toBe('t2i-caption');
+    expect(classified.validationErrors).toEqual([]);
+    expect(
+      classified.captionPayload &&
+        'compositional_deconstruction' in classified.captionPayload &&
+        classified.captionPayload.compositional_deconstruction?.elements.map((e) => e.bbox),
+    ).toEqual([
+      [455, 738, 565, 915],
+      [120, 310, 980, 640],
+    ]);
+  });
+
+  it('sends task-specific System 1 state payloads for attribute, identity, and sidecar pairs', async () => {
+    const states: Record<string, string>[] = [];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { state: Record<string, string> };
+      states.push(body.state);
+      return new Response(
+        JSON.stringify({ answers: { equivalent: { boolean: true, confidence: 0.9 } } }),
+        { status: 200 },
+      );
+    });
+    const extractor = new LocalVisionExtractor({
+      ollamaBaseUrl: 'http://127.0.0.1:11434',
+      fetchImpl: fetchMock,
+    });
+    await extractor.compareSidecarTags({
+      pairs: [
+        {
+          pairId: 'p1',
+          field: 'attribute',
+          predicted: 'bearded man in a vest',
+          groundTruth: 'full grey beard',
+        },
+        {
+          pairId: 'p2',
+          field: 'identity',
+          predicted: 'bearded man',
+          groundTruth: 'older bearded man',
+        },
+        { pairId: 'p3', field: 'costumes', predicted: 'olive vest', groundTruth: 'utility vest' },
+      ],
+    });
+    expect(states).toContainEqual({
+      caption_text: 'bearded man in a vest',
+      target_attribute: 'full grey beard',
+    });
+    expect(states).toContainEqual({
+      predicted_subject: 'bearded man',
+      ground_truth_subject: 'older bearded man',
+    });
+    expect(states).toContainEqual({
+      field: 'costumes',
+      predicted_tag: 'olive vest',
+      ground_truth_tag: 'utility vest',
+    });
   });
 
   it('keeps a compare link when the model writes the image label loosely and records evidence', async () => {

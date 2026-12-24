@@ -176,10 +176,14 @@ const EXTRACTION_FORMAT_SCHEMA = {
                 properties: {
                   type: { type: 'string', enum: ['obj', 'text'] },
                   bbox: {
-                    type: 'array',
-                    items: { type: 'integer', minimum: 0, maximum: 1000 },
-                    minItems: 4,
-                    maxItems: 4,
+                    type: 'object',
+                    required: ['x_min', 'y_min', 'x_max', 'y_max'],
+                    properties: {
+                      x_min: { type: 'integer', minimum: 0, maximum: 1000 },
+                      y_min: { type: 'integer', minimum: 0, maximum: 1000 },
+                      x_max: { type: 'integer', minimum: 0, maximum: 1000 },
+                      y_max: { type: 'integer', minimum: 0, maximum: 1000 },
+                    },
                   },
                   text: { type: 'string' },
                   desc: { type: 'string' },
@@ -340,6 +344,55 @@ function sanitizeSidecar(raw: unknown): SidecarExtractionMetadata {
   };
 }
 
+function normalizeExtractionBbox(raw: unknown): unknown {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+  const xMin = obj.x_min;
+  const yMin = obj.y_min;
+  const xMax = obj.x_max;
+  const yMax = obj.y_max;
+  if (
+    typeof xMin === 'number' &&
+    typeof yMin === 'number' &&
+    typeof xMax === 'number' &&
+    typeof yMax === 'number' &&
+    Number.isFinite(xMin) &&
+    Number.isFinite(yMin) &&
+    Number.isFinite(xMax) &&
+    Number.isFinite(yMax)
+  ) {
+    return [Math.round(yMin), Math.round(xMin), Math.round(yMax), Math.round(xMax)];
+  }
+  return raw;
+}
+
+function normalizeExtractionCaptionBboxes(
+  candidate: Record<string, unknown>,
+): Record<string, unknown> {
+  const comp = candidate.compositional_deconstruction;
+  if (!comp || typeof comp !== 'object' || Array.isArray(comp)) return candidate;
+  const compObj = comp as Record<string, unknown>;
+  if (!Array.isArray(compObj.elements)) return candidate;
+  let changed = false;
+  const elements = compObj.elements.map((el) => {
+    if (!el || typeof el !== 'object' || Array.isArray(el)) return el;
+    const rec = el as Record<string, unknown>;
+    const normalizedBbox = normalizeExtractionBbox(rec.bbox);
+    if (normalizedBbox === rec.bbox) return el;
+    changed = true;
+    return { ...rec, bbox: normalizedBbox };
+  });
+  if (!changed) return candidate;
+  return {
+    ...candidate,
+    compositional_deconstruction: {
+      ...compObj,
+      elements,
+    },
+  };
+}
+
 export function classifyCaptionOutput(rawText: string): {
   readonly outputKind: HarvestObservation['outputKind'];
   readonly captionPayload: IdeogramCaptionPayload | null;
@@ -389,7 +442,8 @@ export function classifyCaptionOutput(rawText: string): {
   }
 
   if ('high_level_description' in candidate || 'compositional_deconstruction' in candidate) {
-    const payload = candidate as unknown as IdeogramCaptionPayload;
+    const normalized = normalizeExtractionCaptionBboxes(candidate);
+    const payload = normalized as unknown as IdeogramCaptionPayload;
     const validation = validateCaptionPayload(payload);
     return {
       outputKind: 't2i-caption',
@@ -463,6 +517,26 @@ function isAbortError(err: unknown): boolean {
     : err instanceof Error && err.name === 'AbortError';
 }
 
+function buildSidecarState(pair: SidecarSemanticPairRequest): Record<string, string> {
+  if (pair.field === 'attribute') {
+    return {
+      caption_text: pair.predicted,
+      target_attribute: pair.groundTruth,
+    };
+  }
+  if (pair.field === 'identity') {
+    return {
+      predicted_subject: pair.predicted,
+      ground_truth_subject: pair.groundTruth,
+    };
+  }
+  return {
+    field: pair.field,
+    predicted_tag: pair.predicted,
+    ground_truth_tag: pair.groundTruth,
+  };
+}
+
 /**
  * Text-only System 1 question for a sidecar pair. `attribute` asks for containment (does the caption
  * text state or clearly imply the ground-truth attribute), `identity` for same-subject equivalence,
@@ -474,10 +548,10 @@ function buildSidecarQuestion(pair: SidecarSemanticPairRequest): {
 } {
   if (pair.field === 'attribute') {
     return {
-      instructions: `Caption text: "${pair.predicted}". Determine whether this caption text states or clearly implies the attribute "${pair.groundTruth}" for the subject.`,
+      instructions: `Does the caption text mention or clearly imply the visual detail "${pair.groundTruth}"?`,
       criteria: {
-        true: `The caption text explicitly states or clearly implies "${pair.groundTruth}" (synonyms and more specific wording count).`,
-        false: `The caption text does not mention "${pair.groundTruth}", omits it, or contradicts it.`,
+        true: `The caption states or clearly implies "${pair.groundTruth}". Synonyms, paraphrases, and close visual equivalents count (for example "middle-aged" for "older", "t-shirt" for "short-sleeve top", "bandaged hand" for "white bandage on hand", or close color shades).`,
+        false: `The caption completely omits "${pair.groundTruth}" or directly contradicts it.`,
       },
     };
   }
@@ -1453,11 +1527,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
           }),
           body: JSON.stringify({
             model: modelId,
-            state: {
-              field: pair.field,
-              predicted_tag: pair.predicted,
-              ground_truth_tag: pair.groundTruth,
-            },
+            state: buildSidecarState(pair),
             questions: {
               equivalent: {
                 type: 'noul',

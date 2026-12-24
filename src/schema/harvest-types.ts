@@ -697,7 +697,7 @@ export const VISION_QUEUE_LIMITS = Object.freeze({
   comfyCancelDrainMs: 10 * 1000,
   compareMaxBisectDepth: 2,
   compareJobDeadlineMs: 180 * 1000,
-  ollamaChatTimeoutMs: 90 * 1000,
+  ollamaChatTimeoutMs: 120 * 1000,
   ollamaConfirmTimeoutMs: 12 * 1000,
   ollamaConfirmConcurrency: 2,
 });
@@ -715,7 +715,7 @@ export const SIDECAR_EQUIVALENCE_THRESHOLD = 0.7;
  * Version stamped on every extract/compare job so runs made with different prompts are never
  * compared by accident. Bump whenever either default prompt or its response schema changes.
  */
-export const HARVEST_PROMPT_VERSION = 'p2-v1';
+export const HARVEST_PROMPT_VERSION = 'p2-v2';
 
 /**
  * Extraction prompt. Goals, in order:
@@ -724,6 +724,9 @@ export const HARVEST_PROMPT_VERSION = 'p2-v1';
  * 2. Reuse metadata in `sidecar`, split into what an element IS (`identity`, stable across images and
  *    used for linking) and how it is PRESENTED here (pose, expression, gaze, action, relation).
  * 3. Colors come from pixels (Stage 0), not from the model, so the model is told to omit palettes.
+ * 4. Bounding boxes use explicit named keys (`{ x_min, y_min, x_max, y_max }`, X left-to-right,
+ *    Y top-to-bottom, 0..1000) in the wire schema so VLMs never swap X/Y axes; the server converts
+ *    them deterministically to Ideogram's canonical `[y_min, x_min, y_max, x_max]` tuple.
  */
 export const DEFAULT_EXTRACTION_PROMPT = [
   'You are documenting ONE image so that an artist could recreate it faithfully from your JSON alone, without seeing the image. Return strictly JSON matching the provided schema.',
@@ -732,9 +735,9 @@ export const DEFAULT_EXTRACTION_PROMPT = [
   '1) high_level_description: 2-3 sentences covering who or what is in frame and how many, the setting, the mood, the camera (shot size, angle, lens feel, depth of field) and the lighting (direction, quality, color temperature).',
   '2) style_description: exactly one of `photo` (camera, film and grade look) or `art_style`. Do not emit color_palette anywhere: colors are measured from pixels separately, so name colors in words inside descriptions.',
   '3) compositional_deconstruction: `background` (describe the foreground, midground and background layers and any visible light sources) and `elements[]`.',
-  'Each element has type "obj" or "text", a tight bbox [y_min, x_min, y_max, x_max] of integers in 0..1000, and `desc`.',
+  'Each element has type "obj" or "text", a tight `bbox` object `{"x_min", "y_min", "x_max", "y_max"}` of integers in 0..1000 (`x_min`/`x_max` = horizontal left-to-right, `y_min`/`y_max` = vertical top-to-bottom; require `x_min < x_max` and `y_min < y_max`), and `desc`.',
   'For an "obj", `desc` is one sentence stating WHAT it is (age, build, hair, clothing with colors and materials) and HOW it appears here (pose, expression, gaze, action, and one relation to another element such as "standing left of the woman").',
-  'For "text", copy the visible words verbatim into `text` and omit it for "obj".',
+  'For "text", copy the visible words verbatim into `text` (preserving capitalization and punctuation) and omit `text` for "obj". Box every clearly readable sign, label, or distinct directory slat as its own separate `"text"` element rather than merging multiple slats into one box.',
   'Box every person and every prop a person is holding or sitting at. Do not box full-frame surfaces (sky, wall, floor, water, a room > 55% of the image).',
   'Never put typography, style or background inside caption.elements[].',
   '',
@@ -745,7 +748,7 @@ export const DEFAULT_EXTRACTION_PROMPT = [
   '- `characters`, `costumes`, `locations`: concise canonical lowercase noun phrases, worded like the matching `identity` values.',
   '- `timeOfDay`, `season`, `composition`: short lowercase phrases, or null if genuinely ambiguous.',
   '',
-  'Shape example (content is unrelated to your image): {"caption":{"high_level_description":"A woman in a yellow raincoat stands on a wet pier at dusk, shot at eye level on a 50mm lens with shallow depth of field, lit by a low warm sun from camera-right.","style_description":{"photo":"muted 35mm film look with soft grain"},"compositional_deconstruction":{"background":"Foreground: wet planks. Midground: the woman. Background: calm grey water and a faint orange horizon.","elements":[{"type":"obj","bbox":[120,310,980,640],"desc":"Middle-aged woman with short grey hair in a bright yellow rain jacket, standing with arms crossed, squinting toward the sea, a coiled rope at her feet."}]}},"sidecar":{"elements":[{"elementIndex":0,"kind":"character","identity":"middle-aged woman with short grey hair in a yellow rain jacket","pose":"standing, arms crossed","expression":"squinting","gaze":"toward the sea","action":"waiting","relation":"alone in frame"}],"characters":["middle-aged woman with short grey hair"],"costumes":["yellow rain jacket"],"locations":["wet wooden pier"],"timeOfDay":"dusk","season":null,"composition":"centered medium-wide shot"}}',
+  'Shape example (content is unrelated to your image): {"caption":{"high_level_description":"A woman in a yellow raincoat stands on a wet pier at dusk, shot at eye level on a 50mm lens with shallow depth of field, lit by a low warm sun from camera-right.","style_description":{"photo":"muted 35mm film look with soft grain"},"compositional_deconstruction":{"background":"Foreground: wet planks. Midground: the woman. Background: calm grey water and a faint orange horizon.","elements":[{"type":"obj","bbox":{"x_min":310,"y_min":120,"x_max":640,"y_max":980},"desc":"Middle-aged woman with short grey hair in a bright yellow rain jacket, standing with arms crossed, squinting toward the sea, a coiled rope at her feet."}]}},"sidecar":{"elements":[{"elementIndex":0,"kind":"character","identity":"middle-aged woman with short grey hair in a yellow rain jacket","pose":"standing, arms crossed","expression":"squinting","gaze":"toward the sea","action":"waiting","relation":"alone in frame"}],"characters":["middle-aged woman with short grey hair"],"costumes":["yellow rain jacket"],"locations":["wet wooden pier"],"timeOfDay":"dusk","season":null,"composition":"centered medium-wide shot"}}',
 ].join('\n');
 
 /**
