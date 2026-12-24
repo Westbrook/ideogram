@@ -65,12 +65,14 @@ export class IdeogramPasteboardStage extends LitElement {
   #detachPinch: (() => void) | null = null;
   #rafId: number | null = null;
   #draggingCard: {
+    readonly pointerId: number;
     readonly cardId: string;
     readonly startX: number;
     readonly startY: number;
     readonly origPositions: Map<string, { x: number; y: number }>;
   } | null = null;
-  #panning: { readonly startX: number; readonly startY: number } | null = null;
+  #panning: { readonly pointerId: number; readonly startX: number; readonly startY: number } | null =
+    null;
   #spaceHeld = false;
 
   constructor() {
@@ -606,20 +608,58 @@ export class IdeogramPasteboardStage extends LitElement {
     }
   }
 
+  #capturePointer(target: EventTarget | null, pointerId: number): void {
+    if (target instanceof HTMLElement && typeof target.setPointerCapture === 'function') {
+      try {
+        target.setPointerCapture(pointerId);
+      } catch {
+        // Ignore capture errors on synthetic or already-ended pointers
+      }
+    }
+  }
+
+  #releasePointer(target: EventTarget | null, pointerId: number): void {
+    if (
+      target instanceof HTMLElement &&
+      typeof target.hasPointerCapture === 'function' &&
+      typeof target.releasePointerCapture === 'function'
+    ) {
+      try {
+        if (target.hasPointerCapture(pointerId)) {
+          target.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+  }
+
+  #finishPointerInteraction(pointerId: number, target: EventTarget | null): void {
+    if (this.#panning && this.#panning.pointerId === pointerId) {
+      this.#panning = null;
+      this.#emitViewportChange();
+    }
+    if (this.#draggingCard && this.#draggingCard.pointerId === pointerId) {
+      this.#draggingCard = null;
+    }
+    this.#releasePointer(target, pointerId);
+  }
+
   #onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 && event.button !== 1) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('.bbox-hit') || target?.closest('.stage-hud')) return;
 
     if (event.button === 1 || this.#spaceHeld) {
-      this.#panning = { startX: event.clientX, startY: event.clientY };
-      this.setPointerCapture(event.pointerId);
+      this.#panning = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+      this.#capturePointer(event.currentTarget, event.pointerId);
       return;
     }
 
     const hit = this.#hitTestNode(event.clientX, event.clientY);
     if (!hit) {
-      this.#panning = { startX: event.clientX, startY: event.clientY };
-      this.setPointerCapture(event.pointerId);
+      this.#panning = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+      this.#capturePointer(event.currentTarget, event.pointerId);
       this.dispatchEvent(
         new CustomEvent('pasteboard-select', {
           detail: { cardIds: [] },
@@ -651,25 +691,28 @@ export class IdeogramPasteboardStage extends LitElement {
       if (n) origPositions.set(id, { x: n.x, y: n.y });
     }
     this.#draggingCard = {
+      pointerId: event.pointerId,
       cardId: hit.id,
       startX: event.clientX,
       startY: event.clientY,
       origPositions,
     };
-    this.setPointerCapture(event.pointerId);
+    this.#capturePointer(event.currentTarget, event.pointerId);
   }
 
   #onPointerMove(event: PointerEvent): void {
     if (this.#panning) {
+      if (this.#panning.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.#panning.startX;
       const dy = event.clientY - this.#panning.startY;
-      this.#panning = { startX: event.clientX, startY: event.clientY };
+      this.#panning = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
       this.viewport.panByScreenDelta(dx, dy);
       this.#scheduleRender();
       return;
     }
 
     if (this.#draggingCard) {
+      if (this.#draggingCard.pointerId !== event.pointerId) return;
       const zoom = this.viewport.zoom.get();
       const dx = (event.clientX - this.#draggingCard.startX) / zoom;
       const dy = (event.clientY - this.#draggingCard.startY) / zoom;
@@ -695,20 +738,11 @@ export class IdeogramPasteboardStage extends LitElement {
   }
 
   #onPointerUp(event: PointerEvent): void {
-    if (this.#panning) {
-      this.#panning = null;
-      this.#emitViewportChange();
-    }
-    if (this.#draggingCard) {
-      this.#draggingCard = null;
-    }
-    try {
-      if (this.hasPointerCapture(event.pointerId)) {
-        this.releasePointerCapture(event.pointerId);
-      }
-    } catch {
-      // Ignore release errors
-    }
+    this.#finishPointerInteraction(event.pointerId, event.currentTarget);
+  }
+
+  #onLostPointerCapture(event: PointerEvent): void {
+    this.#finishPointerInteraction(event.pointerId, event.currentTarget);
   }
 
   #onDragOver(event: DragEvent): void {
@@ -776,6 +810,8 @@ export class IdeogramPasteboardStage extends LitElement {
         @pointerdown=${this.#onPointerDown}
         @pointermove=${this.#onPointerMove}
         @pointerup=${this.#onPointerUp}
+        @pointercancel=${this.#onPointerUp}
+        @lostpointercapture=${this.#onLostPointerCapture}
         @dragover=${this.#onDragOver}
         @dragleave=${this.#onDragLeave}
         @drop=${this.#onDrop}

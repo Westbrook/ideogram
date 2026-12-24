@@ -90,6 +90,43 @@ test.describe('Harvest Reference Board (/harvest)', () => {
     });
     await expect(stage).toBeVisible();
 
+    // Verify canvas pointer drag starts, moves, and cleanly ends on pointerup & pointercancel
+    const box = await stage.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      const startX = box.x + box.width * 0.5;
+      const startY = box.y + box.height * 0.5;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 60, startY + 40);
+      await page.mouse.up();
+      const panAfterUp = await stage.evaluate((el) => {
+        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
+      });
+      await page.mouse.move(startX + 120, startY + 90);
+      const panAfterReleaseMove = await stage.evaluate((el) => {
+        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
+      });
+      expect(panAfterUp.x).toBeGreaterThan(20);
+      expect(panAfterReleaseMove).toEqual(panAfterUp);
+
+      // Verify pointercancel also terminates an active drag
+      await stage.evaluate((el) => {
+        const canvas = el.shadowRoot?.querySelector('canvas');
+        if (!canvas) return;
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, button: 0, clientX: 200, clientY: 200, bubbles: true }));
+        canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7, bubbles: true }));
+        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: 350, clientY: 320, bubbles: true }));
+      });
+      const panAfterCancel = await stage.evaluate((el) => {
+        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
+      });
+      expect(panAfterCancel).toEqual(panAfterUp);
+    }
+
     // Reload and verify the card persisted in IndexedDB
     await page.reload();
     await expect(app).toBeVisible();

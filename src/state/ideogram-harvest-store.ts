@@ -860,7 +860,7 @@ export class IdeogramHarvestStore {
         allowFallback: false,
       };
       formData.set('config', JSON.stringify(config));
-      formData.append('images', proxy.blob, `${hash}.webp`);
+      formData.append('image', proxy.blob, `${hash}.webp`);
     } else if (localJob.operation === 'compare') {
       const worker = this.#getWorkerClient();
       const imageIds: string[] = [];
