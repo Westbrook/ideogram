@@ -32,11 +32,13 @@ export interface Stage0PassOptions {
   readonly maxPaletteColors?: number;
   /** Max working buffer dimension for pixel analysis (default 256). */
   readonly workingSize?: number;
+  /** Skip encoding the `mid_1024` derivative (returns `mid1024Blob: null`) for thumb-only snapshotting. */
+  readonly skipMidProxy?: boolean;
 }
 
 export interface Stage0PassOutput {
   readonly report: Stage0PixelReport;
-  readonly mid1024Blob: Blob;
+  readonly mid1024Blob: Blob | null;
   readonly thumb256Blob: Blob;
 }
 
@@ -232,7 +234,6 @@ export async function runStage0PixelPass(
     const normalizedHeight = bitmap.height;
     const workingCap = Math.max(32, Math.min(256, Math.floor(options.workingSize ?? 256)));
     const workDims = fitWithinLongEdge(normalizedWidth, normalizedHeight, workingCap);
-    const midDims = fitWithinLongEdge(normalizedWidth, normalizedHeight, 1024);
     const thumbDims = fitWithinLongEdge(normalizedWidth, normalizedHeight, 256);
 
     const workSurface = createCanvasSurface(workDims.width, workDims.height);
@@ -250,9 +251,13 @@ export async function runStage0PixelPass(
     const structural = computeStructuralMetrics(imgData.data, workDims.width, workDims.height);
     const computeDurationMs = Number((performance.now() - computeStart).toFixed(2));
 
-    const midSurface = createCanvasSurface(midDims.width, midDims.height);
-    midSurface.drawBitmap(bitmap, midDims.width, midDims.height);
-    const mid1024Blob = await encodeDerivative(midSurface, VISION_QUEUE_LIMITS.maxExtractFileBytes);
+    let mid1024Blob: Blob | null = null;
+    if (!options.skipMidProxy) {
+      const midDims = fitWithinLongEdge(normalizedWidth, normalizedHeight, 1024);
+      const midSurface = createCanvasSurface(midDims.width, midDims.height);
+      midSurface.drawBitmap(bitmap, midDims.width, midDims.height);
+      mid1024Blob = await encodeDerivative(midSurface, VISION_QUEUE_LIMITS.maxExtractFileBytes);
+    }
 
     const thumbSurface = createCanvasSurface(thumbDims.width, thumbDims.height);
     thumbSurface.drawBitmap(bitmap, thumbDims.width, thumbDims.height);

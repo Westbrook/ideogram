@@ -158,6 +158,10 @@ export class PasteboardGpuPlane {
   #rebuildAttempts = 0;
   #waitingForIdleRebuild = false;
 
+  readonly #freeSlots: { readonly chunkIndex: number; readonly layerIndex: number }[] = [];
+  readonly #missingThumbKeys = new Set<string>();
+  readonly #missingHiResKeys = new Set<string>();
+
   constructor(options: {
     readonly canvas: HTMLCanvasElement;
     readonly imageSource: PasteboardImageSource;
@@ -168,6 +172,42 @@ export class PasteboardGpuPlane {
     this.#imageSource = options.imageSource;
     this.#onNeedsRedraw = options.onNeedsRedraw;
     this.#onBackendChange = options.onBackendChange;
+  }
+
+  /**
+   * Reclaims texture-array slots and cached bitmaps whose keys are no longer active
+   * (e.g. when toggling `Studio Generations` off or switching Harvest Projects).
+   */
+  pruneUnusedSlots(activeKeys: ReadonlySet<string>): void {
+    for (const [key, slot] of this.#slotByKey) {
+      if (activeKeys.has(key)) continue;
+      this.#slotByKey.delete(key);
+      this.#freeSlots.push({ chunkIndex: slot.chunkIndex, layerIndex: slot.layerIndex });
+    }
+    for (const [key, bitmap] of this.#thumbBitmapCache) {
+      if (activeKeys.has(key)) continue;
+      this.#thumbBitmapCache.delete(key);
+      bitmap.close();
+    }
+    for (const [key, entry] of this.#hiResLru) {
+      if (activeKeys.has(key)) continue;
+      this.#hiResLru.delete(key);
+      entry.bitmap.close();
+    }
+    for (const key of this.#missingThumbKeys) {
+      if (!activeKeys.has(key)) this.#missingThumbKeys.delete(key);
+    }
+    for (const key of this.#missingHiResKeys) {
+      if (!activeKeys.has(key)) this.#missingHiResKeys.delete(key);
+    }
+  }
+
+  /**
+   * Invalidates a negative lookup cache entry so updated snapshots or proxies reload cleanly.
+   */
+  invalidateMissingKey(key: string): void {
+    this.#missingThumbKeys.delete(key);
+    this.#missingHiResKeys.delete(key);
   }
 
   get backend(): PasteboardRenderBackend {
@@ -339,9 +379,10 @@ export class PasteboardGpuPlane {
     const existing = this.#slotByKey.get(key);
     if (existing) return existing;
 
+    const reused = this.#freeSlots.pop();
     const slotIndex = this.#nextSlotIndex;
-    const chunkIndex = Math.floor(slotIndex / CHUNK_LAYER_COUNT);
-    const layerIndex = slotIndex % CHUNK_LAYER_COUNT;
+    const chunkIndex = reused ? reused.chunkIndex : Math.floor(slotIndex / CHUNK_LAYER_COUNT);
+    const layerIndex = reused ? reused.layerIndex : slotIndex % CHUNK_LAYER_COUNT;
     const texture = this.#ensureChunk(chunkIndex);
     if (!texture) return null;
 
@@ -361,21 +402,34 @@ export class PasteboardGpuPlane {
         vMax: copyH / THUMB_TILE_SIZE,
       };
       this.#slotByKey.set(key, slot);
-      this.#nextSlotIndex += 1;
+      if (!reused) {
+        this.#nextSlotIndex += 1;
+      }
       return slot;
     } catch {
+      if (reused) this.#freeSlots.push(reused);
       return null;
     }
   }
 
   #requestThumb(key: string): void {
-    if (!key || this.#thumbBitmapCache.has(key) || this.#pendingThumbLoads.has(key)) return;
+    if (
+      !key ||
+      this.#thumbBitmapCache.has(key) ||
+      this.#missingThumbKeys.has(key) ||
+      this.#pendingThumbLoads.has(key)
+    ) {
+      return;
+    }
     this.#pendingThumbLoads.add(key);
     void this.#imageSource
       .getThumbBitmap(key)
       .then((bitmap) => {
         this.#pendingThumbLoads.delete(key);
-        if (!bitmap) return;
+        if (!bitmap) {
+          this.#missingThumbKeys.add(key);
+          return;
+        }
         this.#thumbBitmapCache.set(key, bitmap);
         if (this.#backend === 'webgpu') {
           this.#uploadThumbToChunk(key, bitmap);
@@ -384,17 +438,28 @@ export class PasteboardGpuPlane {
       })
       .catch(() => {
         this.#pendingThumbLoads.delete(key);
+        this.#missingThumbKeys.add(key);
       });
   }
 
   #requestHiRes(key: string): void {
-    if (!key || this.#hiResLru.has(key) || this.#pendingHiResLoads.has(key)) return;
+    if (
+      !key ||
+      this.#hiResLru.has(key) ||
+      this.#missingHiResKeys.has(key) ||
+      this.#pendingHiResLoads.has(key)
+    ) {
+      return;
+    }
     this.#pendingHiResLoads.add(key);
     void this.#imageSource
       .getHiResBitmap(key)
       .then((bitmap) => {
         this.#pendingHiResLoads.delete(key);
-        if (!bitmap) return;
+        if (!bitmap) {
+          this.#missingHiResKeys.add(key);
+          return;
+        }
         this.#tick += 1;
         this.#hiResLru.set(key, { key, bitmap, lastUsed: this.#tick });
         while (this.#hiResLru.size > MAX_HIRES_LRU_SLOTS) {
@@ -415,6 +480,7 @@ export class PasteboardGpuPlane {
       })
       .catch(() => {
         this.#pendingHiResLoads.delete(key);
+        this.#missingHiResKeys.add(key);
       });
   }
 
@@ -564,10 +630,14 @@ export class PasteboardGpuPlane {
       ctx.strokeStyle = group.accentColor ?? (params.isDarkTheme ? '#334155' : '#cbd5e1');
       ctx.fillStyle = params.isDarkTheme ? 'rgba(30,41,59,0.28)' : 'rgba(255,255,255,0.55)';
       ctx.lineWidth = 1.5;
+      if (group.virtual) {
+        ctx.setLineDash([8, 6]);
+      }
       ctx.beginPath();
       ctx.roundRect(gx, gy, gw, gh, 10);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.font = '600 12px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = params.isDarkTheme ? '#cbd5e1' : '#334155';
       ctx.fillText(group.title, gx + 12, gy + 20);

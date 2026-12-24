@@ -10,7 +10,10 @@
  *   `Enter`, `Space`, `Esc`). Element bboxes are read-only selectable in Phase 2.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
-import { PasteboardGpuPlane, type PasteboardRenderBackend } from '../canvas/pasteboard-gpu-plane.js';
+import {
+  PasteboardGpuPlane,
+  type PasteboardRenderBackend,
+} from '../canvas/pasteboard-gpu-plane.js';
 import type {
   HarvestStageEdge,
   HarvestStageElementSelection,
@@ -71,8 +74,11 @@ export class IdeogramPasteboardStage extends LitElement {
     readonly startY: number;
     readonly origPositions: Map<string, { x: number; y: number }>;
   } | null = null;
-  #panning: { readonly pointerId: number; readonly startX: number; readonly startY: number } | null =
-    null;
+  #panning: {
+    readonly pointerId: number;
+    readonly startX: number;
+    readonly startY: number;
+  } | null = null;
   #spaceHeld = false;
 
   constructor() {
@@ -121,6 +127,30 @@ export class IdeogramPasteboardStage extends LitElement {
       inset: 0;
       pointer-events: none;
       overflow: hidden;
+    }
+
+    .virtual-group-frame {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      border: 1.5px dashed color-mix(in srgb, var(--en-color-accent) 70%, var(--en-color-line));
+      border-radius: 10px;
+      pointer-events: none;
+      box-sizing: border-box;
+    }
+
+    .virtual-group-title {
+      position: absolute;
+      inset-block-start: -24px;
+      inset-inline-start: 0;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--en-color-text);
+      background: color-mix(in srgb, var(--en-color-surface) 92%, transparent);
+      border: 1px dashed color-mix(in srgb, var(--en-color-accent) 60%, var(--en-color-line));
+      white-space: nowrap;
     }
 
     .card-anchor {
@@ -341,14 +371,31 @@ export class IdeogramPasteboardStage extends LitElement {
   focusCard(cardId: string): void {
     const node = this.nodes.find((n) => n.id === cardId);
     if (!node) return;
-    this.viewport.fitBounds(
-      { x: node.x, y: node.y, width: node.width, height: node.height },
-      96,
-    );
+    this.viewport.fitBounds({ x: node.x, y: node.y, width: node.width, height: node.height }, 96);
     this._focusedCardId = cardId;
     this.#syncZoomPct();
     this.#scheduleRender();
     this.#emitViewportChange();
+  }
+
+  fitGroup(groupId: string): void {
+    const group = this.groups.find((g) => g.id === groupId);
+    if (!group) return;
+    this.viewport.fitBounds(
+      { x: group.x, y: group.y, width: group.width, height: group.height },
+      56,
+    );
+    this.#syncZoomPct();
+    this.#scheduleRender();
+    this.#emitViewportChange();
+  }
+
+  pruneUnusedSlots(activeKeys: ReadonlySet<string>): void {
+    this.#plane?.pruneUnusedSlots(activeKeys);
+  }
+
+  invalidateMissingKey(key: string): void {
+    this.#plane?.invalidateMissingKey(key);
   }
 
   async retryGpuAcceleration(): Promise<void> {
@@ -430,8 +477,13 @@ export class IdeogramPasteboardStage extends LitElement {
   }
 
   #selectActiveOverlayNodes(): readonly HarvestStageNode[] {
-    const { panX, panY, zoom, viewportWidth: vw, viewportHeight: vh } =
-      this.viewport.snapshot.get();
+    const {
+      panX,
+      panY,
+      zoom,
+      viewportWidth: vw,
+      viewportHeight: vh,
+    } = this.viewport.snapshot.get();
     const cx = vw / 2;
     const cy = vh / 2;
 
@@ -561,7 +613,11 @@ export class IdeogramPasteboardStage extends LitElement {
         const step = 20;
         const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
         const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-        const moves = this.viewport.nudgeSelection(dx, dy, this.nodes, this.selectedCardIds);
+        const editableNodes = this.nodes.filter((n) => !n.readonly);
+        const editableIds = new Set(
+          [...this.selectedCardIds].filter((id) => editableNodes.some((n) => n.id === id)),
+        );
+        const moves = this.viewport.nudgeSelection(dx, dy, editableNodes, editableIds);
         if (moves.length > 0) {
           this.dispatchEvent(
             new CustomEvent('pasteboard-move-nodes', {
@@ -688,8 +744,9 @@ export class IdeogramPasteboardStage extends LitElement {
     const origPositions = new Map<string, { x: number; y: number }>();
     for (const id of nextIds) {
       const n = this.nodes.find((node) => node.id === id);
-      if (n) origPositions.set(id, { x: n.x, y: n.y });
+      if (n && !n.readonly) origPositions.set(id, { x: n.x, y: n.y });
     }
+    if (origPositions.size === 0) return;
     this.#draggingCard = {
       pointerId: event.pointerId,
       cardId: hit.id,
@@ -818,6 +875,23 @@ export class IdeogramPasteboardStage extends LitElement {
       ></canvas>
 
       <div class="overlay-layer" aria-hidden="true">
+        ${this.groups
+          .filter((g) => g.virtual)
+          .map((g) => {
+            const gx = g.x * zoom + panX;
+            const gy = g.y * zoom + panY;
+            const gw = g.width * zoom;
+            const gh = g.height * zoom;
+            return html`
+              <div
+                class="virtual-group-frame"
+                data-virtual-group-id=${g.id}
+                style=${`transform:translate3d(${gx}px,${gy}px,0);width:${gw}px;height:${gh}px;`}
+              >
+                <span class="virtual-group-title">${g.title}</span>
+              </div>
+            `;
+          })}
         ${activeOverlays.map((node) => {
           const sx = node.x * zoom + panX;
           const sy = node.y * zoom + panY;
@@ -832,17 +906,32 @@ export class IdeogramPasteboardStage extends LitElement {
               <div class="card-chrome">
                 <div class="card-header" title=${node.title}>
                   <span>${node.title}</span>
+                  ${
+                    node.nodeKind === 'generation'
+                      ? html`<en-badge
+                          size="small"
+                          variant=${node.evicted ? 'warning' : 'neutral'}
+                        >
+                          ${node.evicted ? 'Evicted' : 'Generation'}
+                        </en-badge>`
+                      : nothing
+                  }
                   ${node.matchBadge ? html`<en-badge size="small" variant="accent">${node.matchBadge}</en-badge>` : nothing}
                 </div>
-                ${node.palette.length > 0
-                  ? html`
+                ${
+                  node.palette.length > 0
+                    ? html`
                       <div class="card-palette">
-                        ${node.palette.slice(0, 6).map(
-                          (hex) => html`<span class="card-swatch" style=${`background:${hex};`}></span>`,
-                        )}
+                        ${node.palette
+                          .slice(0, 6)
+                          .map(
+                            (hex) =>
+                              html`<span class="card-swatch" style=${`background:${hex};`}></span>`,
+                          )}
                       </div>
                     `
-                  : nothing}
+                    : nothing
+                }
                 ${node.overlayBoxes.map((box) => {
                   const [y0, x0, y1, x1] = box.bbox;
                   const isSel =
@@ -907,8 +996,9 @@ export class IdeogramPasteboardStage extends LitElement {
       </div>
 
       <div class="stage-hud">
-        ${this._backend === 'canvas2d' && this._waitingForIdleRebuild
-          ? html`
+        ${
+          this._backend === 'canvas2d' && this._waitingForIdleRebuild
+            ? html`
               <en-button
                 size="small"
                 variant="secondary"
@@ -918,7 +1008,8 @@ export class IdeogramPasteboardStage extends LitElement {
                 Retry GPU acceleration
               </en-button>
             `
-          : nothing}
+            : nothing
+        }
         <span class="backend-pill" data-render-backend=${this._backend}>
           ${this._backend === 'webgpu' ? 'WebGPU' : 'Canvas2D'}
         </span>
@@ -931,9 +1022,11 @@ export class IdeogramPasteboardStage extends LitElement {
         ></ideogram-zoom-controls>
       </div>
 
-      ${this._dropHover
-        ? html`<div class="drop-veil">Drop images to add to this Collection</div>`
-        : nothing}
+      ${
+        this._dropHover
+          ? html`<div class="drop-veil">Drop images to add to this Collection</div>`
+          : nothing
+      }
     `;
   }
 }

@@ -4,6 +4,7 @@ import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-st
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
 import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramAssetPalette } from './ideogram-asset-palette.js';
 import { IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import { IdeogramBoardLinkBanner } from './ideogram-board-link-banner.js';
@@ -28,6 +29,7 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerIdeogramComponents(): void {
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
   if (!customElements.get('ideogram-board-link-banner')) {
     customElements.define('ideogram-board-link-banner', IdeogramBoardLinkBanner);
   }

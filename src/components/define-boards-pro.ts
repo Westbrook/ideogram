@@ -3,6 +3,7 @@
  */
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramBoardsProApp } from './ideogram-boards-pro-app.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramCompareLoupe } from './ideogram-compare-loupe.js';
@@ -21,6 +22,7 @@ export function registerBoardsProElements(): void {
   if (registered) return;
   registered = true;
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
 
   if (typeof customElements === 'undefined') return;
   const defs: readonly [string, CustomElementConstructor][] = [

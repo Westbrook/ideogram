@@ -6,6 +6,7 @@
  * Zero browser-only or Node filesystem globals.
  */
 import { hydrateDraftFromRawCaptionJson } from '../form/ideogram-form-codec.js';
+import type { StudioSurface } from '../state/workspace-storage.js';
 import type { IdeogramBBox, IdeogramCaptionPayload, IdeogramFormDraft } from './ideogram-types.js';
 
 export type HarvestTierName = 'original' | 'mid_1024' | 'thumb_256' | 'crop';
@@ -884,6 +885,41 @@ export interface HarvestProjectRecord {
   readonly updatedAt: string;
 }
 
+export const MAX_EVICTED_GENERATION_SNAPSHOTS = 192;
+
+export interface HarvestCardStudioProvenance {
+  readonly surface: StudioSurface;
+  readonly canvasId?: string;
+  readonly canvasName?: string;
+  readonly artboardId?: string;
+  readonly artboardTitle?: string;
+  readonly generationId?: string;
+}
+
+export interface HarvestDrawerSource {
+  readonly title: string;
+  readonly imageUrl: string | null;
+  readonly draft?: IdeogramFormDraft | null;
+  readonly provenance: HarvestCardStudioProvenance;
+}
+
+export interface GenerationSnapshotRecord {
+  readonly generationId: string;
+  readonly contentHash: string | null;
+  readonly sourceSurface: StudioSurface;
+  readonly title: string;
+  readonly searchText: string;
+  readonly palette: readonly string[];
+  readonly paletteSource: 'stage0-measured' | 'authored-draft';
+  readonly dHashHex64: string | null;
+  readonly normalizedWidth: number;
+  readonly normalizedHeight: number;
+  readonly thumbBlob: Blob | null;
+  readonly imageUrlFallback: string | null;
+  readonly evictedFromWorkspace: boolean;
+  readonly createdAt: string;
+}
+
 export interface HarvestReferenceCard {
   readonly itemId: string;
   readonly projectId: string;
@@ -896,6 +932,7 @@ export interface HarvestReferenceCard {
   readonly title: string;
   readonly stage0Report: Stage0PixelReport;
   readonly embeddedMeta: HarvestEmbeddedMeta | null;
+  readonly studioProvenance?: HarvestCardStudioProvenance;
   readonly createdAt: string;
 }
 

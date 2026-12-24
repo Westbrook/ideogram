@@ -1,6 +1,7 @@
 import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramGenerationsApp } from './ideogram-generations-app.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
@@ -8,6 +9,7 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerGenerationsPageComponents(): void {
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
   if (!customElements.get('ideogram-surface-nav')) {
     customElements.define('ideogram-surface-nav', IdeogramSurfaceNav);
   }

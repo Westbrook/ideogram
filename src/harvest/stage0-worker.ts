@@ -50,7 +50,7 @@ export type Stage0WorkerRequest =
 
 export interface Stage0RunResult {
   readonly report: Stage0PixelReport;
-  readonly mid1024Blob: Blob;
+  readonly mid1024Blob: Blob | null;
   readonly thumb256Blob: Blob;
   readonly embeddedMeta: HarvestEmbeddedMeta | null;
 }
@@ -90,7 +90,9 @@ workerScope.onmessage = (event: MessageEvent<Stage0WorkerRequest>) => {
     try {
       const blob = new Blob([req.bytes], { type: req.mimeType });
       if (req.op === 'runStage0') {
-        const embeddedMeta = extractPngEmbeddedMeta(new Uint8Array(req.bytes));
+        const embeddedMeta = req.options?.skipMidProxy
+          ? null
+          : extractPngEmbeddedMeta(new Uint8Array(req.bytes));
         const output = await runStage0PixelPass(blob, req.options);
         workerScope.postMessage({
           id: req.id,

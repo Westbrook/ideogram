@@ -43,9 +43,11 @@ import type {
   VisionStatusResponse,
 } from '../schema/harvest-types.js';
 import {
+  GEN_NODE_PREFIX,
   type HarvestFilterState,
   type HarvestInitialBootstrap,
   IdeogramHarvestStore,
+  STUDIO_GENERATIONS_GROUP_ID,
 } from '../state/ideogram-harvest-store.js';
 import {
   acceptColorFieldChange,
@@ -79,6 +81,10 @@ interface HarvestViewSnapshot {
   readonly projectedNodes: readonly HarvestStageNode[];
   readonly projectedEdges: readonly HarvestStageEdge[];
   readonly isTransientLensActive: boolean;
+  readonly matchedGenerationCount: number;
+  readonly selectedGenerationSnapshot: ReturnType<
+    IdeogramHarvestStore['selectedGenerationSnapshot']['get']
+  >;
   readonly spotlightConfig: PasteboardSpotlightConfig | null;
   readonly gpuIdle: boolean;
 }
@@ -149,6 +155,8 @@ export class IdeogramHarvestApp extends LitElement {
       projectedNodes: this.#store.projectedNodes.get(),
       projectedEdges: this.#store.projectedEdges.get(),
       isTransientLensActive: this.#store.isTransientLensActive.get(),
+      matchedGenerationCount: this.#store.matchedGenerationSnapshots.get().length,
+      selectedGenerationSnapshot: this.#store.selectedGenerationSnapshot.get(),
       spotlightConfig: this.#store.spotlightConfig.get(),
       gpuIdle: this.#store.gpuIdle.get(),
     };
@@ -497,7 +505,8 @@ export class IdeogramHarvestApp extends LitElement {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      const safeName = project.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || project.projectId;
+      const safeName =
+        project.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || project.projectId;
       anchor.download = `${safeName}.harvest.zip`;
       document.body.appendChild(anchor);
       anchor.click();
@@ -549,13 +558,18 @@ export class IdeogramHarvestApp extends LitElement {
   async #handleFindLinks(): Promise<void> {
     const count = await this.#store.findLinksAcrossProject();
     if (count > 0) {
-      this.#store.pushAlert('neutral', `Discovered or updated ${count} cross-image entity link(s).`);
+      this.#store.pushAlert(
+        'neutral',
+        `Discovered or updated ${count} cross-image entity link(s).`,
+      );
     } else {
       this.#store.pushAlert('neutral', 'No new cross-image links found yet.');
     }
   }
 
-  async #handlePromotePalette(event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>): Promise<void> {
+  async #handlePromotePalette(
+    event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>,
+  ): Promise<void> {
     try {
       await promoteHarvestPaletteToLibrary({
         card: event.detail.card,
@@ -563,35 +577,57 @@ export class IdeogramHarvestApp extends LitElement {
         name: `${event.detail.card.title} Palette`,
         colors: event.detail.card.stage0Report.globalPalette,
       });
-      this.#store.pushAlert('neutral', `Saved palette snapshot from "${event.detail.card.title}" to /elements.`);
+      this.#store.pushAlert(
+        'neutral',
+        `Saved palette snapshot from "${event.detail.card.title}" to /elements.`,
+      );
     } catch (err) {
-      this.#store.pushAlert('danger', `Palette promotion failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.#store.pushAlert(
+        'danger',
+        `Palette promotion failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
-  async #handlePromoteStyle(event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>): Promise<void> {
+  async #handlePromoteStyle(
+    event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
+  ): Promise<void> {
     try {
       await promoteHarvestStyleToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
         name: `${event.detail.card.title} Style`,
       });
-      this.#store.pushAlert('neutral', `Saved style snapshot from "${event.detail.card.title}" to /elements.`);
+      this.#store.pushAlert(
+        'neutral',
+        `Saved style snapshot from "${event.detail.card.title}" to /elements.`,
+      );
     } catch (err) {
-      this.#store.pushAlert('danger', `Style promotion failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.#store.pushAlert(
+        'danger',
+        `Style promotion failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
-  async #handlePromoteBackground(event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>): Promise<void> {
+  async #handlePromoteBackground(
+    event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
+  ): Promise<void> {
     try {
       await promoteHarvestBackgroundToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
         name: `${event.detail.card.title} Background`,
       });
-      this.#store.pushAlert('neutral', `Saved background snapshot from "${event.detail.card.title}" to /elements.`);
+      this.#store.pushAlert(
+        'neutral',
+        `Saved background snapshot from "${event.detail.card.title}" to /elements.`,
+      );
     } catch (err) {
-      this.#store.pushAlert('danger', `Background promotion failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.#store.pushAlert(
+        'danger',
+        `Background promotion failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -610,7 +646,7 @@ export class IdeogramHarvestApp extends LitElement {
           ? payload.compositional_deconstruction?.elements?.[event.detail.elementIndex]
           : undefined;
       const label =
-        el?.type === 'text' ? el.text : el?.desc ?? `Element ${event.detail.elementIndex + 1}`;
+        el?.type === 'text' ? el.text : (el?.desc ?? `Element ${event.detail.elementIndex + 1}`);
       await promoteHarvestElementToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
@@ -618,9 +654,15 @@ export class IdeogramHarvestApp extends LitElement {
         name: label.slice(0, 64),
         cropRecipe: event.detail.cropRecipe,
       });
-      this.#store.pushAlert('neutral', `Promoted element from "${event.detail.card.title}" to /elements.`);
+      this.#store.pushAlert(
+        'neutral',
+        `Promoted element from "${event.detail.card.title}" to /elements.`,
+      );
     } catch (err) {
-      this.#store.pushAlert('danger', `Element promotion failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.#store.pushAlert(
+        'danger',
+        `Element promotion failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -705,8 +747,9 @@ export class IdeogramHarvestApp extends LitElement {
           >
             Add Images
           </en-button>
-          ${this._canSyncFolder
-            ? html`
+          ${
+            this._canSyncFolder
+              ? html`
                 <en-button
                   size="small"
                   variant="secondary"
@@ -716,7 +759,8 @@ export class IdeogramHarvestApp extends LitElement {
                   Sync Folder
                 </en-button>
               `
-            : nothing}
+              : nothing
+          }
           <en-button
             size="small"
             variant="secondary"
@@ -796,8 +840,9 @@ export class IdeogramHarvestApp extends LitElement {
                 this.#store.setFilter({ colorHex: hex });
               })}
           ></en-color-field>
-          ${f.colorHex
-            ? html`
+          ${
+            f.colorHex
+              ? html`
                 <en-button
                   size="small"
                   variant="ghost"
@@ -816,14 +861,15 @@ export class IdeogramHarvestApp extends LitElement {
                   }}
                 ></en-switch>
               `
-            : nothing}
+              : nothing
+          }
         </div>
 
         <div class="lens-group">
           <en-button
             size="small"
             variant=${f.similarToCardId ? 'primary' : 'ghost'}
-            ?disabled=${!selectedId && !f.similarToCardId}
+            ?disabled=${(!selectedId || selectedId.startsWith(GEN_NODE_PREFIX)) && !f.similarToCardId}
             @click=${() =>
               this.#store.setFilter({
                 similarToCardId: f.similarToCardId ? null : selectedId,
@@ -832,6 +878,24 @@ export class IdeogramHarvestApp extends LitElement {
           >
             Visual fingerprint similarity (OKLab + dHash)
           </en-button>
+          <en-switch
+            size="small"
+            label="Studio Generations"
+            ?checked=${f.includeGenerations}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange<HTMLElement & { checked: boolean }, boolean>(
+                e,
+                (host) => host.checked,
+                (checked) => {
+                  this.#store.setFilter({ includeGenerations: checked });
+                  if (!checked) {
+                    const stage = this.renderRoot.querySelector('ideogram-pasteboard-stage');
+                    const activeKeys = new Set(this.#store.cards.get().map((c) => c.contentHash));
+                    stage?.pruneUnusedSlots(activeKeys);
+                  }
+                },
+              )}
+          ></en-switch>
         </div>
 
         <div class="lens-group">
@@ -891,19 +955,47 @@ export class IdeogramHarvestApp extends LitElement {
         </div>
       </section>
 
-      ${snap.isTransientLensActive
-        ? html`
+      ${
+        snap.isTransientLensActive || f.includeGenerations
+          ? html`
             <div class="return-banner" role="status">
-              <span>Transient lens active — persisted board layout is unchanged.</span>
+              <span>
+                ${
+                  snap.isTransientLensActive
+                    ? 'Transient lens active — persisted board layout is unchanged.'
+                    : f.includeGenerations && snap.matchedGenerationCount === 0
+                      ? '0 generation matches.'
+                      : 'Showing Studio Generations band below board.'
+                }
+              </span>
+              ${
+                f.includeGenerations && snap.matchedGenerationCount > 0
+                  ? html`
+                    <en-button
+                      size="small"
+                      variant="secondary"
+                      data-jump-generations
+                      @click=${() => {
+                        const stage = this.renderRoot.querySelector('ideogram-pasteboard-stage');
+                        stage?.fitGroup(STUDIO_GENERATIONS_GROUP_ID);
+                      }}
+                    >
+                      Jump to Studio Generations (${snap.matchedGenerationCount})
+                    </en-button>
+                  `
+                  : nothing
+              }
               <en-button size="small" variant="primary" @click=${() => this.#store.resetFilters()}>
                 Return to spatial board (Esc)
               </en-button>
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
-      ${snap.addedJustNowIds.length > 0
-        ? html`
+      ${
+        snap.addedJustNowIds.length > 0
+          ? html`
             <div class="added-tray">
               <en-button
                 size="small"
@@ -914,8 +1006,9 @@ export class IdeogramHarvestApp extends LitElement {
               >
                 Added just now (${snap.addedJustNowIds.length})
               </en-button>
-              ${this._addedTrayExpanded
-                ? html`
+              ${
+                this._addedTrayExpanded
+                  ? html`
                     <div class="added-tray-list">
                       ${snap.addedJustNowIds.map(
                         (id) => html`
@@ -930,13 +1023,16 @@ export class IdeogramHarvestApp extends LitElement {
                       )}
                     </div>
                   `
-                : nothing}
+                  : nothing
+              }
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
-      ${snap.alerts.length > 0
-        ? html`
+      ${
+        snap.alerts.length > 0
+          ? html`
             <div class="alerts" aria-live="polite">
               ${snap.alerts.map(
                 (alert) => html`
@@ -945,11 +1041,13 @@ export class IdeogramHarvestApp extends LitElement {
                     dismissible
                     dismiss-label="Dismiss"
                     size="small"
-                    variant=${alert.variant === 'danger'
-                      ? 'danger'
-                      : alert.variant === 'warning'
-                        ? 'warning'
-                        : 'info'}
+                    variant=${
+                      alert.variant === 'danger'
+                        ? 'danger'
+                        : alert.variant === 'warning'
+                          ? 'warning'
+                          : 'info'
+                    }
                     @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
                       if (e.detail?.proposed === false) {
                         this.#store.dismissAlert(alert.id);
@@ -962,7 +1060,8 @@ export class IdeogramHarvestApp extends LitElement {
               )}
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
       <main class="workspace">
         <ideogram-pasteboard-stage
@@ -989,7 +1088,9 @@ export class IdeogramHarvestApp extends LitElement {
             }
           }}
           @pasteboard-move-nodes=${(
-            e: CustomEvent<{ moves: readonly { readonly id: string; readonly x: number; readonly y: number }[] }>,
+            e: CustomEvent<{
+              moves: readonly { readonly id: string; readonly x: number; readonly y: number }[];
+            }>,
           ) => {
             void this.#store.moveCards(e.detail.moves);
           }}
@@ -1005,12 +1106,15 @@ export class IdeogramHarvestApp extends LitElement {
           @pasteboard-select-element=${(e: CustomEvent<HarvestStageElementSelection>) => {
             this.#store.selectedElementRef.set(e.detail);
           }}
-          @inspector-promote-palette=${(e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>) =>
-            void this.#handlePromotePalette(e)}
-          @inspector-promote-style=${(e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>) =>
-            void this.#handlePromoteStyle(e)}
-          @inspector-promote-background=${(e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>) =>
-            void this.#handlePromoteBackground(e)}
+          @inspector-promote-palette=${(
+            e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>,
+          ) => void this.#handlePromotePalette(e)}
+          @inspector-promote-style=${(
+            e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
+          ) => void this.#handlePromoteStyle(e)}
+          @inspector-promote-background=${(
+            e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
+          ) => void this.#handlePromoteBackground(e)}
           @inspector-promote-element=${(
             e: CustomEvent<{
               card: HarvestReferenceCard;
@@ -1019,6 +1123,10 @@ export class IdeogramHarvestApp extends LitElement {
               cropRecipe: HarvestCropRecipe;
             }>,
           ) => void this.#handlePromoteElement(e)}
+          .generationSnapshot=${snap.selectedGenerationSnapshot}
+          @inspector-import-generation=${(e: CustomEvent<{ generationId: string }>) => {
+            void this.#store.importGenerationSnapshotToActiveCollection(e.detail.generationId);
+          }}
         ></ideogram-harvest-inspector>
       </main>
 
@@ -1063,7 +1171,9 @@ export class IdeogramHarvestApp extends LitElement {
         @triage-remove-member=${(e: CustomEvent<{ entityId: string; itemId: string }>) => {
           void this.#store.removeEntityMember(e.detail.entityId, e.detail.itemId);
         }}
-        @triage-merge=${(e: CustomEvent<{ targetEntityId: string; sourceEntityIds: readonly string[] }>) => {
+        @triage-merge=${(
+          e: CustomEvent<{ targetEntityId: string; sourceEntityIds: readonly string[] }>,
+        ) => {
           void this.#store.mergeEntities(e.detail.targetEntityId, e.detail.sourceEntityIds);
         }}
         @triage-verify=${(e: CustomEvent<{ entityId: string }>) => {
@@ -1077,9 +1187,7 @@ export class IdeogramHarvestApp extends LitElement {
       <en-dialog
         id="harvest-create-dialog"
         size="small"
-        label=${this._createDialogKind === 'collection'
-          ? 'New Collection'
-          : 'New Harvest Project'}
+        label=${this._createDialogKind === 'collection' ? 'New Collection' : 'New Harvest Project'}
         ?open=${this._createDialogKind !== null}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
           if (e.detail?.proposed === false) {
@@ -1091,9 +1199,11 @@ export class IdeogramHarvestApp extends LitElement {
           <en-text-field
             size="small"
             label=${this._createDialogKind === 'collection' ? 'Collection name' : 'Project name'}
-            placeholder=${this._createDialogKind === 'collection'
-              ? 'e.g. Harbor Lighting Refs'
-              : 'e.g. Coastal Campaign'}
+            placeholder=${
+              this._createDialogKind === 'collection'
+                ? 'e.g. Harbor Lighting Refs'
+                : 'e.g. Coastal Campaign'
+            }
             .value=${this._createDialogName}
             @en-input=${(e: Event) =>
               observeLiveDraftInput(e, (val) => {

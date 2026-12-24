@@ -123,7 +123,7 @@ test('Canvas Pro (/canvas-pro) hydrates cleanly with zero axe violations, JIT Id
   expect(pageErrors).toEqual([]);
 });
 
-test('Boards Pro (/boards-pro) supports Make (Variation Matrix) -> Remix (Cross-Pollinate) -> Compare (Delta Diff) -> Learn (Star & Harvest)', async ({
+test('Boards Pro (/boards-pro) supports Make (Variation Matrix) -> Remix (Cross-Pollinate) -> Compare (Delta Diff) -> Learn (Star & Save to Elements)', async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -158,11 +158,12 @@ test('Boards Pro (/boards-pro) supports Make (Variation Matrix) -> Remix (Cross-
   await expect(page.locator('ideogram-compare-loupe')).toHaveAttribute('open', '');
   await expect(page.locator('[data-compare-col]')).toHaveCount(2);
 
-  // 4. LEARN: Star a winner inside Compare, close Compare, verify topbar Winners Insights & Harvest.
+  // 4. LEARN: Star a winner inside Compare, close Compare, verify topbar Winners Insights & Save to Elements.
   await page.locator('[data-compare-star]').first().click();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-winners-badge]')).toBeVisible();
   await page.locator('[data-winners-badge]').click();
+  await expect(page.locator('[data-harvest-insight]').first()).toHaveText('Save to Elements');
   await page.locator('[data-harvest-insight]').first().click();
 
   // Verify zero accessibility violations.

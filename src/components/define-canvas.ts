@@ -1,6 +1,7 @@
 import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramBoardLinkBanner } from './ideogram-board-link-banner.js';
 import { IdeogramBudgetMeter } from './ideogram-budget-meter.js';
 import { IdeogramCanvasApp } from './ideogram-canvas-app.js';
@@ -18,6 +19,7 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerCanvasPageComponents(): void {
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
   if (!customElements.get('ideogram-board-link-banner')) {
     customElements.define('ideogram-board-link-banner', IdeogramBoardLinkBanner);
   }

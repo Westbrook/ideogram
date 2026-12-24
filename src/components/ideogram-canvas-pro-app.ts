@@ -6,6 +6,7 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
   AspectRatioPreset,
   DiffusionBearModelsStatus,
@@ -54,6 +55,8 @@ export class IdeogramCanvasProApp extends LitElement {
     refineWithSnapback: { state: true },
     toastMessage: { state: true },
     boardSyncState: { state: true },
+    harvestDrawerOpen: { state: true },
+    harvestDrawerSource: { state: true },
   };
 
   declare bootstrap?: IdeogramCanvasProBootstrap;
@@ -63,6 +66,8 @@ export class IdeogramCanvasProApp extends LitElement {
   declare refineWithSnapback: boolean;
   declare toastMessage: string | null;
   declare boardSyncState: BoardLinkSyncState;
+  declare harvestDrawerOpen: boolean;
+  declare harvestDrawerSource: HarvestDrawerSource | null;
 
   #store: IdeogramCanvasProStore;
   #observer: SignalController<CanvasProSnapshot>;
@@ -70,6 +75,7 @@ export class IdeogramCanvasProApp extends LitElement {
   #hydrated = false;
   #unsubscribeStorage: (() => void) | null = null;
   #toastTimer: ReturnType<typeof setTimeout> | null = null;
+  #lastHarvestTrigger: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -81,6 +87,8 @@ export class IdeogramCanvasProApp extends LitElement {
     this.refineWithSnapback = false;
     this.toastMessage = null;
     this.boardSyncState = 'synced';
+    this.harvestDrawerOpen = false;
+    this.harvestDrawerSource = null;
   }
 
   static override styles = css`
@@ -768,6 +776,29 @@ export class IdeogramCanvasProApp extends LitElement {
               : nothing
           }
           <en-button
+            size="small"
+            variant="secondary"
+            data-harvest-trigger
+            @click=${(e: Event) => {
+              this.#lastHarvestTrigger = e.currentTarget as HTMLElement | null;
+              this.harvestDrawerSource = {
+                title:
+                  snap.activeTake?.label ||
+                  snap.draft.caption.highLevelDescription.slice(0, 48) ||
+                  'Canvas Pro Frame',
+                imageUrl: snap.activeTake?.imageUrl ?? null,
+                draft: snap.draft,
+                provenance: {
+                  surface: 'canvas',
+                  ...(snap.activeTake ? { generationId: snap.activeTake.id } : {}),
+                },
+              };
+              this.harvestDrawerOpen = true;
+            }}
+          >
+            Harvest
+          </en-button>
+          <en-button
             id="canvas-pro-overflow-btn"
             size="small"
             variant="secondary"
@@ -930,6 +961,18 @@ export class IdeogramCanvasProApp extends LitElement {
           }}
         ></ideogram-jit-idea-palette>
       </main>
+
+      <ideogram-harvest-drawer
+        .open=${this.harvestDrawerOpen}
+        .source=${this.harvestDrawerSource}
+        @harvest-drawer-close=${() => {
+          this.harvestDrawerOpen = false;
+          this.harvestDrawerSource = null;
+          if (this.#lastHarvestTrigger?.isConnected) {
+            this.#lastHarvestTrigger.focus();
+          }
+        }}
+      ></ideogram-harvest-drawer>
 
       ${this.toastMessage ? html`<div class="toast" role="status">${this.toastMessage}</div>` : nothing}
       <span class="sr-only" role="status" aria-live="polite">${snap.announcement}</span>

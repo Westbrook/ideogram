@@ -11,27 +11,32 @@ import type { HarvestStageElementSelection } from '../canvas/pasteboard-types.js
 import { buildRawBBoxCropRecipe } from '../harvest/crop-quality.js';
 import { prepareHarvestCanvasSession } from '../harvest/harvest-promotion.js';
 import type {
+  GenerationSnapshotRecord,
   HarvestObservationRecord,
   HarvestReferenceCard,
 } from '../schema/harvest-types.js';
 import { validateCaptionPayload } from '../schema/ideogram-validator.js';
+import { buildElementsHref } from '../state/generation-routing.js';
 
 export class IdeogramHarvestInspector extends LitElement {
   static override properties = {
     card: { attribute: false },
     obsRec: { attribute: false },
     selectedElementRef: { attribute: false },
+    generationSnapshot: { attribute: false },
   };
 
   declare card: HarvestReferenceCard | null;
   declare obsRec: HarvestObservationRecord | null;
   declare selectedElementRef: HarvestStageElementSelection | null;
+  declare generationSnapshot: GenerationSnapshotRecord | null;
 
   constructor() {
     super();
     this.card = null;
     this.obsRec = null;
     this.selectedElementRef = null;
+    this.generationSnapshot = null;
   }
 
   static override styles = css`
@@ -150,6 +155,74 @@ export class IdeogramHarvestInspector extends LitElement {
   }
 
   protected override render(): TemplateResult {
+    if (this.generationSnapshot && !this.card) {
+      const snap = this.generationSnapshot;
+      const unavailableOffline =
+        snap.evictedFromWorkspace && !snap.thumbBlob && !snap.imageUrlFallback;
+      const elementsHref = buildElementsHref('generations', {
+        kind: 'generation',
+        id: snap.generationId,
+      });
+      return html`
+        <h3>${snap.title}</h3>
+        <div class="actions">
+          <en-badge size="small">${snap.sourceSurface}</en-badge>
+          <en-badge size="small" variant=${snap.evictedFromWorkspace ? 'warning' : 'neutral'}>
+            ${snap.evictedFromWorkspace ? 'Evicted' : 'Generation'}
+          </en-badge>
+          ${
+            snap.normalizedWidth > 0 && snap.normalizedHeight > 0
+              ? html`<span class="muted">${snap.normalizedWidth}×${snap.normalizedHeight}</span>`
+              : nothing
+          }
+        </div>
+        ${
+          snap.palette.length > 0
+            ? html`
+              <div class="palette-wrap">
+                <ideogram-color-strip
+                  size="thin"
+                  label=${`Palette for ${snap.title}`}
+                  .colors=${snap.palette}
+                ></ideogram-color-strip>
+              </div>
+            `
+            : nothing
+        }
+        ${
+          snap.evictedFromWorkspace
+            ? html`
+              <en-alert open variant="warning">
+                This generation was evicted past the 64-item workspace cap. Only its Harvest snapshot remains locally.
+              </en-alert>
+            `
+            : html`
+              <div class="actions">
+                <en-link class="canvas-link" size="small" href=${elementsHref}>
+                  Open in /elements →
+                </en-link>
+              </div>
+            `
+        }
+        <div class="actions">
+          <en-button
+            size="small"
+            variant="primary"
+            ?disabled=${unavailableOffline}
+            @click=${() =>
+              this.#emit('inspector-import-generation', { generationId: snap.generationId })}
+          >
+            Add to Collection
+          </en-button>
+        </div>
+        ${
+          unavailableOffline
+            ? html`<p class="muted">Source image unavailable offline.</p>`
+            : nothing
+        }
+      `;
+    }
+
     if (!this.card) {
       return html`
         <p class="muted">Select a Reference Card on the board to inspect Stage 0 metrics, extracted prompt fields, and promotion actions.</p>
@@ -219,8 +292,9 @@ export class IdeogramHarvestInspector extends LitElement {
         >
           Save Palette
         </en-button>
-        ${obsRec
-          ? html`
+        ${
+          obsRec
+            ? html`
               <en-button
                 size="small"
                 variant="secondary"
@@ -236,28 +310,32 @@ export class IdeogramHarvestInspector extends LitElement {
                 Save Background
               </en-button>
             `
-          : nothing}
+            : nothing
+        }
       </div>
 
-      ${card.embeddedMeta
-        ? html`
+      ${
+        card.embeddedMeta
+          ? html`
             <h4>Embedded PNG Metadata</h4>
             <div class="muted">
               Source: ${card.embeddedMeta.source}
               ${card.embeddedMeta.seed !== undefined ? ` · Seed: ${card.embeddedMeta.seed}` : ''}
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
       <h4>Extracted Elements (${elements.length})</h4>
-      ${elements.length === 0
-        ? html`<p class="muted">No extracted elements yet.</p>`
-        : elements.map((el, idx) => {
-            const isSel =
-              this.selectedElementRef?.cardId === card.itemId &&
-              this.selectedElementRef.elementIndex === idx;
-            const quality = obsRec?.cropQualityByIndex[idx];
-            return html`
+      ${
+        elements.length === 0
+          ? html`<p class="muted">No extracted elements yet.</p>`
+          : elements.map((el, idx) => {
+              const isSel =
+                this.selectedElementRef?.cardId === card.itemId &&
+                this.selectedElementRef.elementIndex === idx;
+              const quality = obsRec?.cropQualityByIndex[idx];
+              return html`
               <div
                 class="element-row"
                 role="button"
@@ -281,26 +359,33 @@ export class IdeogramHarvestInspector extends LitElement {
               >
                 <div style="display:flex;justify-content:space-between;gap:0.4rem;">
                   <strong>${el.type === 'text' ? `"${el.text ?? ''}"` : el.desc}</strong>
-                  ${quality
-                    ? html`
+                  ${
+                    quality
+                      ? html`
                         <en-badge
                           size="small"
-                          variant=${quality.grade === 'good'
-                            ? 'success'
-                            : quality.grade === 'fair'
-                              ? 'warning'
-                              : 'danger'}
+                          variant=${
+                            quality.grade === 'good'
+                              ? 'success'
+                              : quality.grade === 'fair'
+                                ? 'warning'
+                                : 'danger'
+                          }
                         >
                           ${quality.grade}
                         </en-badge>
                       `
-                    : nothing}
+                      : nothing
+                  }
                 </div>
-                ${quality?.warnings.length
-                  ? html`<div class="muted">${quality.warnings.join(' ')}</div>`
-                  : nothing}
-                ${obsRec && el.bbox && el.bbox.length === 4
-                  ? html`
+                ${
+                  quality?.warnings.length
+                    ? html`<div class="muted">${quality.warnings.join(' ')}</div>`
+                    : nothing
+                }
+                ${
+                  obsRec && el.bbox && el.bbox.length === 4
+                    ? html`
                       <div class="actions">
                         <en-button
                           size="small"
@@ -320,13 +405,16 @@ export class IdeogramHarvestInspector extends LitElement {
                         </en-button>
                       </div>
                     `
-                  : nothing}
+                    : nothing
+                }
               </div>
             `;
-          })}
+            })
+      }
 
-      ${sidecar
-        ? html`
+      ${
+        sidecar
+          ? html`
             <h4>World-Building Tags</h4>
             <p class="muted">Saved on this board · Library promotion arrives in Phase 3.</p>
             <div class="tag-list">
@@ -339,14 +427,17 @@ export class IdeogramHarvestInspector extends LitElement {
               ].map((tag) => html`<en-badge size="small" variant="neutral">${tag}</en-badge>`)}
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
-      ${payload
-        ? html`
+      ${
+        payload
+          ? html`
             <h4>Ideogram 4.6 Dev JSON Preview</h4>
             <pre>${JSON.stringify(payload, null, 2)}</pre>
           `
-        : nothing}
+          : nothing
+      }
     `;
   }
 }

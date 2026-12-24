@@ -1,6 +1,7 @@
 import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramAssetPalette } from './ideogram-asset-palette.js';
 import { IdeogramBoardCanvas } from './ideogram-board-canvas.js';
 import { IdeogramBoardsApp } from './ideogram-boards-app.js';
@@ -14,6 +15,7 @@ import { registerStudioIconComponent } from './studio-icons.js';
 
 export function registerBoardsPageComponents(): void {
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
   if (!customElements.get('ideogram-surface-nav')) {
     customElements.define('ideogram-surface-nav', IdeogramSurfaceNav);
   }

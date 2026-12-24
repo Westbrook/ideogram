@@ -8,6 +8,7 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
   AspectRatioPreset,
   DiffusionBearModelsStatus,
@@ -67,6 +68,8 @@ export class IdeogramBoardsProApp extends LitElement {
     altHeld: { state: true },
     liftedLook: { state: true },
     toastMessage: { state: true },
+    harvestDrawerOpen: { state: true },
+    harvestDrawerSource: { state: true },
   };
 
   declare bootstrap?: IdeogramBoardsInitialBootstrap;
@@ -80,6 +83,8 @@ export class IdeogramBoardsProApp extends LitElement {
   declare altHeld: boolean;
   declare liftedLook: { readonly name: string; readonly artboardId: string } | null;
   declare toastMessage: string | null;
+  declare harvestDrawerOpen: boolean;
+  declare harvestDrawerSource: HarvestDrawerSource | null;
 
   #store: IdeogramBoardsStore;
   #observer: SignalController<IdeogramBoardsSnapshot>;
@@ -101,6 +106,8 @@ export class IdeogramBoardsProApp extends LitElement {
     readonly origPanY: number;
   } | null = null;
 
+  #lastHarvestTrigger: HTMLElement | null = null;
+
   constructor() {
     super();
     this.#store = new IdeogramBoardsStore();
@@ -115,6 +122,8 @@ export class IdeogramBoardsProApp extends LitElement {
     this.altHeld = false;
     this.liftedLook = null;
     this.toastMessage = null;
+    this.harvestDrawerOpen = false;
+    this.harvestDrawerSource = null;
   }
 
   static override styles = css`
@@ -1089,7 +1098,7 @@ export class IdeogramBoardsProApp extends LitElement {
                                 data-harvest-insight
                                 @click=${() => void this.#harvestInsight(ins)}
                               >
-                                Harvest
+                                Save to Elements
                               </en-button>
                             </div>
                           </div>
@@ -1379,6 +1388,32 @@ export class IdeogramBoardsProApp extends LitElement {
                       <en-button
                         size="small"
                         variant="secondary"
+                        data-harvest-trigger
+                        @click=${(e: Event) => {
+                          this.#lastHarvestTrigger = e.currentTarget as HTMLElement | null;
+                          this.harvestDrawerSource = {
+                            title: primary.title,
+                            imageUrl: primary.latestImageUrl ?? null,
+                            draft: primary.draft,
+                            provenance: {
+                              surface: 'boards',
+                              canvasId: activeCanvas.id,
+                              canvasName: activeCanvas.name,
+                              artboardId: primary.id,
+                              artboardTitle: primary.title,
+                              ...(primary.latestGenerationId
+                                ? { generationId: primary.latestGenerationId }
+                                : {}),
+                            },
+                          };
+                          this.harvestDrawerOpen = true;
+                        }}
+                      >
+                        Harvest
+                      </en-button>
+                      <en-button
+                        size="small"
+                        variant="secondary"
                         @click=${() => {
                           this.#store.duplicateArtboards([primary.id]);
                           this.#schedulePersist();
@@ -1585,6 +1620,18 @@ export class IdeogramBoardsProApp extends LitElement {
           }>,
         ) => this.#handleVariationMatrix(e.detail)}
       ></ideogram-variation-matrix-dialog>
+
+      <ideogram-harvest-drawer
+        .open=${this.harvestDrawerOpen}
+        .source=${this.harvestDrawerSource}
+        @harvest-drawer-close=${() => {
+          this.harvestDrawerOpen = false;
+          this.harvestDrawerSource = null;
+          if (this.#lastHarvestTrigger?.isConnected) {
+            this.#lastHarvestTrigger.focus();
+          }
+        }}
+      ></ideogram-harvest-drawer>
 
       ${this.toastMessage ? html`<div class="toast" role="status">${this.toastMessage}</div>` : nothing}
       <span class="sr-only" role="status" aria-live="polite">${snap.announcement}</span>

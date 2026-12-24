@@ -17,6 +17,7 @@ import { SignalController } from '@en-reve/primitives/interactions/signal-contro
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { extractDominantHexPaletteFromImageUrl } from '../canvas/palette-extractor.js';
 import { parseIdeogramFormData, serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
@@ -118,6 +119,8 @@ export class IdeogramBoardsApp extends LitElement {
     newCanvasPresetId: { state: true },
     copyCanvasName: { state: true },
     copyIncludeArtboards: { state: true },
+    harvestDrawerOpen: { state: true },
+    harvestDrawerSource: { state: true },
     copyIncludePaletteAssets: { state: true },
     copyPendingPaletteItem: { state: true },
     pendingBatchGenerateIds: { state: true },
@@ -163,6 +166,8 @@ export class IdeogramBoardsApp extends LitElement {
   declare addArtboardImageUrl: string;
   declare addArtboardImageColors: readonly string[];
   declare addArtboardBusy: boolean;
+  declare harvestDrawerOpen: boolean;
+  declare harvestDrawerSource: HarvestDrawerSource | null;
 
   #store: IdeogramBoardsStore;
   #observer: SignalController<IdeogramBoardsSnapshot>;
@@ -175,12 +180,15 @@ export class IdeogramBoardsApp extends LitElement {
   #hydrated = false;
   #lastValidatedPromptKey = '';
   #bypassLlmConfirmOnce = false;
+  #lastHarvestTrigger: HTMLElement | null = null;
 
   constructor() {
     super();
     this.#store = new IdeogramBoardsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
     this.appearance = 'auto';
+    this.harvestDrawerOpen = false;
+    this.harvestDrawerSource = null;
     this.contextMenu = { open: false, detail: null };
     this.copyTargetArtboardId = '';
     this.newColorHex = '#2563EB';
@@ -2711,6 +2719,30 @@ export class IdeogramBoardsApp extends LitElement {
           </en-button>
           <en-button
             size="small"
+            variant="secondary"
+            data-harvest-trigger
+            @click=${(e: Event) => {
+              this.#lastHarvestTrigger = e.currentTarget as HTMLElement | null;
+              this.harvestDrawerSource = {
+                title: ab.title,
+                imageUrl: ab.latestImageUrl ?? null,
+                draft: ab.draft,
+                provenance: {
+                  surface: 'boards',
+                  canvasId: snap.activeCanvas?.id,
+                  canvasName: snap.activeCanvas?.name,
+                  artboardId: ab.id,
+                  artboardTitle: ab.title,
+                  ...(ab.latestGenerationId ? { generationId: ab.latestGenerationId } : {}),
+                },
+              };
+              this.harvestDrawerOpen = true;
+            }}
+          >
+            Harvest
+          </en-button>
+          <en-button
+            size="small"
             variant="ghost"
             @click=${() => {
               this.#store.copyArtboardsToClipboard([ab.id]);
@@ -4979,6 +5011,18 @@ export class IdeogramBoardsApp extends LitElement {
           </div>
         </div>
       </en-dialog>
+
+      <ideogram-harvest-drawer
+        .open=${this.harvestDrawerOpen}
+        .source=${this.harvestDrawerSource}
+        @harvest-drawer-close=${() => {
+          this.harvestDrawerOpen = false;
+          this.harvestDrawerSource = null;
+          if (this.#lastHarvestTrigger?.isConnected) {
+            this.#lastHarvestTrigger.focus();
+          }
+        }}
+      ></ideogram-harvest-drawer>
 
       ${
         this.statusToast

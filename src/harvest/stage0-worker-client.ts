@@ -153,8 +153,9 @@ export function createStage0WorkerClient(): Stage0WorkerClient {
           }
         }
       }
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const embeddedMeta = extractPngEmbeddedMeta(bytes);
+      const embeddedMeta = options?.skipMidProxy
+        ? null
+        : extractPngEmbeddedMeta(new Uint8Array(await blob.arrayBuffer()));
       const output = await runStage0PixelPass(blob, options);
       return {
         report: output.report,
@@ -256,4 +257,78 @@ export function createStage0WorkerClient(): Stage0WorkerClient {
       worker = null;
     },
   };
+}
+
+let sharedWorkerInstance: Stage0WorkerClient | null = null;
+let sharedWorkerHandle: Stage0WorkerClient | null = null;
+let sharedIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let sharedActiveRequests = 0;
+
+function clearSharedIdleTimer(): void {
+  if (sharedIdleTimer !== null) {
+    clearTimeout(sharedIdleTimer);
+    sharedIdleTimer = null;
+  }
+}
+
+function trackSharedCall<T>(run: (client: Stage0WorkerClient) => Promise<T>): Promise<T> {
+  clearSharedIdleTimer();
+  if (!sharedWorkerInstance) {
+    sharedWorkerInstance = createStage0WorkerClient();
+  }
+  sharedActiveRequests += 1;
+  return run(sharedWorkerInstance).finally(() => {
+    sharedActiveRequests = Math.max(0, sharedActiveRequests - 1);
+  });
+}
+
+/**
+ * Returns an SSR-safe handle backed by a single shared lazy Stage 0 worker.
+ * Calling `dispose()` on the returned handle is a safe no-op so unmounting a drawer
+ * or `/harvest` store cannot terminate an active worker shared with background sync.
+ */
+export function getSharedStage0WorkerClient(): Stage0WorkerClient {
+  if (!sharedWorkerHandle) {
+    sharedWorkerHandle = {
+      runStage0(blob, options, signal) {
+        return trackSharedCall((client) => client.runStage0(blob, options, signal));
+      },
+      measureElementPalettes(blob, boxes, signal) {
+        return trackSharedCall((client) => client.measureElementPalettes(blob, boxes, signal));
+      },
+      sliceCrop(blob, recipe, signal) {
+        return trackSharedCall((client) => client.sliceCrop(blob, recipe, signal));
+      },
+      renderLabeledComparisonThumb(blob, label, maxLongEdge, signal) {
+        return trackSharedCall((client) =>
+          client.renderLabeledComparisonThumb(blob, label, maxLongEdge, signal),
+        );
+      },
+      dispose() {
+        // Non-destructive on shared handle; use disposeIdleSharedStage0Worker() when idle.
+      },
+    };
+  }
+  return sharedWorkerHandle;
+}
+
+/**
+ * Schedules disposal of the shared Stage 0 worker after an idle delay when no requests
+ * are in flight. Passing `delayMs = 0` disposes immediately if idle.
+ */
+export function disposeIdleSharedStage0Worker(delayMs = 10_000): void {
+  clearSharedIdleTimer();
+  const cleanup = () => {
+    sharedIdleTimer = null;
+    if (sharedActiveRequests > 0) return;
+    sharedWorkerInstance?.dispose();
+    sharedWorkerInstance = null;
+  };
+  if (delayMs <= 0) {
+    cleanup();
+    return;
+  }
+  if (typeof setTimeout === 'function') {
+    sharedIdleTimer = setTimeout(cleanup, delayMs);
+  }
 }

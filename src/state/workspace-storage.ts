@@ -536,22 +536,31 @@ export async function deleteSavedPromptFromStorage(id: string): Promise<void> {
   broadcastWorkspaceChange('prompts');
 }
 
-async function fetchImageAsDataUrl(imageUrl: string): Promise<string | null> {
-  if (typeof fetch === 'undefined' || typeof FileReader === 'undefined') return null;
-  if (imageUrl.startsWith('data:')) return imageUrl;
+async function fetchImageDataAndBlob(
+  imageUrl: string,
+): Promise<{ readonly dataUrl: string | null; readonly blob: Blob | null }> {
+  if (typeof fetch === 'undefined' || typeof FileReader === 'undefined') {
+    return { dataUrl: null, blob: null };
+  }
+  if (imageUrl.startsWith('data:')) {
+    return { dataUrl: imageUrl, blob: null };
+  }
   try {
     const resp = await fetch(imageUrl);
-    if (!resp.ok) return null;
+    if (!resp.ok) return { dataUrl: null, blob: null };
     const blob = await resp.blob();
-    if (blob.size <= 0 || blob.size > MAX_INLINE_IMAGE_BYTES) return null;
-    return await new Promise<string | null>((resolve) => {
+    if (blob.size <= 0 || blob.size > MAX_INLINE_IMAGE_BYTES) {
+      return { dataUrl: null, blob: null };
+    }
+    const dataUrl = await new Promise<string | null>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
+    return { dataUrl, blob };
   } catch {
-    return null;
+    return { dataUrl: null, blob: null };
   }
 }
 
@@ -592,7 +601,9 @@ export async function archiveGenerationToStorage(
   sourceSurface: StudioSurface,
   provenance?: Partial<GenerationProvenanceMeta>,
 ): Promise<StoredGenerationRecord> {
-  const imageDataUrl = await fetchImageAsDataUrl(introspection.imageUrl);
+  const { dataUrl: imageDataUrl, blob: fetchedBlob } = await fetchImageDataAndBlob(
+    introspection.imageUrl,
+  );
   const colorsUsed = provenance?.colorsUsed ?? extractDraftColors(draftAtSubmission);
   const resolvedProvenance: GenerationProvenanceMeta = {
     surface: provenance?.surface ?? sourceSurface,
@@ -616,6 +627,8 @@ export async function archiveGenerationToStorage(
 
   const db = await openWorkspaceDb();
   const existing = await listStoredGenerations();
+  let usedIdb = false;
+  const overflowIds: string[] = [];
   if (db) {
     try {
       await idbPut(db, STORE_GENERATIONS, record);
@@ -624,7 +637,9 @@ export async function archiveGenerationToStorage(
         .slice(MAX_STORED_GENERATIONS - 1);
       for (const stale of overflow) {
         await idbDelete(db, STORE_GENERATIONS, stale.id);
+        overflowIds.push(stale.id);
       }
+      usedIdb = true;
     } catch {
       const compactRecord = { ...record, imageDataUrl: null };
       const next = [compactRecord, ...existing.filter((item) => item.id !== record.id)].slice(
@@ -639,6 +654,19 @@ export async function archiveGenerationToStorage(
   }
 
   broadcastWorkspaceChange('generations');
+
+  if (usedIdb && typeof indexedDB !== 'undefined') {
+    void import('../harvest/harvest-generation-sync.js')
+      .then((m) => {
+        m.enqueueGenerationSnapshot(record, fetchedBlob);
+        if (overflowIds.length > 0) {
+          return m.markGenerationSnapshotsEvicted(overflowIds);
+        }
+        return undefined;
+      })
+      .catch(() => undefined);
+  }
+
   return record;
 }
 
@@ -658,6 +686,12 @@ export async function deleteStoredGenerationFromStorage(id: string): Promise<voi
     writeLsArray(LS_GENERATIONS_KEY, remaining);
   }
   broadcastWorkspaceChange('generations');
+
+  if (db && typeof indexedDB !== 'undefined') {
+    void import('../harvest/harvest-generation-sync.js')
+      .then((m) => m.deleteGenerationSnapshot(id))
+      .catch(() => undefined);
+  }
 }
 
 export function loadCanvasUiPreferences(): CanvasUiPreferences {

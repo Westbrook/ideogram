@@ -36,6 +36,7 @@ import {
   resolveGenerationSurface,
   summarizeBoardDraft,
 } from '../state/generation-routing.js';
+import { resolveHarvestCropObjectUrl, unpinBlobForPaletteItem } from '../state/harvest-storage.js';
 import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
   appendArtboardToBoardCanvasInStorage,
@@ -54,10 +55,6 @@ import {
   type StudioSurface,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
-import {
-  resolveHarvestCropObjectUrl,
-  unpinBlobForPaletteItem,
-} from '../state/harvest-storage.js';
 import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
@@ -143,6 +140,8 @@ const ASSET_KIND_LABEL: Readonly<Record<SharedPaletteItem['kind'], string>> = {
   background: 'Background',
 };
 
+import type { HarvestDrawerSource } from '../schema/harvest-types.js';
+
 export class IdeogramGenerationsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
@@ -162,6 +161,8 @@ export class IdeogramGenerationsApp extends LitElement {
     newBoardRequest: { state: true },
     newBoardCanvasChoice: { state: true },
     newBoardCanvasName: { state: true },
+    harvestDrawerOpen: { state: true },
+    harvestDrawerSource: { state: true },
   };
 
   declare bootstrap?: IdeogramGenerationsInitialBootstrap;
@@ -181,6 +182,10 @@ export class IdeogramGenerationsApp extends LitElement {
   declare newBoardRequest: NewBoardRequest | null;
   declare newBoardCanvasChoice: string;
   declare newBoardCanvasName: string;
+  declare harvestDrawerOpen: boolean;
+  declare harvestDrawerSource: HarvestDrawerSource | null;
+
+  #lastHarvestTrigger: HTMLElement | null = null;
 
   #unsubscribeStorage: (() => void) | null = null;
   #focusClearTimer: ReturnType<typeof setTimeout> | undefined;
@@ -204,6 +209,8 @@ export class IdeogramGenerationsApp extends LitElement {
     this.newBoardRequest = null;
     this.newBoardCanvasChoice = NEW_CANVAS_CHOICE;
     this.newBoardCanvasName = '';
+    this.harvestDrawerOpen = false;
+    this.harvestDrawerSource = null;
   }
 
   static override styles = css`
@@ -1747,6 +1754,38 @@ export class IdeogramGenerationsApp extends LitElement {
             <en-button
               size="small"
               variant="secondary"
+              data-harvest-trigger
+              @click=${(e: Event) => {
+                this.#lastHarvestTrigger = e.currentTarget as HTMLElement | null;
+                this.harvestDrawerSource = {
+                  title,
+                  imageUrl: record.imageDataUrl || record.introspection.imageUrl || null,
+                  draft: record.draftAtSubmission,
+                  provenance: {
+                    surface: record.provenance?.surface ?? record.sourceSurface,
+                    generationId: record.id,
+                    ...(record.provenance?.canvasId
+                      ? { canvasId: record.provenance.canvasId }
+                      : {}),
+                    ...(record.provenance?.canvasName
+                      ? { canvasName: record.provenance.canvasName }
+                      : {}),
+                    ...(record.provenance?.artboardId
+                      ? { artboardId: record.provenance.artboardId }
+                      : {}),
+                    ...(record.provenance?.artboardTitle
+                      ? { artboardTitle: record.provenance.artboardTitle }
+                      : {}),
+                  },
+                };
+                this.harvestDrawerOpen = true;
+              }}
+            >
+              Harvest
+            </en-button>
+            <en-button
+              size="small"
+              variant="secondary"
               data-open-provenance=${record.id}
               @click=${() => this.#openProvenanceDrawer({ kind: 'generation', record })}
             >
@@ -2292,12 +2331,14 @@ export class IdeogramGenerationsApp extends LitElement {
           </span>
           ${
             item.kind === 'element' && item.cropRecipe
-              ? (() => {
-                  const cropUrl = this.#getHarvestCropUrl(item);
-                  return cropUrl
-                    ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:120px;object-fit:contain;border-radius:4px;margin-bottom:0.25rem;" />`
-                    : nothing;
-                })()
+              ? (
+                  () => {
+                    const cropUrl = this.#getHarvestCropUrl(item);
+                    return cropUrl
+                      ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:120px;object-fit:contain;border-radius:4px;margin-bottom:0.25rem;" />`
+                      : nothing;
+                  }
+                )()
               : nothing
           }
           ${
@@ -2380,8 +2421,10 @@ export class IdeogramGenerationsApp extends LitElement {
         placement="end"
         presentation="responsive"
         label=${heading}
-        @en-close=${() => {
-          this.drawerTarget = null;
+        @en-change=${(e: CustomEvent<{ proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.drawerTarget = null;
+          }
         }}
       >
         <span slot="title">${heading}</span>
@@ -2588,8 +2631,9 @@ export class IdeogramGenerationsApp extends LitElement {
             <span>
               Origin: <strong>${item.origin.artboardTitle || item.origin.canvasName || 'Shared Library'}</strong>
             </span>
-            ${item.promotedFrom
-              ? html`
+            ${
+              item.promotedFrom
+                ? html`
                   <a
                     class="provenance-link"
                     data-harvest-drawer-link
@@ -2598,16 +2642,21 @@ export class IdeogramGenerationsApp extends LitElement {
                     Open source card in Harvest →
                   </a>
                 `
-              : nothing}
+                : nothing
+            }
           </div>
-          ${item.kind === 'element' && item.cropRecipe
-            ? (() => {
-                const cropUrl = this.#getHarvestCropUrl(item);
-                return cropUrl
-                  ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:180px;object-fit:contain;border-radius:6px;margin-top:0.5rem;" />`
-                  : nothing;
-              })()
-            : nothing}
+          ${
+            item.kind === 'element' && item.cropRecipe
+              ? (
+                  () => {
+                    const cropUrl = this.#getHarvestCropUrl(item);
+                    return cropUrl
+                      ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:180px;object-fit:contain;border-radius:6px;margin-top:0.5rem;" />`
+                      : nothing;
+                  }
+                )()
+              : nothing
+          }
         </div>
 
         ${
@@ -2981,6 +3030,18 @@ export class IdeogramGenerationsApp extends LitElement {
 
       ${this.#renderProvenanceDrawer()}
       ${this.#renderOpenDialogs()}
+
+      <ideogram-harvest-drawer
+        .open=${this.harvestDrawerOpen}
+        .source=${this.harvestDrawerSource}
+        @harvest-drawer-close=${() => {
+          this.harvestDrawerOpen = false;
+          this.harvestDrawerSource = null;
+          if (this.#lastHarvestTrigger?.isConnected) {
+            this.#lastHarvestTrigger.focus();
+          }
+        }}
+      ></ideogram-harvest-drawer>
 
       <div class="sr-only" role="status" aria-live="polite">${this.announcement}</div>
     `;

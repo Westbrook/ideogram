@@ -3,6 +3,7 @@
  */
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramCanvasProBootstrap } from '../state/ideogram-canvas-pro-store.js';
+import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramBoardLinkBanner } from './ideogram-board-link-banner.js';
 import { IdeogramCanvasProApp } from './ideogram-canvas-pro-app.js';
 import { IdeogramCanvasProStage } from './ideogram-canvas-pro-stage.js';
@@ -21,6 +22,7 @@ export function registerCanvasProElements(): void {
   if (registered) return;
   registered = true;
   registerStudioIconComponent();
+  registerHarvestDrawerElements();
 
   if (typeof customElements === 'undefined') return;
   const defs: readonly [string, CustomElementConstructor][] = [

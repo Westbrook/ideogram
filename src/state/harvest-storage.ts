@@ -11,6 +11,7 @@
 
 import { computeCropKey } from '../harvest/crop-quality.js';
 import type {
+  GenerationSnapshotRecord,
   HarvestCropRecipe,
   HarvestEntity,
   HarvestJobRecord,
@@ -20,8 +21,9 @@ import type {
 } from '../schema/harvest-types.js';
 
 export const HARVEST_DB_NAME = 'ideogram-harvest-v1';
-export const HARVEST_DB_VERSION = 1;
+export const HARVEST_DB_VERSION = 2;
 export const HARVEST_SYNC_CHANNEL_NAME = 'ideogram-harvest-sync';
+export const HARVEST_UPGRADE_BLOCKED_TIMEOUT_MS = 2_500;
 
 export const HARVEST_STORES = Object.freeze({
   blobs: 'blobs',
@@ -33,6 +35,7 @@ export const HARVEST_STORES = Object.freeze({
   observations: 'observations',
   entities: 'entities',
   jobs: 'jobs',
+  generationSnapshots: 'generation_snapshots',
 } as const);
 
 export type HarvestStoreName = (typeof HARVEST_STORES)[keyof typeof HARVEST_STORES];
@@ -81,8 +84,13 @@ export interface StorageQuotaCheckResult {
 }
 
 let openHarvestDbPromise: Promise<IDBDatabase | null> | undefined;
+let harvestDbUpgradeBlocked = false;
 let persistRequested = false;
 let syncRev = 0;
+
+export function isHarvestDbUpgradeBlocked(): boolean {
+  return harvestDbUpgradeBlocked;
+}
 
 function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined' && indexedDB !== null;
@@ -92,6 +100,25 @@ export function openHarvestDb(): Promise<IDBDatabase | null> {
   if (!hasIndexedDb()) return Promise.resolve(null);
   if (!openHarvestDbPromise) {
     openHarvestDbPromise = new Promise<IDBDatabase | null>((resolve) => {
+      let settled = false;
+      let blockedTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const clearBlockedTimer = () => {
+        if (blockedTimer !== null) {
+          clearTimeout(blockedTimer);
+          blockedTimer = null;
+        }
+      };
+
+      const finish = (db: IDBDatabase | null, blocked = false) => {
+        if (settled) return;
+        settled = true;
+        clearBlockedTimer();
+        harvestDbUpgradeBlocked = blocked;
+        if (!db) openHarvestDbPromise = undefined;
+        resolve(db);
+      };
+
       try {
         const request = indexedDB.open(HARVEST_DB_NAME, HARVEST_DB_VERSION);
         request.onupgradeneeded = () => {
@@ -136,26 +163,37 @@ export function openHarvestDb(): Promise<IDBDatabase | null> {
             store.createIndex('by_status', 'phase', { unique: false });
             store.createIndex('by_createdAt', 'createdAt', { unique: false });
           }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.generationSnapshots)) {
+            db.createObjectStore(HARVEST_STORES.generationSnapshots, {
+              keyPath: 'generationId',
+            });
+          }
         };
         request.onsuccess = () => {
           const db = request.result;
+          if (settled) {
+            db.close();
+            return;
+          }
           db.onversionchange = () => {
             db.close();
             openHarvestDbPromise = undefined;
           };
-          resolve(db);
+          finish(db, false);
         };
         request.onerror = () => {
-          openHarvestDbPromise = undefined;
-          resolve(null);
+          finish(null, false);
         };
         request.onblocked = () => {
-          openHarvestDbPromise = undefined;
-          resolve(null);
+          harvestDbUpgradeBlocked = true;
+          if (blockedTimer === null) {
+            blockedTimer = setTimeout(() => {
+              finish(null, true);
+            }, HARVEST_UPGRADE_BLOCKED_TIMEOUT_MS);
+          }
         };
       } catch {
-        openHarvestDbPromise = undefined;
-        resolve(null);
+        finish(null, false);
       }
     });
   }
@@ -595,4 +633,113 @@ export function subscribeHarvestSyncDeltas(
     channel?.close();
     channel = null;
   };
+}
+
+export async function listGenerationSnapshots(): Promise<readonly GenerationSnapshotRecord[]> {
+  const db = await openHarvestDb();
+  if (!db) return [];
+  const tx = db.transaction(HARVEST_STORES.generationSnapshots, 'readonly');
+  const results = await requestToPromise(
+    tx.objectStore(HARVEST_STORES.generationSnapshots).getAll(),
+  );
+  await txDone(tx);
+  return (results as GenerationSnapshotRecord[]).sort((a, b) => {
+    if (a.evictedFromWorkspace !== b.evictedFromWorkspace) {
+      return a.evictedFromWorkspace ? 1 : -1;
+    }
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
+export async function getGenerationSnapshot(
+  generationId: string,
+): Promise<GenerationSnapshotRecord | null> {
+  return harvestGet<GenerationSnapshotRecord>(HARVEST_STORES.generationSnapshots, generationId);
+}
+
+export async function putGenerationSnapshot(record: GenerationSnapshotRecord): Promise<boolean> {
+  return harvestPut(HARVEST_STORES.generationSnapshots, record, record.generationId);
+}
+
+export async function deleteGenerationSnapshot(generationId: string): Promise<boolean> {
+  return harvestDelete(HARVEST_STORES.generationSnapshots, generationId, generationId);
+}
+
+export async function markGenerationSnapshotsEvicted(
+  evictedIds: readonly string[],
+): Promise<number> {
+  if (evictedIds.length === 0) return 0;
+  const changed: string[] = [];
+  const updated = await idbBatchTx(
+    [HARVEST_STORES.generationSnapshots],
+    'readwrite',
+    async (tx) => {
+      const store = tx.objectStore(HARVEST_STORES.generationSnapshots);
+      for (const id of evictedIds) {
+        const existing = (await requestToPromise(store.get(id))) as
+          | GenerationSnapshotRecord
+          | undefined;
+        if (existing && !existing.evictedFromWorkspace) {
+          store.put({ ...existing, evictedFromWorkspace: true });
+          changed.push(id);
+        }
+      }
+      return changed.length;
+    },
+  );
+  if (changed.length > 0) {
+    emitHarvestSyncDelta(HARVEST_STORES.generationSnapshots, changed);
+  }
+  return updated ?? 0;
+}
+
+export async function reconcileGenerationSnapshotEvictionFlags(
+  liveIds: ReadonlySet<string>,
+): Promise<number> {
+  const changed: string[] = [];
+  const updated = await idbBatchTx(
+    [HARVEST_STORES.generationSnapshots],
+    'readwrite',
+    async (tx) => {
+      const store = tx.objectStore(HARVEST_STORES.generationSnapshots);
+      const all = (await requestToPromise(store.getAll())) as GenerationSnapshotRecord[];
+      for (const snap of all) {
+        const shouldBeEvicted = !liveIds.has(snap.generationId);
+        if (snap.evictedFromWorkspace !== shouldBeEvicted) {
+          store.put({ ...snap, evictedFromWorkspace: shouldBeEvicted });
+          changed.push(snap.generationId);
+        }
+      }
+      return changed.length;
+    },
+  );
+  if (changed.length > 0) {
+    emitHarvestSyncDelta(HARVEST_STORES.generationSnapshots, changed);
+  }
+  return updated ?? 0;
+}
+
+export async function pruneEvictedGenerationSnapshots(maxEvicted: number): Promise<number> {
+  const deleted: string[] = [];
+  const limit = Math.max(0, Math.floor(maxEvicted));
+  const count = await idbBatchTx([HARVEST_STORES.generationSnapshots], 'readwrite', async (tx) => {
+    const store = tx.objectStore(HARVEST_STORES.generationSnapshots);
+    const all = (await requestToPromise(store.getAll())) as GenerationSnapshotRecord[];
+    const evicted = all
+      .filter((s) => s.evictedFromWorkspace)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const excess = evicted.length - limit;
+    if (excess <= 0) return 0;
+    for (let i = 0; i < excess; i += 1) {
+      const target = evicted[i];
+      if (!target) continue;
+      store.delete(target.generationId);
+      deleted.push(target.generationId);
+    }
+    return deleted.length;
+  });
+  if (deleted.length > 0) {
+    emitHarvestSyncDelta(HARVEST_STORES.generationSnapshots, deleted);
+  }
+  return count ?? 0;
 }

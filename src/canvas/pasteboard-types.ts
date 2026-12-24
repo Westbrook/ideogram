@@ -14,6 +14,7 @@ export interface HarvestStageGroup {
   readonly width: number;
   readonly height: number;
   readonly accentColor?: string;
+  readonly virtual?: boolean;
 }
 
 export interface HarvestStageOverlayBox {
@@ -41,6 +42,10 @@ export interface HarvestStageNode {
   readonly matchBadge?: string;
   readonly palette: readonly string[];
   readonly overlayBoxes: readonly HarvestStageOverlayBox[];
+  readonly readonly?: boolean;
+  readonly nodeKind?: 'card' | 'generation';
+  readonly generationId?: string;
+  readonly evicted?: boolean;
 }
 
 export interface HarvestStageEdge {

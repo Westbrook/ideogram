@@ -1,6 +1,7 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing } from 'lit';
 import { extractDominantHexPaletteFromImageUrl } from '../canvas/palette-extractor.js';
+import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
@@ -216,6 +217,8 @@ export class IdeogramCanvasApp extends LitElement {
     copiedDebugDump: { state: true },
     llmConfirmItems: { state: true },
     llmConfirmHasProposal: { state: true },
+    harvestDrawerOpen: { state: true },
+    harvestDrawerSource: { state: true },
     boardLink: { state: true },
     boardSyncState: { state: true },
   };
@@ -1274,10 +1277,16 @@ export class IdeogramCanvasApp extends LitElement {
   declare copiedDebugDump: boolean;
   declare llmConfirmItems: readonly string[];
   declare llmConfirmHasProposal: boolean;
+  declare harvestDrawerOpen: boolean;
+  declare harvestDrawerSource: HarvestDrawerSource | null;
+
+  #lastHarvestTrigger: HTMLElement | null = null;
 
   constructor() {
     super();
     this.contextPoint = null;
+    this.harvestDrawerOpen = false;
+    this.harvestDrawerSource = null;
     this.gpuBackendLabel = 'WebGPU';
     this.savePromptTitleDraft = '';
     this.newGenStartMode = 'blank';
@@ -5841,6 +5850,18 @@ export class IdeogramCanvasApp extends LitElement {
       ${this.#renderGenerationsDrawer(snap)}
       ${this.#renderMobileLayersDrawer(snap)}
       ${this.#renderDebugDumpDrawer(snap)}
+
+      <ideogram-harvest-drawer
+        .open=${this.harvestDrawerOpen}
+        .source=${this.harvestDrawerSource}
+        @harvest-drawer-close=${() => {
+          this.harvestDrawerOpen = false;
+          this.harvestDrawerSource = null;
+          if (this.#lastHarvestTrigger?.isConnected) {
+            this.#lastHarvestTrigger.focus();
+          }
+        }}
+      ></ideogram-harvest-drawer>
 
       <p class="sr-status" role="status" aria-live="polite" aria-atomic="true">
         ${studio.announcement}

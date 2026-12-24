@@ -716,7 +716,7 @@ export async function runHarvestExtractionSuite(params: {
         if (!blob) continue;
         try {
           const out = await runStage0PixelPass(blob);
-          cached = { blob, report: out.report, mid1024: out.mid1024Blob };
+          cached = { blob, report: out.report, mid1024: out.mid1024Blob ?? blob };
           stage0Cache.set(fx.fixtureId, cached);
         } catch {
           continue;

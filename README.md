@@ -186,6 +186,8 @@ npm pack \
 - **Transient view lenses:** Filter by text, OKLab color ΔE (with optional WGSL spotlight), or deterministic visual fingerprint similarity (OKLab + dHash) in `Highlight` or `Filtered` mode without mutating persisted `(x, y)` coordinates. Press `Esc` or click **Return to spatial board** to clear.
 - **Dual-mode backup & restore:** Incremental folder sync via File System Access (`Sync Folder`, Chromium browsers) plus portable store-only `.harvest.zip` export/import (all browsers, validated against path traversal and disguised SVGs).
 - **Optional server staging:** Set `IDEOGRAM_VISION_STAGING_DIR` (see `.env.example`) for transient local JSON-only queue outputs (`0o700`, `24 h` TTL).
+- **In-situ Harvest Drawer & Studio Generations (Phase 2E):** Open `<ideogram-harvest-drawer>` directly from `/boards-pro`, `/boards`, `/canvas-pro`, `/canvas`, and `/elements` (`generations`) to extract palettes, run optional local vision passes (aborts & deletes active jobs on close/source switch), promote items to `/elements`, or send the image to a `/harvest` board. Generated outputs saved to IndexedDB automatically enqueue lightweight `generation_snapshots` (`HARVEST_DB_VERSION = 2`), which appear on `/harvest` in a read-only **Studio Generations** virtual band (`max 64`) when toggled on.
+- **IndexedDB `v1 → v2` rollback:** The `v2` upgrade adds an empty `generation_snapshots` object store without mutating `v1` stores. If rolling back to a `v1` build, close other open Studio tabs, run `indexedDB.deleteDatabase('ideogram-harvest-v1')` only if downgrading is strictly required (export `.harvest.zip` first to preserve boards/observations), then reload.
 
 ## Verification & Testing
 

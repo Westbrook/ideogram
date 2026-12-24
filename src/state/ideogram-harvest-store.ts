@@ -19,16 +19,20 @@ import type {
   PasteboardImageSource,
   PasteboardSpotlightConfig,
 } from '../canvas/pasteboard-types.js';
-import {
-  canonicalPairKey,
-  packComparisonBatches,
-} from '../harvest/candidate-gating.js';
+import { canonicalPairKey, packComparisonBatches } from '../harvest/candidate-gating.js';
 import { buildRawBBoxCropRecipe, evaluateCropQuality } from '../harvest/crop-quality.js';
 import {
-  computeMeanMinPaletteDeltaE,
-  hammingDistanceHex64,
-} from '../harvest/oklab-color.js';
-import { createStage0WorkerClient, type Stage0WorkerClient } from '../harvest/stage0-worker-client.js';
+  resolveImageUrlToValidatedBlob,
+  sendSourceToHarvestBoard,
+} from '../harvest/harvest-board-ingest.js';
+import { reconcileGenerationSnapshots } from '../harvest/harvest-generation-sync.js';
+import { computeMeanMinPaletteDeltaE, hammingDistanceHex64 } from '../harvest/oklab-color.js';
+import {
+  createStage0WorkerClient,
+  getSharedStage0WorkerClient,
+  type Stage0WorkerClient,
+} from '../harvest/stage0-worker-client.js';
+import type { GenerationSnapshotRecord } from '../schema/harvest-types.js';
 import {
   type BatchComparisonResult,
   type CandidateConfirmationResult,
@@ -53,11 +57,13 @@ import { listBoxedElements } from './harvest-eval-color.js';
 import {
   checkStorageQuotaBeforeImport,
   deleteCardsAndGcBlobs,
+  getGenerationSnapshot,
   HARVEST_STORES,
   type HarvestDerivativeRecord,
   harvestGet,
   harvestIndexGetAll,
   harvestPut,
+  listGenerationSnapshots,
   listHarvestProjects,
   putMediaBlobsWithRef,
   saveHarvestEntity,
@@ -65,6 +71,7 @@ import {
   saveObservationIfAbsentByJobId,
   subscribeHarvestSyncDeltas,
 } from './harvest-storage.js';
+import { listStoredGenerations } from './workspace-storage.js';
 
 export type HarvestLensMode = 'highlight' | 'filtered';
 export type HarvestLensMatchLogic = 'all' | 'any';
@@ -82,7 +89,12 @@ export interface HarvestFilterState {
   readonly matchLogic: HarvestLensMatchLogic;
   readonly scope: HarvestLensScope;
   readonly spotlightEnabled: boolean;
+  readonly includeGenerations: boolean;
 }
+
+export const STUDIO_GENERATIONS_GROUP_ID = '__studio-generations__';
+export const GEN_NODE_PREFIX = 'gen:';
+export const GEN_THUMB_PREFIX = 'gen-thumb:';
 
 export interface HarvestInitialBootstrap {
   readonly visionStatus?: VisionStatusResponse | null;
@@ -102,6 +114,7 @@ const DEFAULT_FILTER_STATE: HarvestFilterState = Object.freeze({
   matchLogic: 'all',
   scope: 'project',
   spotlightEnabled: false,
+  includeGenerations: false,
 });
 
 const CARD_WIDTH = 240;
@@ -158,6 +171,7 @@ export class IdeogramHarvestStore {
   readonly cards = new Signal.State<readonly HarvestReferenceCard[]>([]);
   readonly observations = new Signal.State<readonly HarvestObservationRecord[]>([]);
   readonly entities = new Signal.State<readonly HarvestEntity[]>([]);
+  readonly generationSnapshots = new Signal.State<readonly GenerationSnapshotRecord[]>([]);
   readonly jobs = new Signal.State<readonly HarvestJobRecord[]>([]);
   readonly visionStatus = new Signal.State<VisionStatusResponse | null>(null);
   readonly queueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
@@ -165,7 +179,13 @@ export class IdeogramHarvestStore {
   readonly selectedElementRef = new Signal.State<HarvestStageElementSelection | null>(null);
   readonly filter = new Signal.State<HarvestFilterState>(DEFAULT_FILTER_STATE);
   readonly addedJustNowIds = new Signal.State<readonly string[]>([]);
-  readonly alerts = new Signal.State<readonly { readonly id: string; readonly variant: 'warning' | 'danger' | 'neutral'; readonly message: string }[]>([]);
+  readonly alerts = new Signal.State<
+    readonly {
+      readonly id: string;
+      readonly variant: 'warning' | 'danger' | 'neutral';
+      readonly message: string;
+    }[]
+  >([]);
   readonly loading = new Signal.State<boolean>(false);
 
   #workerClient: Stage0WorkerClient | null = null;
@@ -174,9 +194,21 @@ export class IdeogramHarvestStore {
   #extractedSinceAutoCompareByCol = new Map<string, number>();
 
   readonly imageSource: PasteboardImageSource = {
-    getThumbBitmap: async (contentHash: string) => {
+    getThumbBitmap: async (key: string) => {
       if (typeof createImageBitmap !== 'function') return null;
-      const rec = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.thumbs, contentHash);
+      if (key.startsWith(GEN_THUMB_PREFIX)) {
+        const genId = key.slice(GEN_THUMB_PREFIX.length);
+        const snap =
+          this.generationSnapshots.get().find((s) => s.generationId === genId) ??
+          (await getGenerationSnapshot(genId));
+        if (!snap?.thumbBlob) return null;
+        try {
+          return await createImageBitmap(snap.thumbBlob);
+        } catch {
+          return null;
+        }
+      }
+      const rec = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.thumbs, key);
       if (!rec?.blob) return null;
       try {
         return await createImageBitmap(rec.blob);
@@ -184,9 +216,10 @@ export class IdeogramHarvestStore {
         return null;
       }
     },
-    getHiResBitmap: async (contentHash: string) => {
+    getHiResBitmap: async (key: string) => {
       if (typeof createImageBitmap !== 'function') return null;
-      const rec = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, contentHash);
+      if (key.startsWith(GEN_THUMB_PREFIX)) return null;
+      const rec = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, key);
       if (!rec?.blob) return null;
       try {
         return await createImageBitmap(rec.blob);
@@ -196,17 +229,19 @@ export class IdeogramHarvestStore {
     },
   };
 
-  readonly observationsByHash = new Signal.Computed<ReadonlyMap<string, HarvestObservationRecord>>(() => {
-    const map = new Map<string, HarvestObservationRecord>();
-    // Prefer newest observation per contentHash
-    const sorted = [...this.observations.get()].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
-    for (const obs of sorted) {
-      if (!map.has(obs.contentHash)) map.set(obs.contentHash, obs);
-    }
-    return map;
-  });
+  readonly observationsByHash = new Signal.Computed<ReadonlyMap<string, HarvestObservationRecord>>(
+    () => {
+      const map = new Map<string, HarvestObservationRecord>();
+      // Prefer newest observation per contentHash
+      const sorted = [...this.observations.get()].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      for (const obs of sorted) {
+        if (!map.has(obs.contentHash)) map.set(obs.contentHash, obs);
+      }
+      return map;
+    },
+  );
 
   readonly activeEntities = new Signal.Computed<readonly HarvestEntity[]>(() =>
     this.entities.get().filter((e) => e.mergedIntoId === null),
@@ -239,24 +274,129 @@ export class IdeogramHarvestStore {
     return !snap.running && !comfyActive && snap.pausedReason !== 'yielding_to_generation';
   });
 
+  readonly isCrossReferenceViewActive = new Signal.Computed<boolean>(
+    () => this.filter.get().includeGenerations,
+  );
+
+  readonly matchedGenerationSnapshots = new Signal.Computed<readonly GenerationSnapshotRecord[]>(
+    () => {
+      const f = this.filter.get();
+      if (!f.includeGenerations) return [];
+      // Omit unimported generations when filtering by HarvestEntity cluster or extracted-only status.
+      if (f.entityId || f.statusFilter === 'extracted') return [];
+
+      const query = normalizeText(f.query);
+      const similarCard = f.similarToCardId
+        ? this.cards.get().find((c) => c.itemId === f.similarToCardId)
+        : null;
+
+      const results: GenerationSnapshotRecord[] = [];
+      for (const snap of this.generationSnapshots.get()) {
+        const ruleResults: boolean[] = [];
+        if (query) {
+          ruleResults.push(
+            snap.searchText.includes(query) || normalizeText(snap.title).includes(query),
+          );
+        }
+        if (f.colorHex) {
+          const dist = computeMeanMinPaletteDeltaE(snap.palette, [f.colorHex]);
+          ruleResults.push(dist !== null && dist <= f.colorThreshold);
+        }
+        if (similarCard) {
+          // Fall back to OKLab palette distance only when dHashHex64 is null.
+          const palDist = computeMeanMinPaletteDeltaE(
+            snap.palette,
+            similarCard.stage0Report.globalPalette,
+          );
+          const palSim = palDist !== null ? Math.max(0, 1 - palDist / 0.5) : 0;
+          const dhashDist =
+            snap.dHashHex64 && similarCard.stage0Report.dHashHex64
+              ? hammingDistanceHex64(snap.dHashHex64, similarCard.stage0Report.dHashHex64)
+              : null;
+          const score = dhashDist !== null ? 0.5 * (1 - dhashDist / 64) + 0.5 * palSim : palSim;
+          ruleResults.push(score >= 1 - f.similarityThreshold);
+        }
+        const matched =
+          ruleResults.length === 0
+            ? true
+            : f.matchLogic === 'all'
+              ? ruleResults.every(Boolean)
+              : ruleResults.some(Boolean);
+        if (matched) results.push(snap);
+      }
+      return results.sort((a, b) => {
+        if (a.evictedFromWorkspace !== b.evictedFromWorkspace) {
+          return a.evictedFromWorkspace ? 1 : -1;
+        }
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+    },
+  );
+
+  readonly selectedGenerationSnapshot = new Signal.Computed<GenerationSnapshotRecord | null>(() => {
+    const selected = this.selectedCardIds.get();
+    if (selected.size !== 1) return null;
+    const [first] = selected;
+    if (!first || !first.startsWith(GEN_NODE_PREFIX)) return null;
+    const genId = first.slice(GEN_NODE_PREFIX.length);
+    return this.generationSnapshots.get().find((s) => s.generationId === genId) ?? null;
+  });
+
   readonly projectedGroups = new Signal.Computed<readonly HarvestStageGroup[]>(() => {
     const proj = this.activeProject.get();
     const f = this.filter.get();
     if (!proj) return [];
-    if (f.mode === 'filtered' && this.isTransientLensActive.get()) return [];
-    const cols =
-      f.scope === 'collection' && this.activeCollectionId.get()
-        ? proj.collections.filter((c) => c.collectionId === this.activeCollectionId.get())
-        : proj.collections;
-    return cols.map((col) => ({
-      id: col.collectionId,
-      title: col.name,
-      x: col.x,
-      y: col.y,
-      width: col.width,
-      height: col.height,
-      accentColor: col.accentToken,
-    }));
+    const baseGroups: HarvestStageGroup[] =
+      f.mode === 'filtered' && this.isTransientLensActive.get()
+        ? []
+        : (f.scope === 'collection' && this.activeCollectionId.get()
+            ? proj.collections.filter((c) => c.collectionId === this.activeCollectionId.get())
+            : proj.collections
+          ).map((col) => ({
+            id: col.collectionId,
+            title: col.name,
+            x: col.x,
+            y: col.y,
+            width: col.width,
+            height: col.height,
+            accentColor: col.accentToken,
+          }));
+
+    const matchedGens = this.matchedGenerationSnapshots.get();
+    if (f.includeGenerations && matchedGens.length > 0) {
+      const maxCols = 5;
+      const cap = Math.min(64, Math.max(0, 320 - this.cards.get().length));
+      const shownCount = Math.min(matchedGens.length, cap);
+      if (shownCount > 0) {
+        let maxCollectionBottom = 60;
+        for (const g of baseGroups) {
+          maxCollectionBottom = Math.max(maxCollectionBottom, g.y + g.height);
+        }
+        let maxVisibleCardBottom = 60;
+        for (const c of this.cards.get()) {
+          maxVisibleCardBottom = Math.max(maxVisibleCardBottom, c.y + c.height);
+        }
+        const rows = Math.ceil(shownCount / maxCols);
+        const cols = Math.min(shownCount, maxCols);
+        const width = COLLECTION_PAD * 2 + cols * CARD_WIDTH + Math.max(0, cols - 1) * CARD_GAP;
+        const height =
+          COLLECTION_HEADER_H + COLLECTION_PAD * 2 + rows * 240 + Math.max(0, rows - 1) * CARD_GAP;
+        const title =
+          shownCount < matchedGens.length
+            ? `Studio Generations (${shownCount} of ${matchedGens.length} — refine filter)`
+            : `Studio Generations (${shownCount})`;
+        baseGroups.push({
+          id: STUDIO_GENERATIONS_GROUP_ID,
+          title,
+          x: 60,
+          y: Math.max(maxCollectionBottom, maxVisibleCardBottom, 60) + 80,
+          width,
+          height,
+          virtual: true,
+        });
+      }
+    }
+    return baseGroups;
   });
 
   readonly projectedNodes = new Signal.Computed<readonly HarvestStageNode[]>(() => {
@@ -274,10 +414,10 @@ export class IdeogramHarvestStore {
 
     const queryNorm = normalizeText(f.query);
     const similarCard = f.similarToCardId
-      ? allCards.find((c) => c.itemId === f.similarToCardId) ?? null
+      ? (allCards.find((c) => c.itemId === f.similarToCardId) ?? null)
       : null;
     const targetEntity = f.entityId
-      ? entitiesList.find((e) => e.entityId === f.entityId) ?? null
+      ? (entitiesList.find((e) => e.entityId === f.entityId) ?? null)
       : null;
     const targetEntityHashes = targetEntity
       ? new Set(targetEntity.memberRefs.map((m) => m.contentHash))
@@ -323,7 +463,10 @@ export class IdeogramHarvestStore {
         ruleCount += 1;
         const deltaE = computeMeanMinPaletteDeltaE(card.stage0Report.globalPalette, [f.colorHex]);
         if (deltaE !== null) {
-          spotlightScore = Math.max(0, Math.min(1, 1 - deltaE / Math.max(0.05, f.colorThreshold * 1.4)));
+          spotlightScore = Math.max(
+            0,
+            Math.min(1, 1 - deltaE / Math.max(0.05, f.colorThreshold * 1.4)),
+          );
           if (deltaE <= f.colorThreshold) matchedCount += 1;
         } else {
           spotlightScore = 0;
@@ -360,8 +503,7 @@ export class IdeogramHarvestStore {
       if (ruleCount === 0) {
         return { matched: true, matchedCount: 0, ruleCount: 0, spotlightScore };
       }
-      const matched =
-        f.matchLogic === 'all' ? matchedCount === ruleCount : matchedCount > 0;
+      const matched = f.matchLogic === 'all' ? matchedCount === ruleCount : matchedCount > 0;
       return { matched, matchedCount, ruleCount, spotlightScore };
     };
 
@@ -369,7 +511,7 @@ export class IdeogramHarvestStore {
     const visible =
       f.mode === 'filtered' && hasRules ? evaluated.filter((item) => item.eval.matched) : evaluated;
 
-    return visible.map(({ card, eval: ev }, index) => {
+    const cardNodes: HarvestStageNode[] = visible.map(({ card, eval: ev }, index) => {
       const obsRec = obsMap.get(card.contentHash) ?? null;
       const boxed = obsRec ? listBoxedElements(obsRec.observation) : [];
       const payload = obsRec?.observation.captionPayload;
@@ -415,12 +557,48 @@ export class IdeogramHarvestStore {
             : 1,
         opacity: f.mode === 'highlight' && hasRules && !ev.matched ? 0.22 : 1,
         spotlightScore: ev.spotlightScore,
-        matchBadge:
-          hasRules && ev.ruleCount > 1 ? `${ev.matchedCount}/${ev.ruleCount}` : undefined,
+        matchBadge: hasRules && ev.ruleCount > 1 ? `${ev.matchedCount}/${ev.ruleCount}` : undefined,
         palette: card.stage0Report.globalPalette,
         overlayBoxes,
       };
     });
+
+    const genGroup = this.projectedGroups.get().find((g) => g.id === STUDIO_GENERATIONS_GROUP_ID);
+    const matchedGens = this.matchedGenerationSnapshots.get();
+    if (!genGroup || matchedGens.length === 0) return cardNodes;
+
+    const cap = Math.min(64, Math.max(0, 320 - this.cards.get().length));
+    const genNodes: HarvestStageNode[] = matchedGens.slice(0, cap).map((snap, idx) => {
+      const col = idx % 5;
+      const row = Math.floor(idx / 5);
+      const ratio =
+        snap.normalizedWidth > 0 && snap.normalizedHeight > 0
+          ? snap.normalizedHeight / snap.normalizedWidth
+          : 0.75;
+      const height = Math.max(120, Math.min(240, Math.round(CARD_WIDTH * ratio)));
+      return {
+        id: `${GEN_NODE_PREFIX}${snap.generationId}`,
+        groupId: STUDIO_GENERATIONS_GROUP_ID,
+        x: genGroup.x + COLLECTION_PAD + col * (CARD_WIDTH + CARD_GAP),
+        y: genGroup.y + COLLECTION_HEADER_H + COLLECTION_PAD + row * (240 + CARD_GAP),
+        width: CARD_WIDTH,
+        height,
+        imageKey: `${GEN_THUMB_PREFIX}${snap.generationId}`,
+        title: snap.title,
+        statusLabel: snap.evictedFromWorkspace ? 'Evicted snapshot' : 'Studio generation',
+        aspectRatio: snap.normalizedHeight > 0 ? snap.normalizedWidth / snap.normalizedHeight : 1,
+        opacity: 1,
+        spotlightScore: 0,
+        palette: snap.palette,
+        overlayBoxes: [],
+        readonly: true,
+        nodeKind: 'generation',
+        generationId: snap.generationId,
+        evicted: snap.evictedFromWorkspace,
+      };
+    });
+
+    return [...cardNodes, ...genNodes];
   });
 
   readonly projectedEdges = new Signal.Computed<readonly HarvestStageEdge[]>(() => {
@@ -483,7 +661,9 @@ export class IdeogramHarvestStore {
       const urlParams =
         typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const wantedProjectId =
-        bootstrap?.initialProjectId ?? urlParams?.get('projectId') ?? existingProjects[0]!.projectId;
+        bootstrap?.initialProjectId ??
+        urlParams?.get('projectId') ??
+        existingProjects[0]!.projectId;
       const wantedItemId = bootstrap?.initialItemId ?? urlParams?.get('itemId') ?? null;
 
       const active =
@@ -497,6 +677,22 @@ export class IdeogramHarvestStore {
       if (!this.#unsubscribeSync) {
         this.#unsubscribeSync = subscribeHarvestSyncDeltas((delta) => {
           const proj = this.activeProject.get();
+          if (delta.store === HARVEST_STORES.boards) {
+            void listHarvestProjects().then((all) => {
+              this.projects.set(all);
+              if (proj) {
+                const updated = all.find((p) => p.projectId === proj.projectId);
+                if (updated) this.activeProject.set(updated);
+              }
+            });
+            return;
+          }
+          if (delta.store === HARVEST_STORES.generationSnapshots) {
+            void listGenerationSnapshots().then((snaps) => {
+              this.generationSnapshots.set(snaps);
+            });
+            return;
+          }
           if (!proj) return;
           if (
             delta.store === HARVEST_STORES.items ||
@@ -508,6 +704,16 @@ export class IdeogramHarvestStore {
           }
         });
       }
+
+      // Single-owner cold-start snapshot load + reconciliation (no duplicate 'generations' broadcast loop).
+      void listGenerationSnapshots().then((snaps) => {
+        this.generationSnapshots.set(snaps);
+        return reconcileGenerationSnapshots((progress) => {
+          this.generationSnapshots.set(progress);
+        }).then((finalSnaps) => {
+          this.generationSnapshots.set(finalSnaps);
+        });
+      });
 
       await this.refreshVisionStatus();
       await this.pollQueueAndReplay();
@@ -624,7 +830,9 @@ export class IdeogramHarvestStore {
     this.addedJustNowIds.set([]);
   }
 
-  async moveCards(moves: readonly { readonly id: string; readonly x: number; readonly y: number }[]): Promise<void> {
+  async moveCards(
+    moves: readonly { readonly id: string; readonly x: number; readonly y: number }[],
+  ): Promise<void> {
     if (moves.length === 0) return;
     const moveMap = new Map(moves.map((m) => [m.id, m]));
     const nextCards: HarvestReferenceCard[] = [];
@@ -642,13 +850,91 @@ export class IdeogramHarvestStore {
   }
 
   async deleteSelectedCards(): Promise<void> {
-    const ids = [...this.selectedCardIds.get()];
+    const ids = [...this.selectedCardIds.get()].filter((id) => !id.startsWith(GEN_NODE_PREFIX));
     if (ids.length === 0) return;
     await deleteCardsAndGcBlobs(ids);
     this.selectedCardIds.set(new Set());
     this.selectedElementRef.set(null);
     const proj = this.activeProject.get();
     if (proj) await this.reloadActiveProjectData(proj.projectId);
+  }
+
+  /**
+   * Imports a virtual studio generation snapshot onto the active Harvest Project + Collection
+   * using the 4-tier recovery cascade:
+   * 1) `HARVEST_STORES.blobs[snap.contentHash]`
+   * 2) live `StoredGenerationRecord` (`imageDataUrl` / `imageUrl`)
+   * 3) same-origin `snap.imageUrlFallback`
+   * 4) `snap.thumbBlob` (low-res warning; suppresses automatic VLM enqueue)
+   */
+  async importGenerationSnapshotToActiveCollection(generationId: string): Promise<void> {
+    const proj = this.activeProject.get();
+    if (!proj) return;
+    const snap =
+      this.generationSnapshots.get().find((s) => s.generationId === generationId) ??
+      (await getGenerationSnapshot(generationId));
+    if (!snap) return;
+
+    let resolvedBlob: Blob | null = null;
+    let usedLowResThumb = false;
+
+    if (snap.contentHash) {
+      const storedBlob = await harvestGet<{ readonly blob?: Blob }>(
+        HARVEST_STORES.blobs,
+        snap.contentHash,
+      );
+      if (storedBlob?.blob) resolvedBlob = storedBlob.blob;
+    }
+
+    if (!resolvedBlob && !snap.evictedFromWorkspace) {
+      try {
+        const live = (await listStoredGenerations()).find((g) => g.id === generationId);
+        const liveUrl = live?.imageDataUrl || live?.introspection.imageUrl || null;
+        if (liveUrl) resolvedBlob = await resolveImageUrlToValidatedBlob(liveUrl);
+      } catch {
+        resolvedBlob = null;
+      }
+    }
+
+    if (!resolvedBlob && snap.imageUrlFallback) {
+      try {
+        resolvedBlob = await resolveImageUrlToValidatedBlob(snap.imageUrlFallback);
+      } catch {
+        resolvedBlob = null;
+      }
+    }
+
+    if (!resolvedBlob && snap.thumbBlob) {
+      resolvedBlob = snap.thumbBlob;
+      usedLowResThumb = true;
+    }
+
+    if (!resolvedBlob) {
+      this.pushAlert('warning', 'Source image unavailable offline for this generation snapshot.');
+      return;
+    }
+
+    const stage0 = await getSharedStage0WorkerClient().runStage0(resolvedBlob);
+    const res = await sendSourceToHarvestBoard({
+      projectId: proj.projectId,
+      collectionId: this.activeCollectionId.get() ?? proj.collections[0]?.collectionId ?? null,
+      title: snap.title,
+      blob: resolvedBlob,
+      stage0Result: stage0,
+      studioProvenance: {
+        surface: snap.sourceSurface,
+        generationId: snap.generationId,
+      },
+    });
+
+    await this.reloadActiveProjectData(res.projectId);
+    this.selectedCardIds.set(new Set([res.itemId]));
+    if (usedLowResThumb) {
+      this.pushAlert(
+        'warning',
+        'Imported using 256 px cached thumbnail (original evicted). Automatic Vision Pass was skipped.',
+      );
+    }
   }
 
   async ingestFiles(files: readonly File[]): Promise<void> {
@@ -679,12 +965,13 @@ export class IdeogramHarvestStore {
         const { report, mid1024Blob, thumb256Blob, embeddedMeta } = stage0;
         const alreadyPresent = existingHashes.has(report.contentHash);
 
+        const proxyBlob = mid1024Blob ?? file;
         await putMediaBlobsWithRef({
           contentHash: report.contentHash,
           originalBlob: file,
           mimeType: report.mimeType,
-          proxyBlob: mid1024Blob,
-          proxyMimeType: mid1024Blob.type || 'image/webp',
+          proxyBlob,
+          proxyMimeType: proxyBlob.type || 'image/webp',
           proxyWidth: Math.min(1024, report.normalizedWidth),
           proxyHeight: Math.min(1024, report.normalizedHeight),
           thumbBlob: thumb256Blob,
@@ -954,10 +1241,7 @@ export class IdeogramHarvestStore {
       };
       // Replace temporary pending-* ID with real server jobId
       await saveHarvestJob(submitted);
-      this.jobs.set([
-        submitted,
-        ...this.jobs.get().filter((j) => j.jobId !== localJob.jobId),
-      ]);
+      this.jobs.set([submitted, ...this.jobs.get().filter((j) => j.jobId !== localJob.jobId)]);
     } catch (err) {
       const failed: HarvestJobRecord = {
         ...localJob,
@@ -989,6 +1273,10 @@ export class IdeogramHarvestStore {
       const toAck: string[] = [];
       for (const completed of snap.completedBuffer) {
         const known = this.jobs.get().find((j) => j.jobId === completed.jobId);
+        // Never steal or ACK jobs owned by <ideogram-harvest-drawer> or /evals.
+        if (completed.runId && !completed.runId.startsWith('harvest-board:')) {
+          continue;
+        }
         if (known?.acknowledged) {
           toAck.push(completed.jobId);
           continue;
@@ -1224,10 +1512,7 @@ export class IdeogramHarvestStore {
       if (existingIdx >= 0) {
         const existing = nextEntities[existingIdx]!;
         const seen = new Set(existing.memberRefs.map((m) => m.itemId));
-        const mergedRefs = [
-          ...existing.memberRefs,
-          ...newRefs.filter((r) => !seen.has(r.itemId)),
-        ];
+        const mergedRefs = [...existing.memberRefs, ...newRefs.filter((r) => !seen.has(r.itemId))];
         const updated: HarvestEntity = {
           ...existing,
           memberRefs: mergedRefs,
@@ -1316,7 +1601,9 @@ export class IdeogramHarvestStore {
       updatedAt: now,
     };
     await saveHarvestEntity(updated);
-    this.entities.set(this.entities.get().map((e) => (e.entityId === updated.entityId ? updated : e)));
+    this.entities.set(
+      this.entities.get().map((e) => (e.entityId === updated.entityId ? updated : e)),
+    );
   }
 
   async setQueuePaused(paused: boolean): Promise<void> {
