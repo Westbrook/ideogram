@@ -57,6 +57,7 @@ import { listBoxedElements } from './harvest-eval-color.js';
 import {
   checkStorageQuotaBeforeImport,
   deleteCardsAndGcBlobs,
+  deleteHarvestJob,
   getGenerationSnapshot,
   HARVEST_STORES,
   type HarvestDerivativeRecord,
@@ -192,6 +193,7 @@ export class IdeogramHarvestStore {
   #pollTimer: ReturnType<typeof setTimeout> | null = null;
   #unsubscribeSync: (() => void) | null = null;
   #extractedSinceAutoCompareByCol = new Map<string, number>();
+  #submittingLocalIds = new Set<string>();
 
   readonly imageSource: PasteboardImageSource = {
     getThumbBitmap: async (key: string) => {
@@ -1100,19 +1102,27 @@ export class IdeogramHarvestStore {
     if (status && !status.asyncQueueSupported) return;
 
     const currentJobs = this.jobs.get();
-    const activeCount = currentJobs.filter(
-      (j) =>
-        !j.jobId.startsWith('pending-') &&
-        (j.phase === 'queued' ||
-          j.phase === 'loading_weights' ||
-          j.phase === 'generating_tokens' ||
-          j.phase === 'bisect_retry'),
-    ).length;
+    const activeCount =
+      currentJobs.filter(
+        (j) =>
+          !j.jobId.startsWith('pending-') &&
+          (j.phase === 'queued' ||
+            j.phase === 'loading_weights' ||
+            j.phase === 'generating_tokens' ||
+            j.phase === 'bisect_retry'),
+      ).length + this.#submittingLocalIds.size;
 
     const slots = HARVEST_PHASE2_DEFAULTS.maxClientInFlightJobs - activeCount;
     if (slots <= 0) return;
 
-    const waitingLocal = currentJobs.filter((j) => j.jobId.startsWith('pending-')).slice(0, slots);
+    const waitingLocal = currentJobs
+      .filter(
+        (j) =>
+          j.jobId.startsWith('pending-') &&
+          j.phase === 'queued' &&
+          !this.#submittingLocalIds.has(j.jobId),
+      )
+      .slice(0, slots);
     if (waitingLocal.length === 0) return;
 
     for (const localJob of waitingLocal) {
@@ -1123,114 +1133,134 @@ export class IdeogramHarvestStore {
 
   async #submitLocalJob(localJob: HarvestJobRecord): Promise<void> {
     const proj = this.activeProject.get();
-    if (!proj) return;
-    const formData = new FormData();
-
-    if (localJob.operation === 'extract') {
-      const hash = localJob.contentHashes[0];
-      const card = this.cards.get().find((c) => c.contentHash === hash);
-      const proxy = hash
-        ? await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash)
-        : null;
-      if (!hash || !card || !proxy?.blob) return;
-
-      const config: VisionJobConfigPayload = {
-        operation: 'extract',
-        provider: 'ollama-chat',
-        modelId: localJob.modelId,
-        contentHash: hash,
-        width: proxy.width,
-        height: proxy.height,
-        promptVersion: HARVEST_PHASE2_DEFAULTS.extractPromptVersion,
-        measuredPalette: card.stage0Report.globalPalette,
-        batchReason: localJob.batchReason,
-        allowFallback: false,
+    if (!proj || this.#submittingLocalIds.has(localJob.jobId)) return;
+    this.#submittingLocalIds.add(localJob.jobId);
+    const failLocalJob = async (message: string): Promise<void> => {
+      const failed: HarvestJobRecord = {
+        ...localJob,
+        phase: 'failed',
+        errorMessage: message,
+        completedAt: new Date().toISOString(),
       };
-      formData.set('config', JSON.stringify(config));
-      formData.append('image', proxy.blob, `${hash}.webp`);
-    } else if (localJob.operation === 'compare') {
-      const worker = this.#getWorkerClient();
-      const imageIds: string[] = [];
-      const imageLabels: string[] = [];
-      for (let i = 0; i < localJob.contentHashes.length; i += 1) {
-        const hash = localJob.contentHashes[i]!;
-        const proxy = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash);
-        if (!proxy?.blob) continue;
-        const label = `[IMG_${i + 1}]`;
-        const labeled = await worker.renderLabeledComparisonThumb(proxy.blob, label, 512);
-        imageIds.push(hash);
-        imageLabels.push(label);
-        formData.append('images', labeled, `compare-${i + 1}.webp`);
-      }
-      if (imageIds.length < 2) return;
-      const config: VisionJobConfigPayload = {
-        operation: 'compare',
-        provider: 'ollama-chat',
-        modelId: localJob.modelId,
-        promptVersion: HARVEST_PHASE2_DEFAULTS.comparePromptVersion,
-        imageIds,
-        imageLabels,
-        batchReason: localJob.batchReason,
-        allowFallback: false,
-      };
-      formData.set('config', JSON.stringify(config));
-    } else {
-      const entity = localJob.entityId
-        ? this.entities.get().find((e) => e.entityId === localJob.entityId)
-        : null;
-      if (!entity) return;
-      const confirmItems: {
-        pairId: string;
-        imageId: string;
-        queryLabel: string;
-        kind: 'character' | 'costume' | 'location' | 'text';
-        imageIndex: number;
-      }[] = [];
-      const kind = ENTITY_LINK_KINDS.has(entity.kind)
-        ? (entity.kind as 'character' | 'costume' | 'location' | 'text')
-        : 'character';
-
-      const uniqueHashes = [...new Set(localJob.contentHashes)].slice(
-        0,
-        VISION_QUEUE_LIMITS.maxConfirmFiles,
-      );
-      for (let i = 0; i < uniqueHashes.length; i += 1) {
-        const hash = uniqueHashes[i]!;
-        const proxy = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash);
-        if (!proxy?.blob) continue;
-        formData.append('images', proxy.blob, `confirm-${i}.webp`);
-        confirmItems.push({
-          pairId: `${entity.entityId}::${hash}`,
-          imageId: hash,
-          queryLabel: entity.visualDescriptor || entity.canonicalName,
-          kind,
-          imageIndex: i,
-        });
-      }
-      if (confirmItems.length === 0) return;
-      const config: VisionJobConfigPayload = {
-        operation: 'confirm',
-        provider: 'ollama-systemone',
-        modelId: localJob.modelId,
-        confirmItems,
-        batchReason: localJob.batchReason,
-        allowFallback: false,
-      };
-      formData.set('config', JSON.stringify(config));
-    }
-
+      await saveHarvestJob(failed);
+      this.jobs.set(this.jobs.get().map((j) => (j.jobId === localJob.jobId ? failed : j)));
+    };
     try {
+      const runId = `harvest-board:${proj.projectId}`;
+      const formData = new FormData();
+
+      if (localJob.operation === 'extract') {
+        const hash = localJob.contentHashes[0];
+        const card = this.cards.get().find((c) => c.contentHash === hash);
+        const proxy = hash
+          ? await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash)
+          : null;
+        if (!hash || !card || !proxy?.blob) {
+          await failLocalJob('Missing reference card or proxy image for extraction.');
+          return;
+        }
+
+        const config: VisionJobConfigPayload = {
+          operation: 'extract',
+          provider: 'ollama-chat',
+          modelId: localJob.modelId,
+          contentHash: hash,
+          width: proxy.width,
+          height: proxy.height,
+          promptVersion: HARVEST_PHASE2_DEFAULTS.extractPromptVersion,
+          measuredPalette: card.stage0Report.globalPalette,
+          runId,
+          batchReason: localJob.batchReason,
+          allowFallback: false,
+        };
+        formData.set('config', JSON.stringify(config));
+        formData.append('image', proxy.blob, `${hash}.webp`);
+      } else if (localJob.operation === 'compare') {
+        const worker = this.#getWorkerClient();
+        const imageIds: string[] = [];
+        const imageLabels: string[] = [];
+        for (let i = 0; i < localJob.contentHashes.length; i += 1) {
+          const hash = localJob.contentHashes[i]!;
+          const proxy = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash);
+          if (!proxy?.blob) continue;
+          const label = `[IMG_${i + 1}]`;
+          const labeled = await worker.renderLabeledComparisonThumb(proxy.blob, label, 512);
+          imageIds.push(hash);
+          imageLabels.push(label);
+          formData.append('images', labeled, `compare-${i + 1}.webp`);
+        }
+        if (imageIds.length < 2) {
+          await failLocalJob('Fewer than 2 proxy images available for comparison.');
+          return;
+        }
+        const config: VisionJobConfigPayload = {
+          operation: 'compare',
+          provider: 'ollama-chat',
+          modelId: localJob.modelId,
+          promptVersion: HARVEST_PHASE2_DEFAULTS.comparePromptVersion,
+          imageIds,
+          imageLabels,
+          runId,
+          batchReason: localJob.batchReason,
+          allowFallback: false,
+        };
+        formData.set('config', JSON.stringify(config));
+      } else {
+        const entity = localJob.entityId
+          ? this.entities.get().find((e) => e.entityId === localJob.entityId)
+          : null;
+        if (!entity) {
+          await failLocalJob('Target entity no longer exists for confirmation.');
+          return;
+        }
+        const confirmItems: {
+          pairId: string;
+          imageId: string;
+          queryLabel: string;
+          kind: 'character' | 'costume' | 'location' | 'text';
+          imageIndex: number;
+        }[] = [];
+        const kind = ENTITY_LINK_KINDS.has(entity.kind)
+          ? (entity.kind as 'character' | 'costume' | 'location' | 'text')
+          : 'character';
+
+        const uniqueHashes = [...new Set(localJob.contentHashes)].slice(
+          0,
+          VISION_QUEUE_LIMITS.maxConfirmFiles,
+        );
+        for (let i = 0; i < uniqueHashes.length; i += 1) {
+          const hash = uniqueHashes[i]!;
+          const proxy = await harvestGet<HarvestDerivativeRecord>(HARVEST_STORES.proxies, hash);
+          if (!proxy?.blob) continue;
+          formData.append('images', proxy.blob, `confirm-${i}.webp`);
+          confirmItems.push({
+            pairId: `${entity.entityId}::${hash}`,
+            imageId: hash,
+            queryLabel: entity.visualDescriptor || entity.canonicalName,
+            kind,
+            imageIndex: i,
+          });
+        }
+        if (confirmItems.length === 0) {
+          await failLocalJob('No proxy images available for entity confirmation.');
+          return;
+        }
+        const config: VisionJobConfigPayload = {
+          operation: 'confirm',
+          provider: 'ollama-systemone',
+          modelId: localJob.modelId,
+          confirmItems,
+          runId,
+          batchReason: localJob.batchReason,
+          allowFallback: false,
+        };
+        formData.set('config', JSON.stringify(config));
+      }
+
       const res = await fetch('/api/vision/jobs', { method: 'POST', body: formData });
       if (!res.ok) {
         const text = await res.text();
-        const failed: HarvestJobRecord = {
-          ...localJob,
-          phase: 'failed',
-          errorMessage: `HTTP ${res.status}: ${text.slice(0, 160)}`,
-          completedAt: new Date().toISOString(),
-        };
-        await saveHarvestJob(failed);
-        this.jobs.set(this.jobs.get().map((j) => (j.jobId === localJob.jobId ? failed : j)));
+        await failLocalJob(`HTTP ${res.status}: ${text.slice(0, 160)}`);
         return;
       }
       const data = (await res.json()) as { readonly jobId: string };
@@ -1239,18 +1269,14 @@ export class IdeogramHarvestStore {
         jobId: data.jobId,
         phase: 'queued',
       };
-      // Replace temporary pending-* ID with real server jobId
+      // Replace temporary pending-* ID in both IndexedDB and in-memory state
       await saveHarvestJob(submitted);
+      await deleteHarvestJob(localJob.jobId);
       this.jobs.set([submitted, ...this.jobs.get().filter((j) => j.jobId !== localJob.jobId)]);
     } catch (err) {
-      const failed: HarvestJobRecord = {
-        ...localJob,
-        phase: 'failed',
-        errorMessage: err instanceof Error ? err.message : String(err),
-        completedAt: new Date().toISOString(),
-      };
-      await saveHarvestJob(failed);
-      this.jobs.set(this.jobs.get().map((j) => (j.jobId === localJob.jobId ? failed : j)));
+      await failLocalJob(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.#submittingLocalIds.delete(localJob.jobId);
     }
   }
 
@@ -1301,7 +1327,7 @@ export class IdeogramHarvestStore {
       const hasWork =
         Boolean(snap.running) ||
         snap.pending.length > 0 ||
-        this.jobs.get().some((j) => j.jobId.startsWith('pending-') || j.phase === 'queued');
+        this.jobs.get().some((j) => j.phase === 'queued');
       if (hasWork && !snap.paused) {
         this.#schedulePoll();
       }

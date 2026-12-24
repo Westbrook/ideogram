@@ -72,6 +72,7 @@ export interface HarvestSyncDelta {
   readonly changedIds: readonly string[];
   readonly rev: number;
   readonly at: number;
+  readonly originId?: string;
 }
 
 export interface StorageQuotaCheckResult {
@@ -564,6 +565,15 @@ export async function saveHarvestJob(job: HarvestJobRecord): Promise<void> {
   await harvestPut(HARVEST_STORES.jobs, job, job.jobId);
 }
 
+export async function deleteHarvestJob(jobId: string): Promise<void> {
+  await harvestDelete(HARVEST_STORES.jobs, jobId, jobId);
+}
+
+const SYNC_ORIGIN_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `tab-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+
 export function emitHarvestSyncDelta(store: HarvestStoreName, changedIds: readonly string[]): void {
   if (typeof BroadcastChannel === 'undefined' || changedIds.length === 0) return;
   try {
@@ -574,6 +584,7 @@ export function emitHarvestSyncDelta(store: HarvestStoreName, changedIds: readon
       changedIds: [...changedIds],
       rev: syncRev,
       at: Date.now(),
+      originId: SYNC_ORIGIN_ID,
     };
     channel.postMessage(payload);
     channel.close();
@@ -607,6 +618,7 @@ export function subscribeHarvestSyncDeltas(
     channel.onmessage = (event: MessageEvent<Partial<HarvestSyncDelta>>) => {
       const data = event.data;
       if (!data?.store || !Array.isArray(data.changedIds)) return;
+      if (data.originId === SYNC_ORIGIN_ID) return;
       latestRev = Math.max(latestRev, typeof data.rev === 'number' ? data.rev : 0);
       let bucket = pending.get(data.store);
       if (!bucket) {
