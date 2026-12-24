@@ -1,0 +1,1060 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-07__vlm-qwen38__qwen3.8:27b__t2_s3122",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-07",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 3924,
+  "estimatedTokens": 1155,
+  "durationMs": 116520,
+  "llmDurationMs": 116493,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "12 box(es) · 2/9 GT matched",
+  "cacheHit": false,
+  "compositeScore": 35.4,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 14.04,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=0.50 (1/2 required boxes), meanIoU=0.70, extra boxes=10 (not penalized: GT labels a salient subset), spanning=0. 7 optional box(es) cost nothing when missed."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 4.7,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "1/2 required box(es) matched and measured; mean ΔE=0.012. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "ocr-accuracy",
+      "label": "Verbatim OCR accuracy",
+      "earned": 1.88,
+      "max": 15,
+      "kind": "points",
+      "passed": false,
+      "reason": "Mean normalized Levenshtein accuracy=12.5% across 8 text box(es)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 6,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.30 (exact=0.20; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 4.09,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "3/22 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 5,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/2 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.\",\"style_description\":{\"photo\":\"cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade\",\"color_palette\":[\"#0D0D0D\",\"#161614\",\"#24231C\",\"#353427\",\"#434331\",\"#52513A\",\"#6F7056\",\"#605F46\",\"#919583\",\"#A9AB9D\",\"#85846B\",\"#FAF9F6\",\"#A69F6B\",\"#DCD8C7\",\"#5A4354\"]},\"compositional_deconstruction\":{\"background\":\"The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground includes the stone steps leading up to the entrance and the grassy slope on the right. Light sources include two wall-mounted lamps on the left, a hanging porch light, and two lamps on the far right.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[460,500,710,555],\"desc\":\"A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.\",\"color_palette\":[\"#100F0F\",\"#1D1A15\",\"#30281A\",\"#47422D\",\"#7B6A4C\"]},{\"type\":\"text\",\"bbox\":[490,735,560,915],\"text\":\"WIDOW'S BAY TOWN HALL\",\"desc\":\"White text on a dark background, serving as the main title on the directory sign.\",\"color_palette\":[\"#141212\",\"#3C3928\",\"#514A33\",\"#6E6748\",\"#27241D\"]},{\"type\":\"text\",\"bbox\":[580,735,600,815],\"text\":\"TOWNSHIP MAYOR\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the left side.\",\"color_palette\":[\"#1D1B18\",\"#2D2D24\",\"#403C2B\",\"#504A32\"]},{\"type\":\"text\",\"bbox\":[580,845,600,925],\"text\":\"FISHING & HUNTING LICENSES\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the right side.\",\"color_palette\":[\"#171615\",\"#46422D\",\"#544E33\",\"#383122\",\"#2A241C\"]},{\"type\":\"text\",\"bbox\":[620,745,640,805],\"text\":\"TOWN CLERK\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the left side.\",\"color_palette\":[\"#4F4931\",\"#3D3928\",\"#625B3E\",\"#2C2A21\",\"#211D19\"]},{\"type\":\"text\",\"bbox\":[620,845,640,925],\"text\":\"VITAL STATISTICS\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the right side.\",\"color_palette\":[\"#191916\",\"#4A452F\",\"#3C3726\",\"#2D281E\"]},{\"type\":\"text\",\"bbox\":[660,745,680,805],\"text\":\"TAX ASSESSOR\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the left side.\",\"color_palette\":[\"#26251A\",\"#5A5435\",\"#38381D\",\"#66603D\",\"#4A4826\"]},{\"type\":\"text\",\"bbox\":[660,845,680,925],\"text\":\"BOARD OF HEALTH\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the right side.\",\"color_palette\":[\"#161613\",\"#443F2C\",\"#25241C\",\"#373324\"]},{\"type\":\"text\",\"bbox\":[700,745,720,805],\"text\":\"TOWN RECORDS\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the left side.\",\"color_palette\":[\"#171711\",\"#6D6240\",\"#322B19\",\"#564B2F\"]},{\"type\":\"text\",\"bbox\":[700,845,720,925],\"text\":\"FIRE MEN\",\"desc\":\"Small white text on a horizontal slat of the directory sign, located on the right side.\",\"color_palette\":[\"#0D0D0C\"]},{\"type\":\"obj\",\"bbox\":[720,180,1000,610],\"desc\":\"A set of wide stone steps with metal handrails on both sides, leading up to the building's entrance, illuminated by the porch light.\",\"color_palette\":[\"#100F0F\",\"#1C1915\",\"#3E3827\",\"#6B6347\",\"#9B977C\"]},{\"type\":\"obj\",\"bbox\":[330,515,380,540],\"desc\":\"A hanging porch light with a glass globe, emitting a warm glow, positioned above the doorway.\",\"color_palette\":[\"#7B7F6B\",\"#5D5F4D\",\"#F9F9F5\",\"#D2D2C4\",\"#ACAB99\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-07",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.1667,
+    "bboxRecall": 0.5,
+    "bboxF1": 0.25,
+    "meanMatchedIoU": 0.7048,
+    "hallucinatedElementCount": 3,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": 0.125,
+    "sidecarTagF1": 0.2,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 115,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.7527
+      },
+      {
+        "predIndex": 2,
+        "gtIndex": 2,
+        "iou": 0.6568
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0119,
+        "score": 0.94046715719882
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "short dark hair",
+        "text": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.; man with short dark hair and beard in a dark jacket and maroon shirt; standing in doorway; neutral; forward; standing; centered in the doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "brown blazer",
+        "text": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.; man with short dark hair and beard in a dark jacket and maroon shirt; standing in doorway; neutral; forward; standing; centered in the doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.14974112167363857,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "dark sweater over white collared shirt",
+        "text": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.; man with short dark hair and beard in a dark jacket and maroon shirt; standing in doorway; neutral; forward; standing; centered in the doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.07758467593496929,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "standing upright facing forward",
+        "text": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.; man with short dark hair and beard in a dark jacket and maroon shirt; standing in doorway; neutral; forward; standing; centered in the doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9183548312260755,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "framed in the open lit doorway",
+        "text": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.; man with short dark hair and beard in a dark jacket and maroon shirt; standing in doorway; neutral; forward; standing; centered in the doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.40866272299988987,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "white wooden signboard between two posts",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.24643323683262117,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "dark uppercase lettering",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.09073168596378059,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "on the right lawn in front of the building",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.05144616700587493,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:0",
+        "scope": "box",
+        "gtIndex": 2,
+        "predIndex": 2,
+        "attribute": "hanging white wooden directory slat",
+        "text": "Small white text on a horizontal slat of the directory sign, located on the left side.; directory sign slat; on the sign to the right",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5868652795397331,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:3:0",
+        "scope": "box",
+        "gtIndex": 3,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:4:0",
+        "scope": "box",
+        "gtIndex": 4,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:5:0",
+        "scope": "box",
+        "gtIndex": 5,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:6:0",
+        "scope": "box",
+        "gtIndex": 6,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:7:0",
+        "scope": "box",
+        "gtIndex": 7,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:8:0",
+        "scope": "box",
+        "gtIndex": 8,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "low-angle wide exterior night shot",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.13508591006827209,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "cool exterior floodlights and porch lantern",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10628879583528943,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "warm interior light from the open doorway",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7120304835699298,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "stone entrance steps with metal handrails",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.046707631199685004,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "white clapboard building with square columns",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.42437607656702314,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "post-mounted wooden directory sign on the right lawn",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.15693551471122663,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:6",
+        "scope": "scene",
+        "attribute": "dark night sky and shadowed trees",
+        "text": "A man in a dark jacket stands in the doorway of a white clapboard building at night, illuminated by warm porch lights and flanked by a large directory sign. The scene is captured in a wide, eye-level shot with a cinematic, film-like quality, emphasizing the contrast between the dark surroundings and the lit entrance. The mood is quiet and slightly ominous, with the man appearing as a solitary figure in the dim light.; cinematic film still with high contrast, deep shadows, and a muted, desaturated color grade; The background is dominated by the dark night sky and the shadowed exterior of the building. The midground features the lit porch, the man, and the directory sign. The foreground inclu…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.36488020315248193,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.1364,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "man with short dark hair and beard in a dark jacket and maroon shirt",
+        "groundTruth": "short-haired man with dark hair",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7483844103298748,
+        "agreed": 1
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predicted": "",
+        "groundTruth": "painted white wooden post-mounted sign",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0.5,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "loadDurationMs": 27,
+    "inferenceDurationMs": 116493,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          460,
+          500,
+          710,
+          555
+        ],
+        "desc": "A man with short dark hair and a beard, wearing a dark jacket over a maroon shirt and dark trousers, standing in the open doorway with a neutral expression, facing the camera.",
+        "colorPalette": [
+          "#100F0F",
+          "#1D1A15",
+          "#30281A",
+          "#47422D",
+          "#7B6A4C"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          490,
+          735,
+          560,
+          915
+        ],
+        "desc": "White text on a dark background, serving as the main title on the directory sign.",
+        "text": "WIDOW'S BAY TOWN HALL",
+        "colorPalette": [
+          "#141212",
+          "#3C3928",
+          "#514A33",
+          "#6E6748",
+          "#27241D"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          735,
+          600,
+          815
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the left side.",
+        "text": "TOWNSHIP MAYOR",
+        "colorPalette": [
+          "#1D1B18",
+          "#2D2D24",
+          "#403C2B",
+          "#504A32"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          845,
+          600,
+          925
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the right side.",
+        "text": "FISHING & HUNTING LICENSES",
+        "colorPalette": [
+          "#171615",
+          "#46422D",
+          "#544E33",
+          "#383122",
+          "#2A241C"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          620,
+          745,
+          640,
+          805
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the left side.",
+        "text": "TOWN CLERK",
+        "colorPalette": [
+          "#4F4931",
+          "#3D3928",
+          "#625B3E",
+          "#2C2A21",
+          "#211D19"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          620,
+          845,
+          640,
+          925
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the right side.",
+        "text": "VITAL STATISTICS",
+        "colorPalette": [
+          "#191916",
+          "#4A452F",
+          "#3C3726",
+          "#2D281E"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          660,
+          745,
+          680,
+          805
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the left side.",
+        "text": "TAX ASSESSOR",
+        "colorPalette": [
+          "#26251A",
+          "#5A5435",
+          "#38381D",
+          "#66603D",
+          "#4A4826"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          660,
+          845,
+          680,
+          925
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the right side.",
+        "text": "BOARD OF HEALTH",
+        "colorPalette": [
+          "#161613",
+          "#443F2C",
+          "#25241C",
+          "#373324"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          700,
+          745,
+          720,
+          805
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the left side.",
+        "text": "TOWN RECORDS",
+        "colorPalette": [
+          "#171711",
+          "#6D6240",
+          "#322B19",
+          "#564B2F"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          700,
+          845,
+          720,
+          925
+        ],
+        "desc": "Small white text on a horizontal slat of the directory sign, located on the right side.",
+        "text": "FIRE MEN",
+        "colorPalette": [
+          "#0D0D0C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          720,
+          180,
+          1000,
+          610
+        ],
+        "desc": "A set of wide stone steps with metal handrails on both sides, leading up to the building's entrance, illuminated by the porch light.",
+        "colorPalette": [
+          "#100F0F",
+          "#1C1915",
+          "#3E3827",
+          "#6B6347",
+          "#9B977C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          330,
+          515,
+          380,
+          540
+        ],
+        "desc": "A hanging porch light with a glass globe, emitting a warm glow, positioned above the doorway.",
+        "colorPalette": [
+          "#7B7F6B",
+          "#5D5F4D",
+          "#F9F9F5",
+          "#D2D2C4",
+          "#ACAB99"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          470,
+          509,
+          700,
+          554
+        ],
+        "entityId": "char-tom-loftis",
+        "required": true,
+        "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
+        "mustMention": [
+          "short dark hair",
+          "brown blazer",
+          "dark sweater over white collared shirt",
+          "standing upright facing forward",
+          "framed in the open lit doorway"
+        ],
+        "colorPalette": [
+          "#0F0E0E",
+          "#1C1814",
+          "#312719",
+          "#483C29",
+          "#896D4A"
+        ],
+        "visualDescriptor": "short-haired man with dark hair",
+        "identityName": "Tom Loftis (Matthew Rhys)"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          458,
+          720,
+          576,
+          942
+        ],
+        "entityId": "text-town-hall-header",
+        "required": true,
+        "text": "WIDOW'S BAY TOWN HALL",
+        "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
+        "mustMention": [
+          "white wooden signboard between two posts",
+          "dark uppercase lettering",
+          "on the right lawn in front of the building"
+        ],
+        "colorPalette": [
+          "#141212",
+          "#3F3B2A",
+          "#554E36",
+          "#726B4B",
+          "#2B2820"
+        ],
+        "visualDescriptor": "painted white wooden post-mounted sign"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          735,
+          608,
+          822
+        ],
+        "entityId": "text-slat-township-mayor",
+        "required": false,
+        "text": "TOWNSHIP MAYOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#1D1C19",
+          "#323126",
+          "#423E2C",
+          "#27261F",
+          "#534D33"
+        ],
+        "visualDescriptor": "top-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          568,
+          838,
+          598,
+          930
+        ],
+        "entityId": "text-slat-fishing-hunting",
+        "required": false,
+        "text": "FISHING & HUNTING LICENSES",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#161614",
+          "#47432E",
+          "#29241C",
+          "#564F35",
+          "#393224"
+        ],
+        "visualDescriptor": "top-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          615,
+          736,
+          643,
+          823
+        ],
+        "entityId": "text-slat-town-clerk",
+        "required": false,
+        "text": "TOWN CLERK",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#1F1D19",
+          "#504A32",
+          "#2A2920",
+          "#3D3928",
+          "#635C3E"
+        ],
+        "visualDescriptor": "second-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          603,
+          839,
+          633,
+          931
+        ],
+        "entityId": "text-slat-vital-statistics",
+        "required": false,
+        "text": "VITAL STATISTICS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#191815",
+          "#49442F",
+          "#373123",
+          "#25231C"
+        ],
+        "visualDescriptor": "second-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          649,
+          736,
+          677,
+          824
+        ],
+        "entityId": "text-slat-tax-assessor",
+        "required": false,
+        "text": "TAX ASSESSOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#222019",
+          "#585133",
+          "#312F21",
+          "#453F27",
+          "#675F3D"
+        ],
+        "visualDescriptor": "third-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          638,
+          840,
+          668,
+          932
+        ],
+        "entityId": "text-slat-board-of-health",
+        "required": false,
+        "text": "BOARD OF HEALTH",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#161613",
+          "#45412D",
+          "#23201B",
+          "#322E22"
+        ],
+        "visualDescriptor": "third-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          683,
+          737,
+          710,
+          825
+        ],
+        "entityId": "text-slat-town-records",
+        "required": false,
+        "text": "TOWN RECORDS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#181610",
+          "#6D6341",
+          "#5B5133",
+          "#433D26",
+          "#2F291B"
+        ],
+        "visualDescriptor": "bottom-left hanging white wooden directory slat"
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "groundTruthPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "man with short dark hair and beard in a dark jacket and maroon shirt"
+      ],
+      "costumes": [
+        "dark jacket",
+        "maroon shirt",
+        "dark trousers"
+      ],
+      "locations": [
+        "widow's bay town hall",
+        "stone steps",
+        "porch"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "wide shot, eye-level, centered subject"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "short-haired man with dark hair"
+      ],
+      "costumes": [
+        "brown blazer"
+      ],
+      "locations": [
+        "white clapboard town hall exterior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign"
+    },
+    "semanticSidecarTagF1": 0.3,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::man with short dark hair and beard in a dark jacket and maroon shirt::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "man with short dark hair and beard in a dark jacket and maroon shirt",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": false,
+        "confidence": 0.4585271642489061
+      },
+      {
+        "pairId": "costumes::dark jacket::brown blazer",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "brown blazer",
+        "equivalent": true,
+        "confidence": 0.8616433909255611
+      },
+      {
+        "pairId": "costumes::maroon shirt::brown blazer",
+        "field": "costumes",
+        "predicted": "maroon shirt",
+        "groundTruth": "brown blazer",
+        "equivalent": false,
+        "confidence": 0.15939537882519952
+      },
+      {
+        "pairId": "costumes::dark trousers::brown blazer",
+        "field": "costumes",
+        "predicted": "dark trousers",
+        "groundTruth": "brown blazer",
+        "equivalent": false,
+        "confidence": 0.03439961488711251
+      },
+      {
+        "pairId": "locations::widow's bay town hall::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "widow's bay town hall",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.6808036590284466
+      },
+      {
+        "pairId": "locations::stone steps::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "stone steps",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.017506690964034836
+      },
+      {
+        "pairId": "locations::porch::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "porch",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.1158602914044548
+      },
+      {
+        "pairId": "composition::wide shot, eye-level, centered subject::low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "field": "composition",
+        "predicted": "wide shot, eye-level, centered subject",
+        "groundTruth": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "equivalent": false,
+        "confidence": 0.06423304604322017
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T02:21:35.746Z"
+}

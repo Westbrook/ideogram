@@ -1,0 +1,586 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-04__vlm-inkling2-mini__inkling-2-mini__t2_s3122",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-04",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2037,
+  "estimatedTokens": 600,
+  "durationMs": 39585,
+  "llmDurationMs": 39567,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "4 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 74.15,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 24.87,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.98, extra boxes=3 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.76,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.005. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 10.67,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.53 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 13.85,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "6/13 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.\",\"style_description\":{\"photo\":\"muted 35mm film look with soft grain and warm-dark grade\",\"color_palette\":[\"#151212\",\"#201C18\",\"#342418\",\"#443426\",\"#212C2E\",\"#574331\",\"#69533A\",\"#7C664A\",\"#8D775D\",\"#D2C39A\",\"#DAD2B4\",\"#636051\",\"#EFF1E6\",\"#A2926F\",\"#B6AB81\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks, a glowing tiered pendant lamp, a bright window with light spilling in, and hanging red/yellow objects.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[105,95,998,635],\"desc\":\"Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.\",\"color_palette\":[\"#1A1817\",\"#272724\",\"#534234\",\"#8B7159\",\"#D6CFB3\"]},{\"type\":\"obj\",\"bbox\":[150,790,998,998],\"desc\":\"Blurred back of a person's head and ear at the right edge, dark hair, out of focus, facing the man.\",\"color_palette\":[\"#131212\",\"#423126\",\"#2E231B\",\"#573C32\"]},{\"type\":\"obj\",\"bbox\":[0,575,460,685],\"desc\":\"Tiered glowing pendant lamp hanging from the wooden ceiling, warm white light.\",\"color_palette\":[\"#1D1511\",\"#2E1E14\",\"#D8C9A1\",\"#B79966\",\"#72522C\"]},{\"type\":\"obj\",\"bbox\":[0,0,998,1000],\"desc\":\"Rustic wooden interior with dark beams, plank walls and a bright window in the background.\",\"color_palette\":[\"#1A1614\",\"#2D2720\",\"#584533\",\"#897357\",\"#D8CFAF\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-04",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.25,
+    "bboxRecall": 1,
+    "bboxF1": 0.4,
+    "meanMatchedIoU": 0.9823,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.9823
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0049,
+        "score": 0.975723449608651
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "older man",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "full grey beard",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6562480768447967,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "slate-green sherpa-lined utility vest",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.155717212542591,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "blue, white, and red plaid flannel shirt",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.20760474400039025,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "wide-eyed tight-lipped expression",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03604736812714775,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "gazing toward the right foreground",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9562820719344299,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:6",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "facing a blurred foreground person",
+        "text": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.; older man with receding dark hair and grey beard in a plaid shirt and dark green vest; standing; serious, furrowed brow; toward the right foreground figure; looking at the other person; facing the blurred foreground figure",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "over-the-shoulder medium shot",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.30335614031864166,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "shallow depth of field",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "blurred dark-haired head in the right foreground",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8783402203836617,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "warm amber interior light mixed with daylight from windows",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6966438596813582,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "glowing tiered glass pendant lamp",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.13082671247784325,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "exposed-beam wooden cabin interior",
+        "text": "An older bearded man stands in a dim, rustic wooden interior, facing toward the right where the blurred back of another person's head and ear are visible in the foreground. The shot is a medium close-up at roughly eye level with shallow depth of field, keeping the man sharp while the foreground figure and background are soft. Warm, low-key lighting comes from a hanging pendant lamp and a bright window behind him, giving the scene a moody, intimate feel.; muted 35mm film look with soft grain and warm-dark grade; Foreground: out-of-focus dark silhouette of the back of a person's head and ear at the right edge. Midground: the bearded man centered-left. Background: dark wooden beams and planks,…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8197914369406318,
+        "satisfied": true
+      }
+    ],
+    "fidelityScore": 0.4615,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "older man with receding dark hair and grey beard in a plaid shirt and dark green vest",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7998906991830943,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "loadDurationMs": 18,
+    "inferenceDurationMs": 39567,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          105,
+          95,
+          998,
+          635
+        ],
+        "desc": "Older man with receding dark hair, grey beard and mustache, wearing a blue-grey plaid shirt under a dark green vest, standing with a serious, slightly furrowed expression and gaze directed toward the right foreground figure.",
+        "colorPalette": [
+          "#1A1817",
+          "#272724",
+          "#534234",
+          "#8B7159",
+          "#D6CFB3"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          790,
+          998,
+          998
+        ],
+        "desc": "Blurred back of a person's head and ear at the right edge, dark hair, out of focus, facing the man.",
+        "colorPalette": [
+          "#131212",
+          "#423126",
+          "#2E231B",
+          "#573C32"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          575,
+          460,
+          685
+        ],
+        "desc": "Tiered glowing pendant lamp hanging from the wooden ceiling, warm white light.",
+        "colorPalette": [
+          "#1D1511",
+          "#2E1E14",
+          "#D8C9A1",
+          "#B79966",
+          "#72522C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          0,
+          998,
+          1000
+        ],
+        "desc": "Rustic wooden interior with dark beams, plank walls and a bright window in the background.",
+        "colorPalette": [
+          "#1A1614",
+          "#2D2720",
+          "#584533",
+          "#897357",
+          "#D8CFAF"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          114,
+          97,
+          1000,
+          636
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with tousled brown-grey hair and a full grey beard wearing an open slate-green sherpa-lined utility vest over a blue, white, and red plaid flannel shirt, standing on the left facing right with wide alert eyes, pressed lips, and an expectant gaze toward a blurred foreground listener.",
+        "mustMention": [
+          "older man",
+          "full grey beard",
+          "slate-green sherpa-lined utility vest",
+          "blue, white, and red plaid flannel shirt",
+          "wide-eyed tight-lipped expression",
+          "gazing toward the right foreground",
+          "facing a blurred foreground person"
+        ],
+        "colorPalette": [
+          "#1A1818",
+          "#282724",
+          "#554436",
+          "#8E745C",
+          "#D5D0B3"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      }
+    ],
+    "stage0Palette": [
+      "#151212",
+      "#201C18",
+      "#342418",
+      "#443426",
+      "#212C2E",
+      "#574331",
+      "#69533A",
+      "#7C664A",
+      "#8D775D",
+      "#D2C39A",
+      "#DAD2B4",
+      "#636051",
+      "#EFF1E6",
+      "#A2926F",
+      "#B6AB81"
+    ],
+    "predictedPalette": [
+      "#151212",
+      "#201C18",
+      "#342418",
+      "#443426",
+      "#212C2E",
+      "#574331",
+      "#69533A",
+      "#7C664A",
+      "#8D775D",
+      "#D2C39A",
+      "#DAD2B4",
+      "#636051",
+      "#EFF1E6",
+      "#A2926F",
+      "#B6AB81"
+    ],
+    "groundTruthPalette": [
+      "#151212",
+      "#201C18",
+      "#342418",
+      "#443426",
+      "#212C2E",
+      "#574331",
+      "#69533A",
+      "#7C664A",
+      "#8D775D",
+      "#D2C39A",
+      "#DAD2B4",
+      "#636051",
+      "#EFF1E6",
+      "#A2926F",
+      "#B6AB81"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "older bearded man",
+        "person seen from behind"
+      ],
+      "costumes": [
+        "blue-grey plaid shirt",
+        "dark green vest"
+      ],
+      "locations": [
+        "rustic wooden interior"
+      ],
+      "timeOfDay": "evening",
+      "season": null,
+      "composition": "medium close-up with shallow depth of field"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard"
+      ],
+      "costumes": [
+        "sherpa-lined utility vest",
+        "blue, white, and red plaid flannel shirt"
+      ],
+      "locations": [
+        "wooden cabin interior"
+      ],
+      "timeOfDay": "day",
+      "season": null,
+      "composition": "over-the-shoulder medium left-third subject"
+    },
+    "semanticSidecarTagF1": 0.5333,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::older bearded man::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "older bearded man",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": true,
+        "confidence": 0.9745226491660609
+      },
+      {
+        "pairId": "characters::person seen from behind::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "person seen from behind",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": false,
+        "confidence": 0.6002353914612737
+      },
+      {
+        "pairId": "costumes::blue-grey plaid shirt::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "blue-grey plaid shirt",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": false,
+        "confidence": 0.03793918441706252
+      },
+      {
+        "pairId": "costumes::blue-grey plaid shirt::blue, white, and red plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "blue-grey plaid shirt",
+        "groundTruth": "blue, white, and red plaid flannel shirt",
+        "equivalent": true,
+        "confidence": 0.7342151591185982
+      },
+      {
+        "pairId": "costumes::dark green vest::sherpa-lined utility vest",
+        "field": "costumes",
+        "predicted": "dark green vest",
+        "groundTruth": "sherpa-lined utility vest",
+        "equivalent": true,
+        "confidence": 0.8478914358349857
+      },
+      {
+        "pairId": "costumes::dark green vest::blue, white, and red plaid flannel shirt",
+        "field": "costumes",
+        "predicted": "dark green vest",
+        "groundTruth": "blue, white, and red plaid flannel shirt",
+        "equivalent": false,
+        "confidence": 0.02850683662903703
+      },
+      {
+        "pairId": "locations::rustic wooden interior::wooden cabin interior",
+        "field": "locations",
+        "predicted": "rustic wooden interior",
+        "groundTruth": "wooden cabin interior",
+        "equivalent": true,
+        "confidence": 0.9262900832241752
+      },
+      {
+        "pairId": "timeOfDay::evening::day",
+        "field": "timeOfDay",
+        "predicted": "evening",
+        "groundTruth": "day",
+        "equivalent": false,
+        "confidence": 0.37781799123336235
+      },
+      {
+        "pairId": "composition::medium close-up with shallow depth of field::over-the-shoulder medium left-third subject",
+        "field": "composition",
+        "predicted": "medium close-up with shallow depth of field",
+        "groundTruth": "over-the-shoulder medium left-third subject",
+        "equivalent": false,
+        "confidence": 0.10672833194049514
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T01:46:53.962Z"
+}

@@ -1,0 +1,523 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-03__vlm-inkling2-mini__inkling-2-mini__t0_s1104",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-03",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1868,
+  "estimatedTokens": 550,
+  "durationMs": 30315,
+  "llmDurationMs": 30298,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "3 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 71.1,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 20.87,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.85, extra boxes=2 (not penalized: GT labels a salient subset), spanning=1."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.46,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.011. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 5,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.25 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 20.77,
+      "max": 30,
+      "kind": "points",
+      "passed": true,
+      "reason": "9/13 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.\",\"style_description\":{\"photo\":\"muted 35mm film look with soft grain and low-key warm-brown grade\",\"color_palette\":[\"#060A0A\",\"#43321B\",\"#151615\",\"#2A2016\",\"#524434\",\"#5E574B\",\"#706758\",\"#323331\",\"#837667\",\"#3C4A4D\",\"#94897F\",\"#A59C93\",\"#658189\",\"#446F82\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered bookshelf on the right with stacked books, binders and a small framed item, all softly out of focus.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[40,118,998,755],\"desc\":\"Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.\",\"color_palette\":[\"#0E1111\",\"#3E2F1C\",\"#4F4335\",\"#70675D\",\"#928C85\"]},{\"type\":\"obj\",\"bbox\":[0,0,1000,1000],\"desc\":\"Wood-paneled wall and cluttered bookshelf forming the office backdrop.\",\"color_palette\":[\"#0A0E0F\",\"#44341E\",\"#251E16\",\"#5F574C\",\"#837C72\"]},{\"type\":\"obj\",\"bbox\":[820,560,998,1000],\"desc\":\"Wooden desk surface with a dark blue notebook, papers and a small glass tray, partially visible at the lower right.\",\"color_palette\":[\"#141818\",\"#302E2A\",\"#504333\",\"#6F6357\",\"#9E9289\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-03",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.3333,
+    "bboxRecall": 1,
+    "bboxF1": 0.5,
+    "meanMatchedIoU": 0.8487,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 1,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.8487
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 1104,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0109,
+        "score": 0.9455134117885133
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "shoulder-length dark brown hair",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "short-sleeve dark navy top",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9438546592323139,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "daisy embroidery around the collar",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5551985560895857,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "seated leaning slightly forward",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9081186913501468,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "concerned skeptical expression",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9197293958237853,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "furrowed brows",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:6",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "glancing to the left",
+        "text": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.; young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse; seated, leaning forward; tense, skeptical; toward frame-left; holding a pen near the desk; at the desk in front of the bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9564747581803322,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "eye-level medium close-up portrait",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.12265033176247284,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "shallow depth of field",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "soft diffused key light from the right",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0703153149061126,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "warm wood-paneled wall on the left",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "blurred wooden bookshelves with books",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.08699262399297432,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "desk with a dark notebook on the right",
+        "text": "A young woman with shoulder-length dark brown hair sits at a wooden desk in a wood-paneled office, wearing a dark navy short-sleeved top with a daisy-print collar. She leans forward with a tense, skeptical expression, gazing off to her left. The medium close-up is shot slightly below eye level with shallow depth of field, soft directional lighting from camera-left, and a muted, slightly desaturated film-like grade.; muted 35mm film look with soft grain and low-key warm-brown grade; Foreground: the top of a dark chair back and the woman's arms at the bottom edge. Midground: the woman seated at a wooden desk with notebooks and papers. Background: wood-paneled wall on the left and a cluttered …",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      }
+    ],
+    "fidelityScore": 0.6923,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "young woman with shoulder-length dark brown hair in a dark navy daisy-print blouse",
+        "groundTruth": "dark-haired woman",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7269425758820137,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2
+    ],
+    "loadDurationMs": 17,
+    "inferenceDurationMs": 30298,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          40,
+          118,
+          998,
+          755
+        ],
+        "desc": "Young woman with shoulder-length straight dark brown hair and a small earring, wearing a dark navy short-sleeved blouse with a white and blue daisy-print collar, leaning forward with furrowed brows and a tight-lipped expression, gazing toward frame-left.",
+        "colorPalette": [
+          "#0E1111",
+          "#3E2F1C",
+          "#4F4335",
+          "#70675D",
+          "#928C85"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          0,
+          1000,
+          1000
+        ],
+        "desc": "Wood-paneled wall and cluttered bookshelf forming the office backdrop.",
+        "colorPalette": [
+          "#0A0E0F",
+          "#44341E",
+          "#251E16",
+          "#5F574C",
+          "#837C72"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          820,
+          560,
+          998,
+          1000
+        ],
+        "desc": "Wooden desk surface with a dark blue notebook, papers and a small glass tray, partially visible at the lower right.",
+        "colorPalette": [
+          "#141818",
+          "#302E2A",
+          "#504333",
+          "#6F6357",
+          "#9E9289"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          46,
+          208,
+          1000,
+          753
+        ],
+        "entityId": "char-patricia-moyer",
+        "required": true,
+        "desc": "Woman with straight shoulder-length dark brown hair in a short-sleeve dark navy knit top embroidered with light-blue and white daisies around the crew neckline, seated in a dark chair beside a wooden desk leaning slightly forward with her right arm resting over the chair back, furrowed brows, and eyes glancing toward the left.",
+        "mustMention": [
+          "shoulder-length dark brown hair",
+          "short-sleeve dark navy top",
+          "daisy embroidery around the collar",
+          "seated leaning slightly forward",
+          "concerned skeptical expression",
+          "furrowed brows",
+          "glancing to the left"
+        ],
+        "colorPalette": [
+          "#0D1011",
+          "#392C1D",
+          "#4C3F2E",
+          "#6D645B",
+          "#908982"
+        ],
+        "visualDescriptor": "dark-haired woman",
+        "identityName": "Patricia Moyer (Kate O'Flynn)"
+      }
+    ],
+    "stage0Palette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedPalette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "groundTruthPalette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "young woman with shoulder-length dark brown hair"
+      ],
+      "costumes": [
+        "dark navy daisy-print blouse"
+      ],
+      "locations": [
+        "wood-paneled office"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "medium close-up, slightly low angle"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "dark-haired woman"
+      ],
+      "costumes": [
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "wood-paneled study"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "centered medium close-up portrait"
+    },
+    "semanticSidecarTagF1": 0.25,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::young woman with shoulder-length dark brown hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "young woman with shoulder-length dark brown hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.6393904177393307
+      },
+      {
+        "pairId": "costumes::dark navy daisy-print blouse::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark navy daisy-print blouse",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": true,
+        "confidence": 0.9065655017707449
+      },
+      {
+        "pairId": "locations::wood-paneled office::wood-paneled study",
+        "field": "locations",
+        "predicted": "wood-paneled office",
+        "groundTruth": "wood-paneled study",
+        "equivalent": false,
+        "confidence": 0.5322859469928101
+      },
+      {
+        "pairId": "composition::medium close-up, slightly low angle::centered medium close-up portrait",
+        "field": "composition",
+        "predicted": "medium close-up, slightly low angle",
+        "groundTruth": "centered medium close-up portrait",
+        "equivalent": false,
+        "confidence": 0.6308278015877136
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T01:44:00.944Z"
+}

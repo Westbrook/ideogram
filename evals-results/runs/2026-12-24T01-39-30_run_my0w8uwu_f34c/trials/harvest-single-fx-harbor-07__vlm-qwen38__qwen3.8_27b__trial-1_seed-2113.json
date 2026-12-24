@@ -1,0 +1,22 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-07__vlm-qwen38__qwen3.8:27b__t1_s2113",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-07",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 1,
+  "seed": 2113,
+  "stimulus": "ollama-vision",
+  "status": "error",
+  "schemaValid": false,
+  "coherencyConflictCount": 0,
+  "compactChars": 0,
+  "estimatedTokens": 0,
+  "durationMs": 0,
+  "cacheHit": false,
+  "compositeScore": 0,
+  "compiledPrompt": "",
+  "error": "timeout: Ollama /api/chat (qwen3.8:27b) timed out after 120000ms.",
+  "completedAt": "2026-12-24T02:19:38.095Z"
+}

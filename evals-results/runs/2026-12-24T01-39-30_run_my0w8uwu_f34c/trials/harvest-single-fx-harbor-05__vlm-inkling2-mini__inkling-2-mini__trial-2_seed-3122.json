@@ -1,0 +1,623 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-05__vlm-inkling2-mini__inkling-2-mini__t2_s3122",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-05",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 3047,
+  "estimatedTokens": 897,
+  "durationMs": 49725,
+  "llmDurationMs": 49707,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "9 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 65.33,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 22.72,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.83, extra boxes=8 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 8.61,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.028. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 4,
+      "max": 20,
+      "kind": "points",
+      "passed": false,
+      "reason": "Macro-averaged 6-field sidecar F1=0.20 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 15,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "6/12 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.\",\"style_description\":{\"photo\":\"muted 35mm film look with soft grain and low-key grade\",\"color_palette\":[\"#060302\",\"#2A2418\",\"#1E1A11\",\"#140D07\",\"#362D22\",\"#737569\",\"#4B4639\",\"#636255\",\"#888D7D\",\"#9BA194\",\"#AFB4AC\",\"#53220F\",\"#69311C\",\"#8A4327\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wooden newel post. Background: white paneled front door with side windows and lace curtains, coats hanging on the wall, and a dark lamp at lower left.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,638,998,823],\"desc\":\"Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.\",\"color_palette\":[\"#090402\",\"#1F170E\",\"#603E2D\",\"#44281A\",\"#726A60\"]},{\"type\":\"obj\",\"bbox\":[78,150,998,408],\"desc\":\"White paneled front door with three dark round knobs/locks on the left side and a dark rectangular mail slot, flanked by narrow side windows with lace curtains.\",\"color_palette\":[\"#090602\",\"#2B2519\",\"#211C11\",\"#3C3728\",\"#5F614F\"]},{\"type\":\"obj\",\"bbox\":[88,38,700,168],\"desc\":\"Narrow left side window with a white lace curtain beside the door.\",\"color_palette\":[\"#100C06\",\"#2B271A\",\"#A7ADA2\",\"#878C7C\",\"#626452\"]},{\"type\":\"obj\",\"bbox\":[88,402,612,478],\"desc\":\"Narrow right side window with a white lace curtain beside the door.\",\"color_palette\":[\"#7D8271\",\"#656857\",\"#979D8F\",\"#2F2819\",\"#4C4D3E\"]},{\"type\":\"obj\",\"bbox\":[190,478,760,608],\"desc\":\"Coats hanging on the wall beside the staircase, including a rust-orange garment and a dark slate-gray garment.\",\"color_palette\":[\"#030101\",\"#0B0805\",\"#1A0E06\",\"#2F2313\",\"#4E3C27\"]},{\"type\":\"obj\",\"bbox\":[150,512,998,1000],\"desc\":\"Dark wooden stair railing with white vertical balusters running diagonally from lower center to upper right.\",\"color_palette\":[\"#070402\",\"#2F251B\",\"#1A130B\",\"#573C2C\",\"#706B62\"]},{\"type\":\"obj\",\"bbox\":[405,0,600,75],\"desc\":\"Dark lampshade at the lower left edge of the frame.\",\"color_palette\":[\"#0E0904\",\"#241E12\",\"#312C1D\",\"#949A8B\",\"#686A57\"]},{\"type\":\"obj\",\"bbox\":[745,0,998,135],\"desc\":\"Small dark table or console at lower left with a light-colored object resting on it.\",\"color_palette\":[\"#050302\",\"#161109\",\"#292317\",\"#464335\"]},{\"type\":\"obj\",\"bbox\":[745,475,998,560],\"desc\":\"Wooden newel post at the base of the stair railing.\",\"color_palette\":[\"#070301\",\"#140D07\",\"#301E0C\",\"#46321D\",\"#60584D\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-05",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.1111,
+    "bboxRecall": 1,
+    "bboxF1": 0.2,
+    "meanMatchedIoU": 0.8294,
+    "hallucinatedElementCount": 7,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.8294
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0277,
+        "score": 0.8613830583658132
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "shoulder-length dark hair",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "oversized bright orange short-sleeve t-shirt",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.10198052857729731,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "standing on a staircase",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "partially behind staircase balusters and handrail",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.40420579213816143,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "wary guarded expression",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8616433909255611,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "looking toward the left",
+        "text": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.; young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress; standing on the stairs; worried; toward the camera; looking out from the staircase; behind the stair railing",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04430088233317556,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "eye-level medium-wide interior shot",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "dim low-key interior lit by cool daylight through lace curtains",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7877995107705603,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "white paneled front door with sidelight windows on the left",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5868652795397331,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "dark wooden handrail and white balusters in the right foreground",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9246977269458961,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "hanging coats in the center shadow",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.39533984270914607,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "shaded table lamp in the lower-left foreground",
+        "text": "A young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, stands on a staircase near a dark hallway, looking toward the camera with a concerned expression. The setting is a dim, narrow entryway with a white paneled door, side windows with lace curtains, and coats hanging on the wall. The shot is a medium-wide interior view at roughly eye level with soft, low-key lighting and shallow depth of field, with warm tones on the woman and cooler shadowed tones elsewhere.; muted 35mm film look with soft grain and low-key grade; Foreground: dark wooden stair railing with white balusters at lower right. Midground: the woman on the stairs and a small wood…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.045489100622374636,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.5,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "young woman with dark shoulder-length hair and a black headband in an orange short-sleeved dress",
+        "groundTruth": "dark-haired woman",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7305943583487671,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "loadDurationMs": 18,
+    "inferenceDurationMs": 49707,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          638,
+          998,
+          823
+        ],
+        "desc": "Young woman with dark shoulder-length hair and a black headband, wearing an orange short-sleeved dress, standing on the stairs and looking toward the camera with a worried expression.",
+        "colorPalette": [
+          "#090402",
+          "#1F170E",
+          "#603E2D",
+          "#44281A",
+          "#726A60"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          78,
+          150,
+          998,
+          408
+        ],
+        "desc": "White paneled front door with three dark round knobs/locks on the left side and a dark rectangular mail slot, flanked by narrow side windows with lace curtains.",
+        "colorPalette": [
+          "#090602",
+          "#2B2519",
+          "#211C11",
+          "#3C3728",
+          "#5F614F"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          88,
+          38,
+          700,
+          168
+        ],
+        "desc": "Narrow left side window with a white lace curtain beside the door.",
+        "colorPalette": [
+          "#100C06",
+          "#2B271A",
+          "#A7ADA2",
+          "#878C7C",
+          "#626452"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          88,
+          402,
+          612,
+          478
+        ],
+        "desc": "Narrow right side window with a white lace curtain beside the door.",
+        "colorPalette": [
+          "#7D8271",
+          "#656857",
+          "#979D8F",
+          "#2F2819",
+          "#4C4D3E"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          190,
+          478,
+          760,
+          608
+        ],
+        "desc": "Coats hanging on the wall beside the staircase, including a rust-orange garment and a dark slate-gray garment.",
+        "colorPalette": [
+          "#030101",
+          "#0B0805",
+          "#1A0E06",
+          "#2F2313",
+          "#4E3C27"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          150,
+          512,
+          998,
+          1000
+        ],
+        "desc": "Dark wooden stair railing with white vertical balusters running diagonally from lower center to upper right.",
+        "colorPalette": [
+          "#070402",
+          "#2F251B",
+          "#1A130B",
+          "#573C2C",
+          "#706B62"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          405,
+          0,
+          600,
+          75
+        ],
+        "desc": "Dark lampshade at the lower left edge of the frame.",
+        "colorPalette": [
+          "#0E0904",
+          "#241E12",
+          "#312C1D",
+          "#949A8B",
+          "#686A57"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          745,
+          0,
+          998,
+          135
+        ],
+        "desc": "Small dark table or console at lower left with a light-colored object resting on it.",
+        "colorPalette": [
+          "#050302",
+          "#161109",
+          "#292317",
+          "#464335"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          745,
+          475,
+          998,
+          560
+        ],
+        "desc": "Wooden newel post at the base of the stair railing.",
+        "colorPalette": [
+          "#070301",
+          "#140D07",
+          "#301E0C",
+          "#46321D",
+          "#60584D"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          203,
+          620,
+          1000,
+          817
+        ],
+        "entityId": "char-patricia-moyer",
+        "required": true,
+        "desc": "Woman with straight shoulder-length dark hair wearing a long oversized bright orange short-sleeve t-shirt, paused near the bottom of an indoor staircase behind white vertical balusters and a dark wooden handrail with her left forearm held across her waist, looking warily toward the front door on the left.",
+        "mustMention": [
+          "shoulder-length dark hair",
+          "oversized bright orange short-sleeve t-shirt",
+          "standing on a staircase",
+          "partially behind staircase balusters and handrail",
+          "wary guarded expression",
+          "looking toward the left"
+        ],
+        "colorPalette": [
+          "#070301",
+          "#180F08",
+          "#281D13",
+          "#543525",
+          "#756458"
+        ],
+        "visualDescriptor": "dark-haired woman",
+        "identityName": "Patricia Moyer (Kate O'Flynn)"
+      }
+    ],
+    "stage0Palette": [
+      "#060302",
+      "#2A2418",
+      "#1E1A11",
+      "#140D07",
+      "#362D22",
+      "#737569",
+      "#4B4639",
+      "#636255",
+      "#888D7D",
+      "#9BA194",
+      "#AFB4AC",
+      "#53220F",
+      "#69311C",
+      "#8A4327"
+    ],
+    "predictedPalette": [
+      "#060302",
+      "#2A2418",
+      "#1E1A11",
+      "#140D07",
+      "#362D22",
+      "#737569",
+      "#4B4639",
+      "#636255",
+      "#888D7D",
+      "#9BA194",
+      "#AFB4AC",
+      "#53220F",
+      "#69311C",
+      "#8A4327"
+    ],
+    "groundTruthPalette": [
+      "#060302",
+      "#2A2418",
+      "#1E1A11",
+      "#140D07",
+      "#362D22",
+      "#737569",
+      "#4B4639",
+      "#636255",
+      "#888D7D",
+      "#9BA194",
+      "#AFB4AC",
+      "#53220F",
+      "#69311C",
+      "#8A4327"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "young woman with dark shoulder-length hair"
+      ],
+      "costumes": [
+        "orange short-sleeved dress"
+      ],
+      "locations": [
+        "dim entryway with front door and staircase"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "medium-wide interior shot"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "dark-haired woman"
+      ],
+      "costumes": [
+        "oversized orange t-shirt"
+      ],
+      "locations": [
+        "staircase entryway"
+      ],
+      "timeOfDay": "day",
+      "season": null,
+      "composition": "medium wide right-third subject behind staircase banister"
+    },
+    "semanticSidecarTagF1": 0.2,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::young woman with dark shoulder-length hair::dark-haired woman",
+        "field": "characters",
+        "predicted": "young woman with dark shoulder-length hair",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.6727210548220054
+      },
+      {
+        "pairId": "costumes::orange short-sleeved dress::oversized orange t-shirt",
+        "field": "costumes",
+        "predicted": "orange short-sleeved dress",
+        "groundTruth": "oversized orange t-shirt",
+        "equivalent": false,
+        "confidence": 0.09188130864985314
+      },
+      {
+        "pairId": "locations::dim entryway with front door and staircase::staircase entryway",
+        "field": "locations",
+        "predicted": "dim entryway with front door and staircase",
+        "groundTruth": "staircase entryway",
+        "equivalent": true,
+        "confidence": 0.9555031574047801
+      },
+      {
+        "pairId": "timeOfDay::night::day",
+        "field": "timeOfDay",
+        "predicted": "night",
+        "groundTruth": "day",
+        "equivalent": false,
+        "confidence": 0.018485939372324
+      },
+      {
+        "pairId": "composition::medium-wide interior shot::medium wide right-third subject behind staircase banister",
+        "field": "composition",
+        "predicted": "medium-wide interior shot",
+        "groundTruth": "medium wide right-third subject behind staircase banister",
+        "equivalent": false,
+        "confidence": 0.635119796847518
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T01:49:29.983Z"
+}

@@ -1,0 +1,469 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-02__vlm-qwen4__qwen4:latest__t1_s2113",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-02",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 1,
+  "seed": 2113,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1100,
+  "estimatedTokens": 324,
+  "durationMs": 13220,
+  "llmDurationMs": 13213,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "1 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 74.66,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 24.84,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.98, extra boxes=0 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.82,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.004. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 15,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.75 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 10,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "4/12 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.\",\"style_description\":{\"photo\":\"cinematic film still with a muted, desaturated color grade and soft grain\",\"color_palette\":[\"#101112\",\"#303933\",\"#212522\",\"#8A6B3B\",\"#63492A\",\"#7B5C31\",\"#4C3923\",\"#987D4B\",\"#424C43\",\"#5A5B49\",\"#656F5E\",\"#768473\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[0,10,1000,730],\"desc\":\"An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.\",\"color_palette\":[\"#0F1012\",\"#202321\",\"#333931\",\"#5A513C\",\"#866D43\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-02",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 1,
+    "bboxRecall": 1,
+    "bboxF1": 1,
+    "meanMatchedIoU": 0.9784,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.9784
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 2113,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0037,
+        "score": 0.9816540095149662
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "older man",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "thick grey beard",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6727210548220054,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "damp skin",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04410574522778343,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "wet dark hooded rain jacket",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5823789059128922,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "water droplets on jacket",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.3313594032121053,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "furrowed brows",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.16314363800387524,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:6",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "intense downward-right gaze",
+        "text": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.; older man with curly grey hair and a full grey beard, wearing a dark rain jacket; standing; serious; off-camera; looking; alone in frame",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.08959502826522889,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "tight eye-level close-up portrait",
+        "text": "An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.; cinematic film still with a muted, desaturated color grade and soft grain; Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.; medium close-up shot; night",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7195470076498393,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "shallow depth of field",
+        "text": "An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.; cinematic film still with a muted, desaturated color grade and soft grain; Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.; medium close-up shot; night",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "dramatic low-key lighting leaving one side of the face in deep shadow",
+        "text": "An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.; cinematic film still with a muted, desaturated color grade and soft grain; Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.; medium close-up shot; night",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.13616883044385317,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "cool slate-teal hallway shadows",
+        "text": "An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.; cinematic film still with a muted, desaturated color grade and soft grain; Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.; medium close-up shot; night",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.05529480477525031,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "warmly lit doorway in the right background",
+        "text": "An older man with a grey beard and curly hair stands in a dimly lit interior, wearing a dark rain-soaked jacket. The mood is tense and somber, captured in a medium close-up shot at eye level with shallow depth of field. The lighting is low-key and cool, with a warm glow emanating from a doorway in the background.; cinematic film still with a muted, desaturated color grade and soft grain; Foreground: the man in the dark jacket. Midground: a dimly lit room with a doorway. Background: a warm, amber-lit space visible through the doorway, with a framed picture on the wall.; medium close-up shot; night",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8330374676562268,
+        "satisfied": true
+      }
+    ],
+    "fidelityScore": 0.3333,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "older man with curly grey hair and a full grey beard, wearing a dark rain jacket",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7158037291289695,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0
+    ],
+    "loadDurationMs": 7,
+    "inferenceDurationMs": 13213,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          10,
+          1000,
+          730
+        ],
+        "desc": "An older man with curly grey hair and a full grey beard, wearing a dark, wet rain jacket, stands with a serious expression, looking slightly off-camera.",
+        "colorPalette": [
+          "#0F1012",
+          "#202321",
+          "#333931",
+          "#5A513C",
+          "#866D43"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          4,
+          2,
+          1000,
+          735
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with damp tousled hair, wet forehead, and a thick grey beard wearing a dark hooded waterproof rain jacket beaded with water droplets, framed in a chest-up three-quarter close-up on the left with deeply furrowed brows, tightly set mouth, and an intense gaze directed downward and right.",
+        "mustMention": [
+          "older man",
+          "thick grey beard",
+          "damp skin",
+          "wet dark hooded rain jacket",
+          "water droplets on jacket",
+          "furrowed brows",
+          "intense downward-right gaze"
+        ],
+        "colorPalette": [
+          "#0F1012",
+          "#1F2320",
+          "#323830",
+          "#574F3B",
+          "#846D44"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      }
+    ],
+    "stage0Palette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "groundTruthPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "older man with curly grey hair and a full grey beard"
+      ],
+      "costumes": [
+        "dark rain jacket"
+      ],
+      "locations": [
+        "dimly lit interior room"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "medium close-up shot"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard"
+      ],
+      "costumes": [
+        "dark hooded rain jacket"
+      ],
+      "locations": [
+        "dim interior hallway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "close-up left-center portrait"
+    },
+    "semanticSidecarTagF1": 0.75,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::older man with curly grey hair and a full grey beard::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "older man with curly grey hair and a full grey beard",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": true,
+        "confidence": 0.8355912713667298
+      },
+      {
+        "pairId": "costumes::dark rain jacket::dark hooded rain jacket",
+        "field": "costumes",
+        "predicted": "dark rain jacket",
+        "groundTruth": "dark hooded rain jacket",
+        "equivalent": true,
+        "confidence": 0.9726220768544296
+      },
+      {
+        "pairId": "locations::dimly lit interior room::dim interior hallway",
+        "field": "locations",
+        "predicted": "dimly lit interior room",
+        "groundTruth": "dim interior hallway",
+        "equivalent": true,
+        "confidence": 0.8197914369406318
+      },
+      {
+        "pairId": "composition::medium close-up shot::close-up left-center portrait",
+        "field": "composition",
+        "predicted": "medium close-up shot",
+        "groundTruth": "close-up left-center portrait",
+        "equivalent": false,
+        "confidence": 0.604660157290854
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T02:23:47.908Z"
+}

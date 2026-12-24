@@ -1,0 +1,1036 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-07__vlm-qwen4__qwen4:latest__t0_s1104",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-07",
+  "strategyId": "vlm-qwen4",
+  "modelId": "qwen4:latest",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 3287,
+  "estimatedTokens": 967,
+  "durationMs": 45860,
+  "llmDurationMs": 45848,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "11 box(es) · 3/9 GT matched",
+  "cacheHit": false,
+  "compositeScore": 47.06,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 14,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=0.50 (1/2 required boxes), meanIoU=0.70, extra boxes=8 (not penalized: GT labels a salient subset), spanning=0. 7 optional box(es) cost nothing when missed."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 4.95,
+      "max": 10,
+      "kind": "points",
+      "passed": false,
+      "reason": "1/2 required box(es) matched and measured; mean ΔE=0.002. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "ocr-accuracy",
+      "label": "Verbatim OCR accuracy",
+      "earned": 3.75,
+      "max": 15,
+      "kind": "points",
+      "passed": false,
+      "reason": "Mean normalized Levenshtein accuracy=25.0% across 8 text box(es)."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 17.33,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.87 (exact=0.20; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 4.09,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "3/22 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 5,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/2 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.\",\"style_description\":{\"photo\":\"cinematic night photography with high contrast and deep shadows\",\"color_palette\":[\"#0D0D0D\",\"#161614\",\"#24231C\",\"#353427\",\"#434331\",\"#52513A\",\"#6F7056\",\"#605F46\",\"#919583\",\"#A9AB9D\",\"#85846B\",\"#FAF9F6\",\"#A69F6B\",\"#DCD8C7\",\"#5A4354\"]},\"compositional_deconstruction\":{\"background\":\"The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. The foreground is dominated by a wooden sign on the right and the bottom of the stone steps on the left.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[468,508,705,555],\"desc\":\"A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.\",\"color_palette\":[\"#0F0E0E\",\"#1C1814\",\"#312819\",\"#483D29\",\"#896E4C\"]},{\"type\":\"obj\",\"bbox\":[406,708,995,971],\"desc\":\"A large, weathered wooden sign with multiple slats stands on the grass to the right of the building's entrance steps.\",\"color_palette\":[\"#0E0D0D\",\"#383527\",\"#201F19\",\"#514B33\",\"#716847\"]},{\"type\":\"text\",\"bbox\":[451,738,515,936],\"text\":\"WIDOW'S BAY\\nTOWN HALL\",\"desc\":\"Large dark serif text on the top slat of the wooden sign.\",\"color_palette\":[\"#131111\",\"#3A392A\",\"#595339\",\"#77704F\",\"#28261F\"]},{\"type\":\"text\",\"bbox\":[588,745,608,818],\"text\":\"TOWNSHIP MAYOR\",\"desc\":\"Small text on the top left slat of the sign.\",\"color_palette\":[\"#1E1C19\",\"#423E2C\",\"#504B33\",\"#363224\",\"#28261E\"]},{\"type\":\"text\",\"bbox\":[578,842,598,921],\"text\":\"FISHING & HUNTING LICENSES\",\"desc\":\"Small text on the top right slat of the sign.\",\"color_palette\":[\"#181614\",\"#47432D\",\"#554E34\",\"#2C251D\",\"#393324\"]},{\"type\":\"text\",\"bbox\":[623,753,640,808],\"text\":\"TOWN CLERK\",\"desc\":\"Small text on the second left slat of the sign.\",\"color_palette\":[\"#201C19\",\"#4E4830\",\"#3D3828\",\"#5B5439\",\"#2C281F\"]},{\"type\":\"text\",\"bbox\":[613,849,630,914],\"text\":\"VITAL STATISTICS\",\"desc\":\"Small text on the second right slat of the sign.\",\"color_palette\":[\"#191715\",\"#49432E\",\"#393424\",\"#2A251E\"]},{\"type\":\"text\",\"bbox\":[655,748,672,813],\"text\":\"TAX ASSESSOR\",\"desc\":\"Small text on the third left slat of the sign.\",\"color_palette\":[\"#615A3A\",\"#534C31\",\"#423927\",\"#2F291E\",\"#221D18\"]},{\"type\":\"text\",\"bbox\":[645,852,662,917],\"text\":\"BOARD OF HEALTH\",\"desc\":\"Small text on the third right slat of the sign.\",\"color_palette\":[\"#1E1A16\",\"#46412D\",\"#2A251E\",\"#373324\"]},{\"type\":\"text\",\"bbox\":[688,753,705,808],\"text\":\"TOWN RECORDS\",\"desc\":\"Small text on the bottom left slat of the sign.\",\"color_palette\":[\"#6A603E\",\"#5A4F32\",\"#463D29\",\"#362C20\",\"#241D16\"]},{\"type\":\"text\",\"bbox\":[678,865,695,905],\"text\":\"JURY MEN\",\"desc\":\"Small text on the bottom right slat of the sign.\",\"color_palette\":[\"#0B0B0B\",\"#3B3828\",\"#161414\",\"#2D281E\",\"#211D19\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-07",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.2727,
+    "bboxRecall": 0.5,
+    "bboxF1": 0.3529,
+    "meanMatchedIoU": 0.7003,
+    "hallucinatedElementCount": 1,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": 0.25,
+    "sidecarTagF1": 0.2,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 115,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.9292
+      },
+      {
+        "predIndex": 3,
+        "gtIndex": 2,
+        "iou": 0.5993
+      },
+      {
+        "predIndex": 4,
+        "gtIndex": 3,
+        "iou": 0.5725
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 1104,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0019,
+        "score": 0.9902569420862125
+      },
+      {
+        "gtIndex": 1,
+        "predIndex": null,
+        "deltaE": null,
+        "score": 0
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "short dark hair",
+        "text": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.; man with short dark hair wearing a dark jacket; standing in a doorway; neutral; forward; standing; inside the building entrance",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "brown blazer",
+        "text": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.; man with short dark hair wearing a dark jacket; standing in a doorway; neutral; forward; standing; inside the building entrance",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.12977989398231618,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "dark sweater over white collared shirt",
+        "text": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.; man with short dark hair wearing a dark jacket; standing in a doorway; neutral; forward; standing; inside the building entrance",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.05813583253047915,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "standing upright facing forward",
+        "text": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.; man with short dark hair wearing a dark jacket; standing in a doorway; neutral; forward; standing; inside the building entrance",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8430644852887734,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "framed in the open lit doorway",
+        "text": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.; man with short dark hair wearing a dark jacket; standing in a doorway; neutral; forward; standing; inside the building entrance",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.37781799123336235,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:0",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "white wooden signboard between two posts",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.040103594777984745,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:1",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "dark uppercase lettering",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.2001093008169057,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:1:2",
+        "scope": "box",
+        "gtIndex": 1,
+        "attribute": "on the right lawn in front of the building",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06098101532862553,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:2:0",
+        "scope": "box",
+        "gtIndex": 2,
+        "predIndex": 3,
+        "attribute": "hanging white wooden directory slat",
+        "text": "Small text on the top left slat of the sign.",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.29177243869639874,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:3:0",
+        "scope": "box",
+        "gtIndex": 3,
+        "predIndex": 4,
+        "attribute": "hanging white wooden directory slat",
+        "text": "Small text on the top right slat of the sign.",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.2956047325468298,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:4:0",
+        "scope": "box",
+        "gtIndex": 4,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04046070614082496,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:5:0",
+        "scope": "box",
+        "gtIndex": 5,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04046070614082496,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:6:0",
+        "scope": "box",
+        "gtIndex": 6,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04046070614082496,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:7:0",
+        "scope": "box",
+        "gtIndex": 7,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04046070614082496,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:8:0",
+        "scope": "box",
+        "gtIndex": 8,
+        "attribute": "hanging white wooden directory slat",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 0.5,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04046070614082496,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "low-angle wide exterior night shot",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9365947938536642,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "cool exterior floodlights and porch lantern",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.07308169465352433,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "warm interior light from the open doorway",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.40866272299988987,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "stone entrance steps with metal handrails",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.14057381789264975,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "white clapboard building with square columns",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.08699262399297432,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "post-mounted wooden directory sign on the right lawn",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06451122265194247,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:6",
+        "scope": "scene",
+        "attribute": "dark night sky and shadowed trees",
+        "text": "A man in a dark jacket stands in the doorway of a two-story wooden building at night, with a large sign reading 'WIDOW'S BAY TOWN HALL' in the foreground right. The scene is shot from a low angle with a wide lens, capturing the full facade of the building and the steps leading up to the entrance. The lighting is dim and moody, with warm artificial lights illuminating the porch and sign against the dark night sky.; cinematic night photography with high contrast and deep shadows; The background consists of the dark night sky and the upper facade of the two-story building. The midground features the main entrance of the building with a covered porch, steps, and a man standing in the doorway. T…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.2657848408814018,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.1364,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "man with short dark hair wearing a dark jacket",
+        "groundTruth": "short-haired man with dark hair",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7378047607696733,
+        "agreed": 1
+      },
+      {
+        "unitId": "identity:1",
+        "gtIndex": 1,
+        "predicted": "",
+        "groundTruth": "painted white wooden post-mounted sign",
+        "lexicalOverlap": 0,
+        "status": "missed",
+        "confidence": null,
+        "agreed": 0
+      }
+    ],
+    "identityScore": 0.5,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "loadDurationMs": 12,
+    "inferenceDurationMs": 45848,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          468,
+          508,
+          705,
+          555
+        ],
+        "desc": "A man with short dark hair wearing a dark jacket and dark pants stands in the open doorway of the building, looking out towards the viewer.",
+        "colorPalette": [
+          "#0F0E0E",
+          "#1C1814",
+          "#312819",
+          "#483D29",
+          "#896E4C"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          406,
+          708,
+          995,
+          971
+        ],
+        "desc": "A large, weathered wooden sign with multiple slats stands on the grass to the right of the building's entrance steps.",
+        "colorPalette": [
+          "#0E0D0D",
+          "#383527",
+          "#201F19",
+          "#514B33",
+          "#716847"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          451,
+          738,
+          515,
+          936
+        ],
+        "desc": "Large dark serif text on the top slat of the wooden sign.",
+        "text": "WIDOW'S BAY\nTOWN HALL",
+        "colorPalette": [
+          "#131111",
+          "#3A392A",
+          "#595339",
+          "#77704F",
+          "#28261F"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          588,
+          745,
+          608,
+          818
+        ],
+        "desc": "Small text on the top left slat of the sign.",
+        "text": "TOWNSHIP MAYOR",
+        "colorPalette": [
+          "#1E1C19",
+          "#423E2C",
+          "#504B33",
+          "#363224",
+          "#28261E"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          578,
+          842,
+          598,
+          921
+        ],
+        "desc": "Small text on the top right slat of the sign.",
+        "text": "FISHING & HUNTING LICENSES",
+        "colorPalette": [
+          "#181614",
+          "#47432D",
+          "#554E34",
+          "#2C251D",
+          "#393324"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          623,
+          753,
+          640,
+          808
+        ],
+        "desc": "Small text on the second left slat of the sign.",
+        "text": "TOWN CLERK",
+        "colorPalette": [
+          "#201C19",
+          "#4E4830",
+          "#3D3828",
+          "#5B5439",
+          "#2C281F"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          613,
+          849,
+          630,
+          914
+        ],
+        "desc": "Small text on the second right slat of the sign.",
+        "text": "VITAL STATISTICS",
+        "colorPalette": [
+          "#191715",
+          "#49432E",
+          "#393424",
+          "#2A251E"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          655,
+          748,
+          672,
+          813
+        ],
+        "desc": "Small text on the third left slat of the sign.",
+        "text": "TAX ASSESSOR",
+        "colorPalette": [
+          "#615A3A",
+          "#534C31",
+          "#423927",
+          "#2F291E",
+          "#221D18"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          645,
+          852,
+          662,
+          917
+        ],
+        "desc": "Small text on the third right slat of the sign.",
+        "text": "BOARD OF HEALTH",
+        "colorPalette": [
+          "#1E1A16",
+          "#46412D",
+          "#2A251E",
+          "#373324"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          688,
+          753,
+          705,
+          808
+        ],
+        "desc": "Small text on the bottom left slat of the sign.",
+        "text": "TOWN RECORDS",
+        "colorPalette": [
+          "#6A603E",
+          "#5A4F32",
+          "#463D29",
+          "#362C20",
+          "#241D16"
+        ]
+      },
+      {
+        "type": "text",
+        "bbox": [
+          678,
+          865,
+          695,
+          905
+        ],
+        "desc": "Small text on the bottom right slat of the sign.",
+        "text": "JURY MEN",
+        "colorPalette": [
+          "#0B0B0B",
+          "#3B3828",
+          "#161414",
+          "#2D281E",
+          "#211D19"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          470,
+          509,
+          700,
+          554
+        ],
+        "entityId": "char-tom-loftis",
+        "required": true,
+        "desc": "Short-haired man with dark hair in a brown blazer over a dark sweater, open-collar white shirt, and dark trousers, standing upright facing forward inside the warmly lit open double doorway at the top of the stone porch steps with arms at his sides and a solemn gaze out into the night.",
+        "mustMention": [
+          "short dark hair",
+          "brown blazer",
+          "dark sweater over white collared shirt",
+          "standing upright facing forward",
+          "framed in the open lit doorway"
+        ],
+        "colorPalette": [
+          "#0F0E0E",
+          "#1C1814",
+          "#312719",
+          "#483C29",
+          "#896D4A"
+        ],
+        "visualDescriptor": "short-haired man with dark hair",
+        "identityName": "Tom Loftis (Matthew Rhys)"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          458,
+          720,
+          576,
+          942
+        ],
+        "entityId": "text-town-hall-header",
+        "required": true,
+        "text": "WIDOW'S BAY TOWN HALL",
+        "desc": "Scalloped painted white wooden header signboard mounted between two vertical wooden posts on the right lawn",
+        "mustMention": [
+          "white wooden signboard between two posts",
+          "dark uppercase lettering",
+          "on the right lawn in front of the building"
+        ],
+        "colorPalette": [
+          "#141212",
+          "#3F3B2A",
+          "#554E36",
+          "#726B4B",
+          "#2B2820"
+        ],
+        "visualDescriptor": "painted white wooden post-mounted sign"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          580,
+          735,
+          608,
+          822
+        ],
+        "entityId": "text-slat-township-mayor",
+        "required": false,
+        "text": "TOWNSHIP MAYOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#1D1C19",
+          "#323126",
+          "#423E2C",
+          "#27261F",
+          "#534D33"
+        ],
+        "visualDescriptor": "top-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          568,
+          838,
+          598,
+          930
+        ],
+        "entityId": "text-slat-fishing-hunting",
+        "required": false,
+        "text": "FISHING & HUNTING LICENSES",
+        "desc": "Notched white painted wooden department slat suspended on chains in the top-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#161614",
+          "#47432E",
+          "#29241C",
+          "#564F35",
+          "#393224"
+        ],
+        "visualDescriptor": "top-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          615,
+          736,
+          643,
+          823
+        ],
+        "entityId": "text-slat-town-clerk",
+        "required": false,
+        "text": "TOWN CLERK",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#1F1D19",
+          "#504A32",
+          "#2A2920",
+          "#3D3928",
+          "#635C3E"
+        ],
+        "visualDescriptor": "second-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          603,
+          839,
+          633,
+          931
+        ],
+        "entityId": "text-slat-vital-statistics",
+        "required": false,
+        "text": "VITAL STATISTICS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the second-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#191815",
+          "#49442F",
+          "#373123",
+          "#25231C"
+        ],
+        "visualDescriptor": "second-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          649,
+          736,
+          677,
+          824
+        ],
+        "entityId": "text-slat-tax-assessor",
+        "required": false,
+        "text": "TAX ASSESSOR",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#222019",
+          "#585133",
+          "#312F21",
+          "#453F27",
+          "#675F3D"
+        ],
+        "visualDescriptor": "third-left hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          638,
+          840,
+          668,
+          932
+        ],
+        "entityId": "text-slat-board-of-health",
+        "required": false,
+        "text": "BOARD OF HEALTH",
+        "desc": "Notched white painted wooden department slat suspended on chains in the third-right row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#161613",
+          "#45412D",
+          "#23201B",
+          "#322E22"
+        ],
+        "visualDescriptor": "third-right hanging white wooden directory slat"
+      },
+      {
+        "type": "text",
+        "bbox": [
+          683,
+          737,
+          710,
+          825
+        ],
+        "entityId": "text-slat-town-records",
+        "required": false,
+        "text": "TOWN RECORDS",
+        "desc": "Notched white painted wooden department slat suspended on chains in the bottom-left row beneath the main header board",
+        "mustMention": [
+          "hanging white wooden directory slat"
+        ],
+        "colorPalette": [
+          "#181610",
+          "#6D6341",
+          "#5B5133",
+          "#433D26",
+          "#2F291B"
+        ],
+        "visualDescriptor": "bottom-left hanging white wooden directory slat"
+      }
+    ],
+    "stage0Palette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "groundTruthPalette": [
+      "#0D0D0D",
+      "#161614",
+      "#24231C",
+      "#353427",
+      "#434331",
+      "#52513A",
+      "#6F7056",
+      "#605F46",
+      "#919583",
+      "#A9AB9D",
+      "#85846B",
+      "#FAF9F6",
+      "#A69F6B",
+      "#DCD8C7",
+      "#5A4354"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "man with short dark hair"
+      ],
+      "costumes": [
+        "dark jacket",
+        "dark pants"
+      ],
+      "locations": [
+        "town hall exterior",
+        "nighttime street"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low angle wide shot"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "short-haired man with dark hair"
+      ],
+      "costumes": [
+        "brown blazer"
+      ],
+      "locations": [
+        "white clapboard town hall exterior"
+      ],
+      "timeOfDay": "night",
+      "season": null,
+      "composition": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign"
+    },
+    "semanticSidecarTagF1": 0.8667,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::man with short dark hair::short-haired man with dark hair",
+        "field": "characters",
+        "predicted": "man with short dark hair",
+        "groundTruth": "short-haired man with dark hair",
+        "equivalent": true,
+        "confidence": 0.976507348095478
+      },
+      {
+        "pairId": "costumes::dark jacket::brown blazer",
+        "field": "costumes",
+        "predicted": "dark jacket",
+        "groundTruth": "brown blazer",
+        "equivalent": true,
+        "confidence": 0.8616433909255611
+      },
+      {
+        "pairId": "costumes::dark pants::brown blazer",
+        "field": "costumes",
+        "predicted": "dark pants",
+        "groundTruth": "brown blazer",
+        "equivalent": false,
+        "confidence": 0.03793918441706252
+      },
+      {
+        "pairId": "locations::town hall exterior::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "town hall exterior",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": true,
+        "confidence": 0.9695105230544928
+      },
+      {
+        "pairId": "locations::nighttime street::white clapboard town hall exterior",
+        "field": "locations",
+        "predicted": "nighttime street",
+        "groundTruth": "white clapboard town hall exterior",
+        "equivalent": false,
+        "confidence": 0.017191736723105356
+      },
+      {
+        "pairId": "composition::low angle wide shot::low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "field": "composition",
+        "predicted": "low angle wide shot",
+        "groundTruth": "low-angle wide exterior shot with doorway figure and right-foreground wooden sign",
+        "equivalent": true,
+        "confidence": 0.9323539905263668
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T02:31:55.342Z"
+}

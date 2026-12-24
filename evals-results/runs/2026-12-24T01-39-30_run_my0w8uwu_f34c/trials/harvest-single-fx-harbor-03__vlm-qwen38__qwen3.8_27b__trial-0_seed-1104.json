@@ -1,0 +1,505 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-03__vlm-qwen38__qwen3.8:27b__t0_s1104",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-03",
+  "strategyId": "vlm-qwen38",
+  "modelId": "qwen3.8:27b",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1648,
+  "estimatedTokens": 485,
+  "durationMs": 48110,
+  "llmDurationMs": 48107,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "2 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 70.66,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 24.81,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.97, extra boxes=1 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.31,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.014. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 10,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.50 (exact=0.00; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 11.54,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "5/13 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.\",\"style_description\":{\"photo\":\"cinematic film still with a desaturated, cool color grade and soft focus\",\"color_palette\":[\"#060A0A\",\"#43321B\",\"#151615\",\"#2A2016\",\"#524434\",\"#5E574B\",\"#706758\",\"#323331\",\"#837667\",\"#3C4A4D\",\"#94897F\",\"#A59C93\",\"#658189\",\"#446F82\"]},\"compositional_deconstruction\":{\"background\":\"The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen source to the left, casting soft shadows on the right side of her face.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[40,200,1000,750],\"desc\":\"A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.\",\"color_palette\":[\"#0E1112\",\"#3D301E\",\"#50473C\",\"#71675E\",\"#938B84\"]},{\"type\":\"obj\",\"bbox\":[860,590,960,850],\"desc\":\"A dark blue closed notebook or folder lying flat on the wooden desk surface to the right of the woman's arm.\",\"color_palette\":[\"#121414\",\"#2C3034\",\"#4F483F\",\"#A0948A\",\"#766C63\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-03",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.5,
+    "bboxRecall": 1,
+    "bboxF1": 0.6667,
+    "meanMatchedIoU": 0.974,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.974
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 1104,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0138,
+        "score": 0.9311834251700106
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "shoulder-length dark brown hair",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.635119796847518,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "short-sleeve dark navy top",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.5460561216148463,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "daisy embroidery around the collar",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.7043952674531702,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "seated leaning slightly forward",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.0700139837932913,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "concerned skeptical expression",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.6436391002373855,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "furrowed brows",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:6",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "glancing to the left",
+        "text": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.; woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery; sitting at a desk, arms resting on the surface; concerned, serious, slightly furrowed brow; looking off-camera to the left; listening or observing; seated in front of a bookshelf",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9609497041887894,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "eye-level medium close-up portrait",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.4448014439104142,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "shallow depth of field",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "soft diffused key light from the right",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.06204754657178834,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "warm wood-paneled wall on the left",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.46311747875382,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "blurred wooden bookshelves with books",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9305850988392887,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:5",
+        "scope": "scene",
+        "attribute": "desk with a dark notebook on the right",
+        "text": "A woman with dark hair sits at a wooden desk in a dimly lit room, wearing a dark blue t-shirt with white daisy embroidery. The scene is captured in a medium shot with a shallow depth of field, focusing on her serious expression while the background shelves and books are softly blurred. The lighting is low-key and cool, creating a somber and contemplative mood.; cinematic film still with a desaturated, cool color grade and soft focus; The background consists of a wooden paneled wall on the left and a wooden bookshelf on the right, filled with out-of-focus books and objects. The foreground features the woman and the edge of a wooden desk. The lighting is diffuse and dim, likely from an unseen…",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04410574522778343,
+        "satisfied": false
+      }
+    ],
+    "fidelityScore": 0.3846,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "woman with long dark brown hair and fair skin wearing a dark navy blue t-shirt with white and blue daisy embroidery",
+        "groundTruth": "dark-haired woman",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.7342151591185982,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1
+    ],
+    "loadDurationMs": 3,
+    "inferenceDurationMs": 48107,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          40,
+          200,
+          1000,
+          750
+        ],
+        "desc": "A woman with long dark brown hair and fair skin, wearing a dark navy blue t-shirt with white and blue daisy embroidery around the neckline, sitting at a desk with her arms resting on the surface, looking off-camera to the left with a concerned expression.",
+        "colorPalette": [
+          "#0E1112",
+          "#3D301E",
+          "#50473C",
+          "#71675E",
+          "#938B84"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          860,
+          590,
+          960,
+          850
+        ],
+        "desc": "A dark blue closed notebook or folder lying flat on the wooden desk surface to the right of the woman's arm.",
+        "colorPalette": [
+          "#121414",
+          "#2C3034",
+          "#4F483F",
+          "#A0948A",
+          "#766C63"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          46,
+          208,
+          1000,
+          753
+        ],
+        "entityId": "char-patricia-moyer",
+        "required": true,
+        "desc": "Woman with straight shoulder-length dark brown hair in a short-sleeve dark navy knit top embroidered with light-blue and white daisies around the crew neckline, seated in a dark chair beside a wooden desk leaning slightly forward with her right arm resting over the chair back, furrowed brows, and eyes glancing toward the left.",
+        "mustMention": [
+          "shoulder-length dark brown hair",
+          "short-sleeve dark navy top",
+          "daisy embroidery around the collar",
+          "seated leaning slightly forward",
+          "concerned skeptical expression",
+          "furrowed brows",
+          "glancing to the left"
+        ],
+        "colorPalette": [
+          "#0D1011",
+          "#392C1D",
+          "#4C3F2E",
+          "#6D645B",
+          "#908982"
+        ],
+        "visualDescriptor": "dark-haired woman",
+        "identityName": "Patricia Moyer (Kate O'Flynn)"
+      }
+    ],
+    "stage0Palette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedPalette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "groundTruthPalette": [
+      "#060A0A",
+      "#43321B",
+      "#151615",
+      "#2A2016",
+      "#524434",
+      "#5E574B",
+      "#706758",
+      "#323331",
+      "#837667",
+      "#3C4A4D",
+      "#94897F",
+      "#A59C93",
+      "#658189",
+      "#446F82"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "woman with long dark brown hair and fair skin"
+      ],
+      "costumes": [
+        "dark navy blue t-shirt with white and blue daisy embroidery"
+      ],
+      "locations": [
+        "wood-paneled room with bookshelves"
+      ],
+      "timeOfDay": "indoor, dim lighting",
+      "season": null,
+      "composition": "medium shot, eye-level angle, shallow depth of field"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "dark-haired woman"
+      ],
+      "costumes": [
+        "navy daisy-embroidered top"
+      ],
+      "locations": [
+        "wood-paneled study"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "centered medium close-up portrait"
+    },
+    "semanticSidecarTagF1": 0.5,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::woman with long dark brown hair and fair skin::dark-haired woman",
+        "field": "characters",
+        "predicted": "woman with long dark brown hair and fair skin",
+        "groundTruth": "dark-haired woman",
+        "equivalent": false,
+        "confidence": 0.5913372770001102
+      },
+      {
+        "pairId": "costumes::dark navy blue t-shirt with white and blue daisy embroidery::navy daisy-embroidered top",
+        "field": "costumes",
+        "predicted": "dark navy blue t-shirt with white and blue daisy embroidery",
+        "groundTruth": "navy daisy-embroidered top",
+        "equivalent": true,
+        "confidence": 0.9440989172637827
+      },
+      {
+        "pairId": "locations::wood-paneled room with bookshelves::wood-paneled study",
+        "field": "locations",
+        "predicted": "wood-paneled room with bookshelves",
+        "groundTruth": "wood-paneled study",
+        "equivalent": true,
+        "confidence": 0.891497486942518
+      },
+      {
+        "pairId": "composition::medium shot, eye-level angle, shallow depth of field::centered medium close-up portrait",
+        "field": "composition",
+        "predicted": "medium shot, eye-level angle, shallow depth of field",
+        "groundTruth": "centered medium close-up portrait",
+        "equivalent": false,
+        "confidence": 0.43569622251112405
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T02:00:34.938Z"
+}

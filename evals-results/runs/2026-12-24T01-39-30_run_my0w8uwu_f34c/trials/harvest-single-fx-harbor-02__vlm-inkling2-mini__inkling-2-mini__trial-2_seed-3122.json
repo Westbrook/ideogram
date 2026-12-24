@@ -1,0 +1,497 @@
+{
+  "id": "run_my0w8uwu_f34c__harvest-single-grounding-v1__harvest-single-fx-harbor-02__vlm-inkling2-mini__inkling-2-mini__t2_s3122",
+  "runId": "run_my0w8uwu_f34c",
+  "suiteId": "harvest-single-grounding-v1",
+  "caseId": "harvest-single-fx-harbor-02",
+  "strategyId": "vlm-inkling2-mini",
+  "modelId": "inkling-2-mini",
+  "trialIndex": 2,
+  "seed": 3122,
+  "stimulus": "ollama-vision",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1677,
+  "estimatedTokens": 494,
+  "durationMs": 28484,
+  "llmDurationMs": 28473,
+  "llmProvider": "ollama-chat",
+  "llmSummary": "3 box(es) · 1/1 GT matched",
+  "cacheHit": false,
+  "compositeScore": 77.3,
+  "scoreBreakdown": [
+    {
+      "id": "schema-survival",
+      "label": "Schema & validator survival",
+      "earned": 0,
+      "max": 0,
+      "kind": "gate",
+      "passed": true,
+      "reason": "outputKind=t2i-caption passed schema validation."
+    },
+    {
+      "id": "bbox-grounding",
+      "label": "Bounding-box IoU/F1",
+      "earned": 24.92,
+      "max": 25,
+      "kind": "points",
+      "passed": true,
+      "reason": "Recall=1.00 (1/1 required boxes), meanIoU=0.99, extra boxes=2 (not penalized: GT labels a salient subset), spanning=0."
+    },
+    {
+      "id": "palette-global",
+      "label": "Whole-image palette ΔE",
+      "earned": 5,
+      "max": 5,
+      "kind": "points",
+      "passed": true,
+      "reason": "Caption palette vs ground truth ΔE=0.000 (0 = identical, 0.20 = unrelated). The caption palette is measured from pixels, so this checks the measurement pipeline."
+    },
+    {
+      "id": "palette-elements",
+      "label": "Per-element palette ΔE",
+      "earned": 9.88,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required box(es) matched and measured; mean ΔE=0.002. A missed box scores 0 for its colors."
+    },
+    {
+      "id": "sidecar-tag-f1",
+      "label": "Sidecar world-building tag F1",
+      "earned": 15,
+      "max": 20,
+      "kind": "points",
+      "passed": true,
+      "reason": "Macro-averaged 6-field sidecar F1=0.75 (exact=0.25; System 1 d1-omni:2b equivalence at confidence ≥ 0.7)."
+    },
+    {
+      "id": "caption-fidelity",
+      "label": "Caption fidelity (mustMention)",
+      "earned": 12.5,
+      "max": 30,
+      "kind": "points",
+      "passed": false,
+      "reason": "5/12 required attribute(s) stated."
+    },
+    {
+      "id": "identity-agreement",
+      "label": "Element identity agreement",
+      "earned": 10,
+      "max": 10,
+      "kind": "points",
+      "passed": true,
+      "reason": "1/1 required element(s) described as the same subject as the ground-truth descriptor (System 1; a missed box counts as disagreement)."
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.\",\"style_description\":{\"photo\":\"cinematic 35mm film look with soft grain and muted desaturated grade\",\"color_palette\":[\"#101112\",\"#303933\",\"#212522\",\"#8A6B3B\",\"#63492A\",\"#7B5C31\",\"#4C3923\",\"#987D4B\",\"#424C43\",\"#5A5B49\",\"#656F5E\",\"#768473\"]},\"compositional_deconstruction\":{\"background\":\"Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[0,5,998,735],\"desc\":\"Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.\",\"color_palette\":[\"#0F1012\",\"#202321\",\"#333931\",\"#584F3B\",\"#866D42\"]},{\"type\":\"obj\",\"bbox\":[210,535,998,775],\"desc\":\"Warm wood-paneled doorway with a dark frame and a framed portrait or picture on the wall inside, glowing amber behind the man.\",\"color_palette\":[\"#161818\",\"#2C2821\",\"#7A5E34\",\"#917443\",\"#52432B\"]},{\"type\":\"obj\",\"bbox\":[270,30,900,330],\"desc\":\"Dim left doorway with a bright rectangular ceiling light visible inside, receding into shadow.\",\"color_palette\":[\"#0E0F11\",\"#1D2422\",\"#2C3632\",\"#3F4E49\",\"#6A7B69\"]}]}}",
+  "harvestAudit": {
+    "fixtureId": "fx-harbor-02",
+    "batchSize": 1,
+    "outputKind": "t2i-caption",
+    "schemaValid": true,
+    "bboxPrecision": 0.3333,
+    "bboxRecall": 1,
+    "bboxF1": 0.5,
+    "meanMatchedIoU": 0.9899,
+    "hallucinatedElementCount": 0,
+    "spanningSurfaceBoxCount": 0,
+    "globalPaletteDeltaE": 0,
+    "ocrCharAccuracy": null,
+    "sidecarTagF1": 0.25,
+    "cooccurrenceF1": null,
+    "d1AgreementRate": null,
+    "stage0Recall": null,
+    "bisectCount": 0,
+    "activeWeightSum": 100,
+    "bboxExhaustive": false,
+    "boxMatches": [
+      {
+        "predIndex": 0,
+        "gtIndex": 0,
+        "iou": 0.9899
+      }
+    ],
+    "stage0PaletteDeltaE": 0,
+    "seedSent": 3122,
+    "promptVersion": "p2-v2",
+    "vlmPalette": [],
+    "vlmPaletteDeltaE": null,
+    "elementPalettes": [
+      {
+        "gtIndex": 0,
+        "predIndex": 0,
+        "deltaE": 0.0024,
+        "score": 0.9877942812588906
+      }
+    ],
+    "fidelityUnits": [
+      {
+        "unitId": "box:0:0",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "older man",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:1",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "thick grey beard",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.8355912713667296,
+        "satisfied": true
+      },
+      {
+        "unitId": "box:0:2",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "damp skin",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.03455336143184161,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:3",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "wet dark hooded rain jacket",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.41313472046026695,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:4",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "water droplets on jacket",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.04508969352588486,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:5",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "furrowed brows",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.11586029140445481,
+        "satisfied": false
+      },
+      {
+        "unitId": "box:0:6",
+        "scope": "box",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "attribute": "intense downward-right gaze",
+        "text": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.; older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket; standing, upper body centered; solemn, intense; direct toward camera; standing still; in front of the warm doorway",
+        "textScope": "element",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.07370991677582472,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:0",
+        "scope": "scene",
+        "attribute": "tight eye-level close-up portrait",
+        "text": "An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.; cinematic 35mm film look with soft grain and muted desaturated grade; Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.; centered medium close-up",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.15210856416501423,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:1",
+        "scope": "scene",
+        "attribute": "shallow depth of field",
+        "text": "An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.; cinematic 35mm film look with soft grain and muted desaturated grade; Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.; centered medium close-up",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": true,
+        "status": "lexical",
+        "confidence": null,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:2",
+        "scope": "scene",
+        "attribute": "dramatic low-key lighting leaving one side of the face in deep shadow",
+        "text": "An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.; cinematic 35mm film look with soft grain and muted desaturated grade; Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.; centered medium close-up",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9204087294413305,
+        "satisfied": true
+      },
+      {
+        "unitId": "scene:3",
+        "scope": "scene",
+        "attribute": "cool slate-teal hallway shadows",
+        "text": "An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.; cinematic 35mm film look with soft grain and muted desaturated grade; Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.; centered medium close-up",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.09823616871498607,
+        "satisfied": false
+      },
+      {
+        "unitId": "scene:4",
+        "scope": "scene",
+        "attribute": "warmly lit doorway in the right background",
+        "text": "An older bearded man with tousled grey-brown hair stands in a dim interior, shot in a medium close-up at slightly low angle with shallow depth of field. The scene is moody and cinematic, lit by a cool, directional light from camera-left that leaves the right side of his face in shadow, while a warm wood-paneled doorway glows behind him.; cinematic 35mm film look with soft grain and muted desaturated grade; Foreground: the man's dark rain jacket and shoulders. Midground: the man's face and upper torso. Background: a dark grey hallway with a bright warm wood-paneled doorway on the right and a dim doorway with a light fixture on the left.; centered medium close-up",
+        "textScope": "caption",
+        "credit": 1,
+        "lexical": false,
+        "status": "system1",
+        "confidence": 0.9314748323146097,
+        "satisfied": true
+      }
+    ],
+    "fidelityScore": 0.4167,
+    "identityUnits": [
+      {
+        "unitId": "identity:0",
+        "gtIndex": 0,
+        "predIndex": 0,
+        "predicted": "older man with tousled grey-brown hair and heavy grey beard in a dark hooded rain jacket",
+        "groundTruth": "bearded older man with a grey beard",
+        "lexicalOverlap": 1,
+        "status": "system1",
+        "confidence": 0.8430644852887734,
+        "agreed": 1
+      }
+    ],
+    "identityScore": 1,
+    "mustMentionStatus": "reviewed",
+    "predictedElementIndices": [
+      0,
+      1,
+      2
+    ],
+    "loadDurationMs": 11,
+    "inferenceDurationMs": 28473,
+    "predictedBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          0,
+          5,
+          998,
+          735
+        ],
+        "desc": "Older man with tousled grey-brown hair, heavy grey beard and mustache, wearing a dark hooded rain jacket over a dark shirt, standing still with a solemn, intense expression and direct gaze toward the camera.",
+        "colorPalette": [
+          "#0F1012",
+          "#202321",
+          "#333931",
+          "#584F3B",
+          "#866D42"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          210,
+          535,
+          998,
+          775
+        ],
+        "desc": "Warm wood-paneled doorway with a dark frame and a framed portrait or picture on the wall inside, glowing amber behind the man.",
+        "colorPalette": [
+          "#161818",
+          "#2C2821",
+          "#7A5E34",
+          "#917443",
+          "#52432B"
+        ]
+      },
+      {
+        "type": "obj",
+        "bbox": [
+          270,
+          30,
+          900,
+          330
+        ],
+        "desc": "Dim left doorway with a bright rectangular ceiling light visible inside, receding into shadow.",
+        "colorPalette": [
+          "#0E0F11",
+          "#1D2422",
+          "#2C3632",
+          "#3F4E49",
+          "#6A7B69"
+        ]
+      }
+    ],
+    "groundTruthBoxes": [
+      {
+        "type": "obj",
+        "bbox": [
+          4,
+          2,
+          1000,
+          735
+        ],
+        "entityId": "char-wyck-crawford",
+        "required": true,
+        "desc": "Bearded older man with damp tousled hair, wet forehead, and a thick grey beard wearing a dark hooded waterproof rain jacket beaded with water droplets, framed in a chest-up three-quarter close-up on the left with deeply furrowed brows, tightly set mouth, and an intense gaze directed downward and right.",
+        "mustMention": [
+          "older man",
+          "thick grey beard",
+          "damp skin",
+          "wet dark hooded rain jacket",
+          "water droplets on jacket",
+          "furrowed brows",
+          "intense downward-right gaze"
+        ],
+        "colorPalette": [
+          "#0F1012",
+          "#1F2320",
+          "#323830",
+          "#574F3B",
+          "#846D44"
+        ],
+        "visualDescriptor": "bearded older man with a grey beard",
+        "identityName": "Wyck Crawford (Stephen Root)"
+      }
+    ],
+    "stage0Palette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "groundTruthPalette": [
+      "#101112",
+      "#303933",
+      "#212522",
+      "#8A6B3B",
+      "#63492A",
+      "#7B5C31",
+      "#4C3923",
+      "#987D4B",
+      "#424C43",
+      "#5A5B49",
+      "#656F5E",
+      "#768473"
+    ],
+    "predictedSidecar": {
+      "characters": [
+        "older bearded man"
+      ],
+      "costumes": [
+        "dark hooded rain jacket"
+      ],
+      "locations": [
+        "dim hallway with wood-paneled doorway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "centered medium close-up"
+    },
+    "groundTruthSidecar": {
+      "characters": [
+        "bearded older man with a grey beard"
+      ],
+      "costumes": [
+        "dark hooded rain jacket"
+      ],
+      "locations": [
+        "dim interior hallway"
+      ],
+      "timeOfDay": null,
+      "season": null,
+      "composition": "close-up left-center portrait"
+    },
+    "semanticSidecarTagF1": 0.75,
+    "sidecarSemanticMatches": [
+      {
+        "pairId": "characters::older bearded man::bearded older man with a grey beard",
+        "field": "characters",
+        "predicted": "older bearded man",
+        "groundTruth": "bearded older man with a grey beard",
+        "equivalent": true,
+        "confidence": 0.9745226491660609
+      },
+      {
+        "pairId": "locations::dim hallway with wood-paneled doorway::dim interior hallway",
+        "field": "locations",
+        "predicted": "dim hallway with wood-paneled doorway",
+        "groundTruth": "dim interior hallway",
+        "equivalent": true,
+        "confidence": 0.9305850988392887
+      },
+      {
+        "pairId": "composition::centered medium close-up::close-up left-center portrait",
+        "field": "composition",
+        "predicted": "centered medium close-up",
+        "groundTruth": "close-up left-center portrait",
+        "equivalent": false,
+        "confidence": 0.5823789059128922
+      }
+    ],
+    "sidecarSemanticModelId": "d1-omni:2b",
+    "sidecarSemanticThreshold": 0.7
+  },
+  "completedAt": "2026-12-24T01:43:27.948Z"
+}
