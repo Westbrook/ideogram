@@ -1,7 +1,9 @@
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import {
   detectRasterImageMimeType,
+  HARVEST_PHASE2_DEFAULTS,
   HARVEST_PROMPT_VERSION,
+  isVisionBatchSplitReason,
   MAX_SIDECAR_PAIRS_PER_REQUEST,
   type SidecarSemanticField,
   type SidecarSemanticPairRequest,
@@ -44,6 +46,7 @@ import {
 } from './diffusionbear-client.js';
 import { auditRenderedPng } from './eval-image-auditor.js';
 import { EvalResultsStorage } from './eval-results-storage.js';
+import { acquireInteractiveLease, extendInteractiveGraceWindow } from './gpu-lease.js';
 import { HarvestFixtureError, HarvestFixturesStorage } from './harvest-fixtures-storage.js';
 import {
   type IdeogramApiAttachmentFiles,
@@ -324,7 +327,9 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       ...docOpts,
     });
 
-  return async function handleIdeogramRequest(request: Request): Promise<Response> {
+  const dispatchRequest = async function handleIdeogramRequest(
+    request: Request,
+  ): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
     const method = request.method.toUpperCase();
@@ -618,6 +623,41 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return jsonResponse(snapshot, 200);
     }
 
+    if (method === 'POST' && pathname === '/api/vision/queue/control') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          {
+            code: 'forbidden',
+            message: 'Cross-site vision queue control requests are forbidden.',
+          },
+          403,
+        );
+      }
+      if (!visionQueue.asyncQueueSupported) {
+        return jsonResponse(
+          {
+            code: 'queue_unavailable',
+            message: 'Async local vision queue is disabled on serverless runtimes.',
+          },
+          501,
+        );
+      }
+      let body: { readonly action?: unknown };
+      try {
+        body = (await request.json()) as { readonly action?: unknown };
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for /api/vision/queue/control.' }, 400);
+      }
+      if (body?.action !== 'pause' && body?.action !== 'resume') {
+        return jsonResponse(
+          { error: "Expected { action: 'pause' | 'resume' } in JSON body." },
+          400,
+        );
+      }
+      const snapshot = await visionQueue.setPaused(body.action === 'pause');
+      return jsonResponse(snapshot, 200);
+    }
+
     // Match `POST /api/vision/jobs/ack` BEFORE `/api/vision/jobs/:jobId`
     if (method === 'POST' && pathname === '/api/vision/jobs/ack') {
       if (isCrossSiteVisionRequest(request, url)) {
@@ -687,7 +727,13 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         );
         const modelId =
           typeof body.modelId === 'string' && body.modelId.trim() ? body.modelId.trim() : undefined;
-        const result = await visionExtractor.compareSidecarTags({ modelId, pairs });
+        const releaseLease = acquireInteractiveLease(pathname);
+        let result: Awaited<ReturnType<typeof visionExtractor.compareSidecarTags>>;
+        try {
+          result = await visionExtractor.compareSidecarTags({ modelId, pairs });
+        } finally {
+          releaseLease();
+        }
         return jsonResponse(result, 200);
       } catch (err) {
         if (err instanceof VisionExtractionError) {
@@ -797,6 +843,16 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           {
             code: 'schema_invalid',
             message: 'Invalid config discriminator (requires operation, provider, modelId).',
+          },
+          400,
+        );
+      }
+
+      if (config.batchReason !== undefined && !isVisionBatchSplitReason(config.batchReason)) {
+        return jsonResponse(
+          {
+            code: 'schema_invalid',
+            message: `Invalid config.batchReason '${String(config.batchReason)}'.`,
           },
           400,
         );
@@ -1066,7 +1122,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           };
         }
 
-        const summary = visionQueue.enqueue(queuedInput, { runId: config.runId });
+        const summary = visionQueue.enqueue(queuedInput, {
+          runId: config.runId,
+          batchReason: config.batchReason,
+        });
         if (url.searchParams.get('wait') === 'true') {
           const terminal = await visionQueue.waitForJob(summary.jobId);
           return jsonResponse(terminal ?? { summary }, 200);
@@ -1755,6 +1814,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         );
       }
 
+      const releaseGenerateLease = acquireInteractiveLease('/api/generate');
       try {
         let jobId: string;
         let model: string;
@@ -1812,6 +1872,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         }
 
         if (!submission.waitForCompletion && !wantsHtml) {
+          extendInteractiveGraceWindow(
+            '/api/generate',
+            HARVEST_PHASE2_DEFAULTS.interactiveGraceWindowMs,
+          );
           return jsonResponse(
             {
               status: 'accepted',
@@ -1919,6 +1983,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           },
           statusCode,
         );
+      } finally {
+        releaseGenerateLease();
       }
     }
 
@@ -2011,5 +2077,21 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     }
 
     return jsonResponse({ error: `Not found: ${method} ${pathname}` }, 404);
+  };
+
+  return async function handleIdeogramRequestWithGpuLease(request: Request): Promise<Response> {
+    const method = request.method.toUpperCase();
+    if (method === 'POST') {
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith('/api/ollama/') || pathname === '/api/comfy/magic-prompt') {
+        const release = acquireInteractiveLease(pathname);
+        try {
+          return await dispatchRequest(request);
+        } finally {
+          release();
+        }
+      }
+    }
+    return dispatchRequest(request);
   };
 }

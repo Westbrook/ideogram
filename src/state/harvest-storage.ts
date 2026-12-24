@@ -1,0 +1,598 @@
+/**
+ * Dedicated 9-store IndexedDB persistence layer for `/harvest` (`ideogram-harvest-v1`).
+ *
+ * Strictly isolated from `ideogram-studio-workspace` (`DB_VERSION = 2`) so bulk image
+ * Blobs, proxies, thumbnails, and raw-bbox crops never contend with studio prompts or
+ * trigger `DB_VERSION` upgrade deadlocks. Uses key-addressed transactions and an isolated
+ * `BroadcastChannel('ideogram-harvest-sync')`.
+ *
+ * Strictly SSR-safe: zero browser globals accessed at module evaluation time.
+ */
+
+import { computeCropKey } from '../harvest/crop-quality.js';
+import type {
+  HarvestCropRecipe,
+  HarvestEntity,
+  HarvestJobRecord,
+  HarvestObservationRecord,
+  HarvestProjectRecord,
+  HarvestReferenceCard,
+} from '../schema/harvest-types.js';
+
+export const HARVEST_DB_NAME = 'ideogram-harvest-v1';
+export const HARVEST_DB_VERSION = 1;
+export const HARVEST_SYNC_CHANNEL_NAME = 'ideogram-harvest-sync';
+
+export const HARVEST_STORES = Object.freeze({
+  blobs: 'blobs',
+  proxies: 'proxies',
+  thumbs: 'thumbs',
+  crops: 'crops',
+  boards: 'boards',
+  items: 'items',
+  observations: 'observations',
+  entities: 'entities',
+  jobs: 'jobs',
+} as const);
+
+export type HarvestStoreName = (typeof HARVEST_STORES)[keyof typeof HARVEST_STORES];
+
+export interface HarvestBlobRecord {
+  readonly contentHash: string;
+  readonly blob: Blob;
+  readonly mimeType: string;
+  readonly byteLength: number;
+  readonly refCount: number;
+  readonly pinnedByPaletteItemIds: readonly string[];
+  readonly createdAt: string;
+}
+
+export interface HarvestDerivativeRecord {
+  readonly contentHash: string;
+  readonly blob: Blob;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface HarvestCropRecord {
+  readonly cropKey: string;
+  readonly sourceContentHash: string;
+  readonly recipe: HarvestCropRecipe;
+  readonly blob: Blob;
+  readonly mimeType: string;
+  readonly createdAt: string;
+}
+
+export interface HarvestSyncDelta {
+  readonly store: HarvestStoreName;
+  readonly changedIds: readonly string[];
+  readonly rev: number;
+  readonly at: number;
+}
+
+export interface StorageQuotaCheckResult {
+  readonly supported: boolean;
+  readonly persisted: boolean;
+  readonly usageBytes: number;
+  readonly quotaBytes: number;
+  readonly projectedRatio: number;
+  readonly warning: boolean;
+}
+
+let openHarvestDbPromise: Promise<IDBDatabase | null> | undefined;
+let persistRequested = false;
+let syncRev = 0;
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined' && indexedDB !== null;
+}
+
+export function openHarvestDb(): Promise<IDBDatabase | null> {
+  if (!hasIndexedDb()) return Promise.resolve(null);
+  if (!openHarvestDbPromise) {
+    openHarvestDbPromise = new Promise<IDBDatabase | null>((resolve) => {
+      try {
+        const request = indexedDB.open(HARVEST_DB_NAME, HARVEST_DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(HARVEST_STORES.blobs)) {
+            db.createObjectStore(HARVEST_STORES.blobs, { keyPath: 'contentHash' });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.proxies)) {
+            db.createObjectStore(HARVEST_STORES.proxies, { keyPath: 'contentHash' });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.thumbs)) {
+            db.createObjectStore(HARVEST_STORES.thumbs, { keyPath: 'contentHash' });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.crops)) {
+            const store = db.createObjectStore(HARVEST_STORES.crops, { keyPath: 'cropKey' });
+            store.createIndex('by_sourceHash', 'sourceContentHash', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.boards)) {
+            const store = db.createObjectStore(HARVEST_STORES.boards, { keyPath: 'projectId' });
+            store.createIndex('by_updatedAt', 'updatedAt', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.items)) {
+            const store = db.createObjectStore(HARVEST_STORES.items, { keyPath: 'itemId' });
+            store.createIndex('by_project', 'projectId', { unique: false });
+            store.createIndex('by_hash', 'contentHash', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.observations)) {
+            const store = db.createObjectStore(HARVEST_STORES.observations, {
+              keyPath: 'observationId',
+            });
+            store.createIndex('by_hash', 'contentHash', { unique: false });
+            store.createIndex('by_jobId', 'jobId', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.entities)) {
+            const store = db.createObjectStore(HARVEST_STORES.entities, { keyPath: 'entityId' });
+            store.createIndex('by_project', 'projectId', { unique: false });
+            store.createIndex('by_kind', 'kind', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(HARVEST_STORES.jobs)) {
+            const store = db.createObjectStore(HARVEST_STORES.jobs, { keyPath: 'jobId' });
+            store.createIndex('by_project', 'projectId', { unique: false });
+            store.createIndex('by_status', 'phase', { unique: false });
+            store.createIndex('by_createdAt', 'createdAt', { unique: false });
+          }
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => {
+            db.close();
+            openHarvestDbPromise = undefined;
+          };
+          resolve(db);
+        };
+        request.onerror = () => {
+          openHarvestDbPromise = undefined;
+          resolve(null);
+        };
+        request.onblocked = () => {
+          openHarvestDbPromise = undefined;
+          resolve(null);
+        };
+      } catch {
+        openHarvestDbPromise = undefined;
+        resolve(null);
+      }
+    });
+  }
+  return openHarvestDbPromise;
+}
+
+function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed.'));
+  });
+}
+
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed.'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted.'));
+  });
+}
+
+export async function idbBatchTx<T>(
+  stores: readonly HarvestStoreName[],
+  mode: IDBTransactionMode,
+  fn: (tx: IDBTransaction) => Promise<T>,
+): Promise<T | null> {
+  const db = await openHarvestDb();
+  if (!db) return null;
+  const tx = db.transaction([...stores], mode);
+  const done = txDone(tx);
+  const result = await fn(tx);
+  await done;
+  return result;
+}
+
+export async function harvestGet<T>(store: HarvestStoreName, key: IDBValidKey): Promise<T | null> {
+  const db = await openHarvestDb();
+  if (!db) return null;
+  const tx = db.transaction(store, 'readonly');
+  const val = await requestToPromise(tx.objectStore(store).get(key));
+  await txDone(tx);
+  return (val as T | undefined) ?? null;
+}
+
+export async function harvestPut<T>(
+  store: HarvestStoreName,
+  record: T,
+  changedId?: string,
+): Promise<boolean> {
+  const db = await openHarvestDb();
+  if (!db) return false;
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).put(record);
+  await txDone(tx);
+  if (changedId) emitHarvestSyncDelta(store, [changedId]);
+  return true;
+}
+
+export async function harvestDelete(
+  store: HarvestStoreName,
+  key: IDBValidKey,
+  changedId?: string,
+): Promise<boolean> {
+  const db = await openHarvestDb();
+  if (!db) return false;
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).delete(key);
+  await txDone(tx);
+  if (changedId) emitHarvestSyncDelta(store, [changedId]);
+  return true;
+}
+
+export async function harvestIndexGetAll<T>(
+  store: HarvestStoreName,
+  indexName: string,
+  query: IDBValidKey,
+): Promise<readonly T[]> {
+  const db = await openHarvestDb();
+  if (!db) return [];
+  const tx = db.transaction(store, 'readonly');
+  const results = await requestToPromise(tx.objectStore(store).index(indexName).getAll(query));
+  await txDone(tx);
+  return results as T[];
+}
+
+export async function listHarvestProjects(): Promise<readonly HarvestProjectRecord[]> {
+  const db = await openHarvestDb();
+  if (!db) return [];
+  const tx = db.transaction(HARVEST_STORES.boards, 'readonly');
+  const results = await requestToPromise(tx.objectStore(HARVEST_STORES.boards).getAll());
+  await txDone(tx);
+  return (results as HarvestProjectRecord[]).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * Checks quota before bulk imports and requests `navigator.storage.persist()` once per session.
+ */
+export async function checkStorageQuotaBeforeImport(
+  estimatedBytes: number,
+): Promise<StorageQuotaCheckResult> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
+    return {
+      supported: false,
+      persisted: false,
+      usageBytes: 0,
+      quotaBytes: 0,
+      projectedRatio: 0,
+      warning: false,
+    };
+  }
+  let persisted = false;
+  if (!persistRequested && navigator.storage.persist) {
+    persistRequested = true;
+    try {
+      persisted = await navigator.storage.persist();
+    } catch {
+      persisted = false;
+    }
+  } else if (navigator.storage.persisted) {
+    try {
+      persisted = await navigator.storage.persisted();
+    } catch {
+      persisted = false;
+    }
+  }
+  try {
+    const estimate = await navigator.storage.estimate();
+    const usageBytes = estimate.usage ?? 0;
+    const quotaBytes = estimate.quota ?? 0;
+    const projectedRatio =
+      quotaBytes > 0 ? (usageBytes + Math.max(0, estimatedBytes)) / quotaBytes : 0;
+    return {
+      supported: true,
+      persisted,
+      usageBytes,
+      quotaBytes,
+      projectedRatio,
+      warning: projectedRatio >= 0.8,
+    };
+  } catch {
+    return {
+      supported: false,
+      persisted,
+      usageBytes: 0,
+      quotaBytes: 0,
+      projectedRatio: 0,
+      warning: false,
+    };
+  }
+}
+
+/**
+ * Stores an original blob plus its `mid_1024` and `thumb_256` derivatives, incrementing
+ * `blobs.refCount` when the `contentHash` already exists in `ideogram-harvest-v1`.
+ */
+export async function putMediaBlobsWithRef(params: {
+  readonly contentHash: string;
+  readonly originalBlob: Blob;
+  readonly mimeType: string;
+  readonly proxyBlob: Blob;
+  readonly proxyMimeType: string;
+  readonly proxyWidth: number;
+  readonly proxyHeight: number;
+  readonly thumbBlob: Blob;
+  readonly thumbMimeType: string;
+  readonly thumbWidth: number;
+  readonly thumbHeight: number;
+}): Promise<void> {
+  await idbBatchTx(
+    [HARVEST_STORES.blobs, HARVEST_STORES.proxies, HARVEST_STORES.thumbs],
+    'readwrite',
+    async (tx) => {
+      const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+      const existing = (await requestToPromise(blobsStore.get(params.contentHash))) as
+        | HarvestBlobRecord
+        | undefined;
+      if (existing) {
+        blobsStore.put({ ...existing, refCount: existing.refCount + 1 });
+      } else {
+        const record: HarvestBlobRecord = {
+          contentHash: params.contentHash,
+          blob: params.originalBlob,
+          mimeType: params.mimeType,
+          byteLength: params.originalBlob.size,
+          refCount: 1,
+          pinnedByPaletteItemIds: [],
+          createdAt: new Date().toISOString(),
+        };
+        blobsStore.put(record);
+      }
+
+      const proxyStore = tx.objectStore(HARVEST_STORES.proxies);
+      const existingProxy = await requestToPromise(proxyStore.get(params.contentHash));
+      if (!existingProxy) {
+        const proxyRecord: HarvestDerivativeRecord = {
+          contentHash: params.contentHash,
+          blob: params.proxyBlob,
+          mimeType: params.proxyMimeType,
+          width: params.proxyWidth,
+          height: params.proxyHeight,
+        };
+        proxyStore.put(proxyRecord);
+      }
+
+      const thumbStore = tx.objectStore(HARVEST_STORES.thumbs);
+      const existingThumb = await requestToPromise(thumbStore.get(params.contentHash));
+      if (!existingThumb) {
+        const thumbRecord: HarvestDerivativeRecord = {
+          contentHash: params.contentHash,
+          blob: params.thumbBlob,
+          mimeType: params.thumbMimeType,
+          width: params.thumbWidth,
+          height: params.thumbHeight,
+        };
+        thumbStore.put(thumbRecord);
+      }
+    },
+  );
+  emitHarvestSyncDelta(HARVEST_STORES.blobs, [params.contentHash]);
+}
+
+async function pruneIfUnreferenced(tx: IDBTransaction, contentHash: string): Promise<boolean> {
+  const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+  const blobRec = (await requestToPromise(blobsStore.get(contentHash))) as
+    | HarvestBlobRecord
+    | undefined;
+  if (!blobRec) return false;
+  if (blobRec.refCount > 0 || blobRec.pinnedByPaletteItemIds.length > 0) return false;
+
+  blobsStore.delete(contentHash);
+  tx.objectStore(HARVEST_STORES.proxies).delete(contentHash);
+  tx.objectStore(HARVEST_STORES.thumbs).delete(contentHash);
+
+  const cropsStore = tx.objectStore(HARVEST_STORES.crops);
+  const cropKeys = await requestToPromise(
+    cropsStore.index('by_sourceHash').getAllKeys(contentHash),
+  );
+  for (const key of cropKeys) {
+    cropsStore.delete(key);
+  }
+  return true;
+}
+
+/**
+ * Deletes Reference Cards and decrements `blobs.refCount` inside one atomic transaction.
+ * Prunes orphaned `blobs`, `proxies`, `thumbs`, and `crops` only when unreferenced AND unpinned.
+ */
+export async function deleteCardsAndGcBlobs(itemIds: readonly string[]): Promise<void> {
+  if (itemIds.length === 0) return;
+  const prunedHashes: string[] = [];
+
+  await idbBatchTx(
+    [
+      HARVEST_STORES.items,
+      HARVEST_STORES.blobs,
+      HARVEST_STORES.proxies,
+      HARVEST_STORES.thumbs,
+      HARVEST_STORES.crops,
+    ],
+    'readwrite',
+    async (tx) => {
+      const itemsStore = tx.objectStore(HARVEST_STORES.items);
+      const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+      const decrements = new Map<string, number>();
+
+      for (const itemId of itemIds) {
+        const card = (await requestToPromise(itemsStore.get(itemId))) as
+          | HarvestReferenceCard
+          | undefined;
+        if (!card) continue;
+        itemsStore.delete(itemId);
+        decrements.set(card.contentHash, (decrements.get(card.contentHash) ?? 0) + 1);
+      }
+
+      for (const [contentHash, count] of decrements) {
+        const blobRec = (await requestToPromise(blobsStore.get(contentHash))) as
+          | HarvestBlobRecord
+          | undefined;
+        if (!blobRec) continue;
+        blobsStore.put({ ...blobRec, refCount: Math.max(0, blobRec.refCount - count) });
+        const pruned = await pruneIfUnreferenced(tx, contentHash);
+        if (pruned) prunedHashes.push(contentHash);
+      }
+    },
+  );
+
+  emitHarvestSyncDelta(HARVEST_STORES.items, itemIds);
+  if (prunedHashes.length > 0) {
+    emitHarvestSyncDelta(HARVEST_STORES.blobs, prunedHashes);
+  }
+}
+
+export async function pinBlobForPaletteItem(
+  contentHash: string,
+  paletteItemId: string,
+): Promise<void> {
+  await idbBatchTx([HARVEST_STORES.blobs], 'readwrite', async (tx) => {
+    const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+    const existing = (await requestToPromise(blobsStore.get(contentHash))) as
+      | HarvestBlobRecord
+      | undefined;
+    if (!existing) return;
+    if (existing.pinnedByPaletteItemIds.includes(paletteItemId)) return;
+    blobsStore.put({
+      ...existing,
+      pinnedByPaletteItemIds: [...existing.pinnedByPaletteItemIds, paletteItemId],
+    });
+  });
+}
+
+export async function unpinBlobForPaletteItem(
+  contentHash: string,
+  paletteItemId: string,
+): Promise<void> {
+  await idbBatchTx(
+    [HARVEST_STORES.blobs, HARVEST_STORES.proxies, HARVEST_STORES.thumbs, HARVEST_STORES.crops],
+    'readwrite',
+    async (tx) => {
+      const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+      const existing = (await requestToPromise(blobsStore.get(contentHash))) as
+        | HarvestBlobRecord
+        | undefined;
+      if (!existing) return;
+      const nextPins = existing.pinnedByPaletteItemIds.filter((id) => id !== paletteItemId);
+      if (nextPins.length === existing.pinnedByPaletteItemIds.length) return;
+      blobsStore.put({ ...existing, pinnedByPaletteItemIds: nextPins });
+      await pruneIfUnreferenced(tx, contentHash);
+    },
+  );
+}
+
+/**
+ * Lazily resolves a promoted `HarvestCropRecipe` preview blob from `ideogram-harvest-v1`
+ * into a browser object URL. Callers must revoke the returned URL on disconnect.
+ */
+export async function resolveHarvestCropObjectUrl(
+  cropRecipe: HarvestCropRecipe,
+): Promise<string | null> {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+  const cropKey = computeCropKey(cropRecipe);
+  const record = await harvestGet<HarvestCropRecord>(HARVEST_STORES.crops, cropKey);
+  if (!record?.blob) return null;
+  try {
+    return URL.createObjectURL(record.blob);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveObservationIfAbsentByJobId(
+  record: HarvestObservationRecord,
+): Promise<boolean> {
+  const existing = await harvestIndexGetAll<HarvestObservationRecord>(
+    HARVEST_STORES.observations,
+    'by_jobId',
+    record.jobId,
+  );
+  if (existing.length > 0) return false;
+  await harvestPut(HARVEST_STORES.observations, record, record.observationId);
+  return true;
+}
+
+export async function saveHarvestEntity(entity: HarvestEntity): Promise<void> {
+  await harvestPut(HARVEST_STORES.entities, entity, entity.entityId);
+}
+
+export async function saveHarvestJob(job: HarvestJobRecord): Promise<void> {
+  await harvestPut(HARVEST_STORES.jobs, job, job.jobId);
+}
+
+export function emitHarvestSyncDelta(store: HarvestStoreName, changedIds: readonly string[]): void {
+  if (typeof BroadcastChannel === 'undefined' || changedIds.length === 0) return;
+  try {
+    syncRev += 1;
+    const channel = new BroadcastChannel(HARVEST_SYNC_CHANNEL_NAME);
+    const payload: HarvestSyncDelta = {
+      store,
+      changedIds: [...changedIds],
+      rev: syncRev,
+      at: Date.now(),
+    };
+    channel.postMessage(payload);
+    channel.close();
+  } catch {
+    // Ignore restricted context errors
+  }
+}
+
+export function subscribeHarvestSyncDeltas(
+  listener: (delta: HarvestSyncDelta) => void,
+  debounceMs = 150,
+): () => void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return () => {};
+  }
+  let channel: BroadcastChannel | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const pending = new Map<HarvestStoreName, Set<string>>();
+  let latestRev = 0;
+
+  const flush = () => {
+    timer = null;
+    for (const [store, ids] of pending) {
+      listener({ store, changedIds: [...ids], rev: latestRev, at: Date.now() });
+    }
+    pending.clear();
+  };
+
+  try {
+    channel = new BroadcastChannel(HARVEST_SYNC_CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<Partial<HarvestSyncDelta>>) => {
+      const data = event.data;
+      if (!data?.store || !Array.isArray(data.changedIds)) return;
+      latestRev = Math.max(latestRev, typeof data.rev === 'number' ? data.rev : 0);
+      let bucket = pending.get(data.store);
+      if (!bucket) {
+        bucket = new Set<string>();
+        pending.set(data.store, bucket);
+      }
+      for (const id of data.changedIds) {
+        if (typeof id === 'string') bucket.add(id);
+      }
+      if (timer === null) {
+        timer = setTimeout(flush, debounceMs);
+      }
+    };
+  } catch {
+    return () => {};
+  }
+
+  return () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    pending.clear();
+    channel?.close();
+    channel = null;
+  };
+}

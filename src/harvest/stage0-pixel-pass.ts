@@ -170,18 +170,27 @@ function createCanvasSurface(width: number, height: number): DrawableCanvasBundl
 }
 
 async function encodeDerivative(surface: DrawableCanvasBundle, maxBytes?: number): Promise<Blob> {
+  const encodeFallback = async (): Promise<Blob> => {
+    try {
+      const jpegBlob = await surface.toBlob('image/jpeg', 0.86);
+      if (jpegBlob.type === 'image/jpeg') return jpegBlob;
+    } catch {
+      // Fall through to PNG below
+    }
+    return surface.toBlob('image/png', 1);
+  };
+
   let blob: Blob;
   try {
     blob = await surface.toBlob('image/webp', 0.86);
   } catch {
-    return surface.toBlob('image/png', 1);
+    return encodeFallback();
   }
   if (blob.type !== 'image/webp') {
-    return surface.toBlob('image/png', 1);
+    return encodeFallback();
   }
   if (maxBytes && blob.size > maxBytes) {
-    const reencoded = await surface.toBlob('image/webp', 0.72);
-    return reencoded;
+    return surface.toBlob('image/webp', 0.72);
   }
   return blob;
 }

@@ -6,6 +6,8 @@
  *
  * Never reads `window`, `document`, `indexedDB`, or `localStorage` at module evaluation time.
  */
+
+import type { HarvestCropRecipe, HarvestPromotionProvenance } from '../schema/harvest-types.js';
 import type {
   ElementFormDraft,
   IdeogramFormDraft,
@@ -17,6 +19,7 @@ import type { AbstractFrameMeta, TabletopSectionRecord } from './abstract-scene-
 import { updateUiPrefsCookieInBrowser } from './ui-prefs-cookie.js';
 
 export type StudioSurface = 'form' | 'canvas' | 'boards';
+export type SharedPaletteOriginSurface = StudioSurface | 'harvest';
 
 export interface IdeogramGenerationsInitialBootstrap {
   readonly initialSurface?: 'all' | StudioSurface;
@@ -58,7 +61,7 @@ export interface SavePromptInput {
 export type SharedPaletteKind = 'element' | 'color-palette' | 'style' | 'background';
 
 export interface SharedPaletteOrigin {
-  readonly surface: StudioSurface;
+  readonly surface: SharedPaletteOriginSurface;
   readonly canvasId?: string;
   readonly canvasName?: string;
   readonly artboardId?: string;
@@ -73,6 +76,8 @@ export interface SharedPaletteItemBase {
   /** `null` means available globally across all canvases & surfaces; string pins it to a specific canvas's palette. */
   readonly canvasScopeId: string | null;
   readonly origin: SharedPaletteOrigin;
+  /** Immutable promotion provenance when promoted from `/harvest`. */
+  readonly promotedFrom?: HarvestPromotionProvenance;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly useCount: number;
@@ -81,6 +86,8 @@ export interface SharedPaletteItemBase {
 export interface ElementPaletteItem extends SharedPaletteItemBase {
   readonly kind: 'element';
   readonly element: ElementFormDraft;
+  /** Versioned crop recipe pointing to `ideogram-harvest-v1` `crops` (metadata-only, no base64 bloat). */
+  readonly cropRecipe?: HarvestCropRecipe;
 }
 
 export interface ColorPaletteAssetItem extends SharedPaletteItemBase {
@@ -334,10 +341,24 @@ function openWorkspaceDb(): Promise<IDBDatabase | null> {
             db.createObjectStore(STORE_MULTI_CANVASES, { keyPath: 'id' });
           }
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve(null);
-        request.onblocked = () => resolve(null);
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => {
+            db.close();
+            openDbPromise = undefined;
+          };
+          resolve(db);
+        };
+        request.onerror = () => {
+          openDbPromise = undefined;
+          resolve(null);
+        };
+        request.onblocked = () => {
+          openDbPromise = undefined;
+          resolve(null);
+        };
       } catch {
+        openDbPromise = undefined;
         resolve(null);
       }
     });

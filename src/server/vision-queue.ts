@@ -9,20 +9,25 @@ import { randomUUID } from 'node:crypto';
 import {
   type BatchComparisonRequest,
   type CandidateConfirmationRequest,
+  HARVEST_PHASE2_DEFAULTS,
   type SingleImageExtractionRequest,
   VISION_QUEUE_LIMITS,
+  type VisionBatchSplitReason,
   type VisionErrorPayload,
   type VisionExtractionErrorCode,
   type VisionExtractorAdapter,
   type VisionJobResponseEnvelope,
   type VisionJobResultPayload,
   type VisionQueuedJobSummary,
+  type VisionQueuePausedReason,
   type VisionQueueSnapshot,
 } from '../schema/harvest-types.js';
 import type { ComfyUiClient } from './comfyui-client.js';
+import { isInteractiveLeaseActive } from './gpu-lease.js';
 import { VisionExtractionError } from './vision-extractor.js';
+import { VisionQueueOutputJournal } from './vision-queue-journal.js';
 
-const QUEUE_SCHEMA_VERSION = 1;
+const QUEUE_SCHEMA_VERSION = 2;
 
 export type QueuedJobInput =
   | { readonly operation: 'extract'; readonly request: SingleImageExtractionRequest }
@@ -36,12 +41,15 @@ interface InternalJob {
   result?: VisionJobResultPayload;
   error?: VisionErrorPayload;
   abortController?: AbortController;
+  persistedOnly?: boolean;
   readonly waiters: Array<() => void>;
 }
 
 export interface VisionQueueManagerConfig {
   readonly schemaVersion?: number;
   readonly enableAsyncVisionQueue?: boolean;
+  readonly enableDiskOutputs?: boolean;
+  readonly stagingDir?: string;
   readonly extractor: VisionExtractorAdapter & {
     probeDaemonVram?: () => Promise<VisionQueueSnapshot['daemonVram']>;
   };
@@ -50,6 +58,7 @@ export interface VisionQueueManagerConfig {
   readonly maxQueuedBytes?: number;
   readonly maxCompletedBufferJobs?: number;
   readonly completedBufferTtlMs?: number;
+  readonly yieldPollIntervalMs?: number;
 }
 
 declare global {
@@ -98,6 +107,8 @@ export class VisionQueueManager {
   readonly #maxQueuedBytes: number;
   readonly #maxCompletedBufferJobs: number;
   readonly #completedBufferTtlMs: number;
+  readonly #yieldPollIntervalMs: number;
+  readonly #journal: VisionQueueOutputJournal | null;
   #extractor: VisionQueueManagerConfig['extractor'];
   #comfyClient?: VisionQueueManagerConfig['comfyClient'];
 
@@ -107,6 +118,8 @@ export class VisionQueueManager {
   readonly #byId = new Map<string, InternalJob>();
   #lastModelKey: string | null = null;
   #draining = false;
+  #paused = false;
+  #runtimePausedReason: VisionQueuePausedReason | null = null;
 
   constructor(config: VisionQueueManagerConfig) {
     this.asyncQueueSupported = config.enableAsyncVisionQueue !== false;
@@ -117,7 +130,30 @@ export class VisionQueueManager {
     this.#maxCompletedBufferJobs =
       config.maxCompletedBufferJobs ?? VISION_QUEUE_LIMITS.maxCompletedBufferJobs;
     this.#completedBufferTtlMs =
-      config.completedBufferTtlMs ?? VISION_QUEUE_LIMITS.completedBufferTtlMs;
+      config.completedBufferTtlMs ?? HARVEST_PHASE2_DEFAULTS.completedOutputTtlMs;
+    this.#yieldPollIntervalMs = config.yieldPollIntervalMs ?? 1500;
+
+    const useDiskOutputs =
+      this.asyncQueueSupported && (config.enableDiskOutputs === true || Boolean(config.stagingDir));
+    this.#journal = useDiskOutputs
+      ? new VisionQueueOutputJournal({ stagingDir: config.stagingDir })
+      : null;
+
+    if (this.#journal) {
+      const recovered = this.#journal.loadAndSweepOutputs(this.#completedBufferTtlMs);
+      for (const summary of recovered) {
+        const job: InternalJob = {
+          summary,
+          input: null,
+          inputBytes: 0,
+          persistedOnly: true,
+          waiters: [],
+        };
+        this.#completedBuffer.push(job);
+        this.#byId.set(summary.jobId, job);
+      }
+      this.#pruneCompletedBuffer();
+    }
   }
 
   updateDependencies(
@@ -148,6 +184,7 @@ export class VisionQueueManager {
       if (!expired && !overCap) break;
       this.#completedBuffer.shift();
       this.#byId.delete(oldest.summary.jobId);
+      this.#journal?.removeJobOutput(oldest.summary.jobId);
     }
   }
 
@@ -158,7 +195,26 @@ export class VisionQueueManager {
     }
   }
 
-  enqueue(input: QueuedJobInput, options?: { readonly runId?: string }): VisionQueuedJobSummary {
+  #persistTerminalJob(job: InternalJob): void {
+    if (!this.#journal) return;
+    const envelope: VisionJobResponseEnvelope = {
+      summary: job.summary,
+      ...(job.result !== undefined ? { result: job.result } : {}),
+      ...(job.error !== undefined ? { error: job.error } : {}),
+    };
+    const saved = this.#journal.writeJobOutputAtomic(job.summary.jobId, envelope);
+    if (saved) {
+      // Drop duplicate payload from heap; getJob() lazy-reads from disk.
+      job.result = undefined;
+      job.error = undefined;
+      job.persistedOnly = true;
+    }
+  }
+
+  enqueue(
+    input: QueuedJobInput,
+    options?: { readonly runId?: string; readonly batchReason?: VisionBatchSplitReason },
+  ): VisionQueuedJobSummary {
     if (!this.asyncQueueSupported) {
       throw new VisionExtractionError(
         'queue_unavailable',
@@ -193,6 +249,7 @@ export class VisionQueueManager {
     const summary: VisionQueuedJobSummary = {
       jobId,
       ...(options?.runId ? { runId: options.runId } : {}),
+      ...(options?.batchReason ? { batchReason: options.batchReason } : {}),
       operation: input.operation,
       provider: input.request.provider,
       modelId: input.request.modelId,
@@ -214,7 +271,9 @@ export class VisionQueueManager {
     this.#pending.push(job);
     this.#byId.set(jobId, job);
     this.#refreshPendingPositions();
-    this.#scheduleDrain();
+    if (!this.#paused) {
+      this.#scheduleDrain();
+    }
     return summary;
   }
 
@@ -222,6 +281,16 @@ export class VisionQueueManager {
     this.#pruneCompletedBuffer();
     const job = this.#byId.get(jobId);
     if (!job) return null;
+    if (job.persistedOnly && this.#journal) {
+      const fromDisk = this.#journal.readJobOutput(jobId);
+      if (fromDisk) {
+        return {
+          summary: job.summary,
+          ...(fromDisk.result !== undefined ? { result: fromDisk.result } : {}),
+          ...(fromDisk.error !== undefined ? { error: fromDisk.error } : {}),
+        };
+      }
+    }
     return {
       summary: job.summary,
       ...(job.result !== undefined ? { result: job.result } : {}),
@@ -281,6 +350,7 @@ export class VisionQueueManager {
       if (targets.has(job.summary.jobId)) {
         this.#completedBuffer.splice(i, 1);
         this.#byId.delete(job.summary.jobId);
+        this.#journal?.removeJobOutput(job.summary.jobId);
         removed += 1;
       }
     }
@@ -307,6 +377,23 @@ export class VisionQueueManager {
     }
   }
 
+  #computePausedReason(): VisionQueuePausedReason | null {
+    if (this.#paused) return 'user';
+    if (isInteractiveLeaseActive()) return 'yielding_to_generation';
+    return this.#runtimePausedReason;
+  }
+
+  async setPaused(paused: boolean): Promise<VisionQueueSnapshot> {
+    this.#paused = paused;
+    if (!paused) {
+      this.#runtimePausedReason = null;
+      if (this.#pending.length > 0) {
+        this.#scheduleDrain();
+      }
+    }
+    return this.getSnapshot();
+  }
+
   async getSnapshot(): Promise<VisionQueueSnapshot> {
     this.#pruneCompletedBuffer();
     const daemonVram = this.#extractor.probeDaemonVram
@@ -317,8 +404,11 @@ export class VisionQueueManager {
           comfyPendingCount: 0,
           sampledAt: new Date().toISOString(),
         };
+    const pausedReason = this.#computePausedReason();
     return {
       asyncQueueSupported: this.asyncQueueSupported,
+      paused: this.#paused,
+      pausedReason,
       daemonVram,
       running: this.#running?.summary ?? null,
       pending: this.#pending.map((j) => j.summary),
@@ -329,6 +419,15 @@ export class VisionQueueManager {
 
   #pickNextPending(): InternalJob | null {
     if (this.#pending.length === 0) return null;
+
+    // Prioritize interactive `confirm` probes ahead of background extraction/compare waves
+    const confirmIdx = this.#pending.findIndex((j) => j.summary.operation === 'confirm');
+    if (confirmIdx >= 0) {
+      const [job] = this.#pending.splice(confirmIdx, 1);
+      this.#refreshPendingPositions();
+      return job ?? null;
+    }
+
     if (this.#lastModelKey) {
       const matchIdx = this.#pending.findIndex(
         (j) => `${j.summary.provider}::${j.summary.modelId}` === this.#lastModelKey,
@@ -352,34 +451,63 @@ export class VisionQueueManager {
     });
   }
 
-  async #waitForExternalComfyIdle(signal: AbortSignal): Promise<void> {
-    if (!this.#comfyClient) return;
-    let delayMs = 1000;
-    const deadline = Date.now() + VISION_QUEUE_LIMITS.ollamaChatTimeoutMs;
-    while (Date.now() < deadline && !signal.aborted) {
+  async #isExternalComfyBusy(): Promise<boolean> {
+    if (!this.#comfyClient) return false;
+    try {
       const status = await this.#comfyClient.getQueueStatus(
         VISION_QUEUE_LIMITS.upstreamProbeTimeoutMs,
       );
-      if (status.runningCount === 0) return;
-      await sleep(delayMs, signal);
-      delayMs = Math.min(4000, delayMs * 2);
+      return status.runningCount > 0 || status.pendingCount > 0;
+    } catch {
+      return false;
     }
   }
 
   async #drainLoop(): Promise<void> {
     try {
-      while (true) {
+      while (this.#pending.length > 0) {
+        // Pre-dequeue checks: pause -> interactive GPU lease -> external ComfyUI queue
+        if (this.#paused) {
+          this.#runtimePausedReason = null;
+          return;
+        }
+        if (isInteractiveLeaseActive()) {
+          this.#runtimePausedReason = 'yielding_to_generation';
+          await sleep(this.#yieldPollIntervalMs);
+          continue;
+        }
+        if (await this.#isExternalComfyBusy()) {
+          this.#runtimePausedReason = 'comfy_busy';
+          await sleep(this.#yieldPollIntervalMs);
+          continue;
+        }
+        this.#runtimePausedReason = null;
+
         const job = this.#pickNextPending();
         if (!job) break;
         const input = job.input;
         if (!input) continue;
 
-        const startedAt = Date.now();
+        const startedAtMs = Date.now();
+        const enqueuedAtMs = Date.parse(job.summary.enqueuedAt);
+        const queueWaitMs =
+          Number.isFinite(enqueuedAtMs) && startedAtMs >= enqueuedAtMs
+            ? startedAtMs - enqueuedAtMs
+            : 0;
+        const modelKey = `${job.summary.provider}::${job.summary.modelId}`;
+        const switchedModel = this.#lastModelKey !== null && this.#lastModelKey !== modelKey;
         const abortController = new AbortController();
         job.abortController = abortController;
-        job.summary = { ...job.summary, phase: 'loading_weights', position: null };
+        job.summary = {
+          ...job.summary,
+          phase: 'loading_weights',
+          position: null,
+          queueWaitMs,
+          startedAt: new Date(startedAtMs).toISOString(),
+          ...(switchedModel ? { batchReason: 'model_switch' as const } : {}),
+        };
         this.#running = job;
-        this.#lastModelKey = `${job.summary.provider}::${job.summary.modelId}`;
+        this.#lastModelKey = modelKey;
 
         const onProgress = (event: {
           readonly phase: VisionQueuedJobSummary['phase'];
@@ -393,12 +521,11 @@ export class VisionQueueManager {
             tokensGenerated: event.tokensGenerated,
             bisectCount: event.bisectCount,
             elapsedMs: event.elapsedMs,
+            ...(event.bisectCount > 0 ? { batchReason: 'retry_bisect' as const } : {}),
           };
         };
 
         try {
-          // Passively yield when an external ComfyUI prompt is currently executing on GPU
-          await this.#waitForExternalComfyIdle(abortController.signal);
           if (abortController.signal.aborted) {
             throw new DOMException('Job cancelled before dispatch.', 'AbortError');
           }
@@ -428,7 +555,7 @@ export class VisionQueueManager {
           job.summary = {
             ...job.summary,
             phase: 'completed',
-            elapsedMs: Date.now() - startedAt,
+            elapsedMs: Date.now() - startedAtMs,
             completedAt: new Date().toISOString(),
           };
         } catch (err) {
@@ -441,14 +568,14 @@ export class VisionQueueManager {
             job.summary = {
               ...job.summary,
               phase: 'cancelled',
-              elapsedMs: Date.now() - startedAt,
+              elapsedMs: Date.now() - startedAtMs,
               completedAt: new Date().toISOString(),
             };
           } else {
             const code: VisionExtractionErrorCode =
               err instanceof VisionExtractionError ? err.code : 'model_unreachable';
             const message = err instanceof Error ? err.message : String(err);
-            const elapsedMs = Date.now() - startedAt;
+            const elapsedMs = Date.now() - startedAtMs;
             job.error = {
               code,
               message,
@@ -472,14 +599,20 @@ export class VisionQueueManager {
           job.inputBytes = 0;
           job.abortController = undefined;
           this.#running = null;
+          this.#persistTerminalJob(job);
           this.#completedBuffer.push(job);
           this.#pruneCompletedBuffer();
           for (const resolve of job.waiters.splice(0)) resolve();
         }
       }
+      if (!this.#paused && this.#pending.length === 0) {
+        this.#runtimePausedReason = null;
+      }
     } finally {
       this.#draining = false;
-      if (this.#pending.length > 0) this.#scheduleDrain();
+      if (this.#pending.length > 0 && !this.#paused) {
+        this.#scheduleDrain();
+      }
     }
   }
 }
@@ -496,7 +629,10 @@ export function getOrCreateProcessVisionQueue(
   if (existing && existing.version !== version) {
     existing.manager.abortAllForReload();
   }
-  const manager = new VisionQueueManager(config);
+  const manager = new VisionQueueManager({
+    ...config,
+    enableDiskOutputs: config.enableDiskOutputs ?? config.enableAsyncVisionQueue !== false,
+  });
   globalThis.__ideogramVisionQueue = { version, manager };
   return manager;
 }

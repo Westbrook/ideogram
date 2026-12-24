@@ -298,6 +298,15 @@ export interface SidecarTagComparisonResult {
   readonly outcomes: readonly SidecarSemanticPairOutcome[];
 }
 
+export type VisionBatchSplitReason =
+  | 'initial'
+  | 'batch_limit'
+  | 'added_during_run'
+  | 'model_switch'
+  | 'retry_bisect';
+
+export type VisionQueuePausedReason = 'user' | 'yielding_to_generation' | 'comfy_busy';
+
 export interface VisionQueuedJobSummary {
   readonly jobId: string;
   readonly runId?: string;
@@ -309,6 +318,9 @@ export interface VisionQueuedJobSummary {
   readonly tokensGenerated: number;
   readonly bisectCount: number;
   readonly elapsedMs: number;
+  readonly queueWaitMs?: number;
+  readonly startedAt?: string;
+  readonly batchReason?: VisionBatchSplitReason;
   readonly position: number | null;
   readonly enqueuedAt: string;
   readonly completedAt?: string;
@@ -323,6 +335,8 @@ export interface VisionDaemonOllamaModel {
 
 export interface VisionQueueSnapshot {
   readonly asyncQueueSupported: boolean;
+  readonly paused?: boolean;
+  readonly pausedReason?: VisionQueuePausedReason | null;
   readonly daemonVram: {
     readonly ollamaModels: readonly VisionDaemonOllamaModel[];
     readonly comfyRunningCount: number;
@@ -492,6 +506,7 @@ export interface VisionJobConfigPayload {
   readonly confirmItems?: readonly (Omit<CandidateConfirmationItem, 'imageBytes' | 'mimeType'> & {
     readonly imageIndex?: number;
   })[];
+  readonly batchReason?: VisionBatchSplitReason;
   readonly allowFallback?: false;
 }
 
@@ -769,3 +784,195 @@ export const DEFAULT_COMPARE_PROMPT = [
   '- `label` is a short visual description without names. `evidence` is one short sentence naming the matching features.',
   '- If nothing clearly recurs, return {"entityLinks":[]}.',
 ].join('\n');
+
+export const VISION_BATCH_SPLIT_REASONS: readonly VisionBatchSplitReason[] = Object.freeze([
+  'initial',
+  'batch_limit',
+  'added_during_run',
+  'model_switch',
+  'retry_bisect',
+]);
+
+export function isVisionBatchSplitReason(value: unknown): value is VisionBatchSplitReason {
+  return (
+    typeof value === 'string' &&
+    VISION_BATCH_SPLIT_REASONS.includes(value as VisionBatchSplitReason)
+  );
+}
+
+/**
+ * Locked Phase 2 defaults anchored to the pinned Phase 1 Suite 9 (`p2-v2`) and Suite 10 (`p2-v1`)
+ * baselines (`evals-results/baselines/`).
+ */
+export const HARVEST_PHASE2_DEFAULTS = Object.freeze({
+  extractPromptVersion: HARVEST_PROMPT_VERSION,
+  comparePromptVersion: 'p2-v1',
+  extractModelId: 'qwen4:latest',
+  compareModelId: 'qwen4:latest',
+  confirmModelId: 'd1-omni:2b',
+  compareBatchSize: 4,
+  compareBatchCap: 6,
+  allowFallback: false as const,
+  maxClientInFlightJobs: 16,
+  completedOutputTtlMs: 24 * 60 * 60 * 1000,
+  interactiveGraceWindowMs: 5 * 1000,
+  minAffinityScore: 0.35,
+  maxAutoCompareBatchesPerWave: 12,
+  autoCompareWatermark: 12,
+});
+
+export type HarvestEntityKind =
+  | 'character'
+  | 'costume'
+  | 'location'
+  | 'prop'
+  | 'text'
+  | 'style'
+  | 'season'
+  | 'time_of_day';
+
+export interface HarvestPromotionProvenance {
+  readonly projectId: string;
+  readonly itemId: string;
+  readonly contentHash: string;
+  readonly observationId?: string;
+  readonly entityId?: string;
+  readonly cropRecipe?: HarvestCropRecipe;
+  readonly promotedAt: string;
+}
+
+export interface CropQualityReport {
+  readonly cropWidthPx: number;
+  readonly cropHeightPx: number;
+  readonly aspectRatio: number;
+  readonly touchesBorder: boolean;
+  readonly sharpness: number;
+  readonly grade: 'good' | 'fair' | 'poor';
+  readonly warnings: readonly string[];
+}
+
+export interface HarvestEmbeddedMeta {
+  readonly source: 'ideogram-json' | 'comfyui-workflow' | 'png-text';
+  readonly promptJson?: string;
+  readonly seed?: number;
+  readonly model?: string;
+  readonly rawKeywords: Readonly<Record<string, string>>;
+}
+
+export interface HarvestCollectionRecord {
+  readonly collectionId: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly accentToken?: string;
+  readonly createdAt: string;
+}
+
+export interface HarvestProjectRecord {
+  readonly projectId: string;
+  readonly name: string;
+  readonly collections: readonly HarvestCollectionRecord[];
+  readonly comparedPairKeys: readonly string[];
+  readonly settings: {
+    readonly extractModelId: string;
+    readonly compareModelId: string;
+    readonly confirmModelId: string;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface HarvestReferenceCard {
+  readonly itemId: string;
+  readonly projectId: string;
+  readonly collectionId: string | null;
+  readonly contentHash: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly title: string;
+  readonly stage0Report: Stage0PixelReport;
+  readonly embeddedMeta: HarvestEmbeddedMeta | null;
+  readonly createdAt: string;
+}
+
+export interface HarvestObservationRecord {
+  readonly observationId: string;
+  readonly contentHash: string;
+  readonly jobId: string;
+  readonly promptHash: string;
+  readonly observation: HarvestObservation;
+  readonly measuredElementPalettes: readonly (readonly string[])[];
+  readonly cropQualityByIndex: Readonly<Record<number, CropQualityReport>>;
+  readonly createdAt: string;
+}
+
+export interface HarvestEntityMemberRef {
+  readonly itemId: string;
+  readonly contentHash: string;
+  readonly elementIndex?: number;
+}
+
+export interface HarvestEntityConflictFlag {
+  readonly itemId: string;
+  readonly source: 'd1-omni';
+  readonly confirmed: boolean | null;
+  readonly confidence: number | null;
+  readonly checkedAt: string;
+}
+
+export interface HarvestEntity {
+  readonly entityId: string;
+  readonly projectId: string;
+  readonly kind: HarvestEntityKind;
+  readonly canonicalName: string;
+  readonly visualDescriptor: string;
+  readonly aliases: readonly string[];
+  readonly status: 'tentative' | 'confirmed' | 'rejected';
+  readonly memberRefs: readonly HarvestEntityMemberRef[];
+  readonly mergedIntoId: string | null;
+  readonly conflictFlags: readonly HarvestEntityConflictFlag[];
+  readonly updatedAt: string;
+}
+
+export interface HarvestJobRecord {
+  readonly jobId: string;
+  readonly projectId: string;
+  readonly collectionId: string | null;
+  readonly operation: 'extract' | 'compare' | 'confirm';
+  readonly provider: VisionProviderId;
+  readonly modelId: string;
+  readonly itemIds: readonly string[];
+  readonly contentHashes: readonly string[];
+  readonly entityId?: string;
+  readonly batchReason: VisionBatchSplitReason;
+  readonly phase: VisionJobPhase;
+  readonly queueWaitMs?: number;
+  readonly elapsedMs: number;
+  readonly bisectCount: number;
+  readonly errorCode?: VisionExtractionErrorCode;
+  readonly errorMessage?: string;
+  readonly acknowledged: boolean;
+  readonly createdAt: string;
+  readonly completedAt?: string;
+}
+
+export interface HarvestArchiveBlobEntry {
+  readonly contentHash: string;
+  readonly mimeType: string;
+  readonly byteLength: number;
+  readonly ext: 'png' | 'jpg' | 'webp' | 'gif' | 'avif';
+}
+
+export interface HarvestArchiveManifest {
+  readonly archiveVersion: 1;
+  readonly exportedAt: string;
+  readonly project: HarvestProjectRecord;
+  readonly items: readonly HarvestReferenceCard[];
+  readonly observations: readonly HarvestObservationRecord[];
+  readonly entities: readonly HarvestEntity[];
+  readonly blobs: readonly HarvestArchiveBlobEntry[];
+}
