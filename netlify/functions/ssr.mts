@@ -24,6 +24,9 @@ async function getHandler() {
         boardsProExtraHeadTags: assets.boardsProExtraHeadTags,
         evalsClientScriptSrc: assets.evalsClientScriptSrc,
         evalsExtraHeadTags: assets.evalsExtraHeadTags,
+        harvestClientScriptSrc: assets.harvestClientScriptSrc,
+        harvestExtraHeadTags: assets.harvestExtraHeadTags,
+        enableAsyncVisionQueue: false,
       });
     })();
   }
@@ -52,5 +55,7 @@ export const config: Config = {
     '/generations.html',
     '/evals',
     '/evals.html',
+    '/harvest',
+    '/harvest.html',
   ],
 };

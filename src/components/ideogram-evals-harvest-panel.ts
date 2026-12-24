@@ -27,6 +27,42 @@ import {
 } from '../state/harvest-eval-inspector-model.js';
 import { buildHarvestRollup, type HarvestRollupRow } from '../state/harvest-eval-rollup.js';
 
+export function formatVisionQueuePausedLabel(
+  pausedReason: VisionQueueSnapshot['pausedReason'],
+): string | null {
+  if (pausedReason === 'user') return 'Queue paused';
+  if (pausedReason === 'yielding_to_generation') {
+    return 'Yielding to active studio generation/LLM request';
+  }
+  if (pausedReason === 'comfy_busy') return 'Yielding to ComfyUI';
+  return null;
+}
+
+export function formatVisionQueueHeadline(params: {
+  readonly queueSnapshot: VisionQueueSnapshot | null;
+  readonly visionStatus: VisionStatusResponse | null;
+}): string {
+  const { queueSnapshot, visionStatus } = params;
+  if (visionStatus && !visionStatus.asyncQueueSupported) {
+    return 'Local vision queue unavailable (hosted serverless mode)';
+  }
+  const pausedLabel = formatVisionQueuePausedLabel(queueSnapshot?.pausedReason ?? null);
+  if (pausedLabel) return pausedLabel;
+  const running = queueSnapshot?.running ?? null;
+  const pendingCount = queueSnapshot?.pending.length ?? 0;
+  if (running) {
+    const taskLabel =
+      running.operation === 'extract'
+        ? 'Extracting scenes'
+        : running.operation === 'compare'
+          ? 'Comparing Collection'
+          : 'Verifying candidates';
+    return pendingCount > 0 ? `${taskLabel} · ${pendingCount} queued` : `${taskLabel}…`;
+  }
+  if (pendingCount > 0) return `Queued · ${pendingCount} pending`;
+  return 'Idle';
+}
+
 export function renderVisionQueueStrip(params: {
   readonly queueSnapshot: VisionQueueSnapshot | null;
   readonly visionStatus: VisionStatusResponse | null;

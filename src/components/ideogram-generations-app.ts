@@ -49,10 +49,15 @@ import {
   loadCanvasUiPreferences,
   type MultiBoardCanvasDocument,
   type SharedPaletteItem,
+  type SharedPaletteOriginSurface,
   type StoredGenerationRecord,
   type StudioSurface,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
+import {
+  resolveHarvestCropObjectUrl,
+  unpinBlobForPaletteItem,
+} from '../state/harvest-storage.js';
 import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
@@ -826,6 +831,38 @@ export class IdeogramGenerationsApp extends LitElement {
     if (this.#focusClearTimer) clearTimeout(this.#focusClearTimer);
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
+    for (const url of this.#harvestCropUrls.values()) {
+      if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url);
+      }
+    }
+    this.#harvestCropUrls.clear();
+  }
+
+  #harvestCropUrls = new Map<string, string | null>();
+  #harvestCropPending = new Set<string>();
+
+  #getHarvestCropUrl(item: SharedPaletteItem): string | null {
+    if (item.kind !== 'element' || !item.cropRecipe) return null;
+    const key = `${item.id}:${item.cropRecipe.sourceContentHash}:${item.cropRecipe.bbox.join(',')}`;
+    if (this.#harvestCropUrls.has(key)) {
+      return this.#harvestCropUrls.get(key) ?? null;
+    }
+    if (!this.#harvestCropPending.has(key)) {
+      this.#harvestCropPending.add(key);
+      void resolveHarvestCropObjectUrl(item.cropRecipe)
+        .then((url) => {
+          this.#harvestCropUrls.set(key, url);
+          this.requestUpdate();
+        })
+        .catch(() => {
+          this.#harvestCropUrls.set(key, null);
+        })
+        .finally(() => {
+          this.#harvestCropPending.delete(key);
+        });
+    }
+    return null;
   }
 
   /** Browser Back/Forward between backlinked listings re-applies `?tab=&focus=` without pushing. */
@@ -881,9 +918,10 @@ export class IdeogramGenerationsApp extends LitElement {
     this.canvases = canvases;
   }
 
-  #surfaceLabel(surface: StudioSurface): string {
+  #surfaceLabel(surface: SharedPaletteOriginSurface): string {
     if (surface === 'form') return 'Form Studio';
     if (surface === 'canvas') return 'Canvas Studio';
+    if (surface === 'harvest') return 'Harvest';
     return 'Multi-Canvas';
   }
 
@@ -1604,6 +1642,9 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   async #deleteSavedAsset(item: SharedPaletteItem): Promise<void> {
+    if (item.promotedFrom?.contentHash) {
+      await unpinBlobForPaletteItem(item.promotedFrom.contentHash, item.id).catch(() => undefined);
+    }
     await deleteSharedPaletteItem(item.id);
     if (this.drawerTarget?.kind === 'asset' && this.drawerTarget.entry.item.id === item.id) {
       this.#closeProvenanceDrawer();
@@ -2250,18 +2291,38 @@ export class IdeogramGenerationsApp extends LitElement {
             ${usedInGenerations.length} generation${usedInGenerations.length === 1 ? '' : 's'}
           </span>
           ${
-            originBoard
-              ? html`<span data-asset-origin-link>
-                  Origin:
-                  ${this.#renderEntityLink(
-                    this.#boardRef(originBoard),
-                    originBoard.artboard.title,
-                    `View origin board ${originBoard.artboard.title}`,
-                  )}
+            item.kind === 'element' && item.cropRecipe
+              ? (() => {
+                  const cropUrl = this.#getHarvestCropUrl(item);
+                  return cropUrl
+                    ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:120px;object-fit:contain;border-radius:4px;margin-bottom:0.25rem;" />`
+                    : nothing;
+                })()
+              : nothing
+          }
+          ${
+            item.promotedFrom
+              ? html`<span data-harvest-origin-link>
+                  From:
+                  <a
+                    class="provenance-link"
+                    href=${`/harvest?projectId=${encodeURIComponent(item.promotedFrom.projectId)}&itemId=${encodeURIComponent(item.promotedFrom.itemId)}`}
+                  >
+                    Harvest card →
+                  </a>
                 </span>`
-              : item.origin.canvasName
-                ? html`<span>Origin: ${item.origin.canvasName}</span>`
-                : nothing
+              : originBoard
+                ? html`<span data-asset-origin-link>
+                    Origin:
+                    ${this.#renderEntityLink(
+                      this.#boardRef(originBoard),
+                      originBoard.artboard.title,
+                      `View origin board ${originBoard.artboard.title}`,
+                    )}
+                  </span>`
+                : item.origin.canvasName
+                  ? html`<span>Origin: ${item.origin.canvasName}</span>`
+                  : nothing
           }
         </div>
 
@@ -2527,7 +2588,26 @@ export class IdeogramGenerationsApp extends LitElement {
             <span>
               Origin: <strong>${item.origin.artboardTitle || item.origin.canvasName || 'Shared Library'}</strong>
             </span>
+            ${item.promotedFrom
+              ? html`
+                  <a
+                    class="provenance-link"
+                    data-harvest-drawer-link
+                    href=${`/harvest?projectId=${encodeURIComponent(item.promotedFrom.projectId)}&itemId=${encodeURIComponent(item.promotedFrom.itemId)}`}
+                  >
+                    Open source card in Harvest →
+                  </a>
+                `
+              : nothing}
           </div>
+          ${item.kind === 'element' && item.cropRecipe
+            ? (() => {
+                const cropUrl = this.#getHarvestCropUrl(item);
+                return cropUrl
+                  ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:180px;object-fit:contain;border-radius:6px;margin-top:0.5rem;" />`
+                  : nothing;
+              })()
+            : nothing}
         </div>
 
         ${

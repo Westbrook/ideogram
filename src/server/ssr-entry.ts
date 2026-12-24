@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import type { IdeogramBoardsInitialBootstrap } from '../state/ideogram-boards-store.js';
 import type { IdeogramCanvasProBootstrap } from '../state/ideogram-canvas-pro-store.js';
 import type { IdeogramCanvasInitialBootstrap } from '../state/ideogram-canvas-store.js';
+import type { HarvestInitialBootstrap } from '../state/ideogram-harvest-store.js';
 import type { IdeogramStudioInitialBootstrap } from '../state/ideogram-store.js';
 import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
 import { getIdeogramStudioThemeCss, IDEOGRAM_STUDIO_THEME_NAME } from '../theme/studio-theme.js';
@@ -642,6 +643,76 @@ export async function renderEvalsHtmlDocument(
   <body>
     <div id="app">${rendered.markup}</div>
     <script id="ideogram-evals-bootstrap" type="application/json">${bootstrapJson}</script>
+    <script type="module" src="${scriptSrc}"></script>
+  </body>
+</html>`;
+}
+
+export interface RenderHarvestDocumentOptions {
+  readonly bootstrap?: HarvestInitialBootstrap;
+  readonly clientScriptSrc?: string;
+  readonly extraHeadTags?: string;
+  readonly initialAppearance?: 'auto' | 'light' | 'dark';
+}
+
+export async function renderHarvestComponentMarkup(
+  bootstrap?: HarvestInitialBootstrap,
+): Promise<{ markup: string; renderedTags: string[] }> {
+  const [{ renderToString }, { harvestRootTemplate }] = await Promise.all([
+    import('@en-reve/ssr'),
+    import('../components/define-harvest.js'),
+  ]);
+
+  const tags = new Set<string>();
+  const markup = await renderToString(harvestRootTemplate(bootstrap), {
+    onCustomElementRendered: (tagName: string) => tags.add(tagName),
+  });
+
+  return { markup, renderedTags: [...tags].sort() };
+}
+
+export async function renderHarvestHtmlDocument(
+  options?: RenderHarvestDocumentOptions,
+): Promise<string> {
+  const [tokensCss, rendered] = await Promise.all([
+    loadEnReveDefaultTokensCss(),
+    renderHarvestComponentMarkup(options?.bootstrap),
+  ]);
+  const studioThemeCss = getIdeogramStudioThemeCss();
+  const scriptSrc = options?.clientScriptSrc ?? '/src/client/harvest-main.ts';
+  const extraHead = options?.extraHeadTags ?? '';
+  const bootstrapJson = serializeBootstrapJson(options?.bootstrap);
+
+  return `<!doctype html>
+<html lang="en" data-en-theme="${IDEOGRAM_STUDIO_THEME_NAME}"${appearanceAttr(options?.initialAppearance)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
+    <meta name="description" content="Ideogram Harvest reference board, Stage 0 color/fingerprint extraction, and cross-image entity triage." />
+    <title>Ideogram Harvest</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <style id="en-reve-default-tokens">${tokensCss}</style>
+    <style id="en-reve-ideogram-studio-theme">${studioThemeCss}</style>
+    <style>
+      html, body, #app {
+        margin: 0;
+        padding: 0;
+        inline-size: 100%;
+        min-block-size: 100dvh;
+        background: var(--en-color-canvas, Canvas);
+        color: var(--en-color-text, CanvasText);
+      }
+    </style>
+    ${extraHead}
+  </head>
+  <body>
+    <div id="app">${rendered.markup}</div>
+    <script id="ideogram-harvest-bootstrap" type="application/json">${bootstrapJson}</script>
     <script type="module" src="${scriptSrc}"></script>
   </body>
 </html>`;

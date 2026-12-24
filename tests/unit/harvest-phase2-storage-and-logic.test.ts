@@ -333,3 +333,52 @@ describe('harvest-promotion', () => {
     expect('sidecar' in obsRec.observation.captionPayload!).toBe(false);
   });
 });
+
+describe('SpatialViewportController & IdeogramHarvestStore transient lenses', () => {
+  it('round-trips screen/world and normalized bbox coordinates accurately', async () => {
+    const { SpatialViewportController } = await import('../../src/canvas/spatial-viewport-controller.js');
+    const vp = new SpatialViewportController();
+    vp.setViewportSize(1280, 720);
+    vp.setCamera(100, -50, 1.5);
+
+    const worldPt = vp.screenToWorld(640, 360);
+    const backScreen = vp.worldToScreen(worldPt.x, worldPt.y);
+    expect(backScreen.x).toBeCloseTo(640, 5);
+    expect(backScreen.y).toBeCloseTo(360, 5);
+
+    const cardBounds = { x: 80, y: 120, width: 240, height: 320 };
+    const screenBox = vp.normalizedBBoxToScreen(cardBounds, [100, 200, 600, 800]);
+    const tl = vp.screenToWorld(screenBox.x, screenBox.y);
+    const br = vp.screenToWorld(screenBox.x + screenBox.width, screenBox.y + screenBox.height);
+    const roundTripped = vp.worldToNormalizedBBox(cardBounds, {
+      x: tl.x,
+      y: tl.y,
+      width: br.x - tl.x,
+      height: br.y - tl.y,
+    });
+    expect(roundTripped[0]).toBeCloseTo(100, 0);
+    expect(roundTripped[1]).toBeCloseTo(200, 0);
+    expect(roundTripped[2]).toBeCloseTo(600, 0);
+    expect(roundTripped[3]).toBeCloseTo(800, 0);
+  });
+
+  it('projects transient Highlight/Filtered lenses without mutating persisted card coordinates', async () => {
+    const { IdeogramHarvestStore } = await import('../../src/state/ideogram-harvest-store.js');
+    const store = new IdeogramHarvestStore();
+    const cardA = { ...makeCard('a', 'ha', null, ['#1E293B'], '0000000000000000'), x: 60, y: 80, title: 'Harbor Pier' };
+    const cardB = { ...makeCard('b', 'hb', null, ['#F59E0B'], 'ffffffffffffffff'), x: 340, y: 80, title: 'Desert Road' };
+    store.cards.set([cardA, cardB]);
+
+    store.setFilter({ query: 'harbor', mode: 'filtered' });
+    expect(store.isTransientLensActive.get()).toBe(true);
+    const projected = store.projectedNodes.get();
+    expect(projected.map((n) => n.id)).toEqual(['a']);
+    // Persisted coordinates on the store cards are untouched
+    expect(store.cards.get()[0]?.x).toBe(60);
+    expect(store.cards.get()[1]?.x).toBe(340);
+
+    store.resetFilters();
+    expect(store.isTransientLensActive.get()).toBe(false);
+    expect(store.projectedNodes.get().length).toBe(2);
+  });
+});

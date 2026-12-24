@@ -209,4 +209,46 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
     const downloadedBytes = new Uint8Array(await imageRes.arrayBuffer());
     expect(downloadedBytes.byteLength).toBe(TINY_PNG_BYTES.byteLength);
   });
+
+  it('serves SSR /harvest with Declarative Shadow DOM and guards /api/vision/queue/control', async () => {
+    const handler = createIdeogramRequestHandler({ enableAsyncVisionQueue: false });
+
+    const pageRes = await handler(
+      new Request('http://127.0.0.1:4321/harvest', {
+        method: 'GET',
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(pageRes.status).toBe(200);
+    expect(pageRes.headers.get('content-type')).toContain('text/html');
+    const html = await pageRes.text();
+    expect(html).toContain('<ideogram-harvest-app');
+    expect(html).toContain('shadowrootmode="open"');
+    expect(html).toContain('id="en-reve-default-tokens"');
+    expect(html).toContain('active="harvest"');
+
+    const crossSiteRes = await handler(
+      new Request('http://127.0.0.1:4321/api/vision/queue/control', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+        body: JSON.stringify({ action: 'pause' }),
+      }),
+    );
+    expect(crossSiteRes.status).toBe(403);
+
+    const serverlessRes = await handler(
+      new Request('http://127.0.0.1:4321/api/vision/queue/control', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'http://127.0.0.1:4321',
+        },
+        body: JSON.stringify({ action: 'pause' }),
+      }),
+    );
+    expect(serverlessRes.status).toBe(501);
+  });
 });

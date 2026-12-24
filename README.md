@@ -178,6 +178,15 @@ npm pack \
   --pack-destination /path/to/ideogram/vendor
 ```
 
+## Harvest Reference Board (`/harvest`)
+
+`/harvest` is a local-first spatial reference board and extraction workbench backed by IndexedDB (`ideogram-harvest-v1`), a chunked WebGPU pasteboard with `Canvas2D` fallback, and a two-tier request-granularity vision queue telemetry strip/drawer.
+
+- **Local extraction & entity triage:** Uses the Phase 1 model defaults (`qwen4:latest` for extraction/comparison, `d1-omni:2b` for entity confirmation) when local Ollama/ComfyUI is reachable. Hosted/serverless runtimes set `enableAsyncVisionQueue: false` and stay cleanly offline-capable.
+- **Transient view lenses:** Filter by text, OKLab color ΔE (with optional WGSL spotlight), or deterministic visual fingerprint similarity (OKLab + dHash) in `Highlight` or `Filtered` mode without mutating persisted `(x, y)` coordinates. Press `Esc` or click **Return to spatial board** to clear.
+- **Dual-mode backup & restore:** Incremental folder sync via File System Access (`Sync Folder`, Chromium browsers) plus portable store-only `.harvest.zip` export/import (all browsers, validated against path traversal and disguised SVGs).
+- **Optional server staging:** Set `IDEOGRAM_VISION_STAGING_DIR` (see `.env.example`) for transient local JSON-only queue outputs (`0o700`, `24 h` TTL).
+
 ## Verification & Testing
 
 Run the full test suite (production multi-page client + SSR bundle build, Vitest schema/FormData/coherency/Ollama/SSR contract tests, and Playwright Chromium end-to-end & `axe-core` accessibility tests across both `/` and `/canvas`) with one command:

@@ -69,6 +69,8 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
   readonly boardsProExtraHeadTags: string;
   readonly evalsClientScriptSrc: string;
   readonly evalsExtraHeadTags: string;
+  readonly harvestClientScriptSrc: string;
+  readonly harvestExtraHeadTags: string;
 }> {
   const candidates = [
     resolve(clientDistDir, '.vite/manifest.json'),
@@ -93,6 +95,7 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
       const boardsProEntry =
         manifest['boards-pro.html'] ?? manifest['src/client/boards-pro-main.ts'];
       const evalsEntry = manifest['evals.html'] ?? manifest['src/client/evals-main.ts'];
+      const harvestEntry = manifest['harvest.html'] ?? manifest['src/client/harvest-main.ts'];
 
       if (mainEntry) {
         return {
@@ -126,6 +129,10 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
             : '',
           evalsClientScriptSrc: evalsEntry ? `/${evalsEntry.file}` : '/src/client/evals-main.ts',
           evalsExtraHeadTags: evalsEntry ? collectEntryCssLinks(manifest, evalsEntry) : '',
+          harvestClientScriptSrc: harvestEntry
+            ? `/${harvestEntry.file}`
+            : '/src/client/harvest-main.ts',
+          harvestExtraHeadTags: harvestEntry ? collectEntryCssLinks(manifest, harvestEntry) : '',
         };
       }
     } catch {
@@ -148,6 +155,8 @@ export async function resolveBuiltClientAssets(clientDistDir: string): Promise<{
     boardsProExtraHeadTags: '',
     evalsClientScriptSrc: '/src/client/evals-main.ts',
     evalsExtraHeadTags: '',
+    harvestClientScriptSrc: '/src/client/harvest-main.ts',
+    harvestExtraHeadTags: '',
   };
 }
 
@@ -181,6 +190,9 @@ const SSR_HTML_PATHS = new Set<string>([
   '/evals',
   '/evals/',
   '/evals.html',
+  '/harvest',
+  '/harvest/',
+  '/harvest.html',
 ]);
 
 export async function startIdeogramNodeServer(config?: StandaloneServerConfig): Promise<{
@@ -210,6 +222,8 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
     boardsProExtraHeadTags: config?.boardsProExtraHeadTags ?? assets.boardsProExtraHeadTags,
     evalsClientScriptSrc: config?.evalsClientScriptSrc ?? assets.evalsClientScriptSrc,
     evalsExtraHeadTags: config?.evalsExtraHeadTags ?? assets.evalsExtraHeadTags,
+    harvestClientScriptSrc: config?.harvestClientScriptSrc ?? assets.harvestClientScriptSrc,
+    harvestExtraHeadTags: config?.harvestExtraHeadTags ?? assets.harvestExtraHeadTags,
   });
 
   const host = config?.host ?? '127.0.0.1';

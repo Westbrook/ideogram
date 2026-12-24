@@ -10,6 +10,7 @@ export type StudioNavSurface =
   | 'canvas'
   | 'boards'
   | 'elements'
+  | 'harvest'
   | 'canvas-pro'
   | 'boards-pro';
 
@@ -22,6 +23,7 @@ const API_NAV_ITEMS: readonly {
   { id: 'canvas', label: 'Canvas', href: '/canvas' },
   { id: 'boards', label: 'Boards', href: '/boards' },
   { id: 'elements', label: 'Elements', href: '/elements' },
+  { id: 'harvest', label: 'Harvest', href: '/harvest' },
 ];
 
 const PRO_NAV_ITEMS: readonly {
@@ -32,6 +34,7 @@ const PRO_NAV_ITEMS: readonly {
   { id: 'canvas-pro', label: 'Canvas', href: '/canvas-pro' },
   { id: 'boards-pro', label: 'Boards', href: '/boards-pro' },
   { id: 'elements', label: 'Elements', href: '/elements' },
+  { id: 'harvest', label: 'Harvest', href: '/harvest' },
 ];
 
 export class IdeogramSurfaceNav extends LitElement {
@@ -61,10 +64,17 @@ export class IdeogramSurfaceNav extends LitElement {
       gap: 0.125rem;
       padding: 0.15rem;
       block-size: 2rem;
+      max-inline-size: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
       box-sizing: border-box;
       border-radius: var(--en-radius-control, 0.3125rem);
       background: var(--en-color-surface-subtle);
       border: 1px solid var(--en-color-line);
+    }
+
+    .surface-nav::-webkit-scrollbar {
+      display: none;
     }
 
     .surface-link {
@@ -198,28 +208,32 @@ export class IdeogramSurfaceNav extends LitElement {
           `,
         )}
       </nav>
-      <div class="lens-pill" role="group" aria-label="Studio lens">
-        <a
-          class="lens-link"
-          href=${proHref}
-          data-studio-lens="pro"
-          data-active=${isPro ? 'true' : 'false'}
-          aria-current=${isPro ? 'true' : nothing}
-          title="Canvas Pro & Boards Pro — artwork-first creative workspace"
-        >
-          Pro
-        </a>
-        <a
-          class="lens-link"
-          href=${apiHref}
-          data-studio-lens="api"
-          data-active=${!isPro ? 'true' : 'false'}
-          aria-current=${!isPro ? 'true' : nothing}
-          title="API Studio — direct Ideogram 4.6 Dev JSON & schema workspace"
-        >
-          API
-        </a>
-      </div>
+      ${this.active === 'harvest'
+        ? nothing
+        : html`
+            <div class="lens-pill" role="group" aria-label="Studio lens">
+              <a
+                class="lens-link"
+                href=${proHref}
+                data-studio-lens="pro"
+                data-active=${isPro ? 'true' : 'false'}
+                aria-current=${isPro ? 'true' : nothing}
+                title="Canvas Pro & Boards Pro — artwork-first creative workspace"
+              >
+                Pro
+              </a>
+              <a
+                class="lens-link"
+                href=${apiHref}
+                data-studio-lens="api"
+                data-active=${!isPro ? 'true' : 'false'}
+                aria-current=${!isPro ? 'true' : nothing}
+                title="API Studio — direct Ideogram 4.6 Dev JSON & schema workspace"
+              >
+                API
+              </a>
+            </div>
+          `}
     `;
   }
 }

@@ -68,12 +68,14 @@ import {
   type RenderDocumentOptions,
   type RenderEvalsDocumentOptions,
   type RenderGenerationsDocumentOptions,
+  type RenderHarvestDocumentOptions,
   renderBoardsProHtmlDocument,
   renderBoardsStudioHtmlDocument,
   renderCanvasProHtmlDocument,
   renderCanvasStudioHtmlDocument,
   renderEvalsHtmlDocument,
   renderGenerationsHtmlDocument,
+  renderHarvestHtmlDocument,
   renderStudioHtmlDocument,
 } from './ssr-entry.js';
 import {
@@ -111,6 +113,8 @@ export interface IdeogramServerOptions {
   readonly boardsProExtraHeadTags?: string;
   readonly evalsClientScriptSrc?: string;
   readonly evalsExtraHeadTags?: string;
+  readonly harvestClientScriptSrc?: string;
+  readonly harvestExtraHeadTags?: string;
 }
 
 function isCrossSiteVisionRequest(request: Request, url: URL): boolean {
@@ -327,6 +331,13 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       ...docOpts,
     });
 
+  const renderHarvestDoc = (docOpts?: RenderHarvestDocumentOptions): Promise<string> =>
+    renderHarvestHtmlDocument({
+      clientScriptSrc: options?.harvestClientScriptSrc,
+      extraHeadTags: options?.harvestExtraHeadTags,
+      ...docOpts,
+    });
+
   const dispatchRequest = async function handleIdeogramRequest(
     request: Request,
   ): Promise<Response> {
@@ -499,6 +510,33 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return htmlResponse(html, 200);
     }
 
+    // 1g-ii. SSR Harvest Reference Board (`GET /harvest`)
+    if (
+      method === 'GET' &&
+      (pathname === '/harvest' || pathname === '/harvest/' || pathname === '/harvest.html')
+    ) {
+      const modelsStatus = await listModelsWithCapabilities(800).catch(() => null);
+      const visionStatus: VisionStatusResponse | null = modelsStatus
+        ? await visionExtractor
+            .probeCapabilities(800, modelsStatus)
+            .then((capabilities) => ({
+              asyncQueueSupported: visionQueue.asyncQueueSupported,
+              sampledAt: new Date().toISOString(),
+              capabilities,
+            }))
+            .catch(() => null)
+        : null;
+      const html = await renderHarvestDoc({
+        initialAppearance: uiPrefsCookie.appearance,
+        bootstrap: {
+          visionStatus,
+          initialProjectId: url.searchParams.get('projectId') ?? undefined,
+          initialItemId: url.searchParams.get('itemId') ?? undefined,
+        },
+      });
+      return htmlResponse(html, 200);
+    }
+
     // 1h. Evals Disk Persistence & Pixel Auditor APIs (`/api/evals/*`)
     if (method === 'GET' && pathname === '/api/evals/runs') {
       const diskState = await evalStorage.listRuns(50);
@@ -633,7 +671,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           403,
         );
       }
-      if (!visionQueue.asyncQueueSupported) {
+      if (!enableAsyncVisionQueue || !visionQueue.asyncQueueSupported) {
         return jsonResponse(
           {
             code: 'queue_unavailable',

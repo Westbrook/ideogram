@@ -32,6 +32,9 @@ const SSR_PAGE_PATHS = new Set<string>([
   '/evals',
   '/evals/',
   '/evals.html',
+  '/harvest',
+  '/harvest/',
+  '/harvest.html',
 ]);
 
 function ideogramNetlifyEmulationPlugin(): Plugin {
@@ -61,6 +64,7 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
             canvasProClientScriptSrc: '/src/client/canvas-pro-main.ts',
             boardsProClientScriptSrc: '/src/client/boards-pro-main.ts',
             evalsClientScriptSrc: '/src/client/evals-main.ts',
+            harvestClientScriptSrc: '/src/client/harvest-main.ts',
           });
           const isVisionApi = pathname.startsWith('/api/vision/');
           const webReq = await incomingMessageToWebRequest(
@@ -107,6 +111,7 @@ export default defineConfig({
         canvasPro: resolve(import.meta.dirname, 'canvas-pro.html'),
         boardsPro: resolve(import.meta.dirname, 'boards-pro.html'),
         evals: resolve(import.meta.dirname, 'evals.html'),
+        harvest: resolve(import.meta.dirname, 'harvest.html'),
       },
     },
   },

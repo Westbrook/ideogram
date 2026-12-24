@@ -1,0 +1,67 @@
+/**
+ * SSR-safe concrete `/harvest` pasteboard stage types.
+ *
+ * Decouples `pasteboard-gpu-plane.ts` from IndexedDB via `PasteboardImageSource`
+ * without introducing speculative multi-surface abstractions for `/boards*`.
+ */
+import type { IdeogramBBox } from '../schema/ideogram-types.js';
+
+export interface HarvestStageGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly accentColor?: string;
+}
+
+export interface HarvestStageOverlayBox {
+  readonly elementIndex: number;
+  readonly bbox: IdeogramBBox;
+  readonly type: 'obj' | 'text';
+  readonly label: string;
+  readonly color: string;
+  readonly selected?: boolean;
+}
+
+export interface HarvestStageNode {
+  readonly id: string;
+  readonly groupId: string | null;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly imageKey: string;
+  readonly title: string;
+  readonly statusLabel: string;
+  readonly aspectRatio: number;
+  readonly opacity: number;
+  readonly spotlightScore: number;
+  readonly matchBadge?: string;
+  readonly palette: readonly string[];
+  readonly overlayBoxes: readonly HarvestStageOverlayBox[];
+}
+
+export interface HarvestStageEdge {
+  readonly id: string;
+  readonly fromNodeId: string;
+  readonly toNodeId: string;
+  readonly color: string;
+  readonly dashed?: boolean;
+}
+
+export interface PasteboardSpotlightConfig {
+  readonly targetHex: string;
+  readonly threshold: number;
+}
+
+export interface PasteboardImageSource {
+  getThumbBitmap(key: string): Promise<ImageBitmap | null>;
+  getHiResBitmap(key: string): Promise<ImageBitmap | null>;
+}
+
+export interface HarvestStageElementSelection {
+  readonly cardId: string;
+  readonly elementIndex: number;
+}
