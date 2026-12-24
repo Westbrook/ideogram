@@ -832,7 +832,7 @@ export class IdeogramPasteboardStage extends LitElement {
               <div class="card-chrome">
                 <div class="card-header" title=${node.title}>
                   <span>${node.title}</span>
-                  ${node.matchBadge ? html`<en-badge size="sm" variant="accent">${node.matchBadge}</en-badge>` : nothing}
+                  ${node.matchBadge ? html`<en-badge size="small" variant="accent">${node.matchBadge}</en-badge>` : nothing}
                 </div>
                 ${node.palette.length > 0
                   ? html`
@@ -910,7 +910,7 @@ export class IdeogramPasteboardStage extends LitElement {
         ${this._backend === 'canvas2d' && this._waitingForIdleRebuild
           ? html`
               <en-button
-                size="sm"
+                size="small"
                 variant="secondary"
                 data-retry-gpu
                 @click=${() => void this.retryGpuAcceleration()}

@@ -7,6 +7,7 @@
  *   labels, secondary model ID, image count, split-reason badge, wait vs. inference ms,
  *   Cancel, and client-backed Retry.
  */
+import { tableStyles } from '@en-reve/styles/table.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import type {
   HarvestJobRecord,
@@ -58,74 +59,68 @@ export class IdeogramHarvestTelemetry extends LitElement {
     this.open = false;
   }
 
-  static override styles = css`
-    :host {
-      display: block;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
-    }
+  static override styles = [
+    tableStyles,
+    css`
+      :host {
+        display: block;
+        font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      }
 
-    .strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.4rem 0.75rem;
-      border-top: 1px solid var(--en-color-line, #cbd5e1);
-      background: var(--en-color-surface-raised, #fff);
-      font-size: 0.78rem;
-      color: var(--en-color-text, #0f172a);
-    }
+      .strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.4rem 0.75rem;
+        border-top: 1px solid var(--en-color-line, #cbd5e1);
+        background: var(--en-color-surface-raised, #fff);
+        font-size: 0.78rem;
+        color: var(--en-color-text, #0f172a);
+      }
 
-    .strip-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      min-width: 0;
-    }
+      .strip-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+      }
 
-    .strip-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
+      .strip-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
 
-    .muted {
-      color: var(--en-color-text-muted, #64748b);
-    }
+      .muted {
+        color: var(--en-color-text-muted, #64748b);
+      }
 
-    .drawer-body {
-      padding: 0.75rem;
-      overflow-x: auto;
-    }
+      .drawer-body {
+        padding: 0.75rem;
+      }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.76rem;
-    }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
 
-    th,
-    td {
-      text-align: left;
-      padding: 0.45rem 0.5rem;
-      border-bottom: 1px solid var(--en-color-line, #e2e8f0);
-      vertical-align: top;
-    }
-
-    th {
-      font-weight: 600;
-      color: var(--en-color-text-muted, #64748b);
-      white-space: nowrap;
-    }
-
-    .model-sub {
-      display: block;
-      font-size: 0.68rem;
-      color: var(--en-color-text-muted, #64748b);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
-    }
-  `;
+      .model-sub {
+        display: block;
+        font-size: 0.68rem;
+        color: var(--en-color-text-muted, #64748b);
+        font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      }
+    `,
+  ];
 
   protected override render(): TemplateResult {
     const headline = formatVisionQueueHeadline({
@@ -153,7 +148,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
           ${asyncSupported
             ? html`
                 <en-button
-                  size="sm"
+                  size="small"
                   variant="ghost"
                   data-telemetry-toggle-pause
                   @click=${() =>
@@ -172,7 +167,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
           ${runningJob
             ? html`
                 <en-button
-                  size="sm"
+                  size="small"
                   variant="ghost"
                   @click=${() =>
                     this.dispatchEvent(
@@ -188,7 +183,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
               `
             : nothing}
           <en-button
-            size="sm"
+            size="small"
             variant="secondary"
             data-telemetry-details
             @click=${() => {
@@ -205,9 +200,6 @@ export class IdeogramHarvestTelemetry extends LitElement {
         placement="end"
         label="Harvest Queue Activity"
         style="--en-drawer-width: min(52rem, 96vw);"
-        @en-close=${() => {
-          this.open = false;
-        }}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
           if (e.detail?.proposed === false) {
             this.open = false;
@@ -218,94 +210,97 @@ export class IdeogramHarvestTelemetry extends LitElement {
           ${this.jobs.length === 0
             ? html`<p class="muted">No extraction or comparison jobs yet.</p>`
             : html`
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Task</th>
-                      <th>Images</th>
-                      <th>Split reason</th>
-                      <th>Status</th>
-                      <th>Wait / Run</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${this.jobs.slice(0, 80).map(
-                      (job) => html`
-                        <tr>
-                          <td>
-                            ${formatTaskLabel(job.operation)}
-                            <span class="model-sub">${job.modelId}</span>
-                          </td>
-                          <td>${job.contentHashes.length}</td>
-                          <td>
-                            <en-badge size="sm" variant="neutral">
-                              ${formatSplitReason(job.batchReason)}
-                            </en-badge>
-                          </td>
-                          <td>
-                            <en-badge
-                              size="sm"
-                              variant=${job.phase === 'completed'
-                                ? 'success'
-                                : job.phase === 'failed'
-                                  ? 'danger'
-                                  : 'accent'}
-                            >
-                              ${job.phase}
-                            </en-badge>
-                            ${job.errorMessage
-                              ? html`<span class="model-sub">${job.errorMessage}</span>`
-                              : nothing}
-                          </td>
-                          <td>
-                            ${Math.round((job.queueWaitMs ?? 0) / 1000)}s /
-                            ${(job.elapsedMs / 1000).toFixed(1)}s
-                          </td>
-                          <td>
-                            ${job.phase === 'queued' ||
-                            job.phase === 'loading_weights' ||
-                            job.phase === 'generating_tokens'
-                              ? html`
-                                  <en-button
-                                    size="sm"
-                                    variant="ghost"
-                                    @click=${() =>
-                                      this.dispatchEvent(
-                                        new CustomEvent('harvest-queue-cancel', {
-                                          detail: { jobId: job.jobId },
-                                          bubbles: true,
-                                          composed: true,
-                                        }),
-                                      )}
-                                  >
-                                    Cancel
-                                  </en-button>
-                                `
-                              : job.phase === 'failed' || job.phase === 'cancelled'
+                <en-table label="Harvest queue jobs" size="small" sticky="header">
+                  <table>
+                    <caption class="sr-only">Harvest extraction and comparison jobs</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Task</th>
+                        <th scope="col">Images</th>
+                        <th scope="col">Split reason</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Wait / Run</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${this.jobs.slice(0, 80).map(
+                        (job) => html`
+                          <tr>
+                            <td>
+                              ${formatTaskLabel(job.operation)}
+                              <span class="model-sub">${job.modelId}</span>
+                            </td>
+                            <td>${job.contentHashes.length}</td>
+                            <td>
+                              <en-badge size="small" variant="neutral">
+                                ${formatSplitReason(job.batchReason)}
+                              </en-badge>
+                            </td>
+                            <td>
+                              <en-badge
+                                size="small"
+                                variant=${job.phase === 'completed'
+                                  ? 'success'
+                                  : job.phase === 'failed'
+                                    ? 'danger'
+                                    : 'accent'}
+                              >
+                                ${job.phase}
+                              </en-badge>
+                              ${job.errorMessage
+                                ? html`<span class="model-sub">${job.errorMessage}</span>`
+                                : nothing}
+                            </td>
+                            <td>
+                              ${Math.round((job.queueWaitMs ?? 0) / 1000)}s /
+                              ${(job.elapsedMs / 1000).toFixed(1)}s
+                            </td>
+                            <td>
+                              ${job.phase === 'queued' ||
+                              job.phase === 'loading_weights' ||
+                              job.phase === 'generating_tokens'
                                 ? html`
                                     <en-button
-                                      size="sm"
-                                      variant="secondary"
+                                      size="small"
+                                      variant="ghost"
                                       @click=${() =>
                                         this.dispatchEvent(
-                                          new CustomEvent('harvest-queue-retry', {
-                                            detail: { job },
+                                          new CustomEvent('harvest-queue-cancel', {
+                                            detail: { jobId: job.jobId },
                                             bubbles: true,
                                             composed: true,
                                           }),
                                         )}
                                     >
-                                      Retry
+                                      Cancel
                                     </en-button>
                                   `
-                                : nothing}
-                          </td>
-                        </tr>
-                      `,
-                    )}
-                  </tbody>
-                </table>
+                                : job.phase === 'failed' || job.phase === 'cancelled'
+                                  ? html`
+                                      <en-button
+                                        size="small"
+                                        variant="secondary"
+                                        @click=${() =>
+                                          this.dispatchEvent(
+                                            new CustomEvent('harvest-queue-retry', {
+                                              detail: { job },
+                                              bubbles: true,
+                                              composed: true,
+                                            }),
+                                          )}
+                                      >
+                                        Retry
+                                      </en-button>
+                                    `
+                                  : nothing}
+                            </td>
+                          </tr>
+                        `,
+                      )}
+                    </tbody>
+                  </table>
+                </en-table>
               `}
         </div>
       </en-drawer>

@@ -64,32 +64,23 @@ export class IdeogramHarvestInspector extends LitElement {
       color: var(--en-color-text-muted, #64748b);
     }
 
-    .palette-row {
-      display: flex;
-      gap: 4px;
-      flex-wrap: wrap;
-      margin: 0.35rem 0;
-    }
-
-    .swatch {
-      width: 24px;
-      height: 24px;
-      border-radius: 4px;
-      border: 1px solid color-mix(in srgb, #000 18%, transparent);
+    .palette-wrap {
+      margin: 0.45rem 0;
     }
 
     .actions {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 0.35rem;
       margin-top: 0.5rem;
     }
 
-    .canvas-link {
+    .canvas-link::part(control) {
       display: inline-flex;
       align-items: center;
       padding: 0.3rem 0.6rem;
-      border-radius: 5px;
+      border-radius: var(--en-radius-control, 5px);
       font-size: 0.75rem;
       font-weight: 600;
       text-decoration: none;
@@ -97,7 +88,7 @@ export class IdeogramHarvestInspector extends LitElement {
       background: var(--en-color-action, #2563eb);
     }
 
-    .canvas-link--ghost {
+    .canvas-link--ghost::part(control) {
       color: var(--en-color-text, #0f172a);
       background: transparent;
       border: 1px solid var(--en-color-line, #cbd5e1);
@@ -110,16 +101,21 @@ export class IdeogramHarvestInspector extends LitElement {
 
     .element-row {
       border: 1px solid var(--en-color-line, #e2e8f0);
-      border-radius: 6px;
+      border-radius: var(--en-radius-control, 6px);
       padding: 0.45rem;
       margin-bottom: 0.4rem;
       font-size: 0.76rem;
       cursor: pointer;
     }
 
+    .element-row:focus-visible {
+      outline: 2px solid var(--en-color-action);
+      outline-offset: 1px;
+    }
+
     .element-row[data-selected='true'] {
-      border-color: #f59e0b;
-      background: color-mix(in srgb, #f59e0b 8%, transparent);
+      border-color: var(--en-color-warning, #f59e0b);
+      background: color-mix(in srgb, var(--en-color-warning, #f59e0b) 8%, transparent);
     }
 
     pre {
@@ -178,44 +174,46 @@ export class IdeogramHarvestInspector extends LitElement {
         ${card.stage0Report.aspectRatioPreset} · ${card.stage0Report.temperatureBand}
       </div>
 
-      <div class="palette-row" aria-label="Measured OKLab palette">
-        ${card.stage0Report.globalPalette.map(
-          (hex) => html`<span class="swatch" style=${`background:${hex};`} title=${hex}></span>`,
-        )}
+      <div class="palette-wrap">
+        <ideogram-color-strip
+          size="medium"
+          label="Measured OKLab palette"
+          .colors=${card.stage0Report.globalPalette}
+        ></ideogram-color-strip>
       </div>
 
       <div class="actions">
-        <a
+        <en-link
           class="canvas-link"
-          href=${canOpenCanvas ? '/canvas-pro' : ''}
+          size="small"
+          href=${canOpenCanvas ? '/canvas-pro' : nothing}
           aria-disabled=${canOpenCanvas ? 'false' : 'true'}
-          tabindex=${canOpenCanvas ? '0' : '-1'}
           @click=${(e: MouseEvent) => this.#handleCanvasLinkClick(e, canOpenCanvas)}
           @auxclick=${(e: MouseEvent) => {
             if (e.button === 1) this.#handleCanvasLinkClick(e, canOpenCanvas);
           }}
         >
           Open in Canvas Pro →
-        </a>
-        <a
+        </en-link>
+        <en-link
           class="canvas-link canvas-link--ghost"
-          href=${canOpenCanvas ? '/canvas' : ''}
+          size="small"
+          href=${canOpenCanvas ? '/canvas' : nothing}
           aria-disabled=${canOpenCanvas ? 'false' : 'true'}
-          tabindex=${canOpenCanvas ? '0' : '-1'}
           @click=${(e: MouseEvent) => this.#handleCanvasLinkClick(e, canOpenCanvas)}
           @auxclick=${(e: MouseEvent) => {
             if (e.button === 1) this.#handleCanvasLinkClick(e, canOpenCanvas);
           }}
         >
           API Canvas →
-        </a>
+        </en-link>
       </div>
 
       <h4>Promote Snapshot to /elements</h4>
       <p class="muted">Promoted as a snapshot in <code>/elements</code> · linked back to source card.</p>
       <div class="actions">
         <en-button
-          size="sm"
+          size="small"
           variant="secondary"
           @click=${() => this.#emit('inspector-promote-palette', { card, obsRec })}
         >
@@ -224,14 +222,14 @@ export class IdeogramHarvestInspector extends LitElement {
         ${obsRec
           ? html`
               <en-button
-                size="sm"
+                size="small"
                 variant="secondary"
                 @click=${() => this.#emit('inspector-promote-style', { card, obsRec })}
               >
                 Save Style
               </en-button>
               <en-button
-                size="sm"
+                size="small"
                 variant="secondary"
                 @click=${() => this.#emit('inspector-promote-background', { card, obsRec })}
               >
@@ -262,19 +260,31 @@ export class IdeogramHarvestInspector extends LitElement {
             return html`
               <div
                 class="element-row"
+                role="button"
+                tabindex="0"
+                aria-pressed=${isSel ? 'true' : 'false'}
                 data-selected=${isSel ? 'true' : 'false'}
                 @click=${() =>
                   this.#emit('pasteboard-select-element', {
                     cardId: card.itemId,
                     elementIndex: idx,
                   })}
+                @keydown=${(e: KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    this.#emit('pasteboard-select-element', {
+                      cardId: card.itemId,
+                      elementIndex: idx,
+                    });
+                  }
+                }}
               >
                 <div style="display:flex;justify-content:space-between;gap:0.4rem;">
                   <strong>${el.type === 'text' ? `"${el.text ?? ''}"` : el.desc}</strong>
                   ${quality
                     ? html`
                         <en-badge
-                          size="sm"
+                          size="small"
                           variant=${quality.grade === 'good'
                             ? 'success'
                             : quality.grade === 'fair'
@@ -293,7 +303,7 @@ export class IdeogramHarvestInspector extends LitElement {
                   ? html`
                       <div class="actions">
                         <en-button
-                          size="sm"
+                          size="small"
                           variant="ghost"
                           @click=${(e: MouseEvent) => {
                             e.stopPropagation();
@@ -326,7 +336,7 @@ export class IdeogramHarvestInspector extends LitElement {
                 ...sidecar.locations,
                 ...(sidecar.timeOfDay ? [sidecar.timeOfDay] : []),
                 ...(sidecar.season ? [sidecar.season] : []),
-              ].map((tag) => html`<en-badge size="sm" variant="neutral">${tag}</en-badge>`)}
+              ].map((tag) => html`<en-badge size="small" variant="neutral">${tag}</en-badge>`)}
             </div>
           `
         : nothing}

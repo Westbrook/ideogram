@@ -51,8 +51,25 @@ test.describe('Harvest Reference Board (/harvest)', () => {
     );
     await expect(app.locator('ideogram-surface-nav .lens-pill')).toHaveCount(0);
 
+    // Verify core En Reve controls are rendered (no native select/color/search bypasses)
+    await expect(app.locator('en-select')).toHaveCount(4);
+    await expect(app.locator('en-search-input')).toHaveCount(1);
+    await expect(app.locator('en-color-field')).toHaveCount(1);
+    const rawSelectCount = await app.evaluate(
+      (el) => el.shadowRoot?.querySelectorAll('select').length ?? 0,
+    );
+    expect(rawSelectCount).toBe(0);
+
+    // Exercise New Collection via <en-dialog> (replaces window.prompt)
+    await app.getByRole('button', { name: 'New Collection' }).click();
+    const createDialog = app.locator('#harvest-create-dialog');
+    await expect(createDialog).toHaveAttribute('open', '');
+    await createDialog.getByRole('textbox', { name: 'Collection name' }).fill('Harbor Signs');
+    await createDialog.getByRole('button', { name: 'Create' }).click();
+    await expect(createDialog).not.toHaveAttribute('open', '');
+
     // Activate transient lens + upload a valid PNG to verify 'Added just now (1)' tray
-    const searchInput = app.locator('input[type="search"]');
+    const searchInput = app.getByRole('searchbox', { name: 'Filter cards by text' });
     await searchInput.fill('harbor');
     await expect(app.getByText('Return to spatial board (Esc)')).toBeVisible();
 

@@ -8,6 +8,7 @@
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import type { HarvestEntity, HarvestEntityKind, HarvestReferenceCard } from '../schema/harvest-types.js';
+import { observeLiveDraftInput } from './change-events.js';
 
 const KIND_ORDER: readonly HarvestEntityKind[] = [
   'character',
@@ -131,13 +132,32 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
       background: var(--en-color-surface-subtle, #f8fafc);
     }
 
-    input[type='text'] {
-      padding: 0.25rem 0.4rem;
-      font-size: 0.78rem;
-      border: 1px solid var(--en-color-line, #cbd5e1);
-      border-radius: 4px;
-      background: var(--en-color-surface, #fff);
-      color: var(--en-color-text, #0f172a);
+    .compact-check::part(label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .rename-field {
+      inline-size: min(16rem, 60vw);
+    }
+
+    .rename-field::part(label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
 
     .muted {
@@ -148,13 +168,6 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
 
   #emit(name: string, detail: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
-  }
-
-  #toggleMergeSelect(entityId: string): void {
-    const next = new Set(this._selectedForMerge);
-    if (next.has(entityId)) next.delete(entityId);
-    else next.add(entityId);
-    this._selectedForMerge = next;
   }
 
   #mergeSelected(): void {
@@ -176,7 +189,6 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
         placement="end"
         label=${`Entity Triage (${active.length})`}
         style="--en-drawer-width: min(44rem, 96vw);"
-        @en-close=${() => this.#emit('triage-close', null)}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
           if (e.detail?.proposed === false) {
             this.#emit('triage-close', null);
@@ -188,7 +200,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
             ? html`
                 <div class="merge-bar">
                   <span>${this._selectedForMerge.size} clusters selected</span>
-                  <en-button size="sm" variant="primary" @click=${() => this.#mergeSelected()}>
+                  <en-button size="small" variant="primary" @click=${() => this.#mergeSelected()}>
                     Merge selected
                   </en-button>
                 </div>
@@ -210,20 +222,30 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                           <article class="cluster-card" data-entity-id=${entity.entityId}>
                             <div class="cluster-head">
                               <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-                                <input
-                                  type="checkbox"
-                                  aria-label=${`Select ${entity.canonicalName} for merge`}
-                                  .checked=${this._selectedForMerge.has(entity.entityId)}
-                                  @change=${() => this.#toggleMergeSelect(entity.entityId)}
-                                />
+                                <en-checkbox
+                                  class="compact-check"
+                                  size="small"
+                                  label=${`Select ${entity.canonicalName} for merge`}
+                                  ?checked=${this._selectedForMerge.has(entity.entityId)}
+                                  @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                                    const nextChecked = Boolean(e.detail?.proposed);
+                                    const next = new Set(this._selectedForMerge);
+                                    if (nextChecked) next.add(entity.entityId);
+                                    else next.delete(entity.entityId);
+                                    this._selectedForMerge = next;
+                                  }}
+                                ></en-checkbox>
                                 ${this._editingEntityId === entity.entityId
                                   ? html`
-                                      <input
-                                        type="text"
+                                      <en-text-field
+                                        class="rename-field"
+                                        size="small"
+                                        label="Cluster name"
                                         .value=${this._draftName}
-                                        @input=${(e: Event) => {
-                                          this._draftName = (e.target as HTMLInputElement).value;
-                                        }}
+                                        @en-input=${(e: Event) =>
+                                          observeLiveDraftInput(e, (val) => {
+                                            this._draftName = val;
+                                          })}
                                         @keydown=${(e: KeyboardEvent) => {
                                           if (e.key === 'Enter') {
                                             this.#emit('triage-rename', {
@@ -233,9 +255,9 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                             this._editingEntityId = null;
                                           }
                                         }}
-                                      />
+                                      ></en-text-field>
                                       <en-button
-                                        size="sm"
+                                        size="small"
                                         variant="primary"
                                         @click=${() => {
                                           this.#emit('triage-rename', {
@@ -250,7 +272,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                     `
                                   : html`<strong>${entity.canonicalName}</strong>`}
                                 <en-badge
-                                  size="sm"
+                                  size="small"
                                   variant=${entity.status === 'confirmed'
                                     ? 'success'
                                     : entity.status === 'rejected'
@@ -260,12 +282,12 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                   ${entity.status}
                                 </en-badge>
                                 ${conflicts.size > 0
-                                  ? html`<en-badge size="sm" variant="warning">${conflicts.size} conflict(s)</en-badge>`
+                                  ? html`<en-badge size="small" variant="warning">${conflicts.size} conflict(s)</en-badge>`
                                   : nothing}
                               </div>
                               <div class="cluster-actions">
                                 <en-button
-                                  size="sm"
+                                  size="small"
                                   variant="secondary"
                                   @click=${() =>
                                     this.#emit('triage-confirm', { entityId: entity.entityId })}
@@ -273,7 +295,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                   Confirm
                                 </en-button>
                                 <en-button
-                                  size="sm"
+                                  size="small"
                                   variant="ghost"
                                   @click=${() =>
                                     this.#emit('triage-reject', { entityId: entity.entityId })}
@@ -281,7 +303,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                   Reject
                                 </en-button>
                                 <en-button
-                                  size="sm"
+                                  size="small"
                                   variant="ghost"
                                   @click=${() => {
                                     this._editingEntityId = entity.entityId;
@@ -291,7 +313,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                   Rename
                                 </en-button>
                                 <en-button
-                                  size="sm"
+                                  size="small"
                                   variant="ghost"
                                   @click=${() =>
                                     this.#emit('triage-verify', { entityId: entity.entityId })}
@@ -309,18 +331,19 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                     data-conflict=${conflicts.has(ref.itemId) ? 'true' : 'false'}
                                   >
                                     <span>${cardTitle.get(ref.itemId) ?? ref.itemId}</span>
-                                    <button
-                                      type="button"
+                                    <en-button
+                                      size="small"
+                                      variant="ghost"
+                                      icon-only
                                       aria-label=${`Remove ${cardTitle.get(ref.itemId) ?? ref.itemId} from cluster`}
-                                      style="border:none;background:none;cursor:pointer;padding:0;font-weight:700;color:inherit;"
                                       @click=${() =>
                                         this.#emit('triage-remove-member', {
                                           entityId: entity.entityId,
                                           itemId: ref.itemId,
                                         })}
                                     >
-                                      ×
-                                    </button>
+                                      <en-icon slot="prefix" name="close" size="inherit"></en-icon>
+                                    </en-button>
                                   </span>
                                 `,
                               )}
@@ -343,7 +366,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                         <div class="archived-row">
                           <span>${src.canonicalName}</span>
                           <en-button
-                            size="sm"
+                            size="small"
                             variant="ghost"
                             @click=${() =>
                               this.#emit('triage-undo-merge', { sourceEntityId: src.entityId })}

@@ -47,6 +47,11 @@ import {
   type HarvestInitialBootstrap,
   IdeogramHarvestStore,
 } from '../state/ideogram-harvest-store.js';
+import {
+  acceptColorFieldChange,
+  observeAcceptedChange,
+  observeLiveDraftInput,
+} from './change-events.js';
 import type { IdeogramPasteboardStage } from './ideogram-pasteboard-stage.js';
 
 interface HarvestViewSnapshot {
@@ -87,6 +92,8 @@ export class IdeogramHarvestApp extends LitElement {
     _canSyncFolder: { state: true },
     _backupBusy: { state: true },
     _isDarkTheme: { state: true },
+    _createDialogKind: { state: true },
+    _createDialogName: { state: true },
   };
 
   declare bootstrap: HarvestInitialBootstrap | null;
@@ -96,6 +103,8 @@ export class IdeogramHarvestApp extends LitElement {
   declare _canSyncFolder: boolean;
   declare _backupBusy: boolean;
   declare _isDarkTheme: boolean;
+  declare _createDialogKind: 'project' | 'collection' | null;
+  declare _createDialogName: string;
 
   #store: IdeogramHarvestStore;
   #observer: SignalController<HarvestViewSnapshot>;
@@ -112,6 +121,8 @@ export class IdeogramHarvestApp extends LitElement {
     this._canSyncFolder = false;
     this._backupBusy = false;
     this._isDarkTheme = false;
+    this._createDialogKind = null;
+    this._createDialogName = '';
     this.#store = new IdeogramHarvestStore();
     this.#observer = new SignalController(this, () => this.#readSnapshot());
   }
@@ -184,27 +195,40 @@ export class IdeogramHarvestApp extends LitElement {
       margin-inline-end: 0.25rem;
     }
 
-    select,
-    input[type='search'],
-    input[type='text'] {
-      block-size: 1.9rem;
-      padding: 0 0.5rem;
-      border-radius: var(--en-radius-control, 5px);
-      border: 1px solid var(--en-color-line, #cbd5e1);
-      background: var(--en-color-surface, #fff);
-      color: var(--en-color-text, #0f172a);
-      font-size: 0.76rem;
-      font-family: inherit;
+    .compact-field::part(label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
 
-    input[type='color'] {
-      inline-size: 1.9rem;
-      block-size: 1.9rem;
-      padding: 2px;
-      border-radius: var(--en-radius-control, 5px);
-      border: 1px solid var(--en-color-line, #cbd5e1);
-      background: var(--en-color-surface, #fff);
-      cursor: pointer;
+    .project-select {
+      min-inline-size: 10.5rem;
+      max-inline-size: 15rem;
+    }
+
+    .lens-select {
+      min-inline-size: 7.5rem;
+    }
+
+    .search-field {
+      inline-size: min(16rem, 48vw);
+    }
+
+    .color-field {
+      inline-size: 6.5rem;
+    }
+
+    .dialog-body {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding-block: 0.25rem;
     }
 
     .lensbar {
@@ -221,18 +245,15 @@ export class IdeogramHarvestApp extends LitElement {
 
     .lens-group {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 0.3rem;
     }
 
-    .check-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
+    .color-label {
       font-size: 0.74rem;
       color: var(--en-color-text-muted, #475569);
       white-space: nowrap;
-      cursor: pointer;
     }
 
     .return-banner {
@@ -405,6 +426,11 @@ export class IdeogramHarvestApp extends LitElement {
 
   #handleGlobalKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
+    if (this._createDialogKind) {
+      this._createDialogKind = null;
+      this._createDialogName = '';
+      return;
+    }
     if (this._triageOpen) {
       this._triageOpen = false;
       return;
@@ -418,18 +444,26 @@ export class IdeogramHarvestApp extends LitElement {
     }
   };
 
-  async #handleCreateProject(): Promise<void> {
-    if (typeof window === 'undefined') return;
-    const name = window.prompt('New Harvest project name:');
-    if (!name?.trim()) return;
-    await this.#store.createProject(name.trim());
+  #openCreateDialog(kind: 'project' | 'collection'): void {
+    this._createDialogKind = kind;
+    this._createDialogName = '';
   }
 
-  async #handleCreateCollection(): Promise<void> {
-    if (typeof window === 'undefined') return;
-    const name = window.prompt('New Collection name:');
-    if (!name?.trim()) return;
-    await this.#store.createCollection(name.trim());
+  #closeCreateDialog(): void {
+    this._createDialogKind = null;
+    this._createDialogName = '';
+  }
+
+  async #submitCreateDialog(): Promise<void> {
+    const kind = this._createDialogKind;
+    const trimmed = this._createDialogName.trim();
+    if (!kind || !trimmed) return;
+    this.#closeCreateDialog();
+    if (kind === 'project') {
+      await this.#store.createProject(trimmed);
+    } else {
+      await this.#store.createCollection(trimmed);
+    }
   }
 
   async #handleSyncFolder(): Promise<void> {
@@ -614,26 +648,34 @@ export class IdeogramHarvestApp extends LitElement {
         <div class="topbar-left">
           <ideogram-surface-nav active="harvest"></ideogram-surface-nav>
           <span class="brand">Harvest</span>
-          <select
-            aria-label="Active Harvest project"
-            .value=${snap.activeProject?.projectId ?? ''}
-            @change=${(e: Event) => {
-              const id = (e.target as HTMLSelectElement).value;
-              if (id) void this.#store.selectProject(id);
-            }}
+          <en-select
+            class="project-select compact-field"
+            size="small"
+            label="Active Harvest project"
+            value=${snap.activeProject?.projectId ?? ''}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange(
+                e,
+                (host: HTMLElement & { value: string }) => host.value,
+                (id) => {
+                  if (id) void this.#store.selectProject(id);
+                },
+              )}
           >
             ${snap.projects.map(
               (p) => html`
-                <option value=${p.projectId} ?selected=${p.projectId === snap.activeProject?.projectId}>
-                  ${p.name}
-                </option>
+                <en-select-option value=${p.projectId}>${p.name}</en-select-option>
               `,
             )}
-          </select>
-          <en-button size="sm" variant="ghost" @click=${() => void this.#handleCreateProject()}>
+          </en-select>
+          <en-button size="small" variant="ghost" @click=${() => this.#openCreateDialog('project')}>
             New Project
           </en-button>
-          <en-button size="sm" variant="ghost" @click=${() => void this.#handleCreateCollection()}>
+          <en-button
+            size="small"
+            variant="ghost"
+            @click=${() => this.#openCreateDialog('collection')}
+          >
             New Collection
           </en-button>
         </div>
@@ -657,7 +699,7 @@ export class IdeogramHarvestApp extends LitElement {
             @change=${(e: Event) => void this.#handleImportZipFile(e)}
           />
           <en-button
-            size="sm"
+            size="small"
             variant="primary"
             @click=${() => this.#triggerHiddenInput('harvest-add-images')}
           >
@@ -666,7 +708,7 @@ export class IdeogramHarvestApp extends LitElement {
           ${this._canSyncFolder
             ? html`
                 <en-button
-                  size="sm"
+                  size="small"
                   variant="secondary"
                   ?disabled=${this._backupBusy || !snap.activeProject}
                   @click=${() => void this.#handleSyncFolder()}
@@ -676,7 +718,7 @@ export class IdeogramHarvestApp extends LitElement {
               `
             : nothing}
           <en-button
-            size="sm"
+            size="small"
             variant="secondary"
             ?disabled=${this._backupBusy || !snap.activeProject}
             @click=${() => void this.#handleExportZip()}
@@ -684,7 +726,7 @@ export class IdeogramHarvestApp extends LitElement {
             Export .harvest.zip
           </en-button>
           <en-button
-            size="sm"
+            size="small"
             variant="ghost"
             ?disabled=${this._backupBusy}
             @click=${() => this.#triggerHiddenInput('harvest-import-zip')}
@@ -692,14 +734,14 @@ export class IdeogramHarvestApp extends LitElement {
             Import
           </en-button>
           <en-button
-            size="sm"
+            size="small"
             variant="secondary"
             @click=${() => void this.#handleFindLinks()}
           >
             Find Links Across Project
           </en-button>
           <en-button
-            size="sm"
+            size="small"
             variant="secondary"
             @click=${() => {
               this._triageOpen = true;
@@ -712,53 +754,74 @@ export class IdeogramHarvestApp extends LitElement {
 
       <section class="lensbar" aria-label="Board filters and transient lenses">
         <div class="lens-group">
-          <input
-            type="search"
-            aria-label="Filter cards by text"
+          <en-search-input
+            class="search-field compact-field"
+            size="small"
+            label="Filter cards by text"
             placeholder="Filter text, tags, descriptions..."
             .value=${f.query}
-            @input=${(e: Event) =>
-              this.#store.setFilter({ query: (e.target as HTMLInputElement).value })}
-          />
+            @en-input=${(e: Event) =>
+              observeLiveDraftInput(e, (query) => {
+                this.#store.setFilter({ query });
+              })}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange(
+                e,
+                (host: HTMLElement & { value: string }) => host.value,
+                (query) => {
+                  this.#store.setFilter({ query });
+                },
+              )}
+          ></en-search-input>
         </div>
 
         <div class="lens-group">
-          <label class="check-label" for="harvest-color-filter">Color</label>
-          <input
+          <span class="color-label" aria-hidden="true">Color</span>
+          <en-swatch
+            id="harvest-color-swatch"
+            size="small"
+            color=${(f.colorHex ?? '#2563eb').toLowerCase()}
+            label="Pick OKLab filter color"
+          ></en-swatch>
+          <en-color-field
             id="harvest-color-filter"
-            type="color"
-            aria-label="Filter by OKLab color"
-            .value=${f.colorHex ?? '#2563eb'}
-            @input=${(e: Event) =>
-              this.#store.setFilter({ colorHex: (e.target as HTMLInputElement).value })}
-          />
+            class="color-field compact-field"
+            for="harvest-color-swatch"
+            size="small"
+            label="Filter by OKLab color"
+            placeholder="#2563EB"
+            value=${(f.colorHex ?? '#2563eb').toLowerCase()}
+            @en-change=${(e: Event) =>
+              acceptColorFieldChange(e, (hex) => {
+                this.#store.setFilter({ colorHex: hex });
+              })}
+          ></en-color-field>
           ${f.colorHex
             ? html`
                 <en-button
-                  size="sm"
+                  size="small"
                   variant="ghost"
                   @click=${() => this.#store.setFilter({ colorHex: null, spotlightEnabled: false })}
                 >
                   Clear
                 </en-button>
-                <label class="check-label">
-                  <input
-                    type="checkbox"
-                    .checked=${f.spotlightEnabled}
-                    @change=${(e: Event) =>
-                      this.#store.setFilter({
-                        spotlightEnabled: (e.target as HTMLInputElement).checked,
-                      })}
-                  />
-                  Spotlight
-                </label>
+                <en-switch
+                  size="small"
+                  label="Spotlight"
+                  ?checked=${f.spotlightEnabled}
+                  @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                    if (typeof e.detail?.proposed === 'boolean') {
+                      this.#store.setFilter({ spotlightEnabled: e.detail.proposed });
+                    }
+                  }}
+                ></en-switch>
               `
             : nothing}
         </div>
 
         <div class="lens-group">
           <en-button
-            size="sm"
+            size="small"
             variant=${f.similarToCardId ? 'primary' : 'ghost'}
             ?disabled=${!selectedId && !f.similarToCardId}
             @click=${() =>
@@ -772,39 +835,59 @@ export class IdeogramHarvestApp extends LitElement {
         </div>
 
         <div class="lens-group">
-          <select
-            aria-label="Lens display mode"
-            .value=${f.mode}
-            @change=${(e: Event) =>
-              this.#store.setFilter({
-                mode: (e.target as HTMLSelectElement).value as HarvestFilterState['mode'],
-              })}
+          <en-select
+            class="lens-select compact-field"
+            size="small"
+            label="Lens display mode"
+            value=${f.mode}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange(
+                e,
+                (host: HTMLElement & { value: string }) => host.value,
+                (mode) => {
+                  this.#store.setFilter({ mode: mode as HarvestFilterState['mode'] });
+                },
+              )}
           >
-            <option value="highlight">Highlight</option>
-            <option value="filtered">Filtered</option>
-          </select>
-          <select
-            aria-label="Filter match logic"
-            .value=${f.matchLogic}
-            @change=${(e: Event) =>
-              this.#store.setFilter({
-                matchLogic: (e.target as HTMLSelectElement).value as HarvestFilterState['matchLogic'],
-              })}
+            <en-select-option value="highlight">Highlight</en-select-option>
+            <en-select-option value="filtered">Filtered</en-select-option>
+          </en-select>
+          <en-select
+            class="lens-select compact-field"
+            size="small"
+            label="Filter match logic"
+            value=${f.matchLogic}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange(
+                e,
+                (host: HTMLElement & { value: string }) => host.value,
+                (matchLogic) => {
+                  this.#store.setFilter({
+                    matchLogic: matchLogic as HarvestFilterState['matchLogic'],
+                  });
+                },
+              )}
           >
-            <option value="all">Match all</option>
-            <option value="any">Match any</option>
-          </select>
-          <select
-            aria-label="Filter scope"
-            .value=${f.scope}
-            @change=${(e: Event) =>
-              this.#store.setFilter({
-                scope: (e.target as HTMLSelectElement).value as HarvestFilterState['scope'],
-              })}
+            <en-select-option value="all">Match all</en-select-option>
+            <en-select-option value="any">Match any</en-select-option>
+          </en-select>
+          <en-select
+            class="lens-select compact-field"
+            size="small"
+            label="Filter scope"
+            value=${f.scope}
+            @en-change=${(e: Event) =>
+              observeAcceptedChange(
+                e,
+                (host: HTMLElement & { value: string }) => host.value,
+                (scope) => {
+                  this.#store.setFilter({ scope: scope as HarvestFilterState['scope'] });
+                },
+              )}
           >
-            <option value="project">All Collections</option>
-            <option value="collection">This Collection</option>
-          </select>
+            <en-select-option value="project">All Collections</en-select-option>
+            <en-select-option value="collection">This Collection</en-select-option>
+          </en-select>
         </div>
       </section>
 
@@ -812,7 +895,7 @@ export class IdeogramHarvestApp extends LitElement {
         ? html`
             <div class="return-banner" role="status">
               <span>Transient lens active — persisted board layout is unchanged.</span>
-              <en-button size="sm" variant="primary" @click=${() => this.#store.resetFilters()}>
+              <en-button size="small" variant="primary" @click=${() => this.#store.resetFilters()}>
                 Return to spatial board (Esc)
               </en-button>
             </div>
@@ -823,7 +906,7 @@ export class IdeogramHarvestApp extends LitElement {
         ? html`
             <div class="added-tray">
               <en-button
-                size="sm"
+                size="small"
                 variant="ghost"
                 @click=${() => {
                   this._addedTrayExpanded = !this._addedTrayExpanded;
@@ -837,7 +920,7 @@ export class IdeogramHarvestApp extends LitElement {
                       ${snap.addedJustNowIds.map(
                         (id) => html`
                           <en-button
-                            size="sm"
+                            size="small"
                             variant="secondary"
                             @click=${() => this.#focusCardWhenReady(id)}
                           >
@@ -858,22 +941,22 @@ export class IdeogramHarvestApp extends LitElement {
               ${snap.alerts.map(
                 (alert) => html`
                   <en-alert
+                    open
+                    dismissible
+                    dismiss-label="Dismiss"
+                    size="small"
                     variant=${alert.variant === 'danger'
                       ? 'danger'
                       : alert.variant === 'warning'
                         ? 'warning'
                         : 'info'}
+                    @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                      if (e.detail?.proposed === false) {
+                        this.#store.dismissAlert(alert.id);
+                      }
+                    }}
                   >
-                    <div class="alert-row">
-                      <span>${alert.message}</span>
-                      <en-button
-                        size="sm"
-                        variant="ghost"
-                        @click=${() => this.#store.dismissAlert(alert.id)}
-                      >
-                        Dismiss
-                      </en-button>
-                    </div>
+                    ${alert.message}
                   </en-alert>
                 `,
               )}
@@ -990,6 +1073,54 @@ export class IdeogramHarvestApp extends LitElement {
           void this.#store.undoEntityMerge(e.detail.sourceEntityId);
         }}
       ></ideogram-harvest-triage-drawer>
+
+      <en-dialog
+        id="harvest-create-dialog"
+        size="small"
+        label=${this._createDialogKind === 'collection'
+          ? 'New Collection'
+          : 'New Harvest Project'}
+        ?open=${this._createDialogKind !== null}
+        @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.#closeCreateDialog();
+          }
+        }}
+      >
+        <div class="dialog-body">
+          <en-text-field
+            size="small"
+            label=${this._createDialogKind === 'collection' ? 'Collection name' : 'Project name'}
+            placeholder=${this._createDialogKind === 'collection'
+              ? 'e.g. Harbor Lighting Refs'
+              : 'e.g. Coastal Campaign'}
+            .value=${this._createDialogName}
+            @en-input=${(e: Event) =>
+              observeLiveDraftInput(e, (val) => {
+                this._createDialogName = val;
+              })}
+            @keydown=${(e: KeyboardEvent) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void this.#submitCreateDialog();
+              }
+            }}
+          ></en-text-field>
+        </div>
+        <div slot="footer" style="display:flex;justify-content:flex-end;gap:0.4rem;">
+          <en-button size="small" variant="ghost" @click=${() => this.#closeCreateDialog()}>
+            Cancel
+          </en-button>
+          <en-button
+            size="small"
+            variant="primary"
+            ?disabled=${!this._createDialogName.trim()}
+            @click=${() => void this.#submitCreateDialog()}
+          >
+            Create
+          </en-button>
+        </div>
+      </en-dialog>
     `;
   }
 }
