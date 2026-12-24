@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T02:41:10.889Z",
+  "updatedAt": "2026-12-24T03:24:55.775Z",
   "runs": [
     {
       "runId": "run_my0w8uwu_f34c",
@@ -24,18 +24,6 @@
         "harvest-batch-cooccurrence-v1"
       ],
       "trialCount": 36,
-      "modelLabel": "multi-model-vision"
-    },
-    {
-      "runId": "run_mxzod7vm_7urd",
-      "dirName": "2026-12-23T05-11-10_run_mxzod7vm_7urd",
-      "startedAt": "2026-12-23T05:11:10.894Z",
-      "completedAt": "2026-12-23T05:52:42.484Z",
-      "status": "completed",
-      "suiteIds": [
-        "harvest-single-grounding-v1"
-      ],
-      "trialCount": 63,
       "modelLabel": "multi-model-vision"
     }
   ],
