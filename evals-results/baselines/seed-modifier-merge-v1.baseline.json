@@ -1,7 +1,7 @@
 {
   "suiteId": "seed-modifier-merge-v1",
-  "pinnedAt": "2026-12-25T06:48:08.685Z",
-  "sourceRunId": "run_my2mh5mg_o49p",
+  "pinnedAt": "2026-12-25T10:12:41.251Z",
+  "sourceRunId": "run_my2n1jja_6b91",
   "strategyPassPowK": {
     "sm-location::qwen4-seed-merge": 0.5,
     "sm-time-of-day::qwen4-seed-merge": 1,
