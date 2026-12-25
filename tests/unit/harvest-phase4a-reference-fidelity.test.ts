@@ -153,7 +153,90 @@ describe('Harvest Phase 4A — BiRefNet discovery & GPU lease partitioning', () 
     resetGpuLeaseForTests();
   });
 
-  it('probes RMBG, BiRefNetUltraV2, env overrides, and missing-node fail-closed diagnostics', async () => {
+  it('probes ComfyUI core BiRefNet, RMBG, BiRefNetUltraV2, env overrides, and missing-node fail-closed diagnostics', async () => {
+    const coreProbe = await probeBiRefNetCapability(async (cls) => {
+      if (cls === 'RemoveBackground') {
+        return {
+          input: {
+            required: {
+              bg_removal_model: ['BACKGROUND_REMOVAL'],
+              image: ['IMAGE'],
+            },
+            optional: { resolution: ['INT'] },
+          },
+          output: ['MASK'],
+        };
+      }
+      if (cls === 'LoadBackgroundRemovalModel') {
+        return {
+          input: {
+            required: {
+              bg_removal_name: [['birefnet.safetensors', 'other_model.safetensors']],
+            },
+          },
+          output: ['BACKGROUND_REMOVAL'],
+        };
+      }
+      if (cls === 'RMBG') {
+        return {
+          input: { required: { image: ['IMAGE'], model: [['birefnet.safetensors']] } },
+          output: ['IMAGE'],
+        };
+      }
+      return null;
+    });
+    expect(coreProbe.hasBiRefNetNode).toBe(true);
+    expect(coreProbe.adapterId).toBe('comfy-core');
+    expect(coreProbe.nodeClass).toBe('RemoveBackground');
+    expect(coreProbe.modelName).toBe('birefnet.safetensors');
+
+    const coreWf = buildBiRefNetCutoutWorkflow({
+      imageName: 'crop.png',
+      adapterId: 'comfy-core',
+      nodeClass: 'RemoveBackground',
+      modelName: 'birefnet.safetensors',
+      nodeInfo: { input: { optional: { resolution: ['INT'] } } },
+    });
+    expect(coreWf.outputNodeId).toBe('6');
+    expect(coreWf.graph['2']?.class_type).toBe('LoadBackgroundRemovalModel');
+    expect(coreWf.graph['3']?.class_type).toBe('RemoveBackground');
+    expect(coreWf.graph['3']?.inputs.resolution).toBe(1024);
+    expect(coreWf.graph['4']?.class_type).toBe('InvertMask');
+    expect(coreWf.graph['5']?.class_type).toBe('JoinImageWithAlpha');
+    expect(coreWf.graph['6']?.class_type).toBe('SaveImage');
+
+    const coreOverrideProbe = await probeBiRefNetCapability(
+      async (cls) => {
+        if (cls === 'RemoveBackground') {
+          return {
+            input: {
+              required: {
+                bg_removal_model: ['BACKGROUND_REMOVAL'],
+                image: ['IMAGE'],
+              },
+            },
+            output: ['MASK'],
+          };
+        }
+        if (cls === 'LoadBackgroundRemovalModel') {
+          return {
+            input: {
+              required: {
+                bg_removal_name: [['birefnet_v2_dis5k_bf16.safetensors']],
+              },
+            },
+            output: ['BACKGROUND_REMOVAL'],
+          };
+        }
+        return null;
+      },
+      { nodeOverride: 'LoadBackgroundRemovalModel' },
+    );
+    expect(coreOverrideProbe.hasBiRefNetNode).toBe(true);
+    expect(coreOverrideProbe.adapterId).toBe('comfy-core');
+    expect(coreOverrideProbe.nodeClass).toBe('RemoveBackground');
+    expect(coreOverrideProbe.modelName).toBe('birefnet_v2_dis5k_bf16.safetensors');
+
     const rmbgProbe = await probeBiRefNetCapability(
       async (cls) =>
         cls === 'RMBG'
@@ -196,6 +279,7 @@ describe('Harvest Phase 4A — BiRefNet discovery & GPU lease partitioning', () 
     const missingProbe = await probeBiRefNetCapability(async () => null);
     expect(missingProbe.hasBiRefNetNode).toBe(false);
     expect(missingProbe.diagnostic).toContain('COMFYUI_BIREFNET_NODE');
+    expect(missingProbe.diagnostic).toContain('models/background_removal');
   });
 
   it('partitions interactive and eval GPU leases so eval handoffs do not self-block', () => {

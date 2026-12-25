@@ -40,7 +40,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
     : 'Not detected';
   const biRefNetDiagnostic =
     comfyCapabilities?.biRefNetDiagnostic ??
-    'Configure COMFYUI_BIREFNET_NODE / COMFYUI_BIREFNET_MODEL or install ComfyUI-RMBG / BiRefNetUltraV2. Cutout trials will be marked skipped.';
+    'Install Comfy-Org/BiRefNet (models/background_removal/birefnet.safetensors), configure COMFYUI_BIREFNET_NODE / COMFYUI_BIREFNET_MODEL, or install ComfyUI-RMBG / BiRefNetUltraV2. Cutout trials will be marked skipped.';
 
   const availableCount = manifestCases.filter((c) => c.availableOnDisk).length;
   const charCount = manifestCases.filter((c) => c.entityKind === 'character').length;
