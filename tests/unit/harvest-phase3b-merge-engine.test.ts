@@ -160,26 +160,33 @@ describe('Phase 3B seed-merge-engine & draft-field-diff', () => {
         highLevelDescription: 'Wide rule-of-thirds composition placing the courier on the left.',
         suggestedBboxAdjustments: [
           { elementId: 'el_courier', bbox: [160, 120, 890, 440], reason: 'Align left third' },
-          // Invalid: targets text element — must be dropped silently.
-          { elementId: 'el_sign', bbox: [100, 600, 240, 900], reason: 'Move text' },
+          // Valid: text element may reposition bbox while keeping text copy verbatim.
+          { elementId: 'el_sign', bbox: [100, 600, 240, 900], reason: 'Balance sign placement' },
+          // Invalid: unknown element ID — must be dropped silently.
+          { elementId: 'el_missing', bbox: [100, 100, 200, 200], reason: 'Missing element' },
           // Invalid: out of range — must be dropped silently.
           { elementId: 'el_courier', bbox: [-5, 10, 500, 1200], reason: 'Bad bounds' },
         ],
       }),
     );
 
-    // Default draft keeps bbox strictly immutable.
+    // Default draft keeps all bboxes strictly immutable until the user opts in.
     expect(res.mergedDraft.caption.elements[0]?.xMin).toBe('220');
-    expect(res.suggestedBboxAdjustments).toHaveLength(1);
-    expect(res.suggestedBboxAdjustments?.[0]?.elementId).toBe('el_courier');
+    expect(res.mergedDraft.caption.elements[1]?.xMin).toBe('650');
+    expect(res.suggestedBboxAdjustments).toHaveLength(2);
+    expect(res.suggestedBboxAdjustments?.map((s) => s.elementId)).toEqual([
+      'el_courier',
+      'el_sign',
+    ]);
 
-    // Opt-in application updates only non-text obj bbox.
+    // Opt-in application updates both obj and text bboxes while preserving verbatim text copy.
     const optedIn = applySuggestedBboxAdjustmentsToDraft(
       res.mergedDraft,
       res.suggestedBboxAdjustments ?? [],
     );
     expect(optedIn.caption.elements[0]?.xMin).toBe('120');
-    expect(optedIn.caption.elements[1]?.xMin).toBe('650');
+    expect(optedIn.caption.elements[1]?.xMin).toBe('600');
+    expect(optedIn.caption.elements[1]?.text).toBe('PIER 9');
 
     // JSON schema includes suggestedBboxAdjustments only when opted in.
     const schemaNoBbox = buildSeedMergeJsonSchema('composition', false) as {

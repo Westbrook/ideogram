@@ -287,7 +287,7 @@ export function applySuggestedBboxAdjustmentsToDraft(
   let changed = false;
   const elements = draft.caption.elements.map((el) => {
     const bbox = byId.get(el.id);
-    if (!bbox || el.type !== 'obj') return el;
+    if (!bbox) return el;
     changed = true;
     return {
       ...el,

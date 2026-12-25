@@ -122,6 +122,7 @@ export class IdeogramSeedMergeDialog extends LitElement {
   `;
 
   #handleDialogChange = (event: Event): void => {
+    if (event.composedPath()[0] !== event.currentTarget) return;
     const detail = (event as CustomEvent<{ proposed?: boolean }>).detail;
     if (detail?.proposed === false) {
       this.dispatchEvent(new CustomEvent('seed-merge-discard', { bubbles: true, composed: true }));
@@ -230,13 +231,15 @@ export class IdeogramSeedMergeDialog extends LitElement {
                     hasSuggestions
                       ? html`
                           <en-checkbox
-                            ?checked=${this.preview.includeBboxSuggestions}
+                            .checked=${this.preview.includeBboxSuggestions}
                             @en-change=${this.#handleBboxToggle}
                           >
-                            Apply ${this.preview.suggestedBboxAdjustments.length} suggested framing bbox adjustment${this.preview.suggestedBboxAdjustments.length === 1 ? '' : 's'} (non-text elements only)
+                            Adjust ${this.preview.suggestedBboxAdjustments.length} element framing box${this.preview.suggestedBboxAdjustments.length === 1 ? '' : 'es'} (includes text boxes; text copy stays verbatim)
                           </en-checkbox>
                         `
-                      : nothing
+                      : target?.kind === 'composition'
+                        ? html`<span class="telemetry">Framing boxes kept locked — no element box shifts were suggested.</span>`
+                        : nothing
                   }
 
                   <span class="telemetry">

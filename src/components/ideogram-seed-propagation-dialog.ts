@@ -17,8 +17,10 @@ import type { OllamaAvailabilityGate } from '../schema/elements-registry.js';
 import type { IdeogramFormDraft } from '../schema/ideogram-types.js';
 import type { SeedMergeResponse } from '../server/seed-merge-engine.js';
 import {
+  applySuggestedBboxAdjustmentsToDraft,
   computeDraftFieldDiffs,
   type PromptNormalizationFieldDiff,
+  type SuggestedBboxAdjustment,
 } from '../state/draft-field-diff.js';
 import {
   commitPropagationPlan,
@@ -47,6 +49,8 @@ interface RowState {
   readonly offlineAction: 'fork' | 'defer';
   readonly status: PropagationRowStatus;
   readonly mergedDraft?: IdeogramFormDraft;
+  readonly suggestedBboxAdjustments?: readonly SuggestedBboxAdjustment[];
+  readonly includeBboxSuggestions?: boolean;
   readonly diffs: readonly PromptNormalizationFieldDiff[];
   readonly error?: string;
 }
@@ -229,6 +233,7 @@ export class IdeogramSeedPropagationDialog extends LitElement {
   `;
 
   #handleDialogChange = (event: Event): void => {
+    if (event.composedPath()[0] !== event.currentTarget) return;
     const detail = (event as CustomEvent<{ proposed?: boolean }>).detail;
     if (detail?.proposed === false) {
       this.#cancel();
@@ -313,6 +318,7 @@ export class IdeogramSeedPropagationDialog extends LitElement {
           ...(row.consumer.ledgerEntry?.targetElementId
             ? { targetElementId: row.consumer.ledgerEntry.targetElementId }
             : {}),
+          ...(this.updatedSeed.kind === 'composition' ? { allowBboxSuggestions: true } : {}),
         }),
       });
       const data = (await response.json().catch(() => ({}))) as SeedMergeResponse & {
@@ -326,10 +332,13 @@ export class IdeogramSeedPropagationDialog extends LitElement {
         });
         return;
       }
-      const diffs = computeDraftFieldDiffs(row.consumer.draft, data.mergedDraft);
+      const suggestions = data.suggestedBboxAdjustments ?? [];
+      const diffs = computeDraftFieldDiffs(row.consumer.draft, data.mergedDraft, suggestions);
       this.#updateRow(key, {
         status: 'preview_ready',
         mergedDraft: data.mergedDraft,
+        suggestedBboxAdjustments: suggestions,
+        includeBboxSuggestions: false,
         diffs,
         error: undefined,
       });
@@ -385,13 +394,20 @@ export class IdeogramSeedPropagationDialog extends LitElement {
         }
         if (row.consumer.requiresLlmMerge) {
           if (row.status === 'accepted' && row.mergedDraft) {
+            const finalDraft =
+              row.includeBboxSuggestions && row.suggestedBboxAdjustments?.length
+                ? applySuggestedBboxAdjustmentsToDraft(
+                    row.mergedDraft,
+                    row.suggestedBboxAdjustments,
+                  )
+                : row.mergedDraft;
             return {
               consumer: row.consumer,
               decision: 'accepted',
-              nextDraft: row.mergedDraft,
+              nextDraft: finalDraft,
               nextAbstractMeta: projectDraftMergeToAbstractMeta(
                 row.consumer.session?.abstractMeta,
-                row.mergedDraft,
+                finalDraft,
               ),
             };
           }
@@ -654,6 +670,31 @@ export class IdeogramSeedPropagationDialog extends LitElement {
                                   )
                             }
                           </div>
+                          ${
+                            row.suggestedBboxAdjustments && row.suggestedBboxAdjustments.length > 0
+                              ? html`
+                                  <en-checkbox
+                                    .checked=${Boolean(row.includeBboxSuggestions)}
+                                    @en-change=${(event: Event) =>
+                                      observeAcceptedChange<
+                                        HTMLElement & { checked: boolean },
+                                        boolean
+                                      >(
+                                        event,
+                                        (host) => Boolean(host.checked),
+                                        (checked) =>
+                                          this.#updateRow(key, {
+                                            includeBboxSuggestions: Boolean(checked),
+                                          }),
+                                      )}
+                                  >
+                                    Adjust ${row.suggestedBboxAdjustments.length} element framing box${row.suggestedBboxAdjustments.length === 1 ? '' : 'es'} (includes text boxes; text copy stays verbatim)
+                                  </en-checkbox>
+                                `
+                              : this.updatedSeed?.kind === 'composition'
+                                ? html`<span class="row-note">Framing boxes kept locked — no box shifts suggested.</span>`
+                                : nothing
+                          }
                           <div class="row-controls">
                             <en-button
                               size="small"

@@ -14,6 +14,7 @@
 import { compileAndValidateFormDraft } from '../schema/ideogram-validator.js';
 import type { SeedMergeJudgeQuestionId, SeedMergeJudgeResult } from '../server/ollama-client.js';
 import type { SeedMergeResponse } from '../server/seed-merge-engine.js';
+import { applySuggestedBboxAdjustmentsToDraft } from './draft-field-diff.js';
 import {
   type EvalRunConfig,
   type EvalRunRecord,
@@ -406,6 +407,24 @@ export async function runSeedMergeEvalSuite(
       } else {
         const payload = (await res.json()) as SeedMergeResponse;
         const score = scoreSeedMergeTrial(fixture, payload.mergedDraft);
+        const suggestedBboxes =
+          fixture.allowBboxSuggestions && payload.suggestedBboxAdjustments?.length
+            ? payload.suggestedBboxAdjustments
+            : [];
+        const evaluatedDraft =
+          suggestedBboxes.length > 0
+            ? applySuggestedBboxAdjustmentsToDraft(payload.mergedDraft, suggestedBboxes)
+            : payload.mergedDraft;
+        const evaluatedCompiled =
+          suggestedBboxes.length > 0
+            ? compileAndValidateFormDraft(evaluatedDraft).compactPrompt
+            : score.compiledPrompt;
+        const bboxSummary =
+          suggestedBboxes.length > 0
+            ? ` + ${suggestedBboxes.length} bbox suggestion${suggestedBboxes.length === 1 ? '' : 's'}`
+            : fixture.allowBboxSuggestions
+              ? ' + 0 bbox suggestions'
+              : '';
         trial = {
           id: baseTrialId,
           runId,
@@ -423,7 +442,7 @@ export async function runSeedMergeEvalSuite(
           durationMs,
           llmDurationMs: payload.telemetry.ollamaEvalMs,
           llmProvider: payload.telemetry.model,
-          llmSummary: `${payload.telemetry.patchedFields.join(', ') || 'no fields'} (${payload.telemetry.promptTokens}→${payload.telemetry.completionTokens} tok)`,
+          llmSummary: `${payload.telemetry.patchedFields.join(', ') || 'no fields'}${bboxSummary} (${payload.telemetry.promptTokens}→${payload.telemetry.completionTokens} tok)`,
           cacheHit: false,
           compositeScore: score.compositeScore,
           scoreBreakdown: score.checks.map((c, idx) => ({
@@ -435,17 +454,17 @@ export async function runSeedMergeEvalSuite(
             reason: c.detail,
           })),
           beforePrompt,
-          compiledPrompt: score.compiledPrompt,
+          compiledPrompt: evaluatedCompiled,
           seedMergeMeta,
           completedAt: new Date().toISOString(),
         };
-        if (score.compiledPrompt) {
+        if (evaluatedCompiled) {
           judgedCandidates.push({
             trialArrayIdx: trials.length,
             fixture,
             deterministicScore: score,
             inputCompact: compiledBefore.compactPrompt,
-            outputCompact: score.compiledPrompt,
+            outputCompact: evaluatedCompiled,
           });
         }
       }

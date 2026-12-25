@@ -2419,65 +2419,91 @@ export class OllamaClient {
       }
     };
 
-    const outputBatch = await invokeSystemOne(
+    const extractBboxList = (raw: string): string[] => {
+      try {
+        const parsed = JSON.parse(raw) as {
+          compositional_deconstruction?: {
+            elements?: { type?: string; text?: string; desc?: string; bbox?: number[] }[];
+          };
+        };
+        const els = parsed.compositional_deconstruction?.elements ?? [];
+        return els.map((el, idx) => {
+          const label =
+            el.type === 'text' && el.text ? `text "${el.text}"` : (el.type ?? `el${idx}`);
+          const box = Array.isArray(el.bbox) ? `[${el.bbox.join(',')}]` : 'none';
+          return `${label}: ${box}`;
+        });
+      } catch {
+        return [];
+      }
+    };
+
+    const outputQuestions: Record<
+      string,
       {
-        seed: request.seed,
-        ...(request.previousSeed ? { previous_seed: request.previousSeed } : {}),
-        mode: request.mode,
-        ...(request.targetElementId ? { target_element_id: request.targetElementId } : {}),
-        allow_bbox_suggestions: allowBboxes,
-        input_prompt: compactInput,
-        output_prompt: compactOutput,
-      },
-      {
-        seed_applied_descriptions: {
-          type: 'noul',
-          instructions:
-            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering description data (high_level_description, background, lighting, color_palette) in appropriate ways?",
-          criteria: {
-            true: "output_prompt integrates the seed's visual concepts cleanly into scene description fields (and removes previous_seed cues when mode is 'replace') while keeping the core scene coherent.",
-            false:
-              'output_prompt ignores the seed, leaves stale previous_seed descriptions behind on replace, or corrupts unrelated scene descriptions.',
-          },
-        },
-        seed_applied_elements: {
-          type: 'noul',
-          instructions:
-            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering element data in appropriate ways?",
-          criteria: {
-            true: 'Affected elements (or target_element_id for costume seeds) reflect the seed naturally while preserving element count, types, verbatim text strings, and non-target elements.',
-            false:
-              'Required element descriptions were not updated, wrong elements were mutated, or verbatim text/non-target elements were altered.',
-          },
-        },
-        seed_applied_bboxes: {
-          type: 'noul',
-          instructions:
-            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' with appropriate bbox data handling?",
-          criteria: allowBboxes
-            ? {
-                true: 'Element bbox coordinates remain valid [y_min, x_min, y_max, x_max] within 0..1000 and any adjusted non-text boxes reflect the seed framing without moving text elements.',
-                false:
-                  'Bbox coordinates are invalid, contradict the seed spatial framing, or improperly shift text elements.',
-              }
-            : {
-                true: 'All element bbox coordinates remain strictly locked and unchanged from input_prompt because allow_bbox_suggestions is false.',
-                false:
-                  'One or more element bbox coordinates were altered or dropped despite allow_bbox_suggestions being false.',
-              },
-        },
-        seed_prompting_applied: {
-          type: 'noul',
-          instructions:
-            "Was the whole merge goal followed when applying 'seed' to 'input_prompt' in order to create 'output_prompt'?",
-          criteria: {
-            true: 'output_prompt faithfully accomplishes the full seed apply/replace request, maintains schema structure, and keeps non-target details intact.',
-            false:
-              'output_prompt misses part of the seed request, leaves conflicting previous_seed details, or breaks structural constraints.',
-          },
+        readonly type: 'noul';
+        readonly instructions: string;
+        readonly criteria: { readonly true: string; readonly false: string };
+      }
+    > = {
+      seed_applied_descriptions: {
+        type: 'noul',
+        instructions:
+          "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering description data (high_level_description, background, lighting, color_palette) in appropriate ways?",
+        criteria: {
+          true: "output_prompt integrates the seed's visual concepts cleanly into scene description fields (and removes previous_seed cues from background, lighting, and high_level_description when mode is 'replace') while keeping the core scene coherent.",
+          false:
+            'output_prompt ignores the seed, leaves stale previous_seed descriptions behind on replace (including in background), or corrupts unrelated scene descriptions.',
         },
       },
-    );
+      seed_applied_elements: {
+        type: 'noul',
+        instructions:
+          "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering element data in appropriate ways?",
+        criteria: {
+          true: 'Affected elements (or target_element_id for costume seeds) reflect the seed naturally while preserving element count, types, verbatim text strings, and non-target elements.',
+          false:
+            'Required element descriptions were not updated, wrong elements were mutated, or verbatim text/non-target elements were altered.',
+        },
+      },
+      seed_prompting_applied: {
+        type: 'noul',
+        instructions:
+          "Was the whole merge goal followed when applying 'seed' to 'input_prompt' in order to create 'output_prompt'?",
+        criteria: {
+          true: 'output_prompt faithfully accomplishes the full seed apply/replace request across every relevant field, maintains schema structure, and keeps non-target details intact.',
+          false:
+            'output_prompt misses part of the seed request, leaves conflicting previous_seed details (e.g. stale background), or breaks structural constraints.',
+        },
+      },
+    };
+
+    const outputState: Record<string, unknown> = {
+      seed: request.seed,
+      ...(request.previousSeed ? { previous_seed: request.previousSeed } : {}),
+      mode: request.mode,
+      ...(request.targetElementId ? { target_element_id: request.targetElementId } : {}),
+      allow_bbox_suggestions: allowBboxes,
+      input_prompt: compactInput,
+      output_prompt: compactOutput,
+    };
+
+    if (allowBboxes) {
+      outputState.before_bboxes = extractBboxList(request.inputPrompt);
+      outputState.after_bboxes = extractBboxList(request.outputPrompt);
+      outputQuestions.seed_applied_bboxes = {
+        type: 'noul',
+        instructions:
+          "Comparing 'before_bboxes' to 'after_bboxes' (format [y_min, x_min, y_max, x_max] in 0..1000), do the element bbox coordinates reflect the framing described by 'seed' and 'output_prompt'?",
+        criteria: {
+          true: 'Bounding boxes for relevant obj and/or text elements shifted or stayed appropriately positioned to match the requested composition framing without leaving contradictions against output_prompt.',
+          false:
+            'Bounding boxes remain in positions that directly contradict the composition framing described in seed/output_prompt, or are invalid/collapsed.',
+        },
+      };
+    }
+
+    const outputBatch = await invokeSystemOne(outputState, outputQuestions);
 
     if (!outputBatch.ok) {
       return {
@@ -2491,6 +2517,7 @@ export class OllamaClient {
 
     const scores: Partial<Record<SeedMergeJudgeQuestionId, number>> = {};
     for (const key of SEED_MERGE_JUDGE_OUTPUT_KEYS) {
+      if (!(key in outputQuestions)) continue;
       const val = outputBatch.answers[key]?.noul;
       if (typeof val === 'number' && !Number.isNaN(val)) {
         scores[key] = clamp01(val);

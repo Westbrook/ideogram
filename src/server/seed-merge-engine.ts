@@ -292,14 +292,14 @@ export function buildSeedMergeSystemInstructions(params: {
 
   const kindGuidance: Readonly<Record<SeedMergeKind, string>> = {
     location:
-      'Integrate the setting/location naturally into highLevelDescription, background, lighting, optional colorPalette (<= 16 uppercase #RRGGBB), and only element desc grounding/reflection cues where physically affected.',
+      'Integrate the setting/location consistently across highLevelDescription, background, lighting, and affected element desc grounding/reflection cues (never leave old setting nouns behind in background on replace). Optionally update colorPalette with 3-6 cohesive uppercase #RRGGBB colors (avoid bloated palettes).',
     time_of_day:
-      'Adjust temporal lighting, shadows, sky/ambient mood in highLevelDescription, background, lighting, optional colorPalette (<= 16 uppercase #RRGGBB), and subtle lighting cues inside element desc values.',
+      'Reflect temporal lighting, sky, shadows, and ambient mood consistently across highLevelDescription, background, lighting, and subtle lighting cues in affected element desc values (never leave old sky/sunlight cues behind in background on replace). Optionally update colorPalette with 3-6 cohesive uppercase #RRGGBB colors.',
     season:
-      'Reflect seasonal foliage, weather, atmosphere, and attire/surface cues in highLevelDescription, background, lighting, optional colorPalette (<= 16 uppercase #RRGGBB), and affected element desc values.',
+      'Reflect seasonal foliage, weather, atmosphere, and surface/attire cues consistently across highLevelDescription, background, lighting, and affected element desc values. Optionally update colorPalette with 3-6 cohesive uppercase #RRGGBB colors (avoid bloated palettes).',
     composition: allowBboxSuggestions
-      ? 'Refine framing, camera perspective, subject placement relationships, and pose wording in highLevelDescription, background, and element desc values. Never mutate text elements. Optionally include suggestedBboxAdjustments (integer [y_min, x_min, y_max, x_max] in 0..1000) ONLY for non-text type "obj" elements.'
-      : 'Refine framing, camera perspective, subject placement relationships, and pose wording in highLevelDescription, background, and element desc values. Do NOT emit suggestedBboxAdjustments or coordinate edits.',
+      ? 'Refine framing, camera perspective, subject placement relationships, and pose wording in highLevelDescription, background, and element desc values. Preserve verbatim text copy on text elements. Include suggestedBboxAdjustments (integer [y_min, x_min, y_max, x_max] in 0..1000) for any element — both "obj" and "text" — whose position or scale should shift to match the new framing, and keep placement prose consistent with those adjusted coordinates.'
+      : "Refine framing, camera perspective, subject placement relationships, and pose wording in highLevelDescription, background, and element desc values. Do NOT emit suggestedBboxAdjustments or coordinate edits. Keep every placement reference consistent with each element's existing bbox coordinates (never describe an element in a corner/third that contradicts its locked bbox).",
     costume: `Modify ONLY the target element "${targetElementId}" in elementPatches (desc and optional colorPalette <= 5 uppercase #RRGGBB) to wear/incorporate this costume naturally, plus an optional concise highLevelDescription summary update. Never modify any other element.`,
   };
 
@@ -307,6 +307,7 @@ export function buildSeedMergeSystemInstructions(params: {
     'You are an Ideogram 4.6 Dev structured JSON prompt patch editor.',
     'Return ONLY a compact JSON patch object matching the provided schema. Omit unchanged fields.',
     `Allowed top-level keys: ${allowlist.join(', ')}. Any other key will be rejected.`,
+    'When mode is "replace", check EVERY allowed description field (especially background, lighting, and highLevelDescription) and remove ALL stale cues from previousSeed.',
     'Preserve styleBranch, element count, element IDs, element types, and verbatim text values.',
     'All hex colors must be uppercase #RRGGBB.',
     kindGuidance[kind],
@@ -417,8 +418,9 @@ function validateSuggestedBboxes(
     const item = entry as { elementId?: unknown; bbox?: unknown; reason?: unknown };
     if (typeof item.elementId !== 'string') continue;
     const target = elementsById.get(item.elementId);
-    // Drop invalid suggestions (missing element or `type === 'text'`) without failing narrative patch.
-    if (!target || target.type !== 'obj') continue;
+    // Drop invalid suggestions referencing unknown element IDs without failing the narrative patch.
+    // Both `obj` and `text` elements may reposition their bbox; verbatim `text` copy stays locked.
+    if (!target) continue;
     if (!Array.isArray(item.bbox) || item.bbox.length !== 4) continue;
     const coords = item.bbox.map((v) =>
       typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : Number.NaN,

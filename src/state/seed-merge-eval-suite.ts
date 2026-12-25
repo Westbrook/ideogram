@@ -312,9 +312,9 @@ export const SEED_MERGE_EVAL_FIXTURES: readonly SeedMergeEvalFixture[] = Object.
   {
     id: 'sm-composition-apply',
     caseId: 'sm-composition',
-    title: 'Composition Apply — Asymmetric Rule of Thirds (bbox-locked)',
+    title: 'Composition Apply — Asymmetric Rule of Thirds (bbox suggestions)',
     description:
-      'Updates framing language while keeping element bounding boxes untouched by default.',
+      'Updates framing language and suggests framing bbox shifts for obj and text elements (keeping text copy verbatim).',
     seed: {
       id: 'seed_comp_thirds',
       kind: 'composition',
@@ -323,7 +323,7 @@ export const SEED_MERGE_EVAL_FIXTURES: readonly SeedMergeEvalFixture[] = Object.
         'Balanced medium-wide rule-of-thirds framing placing the subject on the left third with open sea depth on the right',
     },
     mode: 'apply',
-    allowBboxSuggestions: false,
+    allowBboxSuggestions: true,
     baseDraft: makeHarborBaseDraft(),
     requiredCueGroups: [
       { label: 'framing / thirds', anyOf: ['third', 'frame', 'framing', 'asymmetric', 'wide'] },
@@ -334,9 +334,9 @@ export const SEED_MERGE_EVAL_FIXTURES: readonly SeedMergeEvalFixture[] = Object.
   {
     id: 'sm-composition-replace',
     caseId: 'sm-composition',
-    title: 'Composition Replace — Low-Angle → Elevated Over-the-Shoulder',
+    title: 'Composition Replace — Low-Angle → Elevated Over-the-Shoulder (bbox suggestions)',
     description:
-      'Replaces low-angle upward phrasing with an elevated over-the-shoulder perspective.',
+      'Replaces low-angle upward phrasing with an elevated over-the-shoulder perspective and optional framing box shifts.',
     seed: {
       id: 'seed_comp_ots',
       kind: 'composition',
@@ -349,7 +349,7 @@ export const SEED_MERGE_EVAL_FIXTURES: readonly SeedMergeEvalFixture[] = Object.
       name: 'Low-Angle Hero',
       descriptor: 'Dramatic low-angle wide shot looking upward',
     },
-    allowBboxSuggestions: false,
+    allowBboxSuggestions: true,
     baseDraft: makeLowAngleBaseDraft(),
     requiredCueGroups: [
       {
@@ -449,7 +449,7 @@ export function buildSeedMergeEvalCases(): readonly {
       fixtureIds: fixtures.map((f) => f.id),
       targetAssertions: [
         '100% Ideogram 4.6 schema validity and <= 6,200 char budget',
-        '100% non-target immutability (element IDs, verbatim text copy, locked bboxes)',
+        '100% non-target immutability (element IDs, verbatim text copy, direct mergedDraft bbox lock; composition shifts via validated suggestedBboxAdjustments)',
         'Structured cue adoption on apply and stale-cue removal on replace',
       ],
       strategies: [

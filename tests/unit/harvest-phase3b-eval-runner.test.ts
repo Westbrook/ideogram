@@ -367,7 +367,7 @@ describe('Harvest Phase 3B seed-merge eval suite & runner', () => {
 
     const client = new OllamaClient({ baseUrl: 'http://127.0.0.1:11434', fetchImpl: mockFetch });
     const fixture = SEED_MERGE_EVAL_FIXTURES[0]!;
-    const result = await client.judgeSeedMerge({
+    const lockedResult = await client.judgeSeedMerge({
       seed: fixture.seed,
       mode: fixture.mode,
       allowBboxSuggestions: false,
@@ -375,13 +375,46 @@ describe('Harvest Phase 3B seed-merge eval suite & runner', () => {
       outputPrompt: '{"high_level_description":"after"}',
     });
 
-    expect(result.available).toBe(true);
-    expect(result.model).toBe('d1-omni:2b');
+    expect(lockedResult.available).toBe(true);
+    expect(lockedResult.model).toBe('d1-omni:2b');
     expect(systemOnePayloads.length).toBe(2);
-    expect(result.scores.seed_applied_descriptions).toBe(1);
-    expect(result.scores.seed_applied_elements).toBe(0.82);
-    expect(result.scores.seed_prompting_alterations_descriptions).toBe(0);
-    expect(result.scores.seed_prompting_quality).toBe(0.91);
+    expect(
+      (systemOnePayloads[0]?.questions as Record<string, unknown>)?.seed_applied_bboxes,
+    ).toBeUndefined();
+    expect(lockedResult.scores.seed_applied_descriptions).toBe(1);
+    expect(lockedResult.scores.seed_applied_elements).toBe(0.82);
+    expect(lockedResult.scores.seed_applied_bboxes).toBeUndefined();
+    expect(lockedResult.scores.seed_prompting_alterations_descriptions).toBe(0);
+    expect(lockedResult.scores.seed_prompting_quality).toBe(0.91);
+
+    // When allowBboxSuggestions is true, pass compact before_bboxes/after_bboxes and ask seed_applied_bboxes.
+    systemOnePayloads.length = 0;
+    const unlockedResult = await client.judgeSeedMerge({
+      seed: fixture.seed,
+      mode: fixture.mode,
+      allowBboxSuggestions: true,
+      inputPrompt: JSON.stringify({
+        compositional_deconstruction: {
+          elements: [{ type: 'obj', bbox: [180, 240, 900, 620] }],
+        },
+      }),
+      outputPrompt: JSON.stringify({
+        compositional_deconstruction: {
+          elements: [{ type: 'obj', bbox: [180, 120, 900, 440] }],
+        },
+      }),
+    });
+    expect(unlockedResult.available).toBe(true);
+    expect(unlockedResult.scores.seed_applied_bboxes).toBe(0.94);
+    expect(
+      (systemOnePayloads[0]?.questions as Record<string, unknown>)?.seed_applied_bboxes,
+    ).toBeDefined();
+    expect((systemOnePayloads[0]?.state as Record<string, unknown>)?.before_bboxes).toEqual([
+      'obj: [180,240,900,620]',
+    ]);
+    expect((systemOnePayloads[0]?.state as Record<string, unknown>)?.after_bboxes).toEqual([
+      'obj: [180,120,900,440]',
+    ]);
   });
 
   it('segregates all-infra_error runs with neutral verdict instead of marking them as loser', () => {
