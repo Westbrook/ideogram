@@ -1,7 +1,19 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T10:49:39.653Z",
+  "updatedAt": "2026-12-25T11:26:50.634Z",
   "runs": [
+    {
+      "runId": "run_my2whusi_eeh4",
+      "dirName": "2026-12-25T11-22-02_run_my2whusi_eeh4",
+      "startedAt": "2026-12-25T11:22:02.658Z",
+      "completedAt": "2026-12-25T11:25:05.071Z",
+      "status": "completed",
+      "suiteIds": [
+        "seed-modifier-merge-v1"
+      ],
+      "trialCount": 30,
+      "modelLabel": "qwen4:latest + d1-omni:2b (seed-merge + System 1)"
+    },
     {
       "runId": "run_my2va06x_dwnc",
       "dirName": "2026-12-25T10-47-56_run_my2va06x_dwnc",
@@ -138,21 +150,21 @@
     },
     "seed-modifier-merge-v1": {
       "suiteId": "seed-modifier-merge-v1",
-      "pinnedAt": "2026-12-25T10:49:39.648Z",
-      "sourceRunId": "run_my2va06x_dwnc",
+      "pinnedAt": "2026-12-25T11:26:50.628Z",
+      "sourceRunId": "run_my2whusi_eeh4",
       "strategyPassPowK": {
-        "sm-location::qwen4-seed-merge": 0.5,
-        "sm-time-of-day::qwen4-seed-merge": 0.5,
+        "sm-location::qwen4-seed-merge": 0.5787037037037038,
+        "sm-time-of-day::qwen4-seed-merge": 0.125,
         "sm-season::qwen4-seed-merge": 0,
         "sm-composition::qwen4-seed-merge": 1,
         "sm-costume::qwen4-seed-merge": 1
       },
       "strategyComposite": {
-        "sm-location::qwen4-seed-merge": 67,
-        "sm-time-of-day::qwen4-seed-merge": 69,
-        "sm-season::qwen4-seed-merge": 68,
-        "sm-composition::qwen4-seed-merge": 83.5,
-        "sm-costume::qwen4-seed-merge": 87.5
+        "sm-location::qwen4-seed-merge": 79.5,
+        "sm-time-of-day::qwen4-seed-merge": 76.66666666666667,
+        "sm-season::qwen4-seed-merge": 57,
+        "sm-composition::qwen4-seed-merge": 87,
+        "sm-costume::qwen4-seed-merge": 96.16666666666667
       }
     }
   }
