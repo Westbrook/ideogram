@@ -1,0 +1,150 @@
+{
+  "id": "run_my2va06x_dwnc_sm-location-replace_0",
+  "runId": "run_my2va06x_dwnc",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-location",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1016,
+  "estimatedTokens": 308,
+  "durationMs": 6608,
+  "llmDurationMs": 5816,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, lighting, colorPalette (641→186 tok) · d1-omni:2b 54/100",
+  "cacheHit": false,
+  "compositeScore": 54,
+  "scoreBreakdown": [
+    {
+      "id": "sm_gate_0",
+      "label": "Schema validity",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "1016 chars / ~308 tokens",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_2",
+      "label": "Non-target immutability",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_deterministic_cues",
+      "label": "Deterministic cues (adopted + stale removed)",
+      "earned": 15,
+      "max": 20,
+      "passed": false,
+      "reason": "3/4 satisfied — missed: Stale cue removed: \"wooden fishing pier\" (Still present in merged prompt)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_descriptions",
+      "label": "System 1 · seed_applied_descriptions",
+      "earned": 19,
+      "max": 25,
+      "passed": true,
+      "reason": "noul 76% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_elements",
+      "label": "System 1 · seed_applied_elements",
+      "earned": 14,
+      "max": 20,
+      "passed": true,
+      "reason": "noul 71% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_bboxes",
+      "label": "System 1 · seed_applied_bboxes",
+      "earned": 1,
+      "max": 10,
+      "passed": false,
+      "reason": "noul 15% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_applied",
+      "label": "System 1 · seed_prompting_applied",
+      "earned": 5,
+      "max": 25,
+      "passed": false,
+      "reason": "noul 22% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_quality",
+      "label": "Prompt critique · seed_prompting_quality",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "noul 73% · instructions adequate for this merge",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations",
+      "label": "Prompt critique · seed_prompting_alterations",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 69% · lower is better (general prompt edits needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_descriptions",
+      "label": "Prompt critique · seed_prompting_alterations_descriptions",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 83% · lower is better (description rules needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_bboxes",
+      "label": "Prompt critique · seed_prompting_alterations_bboxes",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 55% · lower is better (bbox rules needed?)",
+      "kind": "info"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunlit wooden fishing pier in summer beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Bright summer noon light with high contrast and warm wooden highlights.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a wet cobblestone and red-brick wharf in ocean drizzle beside a whitewashed stone lighthouse and a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Overcast diffused light with cool wet-surface reflections and muted grey tones from ocean drizzle.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#8B3A3A\",\"#D9C7B2\",\"#232931\",\"#6B7B8A\",\"#F3EFE6\",\"#B5894A\",\"#1F2933\",\"#4A5D6B\",\"#C4B9A8\",\"#2E3A45\",\"#7A8B96\",\"#E8E0D4\",\"#1A2530\",\"#5C6E7A\",\"#A0B0BC\"]},\"compositional_deconstruction\":{\"background\":\"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "seedMergeMeta": {
+    "fixtureId": "sm-location-replace",
+    "fixtureTitle": "Location Replace — Wooden Pier → Brick Lighthouse Wharf",
+    "mode": "replace",
+    "seed": {
+      "id": "seed_loc_wharf",
+      "kind": "location",
+      "name": "Brick Lighthouse Wharf",
+      "descriptor": "Wet cobblestone and red-brick wharf beside a whitewashed stone lighthouse in ocean drizzle"
+    },
+    "previousSeed": {
+      "name": "Sunlit Wooden Pier",
+      "descriptor": "Sunlit coastal wooden fishing pier overlooking calm blue water"
+    },
+    "allowBboxSuggestions": false
+  },
+  "completedAt": "2026-12-25T10:48:08.254Z"
+}

@@ -1,0 +1,853 @@
+{
+  "runId": "run_my2n1jja_6b91",
+  "trackKind": "seed-merge",
+  "startedAt": "2026-12-25T06:57:25.031Z",
+  "completedAt": "2026-12-25T06:58:36.258Z",
+  "status": "completed",
+  "suiteIds": [
+    "seed-modifier-merge-v1"
+  ],
+  "config": {
+    "presetId": "smoke",
+    "trialsN": 1,
+    "targetK": 1,
+    "seedPolicy": "canonical-bank",
+    "batchMode": "vram-two-phase",
+    "megapixelTier": "1mp",
+    "criteria": {
+      "minCompositeScore": 70,
+      "requireSchemaValid": true,
+      "maxCoherencyConflicts": 0,
+      "maxChars": 6200
+    }
+  },
+  "modelLabel": "qwen4:latest (seed-merge LLM)",
+  "trials": [
+    {
+      "id": "run_my2n1jja_6b91_sm-location-apply_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1045,
+      "estimatedTokens": 317,
+      "durationMs": 17774,
+      "llmDurationMs": 4917,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (623→191 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "1045 chars / ~317 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: iron pier surface",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"iron\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: fog atmosphere",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"fog\""
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a riveted rusted iron pier slick with sea spray, coiled dock lines nearby, and dense harbor fog rolling in, beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Diffused overcast light filtering through thick harbor fog, casting a muted grey glow with no sharp shadows across the wet iron deck.\",\"medium\":\"photograph\",\"color_palette\":[\"#4A5568\",\"#7C5A44\",\"#CBD5E0\",\"#B5894A\",\"#1F2933\"]},\"compositional_deconstruction\":{\"background\":\"Dense harbor fog shrouding an iron pier with riveted rusted plating, coiled dock lines, and faint silhouettes of moored vessels barely visible through the mist.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:57:42.807Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-location-replace_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 940,
+      "estimatedTokens": 285,
+      "durationMs": 4415,
+      "llmDurationMs": 4184,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (641→158 tok)",
+      "cacheHit": false,
+      "compositeScore": 93,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "940 chars / ~285 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: brick/cobble wharf",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"brick\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: lighthouse landmark",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"lighthouse\""
+        },
+        {
+          "id": "sm_5",
+          "label": "Stale cue removed: \"wooden fishing pier\"",
+          "earned": 0,
+          "max": 1,
+          "passed": false,
+          "reason": "Still present in merged prompt"
+        },
+        {
+          "id": "sm_6",
+          "label": "Stale cue removed: \"sunny\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunlit wooden fishing pier in summer beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Bright summer noon light with high contrast and warm wooden highlights.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a wet cobblestone and red-brick wharf in ocean drizzle beside a whitewashed stone lighthouse, next to a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Overcast diffused light with cool grey tones, wet-surface reflections, and soft lantern glow cutting through drizzle.\",\"medium\":\"photograph\",\"color_palette\":[\"#8B3A3A\",\"#6B7B8A\",\"#F5F0E8\",\"#2E3A42\",\"#4A5560\",\"#B5894A\"]},\"compositional_deconstruction\":{\"background\":\"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:57:47.223Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-time-apply_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1013,
+      "estimatedTokens": 307,
+      "durationMs": 4556,
+      "llmDurationMs": 4340,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (599→159 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "1013 chars / ~307 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: warm sunset hue",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"golden\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: long low-angle light",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"long\""
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a timber pier bathed in golden hour dusk light, long purple-blue shadows stretching across the boards and warm amber rim light tracing his silhouette beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Low amber sunset skimming across the horizon casting long purple-blue shadows and glowing warm rim light on the captain and lantern.\",\"medium\":\"photograph\",\"color_palette\":[\"#E8943A\",\"#D9C7B2\",\"#4B3F6B\",\"#232931\",\"#F5C76E\",\"#2E1A3A\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:57:51.780Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-time-replace_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 912,
+      "estimatedTokens": 276,
+      "durationMs": 3333,
+      "llmDurationMs": 3030,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (634→116 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "912 chars / ~276 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: dawn / early morning",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"dawn\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: soft diffused light",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"soft\""
+        },
+        {
+          "id": "sm_5",
+          "label": "Stale cue removed: \"midnight\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        },
+        {
+          "id": "sm_6",
+          "label": "Stale cue removed: \"starry\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a dim timber pier under a starry midnight sky beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Deep midnight moonlight with dark navy shadows and faint lantern glow.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#0E1420\",\n      \"#232931\",\n      \"#B5894A\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a timber pier under a pale slate-blue overcast dawn sky with thin clouds diffusing soft early morning light beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Soft diffused dawn light filtering through thin overcast clouds with cool slate-blue ambient shadows and muted warm highlights.\",\"medium\":\"photograph\",\"color_palette\":[\"#8A9BAE\",\"#4A5568\",\"#B5894A\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:57:55.114Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-season-apply_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1166,
+      "estimatedTokens": 353,
+      "durationMs": 8686,
+      "llmDurationMs": 8140,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (593→230 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "1166 chars / ~353 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: autumn cue",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"autumn\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: leaves / crisp chill",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"leaves\""
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a heavy wool peacoat holding a brass lantern stands on a damp timber pier strewn with rust and bronze fallen leaves beside a PIER 4 signboard under a crisp late-autumn sky.\",\"style_description\":{\"lighting\":\"Diffused overcast late-autumn light with a cool blue-grey cast, damp surfaces reflecting muted highlights, no sharp shadows.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\",\"#8B5E3C\",\"#B7410E\",\"#6B7B8D\",\"#C49A6C\",\"#4A5859\",\"#E8D9C5\",\"#2E3A3E\",\"#7A6042\",\"#A0522D\",\"#5C7A8A\",\"#D4C5A9\",\"#3B444B\",\"#8C7B6B\"]},\"compositional_deconstruction\":{\"background\":\"Overcast coastal wooden pier with scattered damp bronze and rust fallen leaves on wet planks, overlooking steel-grey choppy water and distant sailboats under a low grey sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:03.801Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-season-replace_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 950,
+      "estimatedTokens": 288,
+      "durationMs": 5876,
+      "llmDurationMs": 5474,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (630→164 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "950 chars / ~288 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: spring cue",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"spring\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: budding / mild air",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"bud\""
+        },
+        {
+          "id": "sm_5",
+          "label": "Stale cue removed: \"icicles\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        },
+        {
+          "id": "sm_6",
+          "label": "Stale cue removed: \"snow-dusted\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a frosted snow-dusted timber pier beside icy gray water and a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Cold diffused winter overcast light.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#DCE4EC\",\n      \"#6C7A89\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Snow-dusted pier piled with icicles under a pale winter sky.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a damp timber pier beside thawing gray-green water and a PIER 4 signboard, with a mild early spring breeze stirring thawing mist along the shoreline.\",\"style_description\":{\"lighting\":\"Soft diffused early spring light with a gentle warm undertone breaking through thin mist.\",\"medium\":\"photograph\",\"color_palette\":[\"#D6E4D0\",\"#8FA882\",\"#6B7F6E\",\"#B0BEC5\",\"#3A3F3B\"]},\"compositional_deconstruction\":{\"background\":\"Thawing mist rising from the shoreline where pale green buds break open along scrub, under a soft overcast spring sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:09.678Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-composition-apply_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1302,
+      "estimatedTokens": 395,
+      "durationMs": 7394,
+      "llmDurationMs": 7040,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background (592→153 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "1302 chars / ~395 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: framing / thirds",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"third\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: depth / placement",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"left\""
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A balanced medium-wide rule-of-thirds composition placing the weathered harbor captain on the left third of the frame, holding a brass lantern with a relaxed contrapposto stance, while the right two-thirds open into expansive sea depth and horizon; the PIER 4 signboard anchors the lower-left foreground near the captain's feet.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier extending from the lower-left toward the right vanishing point, with calm blue open water filling the right two-thirds of the frame and distant sailboats dotting the horizon along the upper-right third line; sky occupies the top third with soft coastal haze blending into the sea at the horizon line placed on the upper rule-of-thirds intersection.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:17.073Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-composition-replace_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1138,
+      "estimatedTokens": 345,
+      "durationMs": 7955,
+      "llmDurationMs": 7455,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background (623→141 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "1138 chars / ~345 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: over-the-shoulder / elevated",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"over-the-shoulder\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Stale cue removed: \"low-angle\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        },
+        {
+          "id": "sm_5",
+          "label": "Stale cue removed: \"looking upward\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A dramatic low-angle wide shot looking upward at a harbor captain on a timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A slightly elevated over-the-shoulder perspective angled downward toward the pier horizon, framing a harbor captain on a timber pier beside a PIER 4 signboard from a vantage point just behind and above the subject's right shoulder.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier planks receding downward toward calm blue water and distant sailboats on the horizon, viewed from a gentle downward angle that reveals the pier's length stretching into the distance. Crisp midday sunlight with sharp shadows across the boardwalk. Palette: #3A6EA5, #D9C7B2, #232931.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:25.031Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-costume-apply_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 887,
+      "estimatedTokens": 269,
+      "durationMs": 6524,
+      "llmDurationMs": 6151,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (631→139 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "887 chars / ~269 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: navy / waterproof",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"navy\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: rain slicker",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"slicker\""
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a heavy waxed navy rain slicker holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a heavy waxed navy waterproof rain slicker with matte brass snap buttons, holding a brass lantern on the wooden pier\",\"color_palette\":[\"#1B2A4A\",\"#C8A15A\",\"#232931\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:31.556Z"
+    },
+    {
+      "id": "run_my2n1jja_6b91_sm-costume-replace_0",
+      "runId": "run_my2n1jja_6b91",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 906,
+      "estimatedTokens": 275,
+      "durationMs": 4698,
+      "llmDurationMs": 4260,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (664→109 tok)",
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "sm_0",
+          "label": "Schema validity",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption"
+        },
+        {
+          "id": "sm_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "906 chars / ~275 tokens"
+        },
+        {
+          "id": "sm_2",
+          "label": "Non-target immutability",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved"
+        },
+        {
+          "id": "sm_3",
+          "label": "Cue adopted: olive / drab",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"olive\""
+        },
+        {
+          "id": "sm_4",
+          "label": "Cue adopted: canvas jacket",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Matched \"jacket\""
+        },
+        {
+          "id": "sm_5",
+          "label": "Stale cue removed: \"orange canvas utility vest\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        },
+        {
+          "id": "sm_6",
+          "label": "Stale cue removed: \"bright orange\"",
+          "earned": 1,
+          "max": 1,
+          "passed": true,
+          "reason": "Removed cleanly"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain wearing a bright orange canvas utility vest over a charcoal shirt, holding a brass lantern\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a faded olive-drab canvas field jacket holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a faded olive-drab canvas field jacket with bellows pockets and dark horn buttons over a charcoal shirt, holding a brass lantern\",\"color_palette\":[\"#4A5240\",\"#2B2B2B\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "completedAt": "2026-12-25T06:58:36.257Z"
+    }
+  ],
+  "summaries": [
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 0.5,
+      "passAtK": 0.5,
+      "passPowK": 0.5,
+      "avgCompositeScore": 96.5,
+      "avgCompactChars": 993,
+      "avgDurationMs": 11095,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 963,
+      "avgDurationMs": 3945,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 1058,
+      "avgDurationMs": 7281,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 1220,
+      "avgDurationMs": 7675,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 897,
+      "avgDurationMs": 5611,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    }
+  ],
+  "persistedToDisk": true,
+  "diskPath": "evals-results/runs/2026-12-25T06-57-25_run_my2n1jja_6b91"
+}

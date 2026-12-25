@@ -1,0 +1,82 @@
+{
+  "id": "run_my2n1jja_6b91_sm-costume-replace_0",
+  "runId": "run_my2n1jja_6b91",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-costume",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 906,
+  "estimatedTokens": 275,
+  "durationMs": 4698,
+  "llmDurationMs": 4260,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (664→109 tok)",
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "sm_0",
+      "label": "Schema validity",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption"
+    },
+    {
+      "id": "sm_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "906 chars / ~275 tokens"
+    },
+    {
+      "id": "sm_2",
+      "label": "Non-target immutability",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved"
+    },
+    {
+      "id": "sm_3",
+      "label": "Cue adopted: olive / drab",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"olive\""
+    },
+    {
+      "id": "sm_4",
+      "label": "Cue adopted: canvas jacket",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"jacket\""
+    },
+    {
+      "id": "sm_5",
+      "label": "Stale cue removed: \"orange canvas utility vest\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    },
+    {
+      "id": "sm_6",
+      "label": "Stale cue removed: \"bright orange\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain wearing a bright orange canvas utility vest over a charcoal shirt, holding a brass lantern\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a faded olive-drab canvas field jacket holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a faded olive-drab canvas field jacket with bellows pockets and dark horn buttons over a charcoal shirt, holding a brass lantern\",\"color_palette\":[\"#4A5240\",\"#2B2B2B\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "completedAt": "2026-12-25T06:58:36.257Z"
+}

@@ -1,0 +1,82 @@
+{
+  "id": "run_my2n1jja_6b91_sm-location-replace_0",
+  "runId": "run_my2n1jja_6b91",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-location",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 940,
+  "estimatedTokens": 285,
+  "durationMs": 4415,
+  "llmDurationMs": 4184,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, lighting, colorPalette (641→158 tok)",
+  "cacheHit": false,
+  "compositeScore": 93,
+  "scoreBreakdown": [
+    {
+      "id": "sm_0",
+      "label": "Schema validity",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption"
+    },
+    {
+      "id": "sm_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "940 chars / ~285 tokens"
+    },
+    {
+      "id": "sm_2",
+      "label": "Non-target immutability",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved"
+    },
+    {
+      "id": "sm_3",
+      "label": "Cue adopted: brick/cobble wharf",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"brick\""
+    },
+    {
+      "id": "sm_4",
+      "label": "Cue adopted: lighthouse landmark",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"lighthouse\""
+    },
+    {
+      "id": "sm_5",
+      "label": "Stale cue removed: \"wooden fishing pier\"",
+      "earned": 0,
+      "max": 1,
+      "passed": false,
+      "reason": "Still present in merged prompt"
+    },
+    {
+      "id": "sm_6",
+      "label": "Stale cue removed: \"sunny\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunlit wooden fishing pier in summer beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Bright summer noon light with high contrast and warm wooden highlights.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a wet cobblestone and red-brick wharf in ocean drizzle beside a whitewashed stone lighthouse, next to a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Overcast diffused light with cool grey tones, wet-surface reflections, and soft lantern glow cutting through drizzle.\",\"medium\":\"photograph\",\"color_palette\":[\"#8B3A3A\",\"#6B7B8A\",\"#F5F0E8\",\"#2E3A42\",\"#4A5560\",\"#B5894A\"]},\"compositional_deconstruction\":{\"background\":\"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "completedAt": "2026-12-25T06:57:47.223Z"
+}

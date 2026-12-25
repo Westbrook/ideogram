@@ -1,0 +1,74 @@
+{
+  "id": "run_my2n1jja_6b91_sm-composition-replace_0",
+  "runId": "run_my2n1jja_6b91",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-composition",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1138,
+  "estimatedTokens": 345,
+  "durationMs": 7955,
+  "llmDurationMs": 7455,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, background (623→141 tok)",
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "sm_0",
+      "label": "Schema validity",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption"
+    },
+    {
+      "id": "sm_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "1138 chars / ~345 tokens"
+    },
+    {
+      "id": "sm_2",
+      "label": "Non-target immutability",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved"
+    },
+    {
+      "id": "sm_3",
+      "label": "Cue adopted: over-the-shoulder / elevated",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"over-the-shoulder\""
+    },
+    {
+      "id": "sm_4",
+      "label": "Stale cue removed: \"low-angle\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    },
+    {
+      "id": "sm_5",
+      "label": "Stale cue removed: \"looking upward\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A dramatic low-angle wide shot looking upward at a harbor captain on a timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A slightly elevated over-the-shoulder perspective angled downward toward the pier horizon, framing a harbor captain on a timber pier beside a PIER 4 signboard from a vantage point just behind and above the subject's right shoulder.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier planks receding downward toward calm blue water and distant sailboats on the horizon, viewed from a gentle downward angle that reveals the pier's length stretching into the distance. Crisp midday sunlight with sharp shadows across the boardwalk. Palette: #3A6EA5, #D9C7B2, #232931.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "completedAt": "2026-12-25T06:58:25.031Z"
+}

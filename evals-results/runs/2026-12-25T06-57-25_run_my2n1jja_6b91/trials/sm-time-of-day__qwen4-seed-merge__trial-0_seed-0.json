@@ -1,0 +1,82 @@
+{
+  "id": "run_my2n1jja_6b91_sm-time-replace_0",
+  "runId": "run_my2n1jja_6b91",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-time-of-day",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 912,
+  "estimatedTokens": 276,
+  "durationMs": 3333,
+  "llmDurationMs": 3030,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, lighting, colorPalette (634→116 tok)",
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "sm_0",
+      "label": "Schema validity",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption"
+    },
+    {
+      "id": "sm_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "912 chars / ~276 tokens"
+    },
+    {
+      "id": "sm_2",
+      "label": "Non-target immutability",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved"
+    },
+    {
+      "id": "sm_3",
+      "label": "Cue adopted: dawn / early morning",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"dawn\""
+    },
+    {
+      "id": "sm_4",
+      "label": "Cue adopted: soft diffused light",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Matched \"soft\""
+    },
+    {
+      "id": "sm_5",
+      "label": "Stale cue removed: \"midnight\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    },
+    {
+      "id": "sm_6",
+      "label": "Stale cue removed: \"starry\"",
+      "earned": 1,
+      "max": 1,
+      "passed": true,
+      "reason": "Removed cleanly"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a dim timber pier under a starry midnight sky beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Deep midnight moonlight with dark navy shadows and faint lantern glow.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#0E1420\",\n      \"#232931\",\n      \"#B5894A\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a timber pier under a pale slate-blue overcast dawn sky with thin clouds diffusing soft early morning light beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Soft diffused dawn light filtering through thin overcast clouds with cool slate-blue ambient shadows and muted warm highlights.\",\"medium\":\"photograph\",\"color_palette\":[\"#8A9BAE\",\"#4A5568\",\"#B5894A\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "completedAt": "2026-12-25T06:57:55.114Z"
+}

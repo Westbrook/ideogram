@@ -1,0 +1,155 @@
+{
+  "id": "run_my2va06x_dwnc_sm-costume-replace_0",
+  "runId": "run_my2va06x_dwnc",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-costume",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 916,
+  "estimatedTokens": 278,
+  "durationMs": 3800,
+  "llmDurationMs": 2775,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (664→116 tok) · d1-omni:2b 87/100",
+  "cacheHit": false,
+  "compositeScore": 87,
+  "scoreBreakdown": [
+    {
+      "id": "sm_gate_0",
+      "label": "Schema validity",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "916 chars / ~278 tokens",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_2",
+      "label": "Non-target immutability",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_deterministic_cues",
+      "label": "Deterministic cues (adopted + stale removed)",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "4/4 deterministic cue checks satisfied",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_descriptions",
+      "label": "System 1 · seed_applied_descriptions",
+      "earned": 24,
+      "max": 25,
+      "passed": true,
+      "reason": "noul 94% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_elements",
+      "label": "System 1 · seed_applied_elements",
+      "earned": 19,
+      "max": 20,
+      "passed": true,
+      "reason": "noul 95% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_bboxes",
+      "label": "System 1 · seed_applied_bboxes",
+      "earned": 1,
+      "max": 10,
+      "passed": false,
+      "reason": "noul 14% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_applied",
+      "label": "System 1 · seed_prompting_applied",
+      "earned": 23,
+      "max": 25,
+      "passed": true,
+      "reason": "noul 92% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_quality",
+      "label": "Prompt critique · seed_prompting_quality",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "noul 91% · instructions adequate for this merge",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations",
+      "label": "Prompt critique · seed_prompting_alterations",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 52% · lower is better (general prompt edits needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_descriptions",
+      "label": "Prompt critique · seed_prompting_alterations_descriptions",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 63% · lower is better (description rules needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_bboxes",
+      "label": "Prompt critique · seed_prompting_alterations_bboxes",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "noul 27% · lower is better (bbox rules needed?)",
+      "kind": "info"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain wearing a bright orange canvas utility vest over a charcoal shirt, holding a brass lantern\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a faded olive-drab canvas field jacket holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a faded olive-drab canvas field jacket with bellows pockets and dark horn buttons over a charcoal shirt, holding a brass lantern\",\"color_palette\":[\"#4A5240\",\"#2B2B2B\",\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "seedMergeMeta": {
+    "fixtureId": "sm-costume-replace",
+    "fixtureTitle": "Costume Modifier Replace — Orange Vest → Olive Canvas Jacket",
+    "mode": "replace",
+    "seed": {
+      "id": "seed_cost_olive",
+      "kind": "costume",
+      "name": "Olive Canvas Field Jacket",
+      "descriptor": "Faded olive-drab canvas field jacket with bellows pockets and dark horn buttons",
+      "colorPalette": [
+        "#4A5240",
+        "#2B2B2B"
+      ]
+    },
+    "previousSeed": {
+      "name": "Orange Utility Vest",
+      "descriptor": "Bright orange canvas utility vest"
+    },
+    "targetElementId": "el_captain",
+    "allowBboxSuggestions": false
+  },
+  "completedAt": "2026-12-25T10:48:40.312Z"
+}

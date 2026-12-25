@@ -1,0 +1,150 @@
+{
+  "id": "run_my2va06x_dwnc_sm-season-replace_0",
+  "runId": "run_my2va06x_dwnc",
+  "suiteId": "seed-modifier-merge-v1",
+  "caseId": "sm-season",
+  "strategyId": "qwen4-seed-merge",
+  "trialIndex": 0,
+  "seed": 0,
+  "stimulus": "ollama-qwen4",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 927,
+  "estimatedTokens": 281,
+  "durationMs": 5120,
+  "llmDurationMs": 3900,
+  "llmProvider": "qwen4:latest",
+  "llmSummary": "highLevelDescription, background, lighting, colorPalette (630→155 tok) · d1-omni:2b 68/100",
+  "cacheHit": false,
+  "compositeScore": 68,
+  "scoreBreakdown": [
+    {
+      "id": "sm_gate_0",
+      "label": "Schema validity",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 caption",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_1",
+      "label": "Character budget (<= 6,200)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "927 chars / ~281 tokens",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_gate_2",
+      "label": "Non-target immutability",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "IDs, verbatim text copy, and bboxes preserved",
+      "kind": "gate"
+    },
+    {
+      "id": "sm_deterministic_cues",
+      "label": "Deterministic cues (adopted + stale removed)",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "4/4 deterministic cue checks satisfied",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_descriptions",
+      "label": "System 1 · seed_applied_descriptions",
+      "earned": 21,
+      "max": 25,
+      "passed": true,
+      "reason": "noul 85% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_elements",
+      "label": "System 1 · seed_applied_elements",
+      "earned": 13,
+      "max": 20,
+      "passed": true,
+      "reason": "noul 65% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_applied_bboxes",
+      "label": "System 1 · seed_applied_bboxes",
+      "earned": 2,
+      "max": 10,
+      "passed": false,
+      "reason": "noul 23% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_applied",
+      "label": "System 1 · seed_prompting_applied",
+      "earned": 12,
+      "max": 25,
+      "passed": false,
+      "reason": "noul 50% (d1-omni:2b)",
+      "kind": "points"
+    },
+    {
+      "id": "s1_seed_prompting_quality",
+      "label": "Prompt critique · seed_prompting_quality",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "noul 79% · instructions adequate for this merge",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations",
+      "label": "Prompt critique · seed_prompting_alterations",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 64% · lower is better (general prompt edits needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_descriptions",
+      "label": "Prompt critique · seed_prompting_alterations_descriptions",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "reason": "noul 84% · lower is better (description rules needed?)",
+      "kind": "info"
+    },
+    {
+      "id": "s1_seed_prompting_alterations_bboxes",
+      "label": "Prompt critique · seed_prompting_alterations_bboxes",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "reason": "noul 45% · lower is better (bbox rules needed?)",
+      "kind": "info"
+    }
+  ],
+  "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a frosted snow-dusted timber pier beside icy gray water and a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Cold diffused winter overcast light.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#DCE4EC\",\n      \"#6C7A89\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Snow-dusted pier piled with icicles under a pale winter sky.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+  "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a damp timber pier beside thawing gray-green water and a PIER 4 signboard, with a mild early spring breeze stirring thawing mist along the shoreline.\",\"style_description\":{\"lighting\":\"Soft diffused early spring overcast light with a faint warm undertone.\",\"medium\":\"photograph\",\"color_palette\":[\"#D6E4D0\",\"#7A8E72\",\"#3B4A3E\",\"#B8C4B0\"]},\"compositional_deconstruction\":{\"background\":\"Thawing mist rising from the shoreline where pale green buds break open along scrub, under a soft overcast early spring sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+  "seedMergeMeta": {
+    "fixtureId": "sm-season-replace",
+    "fixtureTitle": "Season Replace — Winter → Early Spring",
+    "mode": "replace",
+    "seed": {
+      "id": "seed_sea_spring",
+      "kind": "season",
+      "name": "Early Spring",
+      "descriptor": "Mild early spring breeze, thawing mist, pale green buds along the shoreline scrub"
+    },
+    "previousSeed": {
+      "name": "Midwinter",
+      "descriptor": "Frosted snow-dusted pier piled with icicles under a pale winter sky"
+    },
+    "allowBboxSuggestions": false
+  },
+  "completedAt": "2026-12-25T10:48:26.953Z"
+}

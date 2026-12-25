@@ -1,0 +1,1616 @@
+{
+  "runId": "run_my2va06x_dwnc",
+  "trackKind": "seed-merge",
+  "startedAt": "2026-12-25T10:47:56.794Z",
+  "completedAt": "2026-12-25T10:48:49.441Z",
+  "status": "completed",
+  "suiteIds": [
+    "seed-modifier-merge-v1"
+  ],
+  "config": {
+    "presetId": "smoke",
+    "trialsN": 1,
+    "targetK": 1,
+    "seedPolicy": "canonical-bank",
+    "batchMode": "vram-two-phase",
+    "megapixelTier": "1mp",
+    "criteria": {
+      "minCompositeScore": 70,
+      "requireSchemaValid": true,
+      "maxCoherencyConflicts": 0,
+      "maxChars": 6200
+    }
+  },
+  "modelLabel": "qwen4:latest + d1-omni:2b (seed-merge + System 1)",
+  "trials": [
+    {
+      "id": "run_my2va06x_dwnc_sm-location-apply_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1037,
+      "estimatedTokens": 314,
+      "durationMs": 8916,
+      "llmDurationMs": 4929,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (623→184 tok) · d1-omni:2b 80/100",
+      "cacheHit": false,
+      "compositeScore": 80,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "1037 chars / ~314 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "2/2 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 91% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 16,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 80% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 23% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 19,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 75% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 80% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 64% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 72% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 49% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a riveted rusted iron pier slick with sea spray, coiled dock lines at his feet, and dense harbor fog obscuring the waterline.\",\"style_description\":{\"lighting\":\"Diffused overcast light filtered through thick harbor fog, casting soft shadowless illumination across the wet iron planking.\",\"medium\":\"photograph\",\"color_palette\":[\"#4A5568\",\"#7C5A44\",\"#CBD5E0\",\"#B5894A\",\"#1F2933\"]},\"compositional_deconstruction\":{\"background\":\"Dense harbor fog swallowing a riveted rusted iron pier with coiled dock lines, slick with sea spray; faint silhouettes of moored vessels barely visible through the murk.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-location-apply",
+        "fixtureTitle": "Location Apply — Foggy Iron Pier",
+        "mode": "apply",
+        "seed": {
+          "id": "seed_loc_iron_pier",
+          "kind": "location",
+          "name": "Foggy Iron Pier",
+          "descriptor": "Riveted rusted iron pier slick with sea spray, coiled dock lines, and dense harbor fog",
+          "colorPalette": [
+            "#4A5568",
+            "#7C5A44",
+            "#CBD5E0"
+          ]
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:02.114Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-location-replace_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1016,
+      "estimatedTokens": 308,
+      "durationMs": 6608,
+      "llmDurationMs": 5816,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (641→186 tok) · d1-omni:2b 54/100",
+      "cacheHit": false,
+      "compositeScore": 54,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "1016 chars / ~308 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 15,
+          "max": 20,
+          "passed": false,
+          "reason": "3/4 satisfied — missed: Stale cue removed: \"wooden fishing pier\" (Still present in merged prompt)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 19,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 76% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 14,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 71% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 1,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 15% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 5,
+          "max": 25,
+          "passed": false,
+          "reason": "noul 22% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 73% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 69% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 83% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 55% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunlit wooden fishing pier in summer beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Bright summer noon light with high contrast and warm wooden highlights.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a wet cobblestone and red-brick wharf in ocean drizzle beside a whitewashed stone lighthouse and a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Overcast diffused light with cool wet-surface reflections and muted grey tones from ocean drizzle.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#8B3A3A\",\"#D9C7B2\",\"#232931\",\"#6B7B8A\",\"#F3EFE6\",\"#B5894A\",\"#1F2933\",\"#4A5D6B\",\"#C4B9A8\",\"#2E3A45\",\"#7A8B96\",\"#E8E0D4\",\"#1A2530\",\"#5C6E7A\",\"#A0B0BC\"]},\"compositional_deconstruction\":{\"background\":\"Warm wooden fishing pier surrounded by calm summer bay water and seagulls.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-location-replace",
+        "fixtureTitle": "Location Replace — Wooden Pier → Brick Lighthouse Wharf",
+        "mode": "replace",
+        "seed": {
+          "id": "seed_loc_wharf",
+          "kind": "location",
+          "name": "Brick Lighthouse Wharf",
+          "descriptor": "Wet cobblestone and red-brick wharf beside a whitewashed stone lighthouse in ocean drizzle"
+        },
+        "previousSeed": {
+          "name": "Sunlit Wooden Pier",
+          "descriptor": "Sunlit coastal wooden fishing pier overlooking calm blue water"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:08.254Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-time-apply_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1047,
+      "estimatedTokens": 317,
+      "durationMs": 5152,
+      "llmDurationMs": 4257,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (599→181 tok) · d1-omni:2b 87/100",
+      "cacheHit": false,
+      "compositeScore": 87,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "1047 chars / ~317 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "2/2 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 94% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 19,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 94% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 17% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 90% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 91% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 45% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 72% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 25% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain holding a brass lantern stands on a timber pier bathed in golden hour dusk light, long purple-blue shadows stretching across the boards and a warm amber rim glow outlining his silhouette beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Low amber sunset skimming across the horizon, casting long purple-blue shadows and a glowing warm rim light on the captain and pier structures.\",\"medium\":\"photograph\",\"color_palette\":[\"#E8943A\",\"#F5C76E\",\"#4A3B6B\",\"#2B2D42\",\"#D9C7B2\",\"#B5894A\",\"#1F2933\",\"#F3EFE6\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-time-apply",
+        "fixtureTitle": "Time of Day Apply — Golden Hour Dusk",
+        "mode": "apply",
+        "seed": {
+          "id": "seed_tod_golden",
+          "kind": "time_of_day",
+          "name": "Golden Hour Dusk",
+          "descriptor": "Low amber sunset skimming across the horizon with long purple-blue shadows and glowing rim light"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:12.800Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-time-replace_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 918,
+      "estimatedTokens": 278,
+      "durationMs": 3811,
+      "llmDurationMs": 2848,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, lighting, colorPalette (634→118 tok) · d1-omni:2b 51/100",
+      "cacheHit": false,
+      "compositeScore": 51,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "918 chars / ~278 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "4/4 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 17,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 66% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 7,
+          "max": 20,
+          "passed": false,
+          "reason": "noul 34% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 16% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 5,
+          "max": 25,
+          "passed": false,
+          "reason": "noul 18% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 79% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 61% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 81% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 33% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a dim timber pier under a starry midnight sky beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Deep midnight moonlight with dark navy shadows and faint lantern glow.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#0E1420\",\n      \"#232931\",\n      \"#B5894A\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a timber pier under a pale slate-blue overcast dawn sky with thin clouds and soft diffused early morning light beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Soft diffused dawn light filtering through thin overcast clouds with cool slate-blue ambient shadows and no harsh direct sunlight.\",\"medium\":\"photograph\",\"color_palette\":[\"#8A9BAE\",\"#4A5568\",\"#B5894A\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-time-replace",
+        "fixtureTitle": "Time of Day Replace — Midnight → Overcast Dawn",
+        "mode": "replace",
+        "seed": {
+          "id": "seed_tod_dawn",
+          "kind": "time_of_day",
+          "name": "Overcast Dawn",
+          "descriptor": "Pale slate-blue dawn breaking behind thin clouds with soft diffused early morning light"
+        },
+        "previousSeed": {
+          "name": "Starry Midnight",
+          "descriptor": "Deep midnight moonlight under a starry sky"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:15.998Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-season-apply_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1144,
+      "estimatedTokens": 347,
+      "durationMs": 7114,
+      "llmDurationMs": 6120,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (593→227 tok) · d1-omni:2b 68/100",
+      "cacheHit": false,
+      "compositeScore": 68,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "1144 chars / ~347 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "2/2 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 21,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 85% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 11,
+          "max": 20,
+          "passed": false,
+          "reason": "noul 53% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 19% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 14,
+          "max": 25,
+          "passed": false,
+          "reason": "noul 57% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 82% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 64% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 81% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 44% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a heavy wool peacoat holding a brass lantern stands on a damp timber pier strewn with rust and bronze fallen leaves beneath an overcast late-autumn sky beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Flat diffused overcast light with a cool blue-grey cast and faint damp sheen on the wet boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#4A6E8A\",\"#8B6914\",\"#B7410E\",\"#D9C7B2\",\"#232931\",\"#6B7B8A\",\"#C47B2F\",\"#3E4F5C\",\"#E8E0D4\",\"#1F2933\",\"#A0522D\",\"#5C6E7A\",\"#B5894A\",\"#F3EFE6\",\"#7A8B96\",\"#2E3A44\"]},\"compositional_deconstruction\":{\"background\":\"Overcast coastal wooden pier with damp planks scattered with rust and bronze fallen leaves, overlooking steel-grey choppy water and distant sailboats under a low grey sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-season-apply",
+        "fixtureTitle": "Season Apply — Late Autumn",
+        "mode": "apply",
+        "seed": {
+          "id": "seed_sea_autumn",
+          "kind": "season",
+          "name": "Late Autumn",
+          "descriptor": "Crisp late autumn chill with damp bronze and rust fallen leaves and brisk coastal air"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:22.465Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-season-replace_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 927,
+      "estimatedTokens": 281,
+      "durationMs": 5120,
+      "llmDurationMs": 3900,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background, lighting, colorPalette (630→155 tok) · d1-omni:2b 68/100",
+      "cacheHit": false,
+      "compositeScore": 68,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "927 chars / ~281 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "4/4 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 21,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 85% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 13,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 65% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 23% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 12,
+          "max": 25,
+          "passed": false,
+          "reason": "noul 50% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 79% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 64% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 84% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 45% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain stands on a frosted snow-dusted timber pier beside icy gray water and a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Cold diffused winter overcast light.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#DCE4EC\",\n      \"#6C7A89\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Snow-dusted pier piled with icicles under a pale winter sky.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain stands on a damp timber pier beside thawing gray-green water and a PIER 4 signboard, with a mild early spring breeze stirring thawing mist along the shoreline.\",\"style_description\":{\"lighting\":\"Soft diffused early spring overcast light with a faint warm undertone.\",\"medium\":\"photograph\",\"color_palette\":[\"#D6E4D0\",\"#7A8E72\",\"#3B4A3E\",\"#B8C4B0\"]},\"compositional_deconstruction\":{\"background\":\"Thawing mist rising from the shoreline where pale green buds break open along scrub, under a soft overcast early spring sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-season-replace",
+        "fixtureTitle": "Season Replace — Winter → Early Spring",
+        "mode": "replace",
+        "seed": {
+          "id": "seed_sea_spring",
+          "kind": "season",
+          "name": "Early Spring",
+          "descriptor": "Mild early spring breeze, thawing mist, pale green buds along the shoreline scrub"
+        },
+        "previousSeed": {
+          "name": "Midwinter",
+          "descriptor": "Frosted snow-dusted pier piled with icicles under a pale winter sky"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:26.953Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-composition-apply_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1309,
+      "estimatedTokens": 397,
+      "durationMs": 5038,
+      "llmDurationMs": 4010,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background (592→157 tok) · d1-omni:2b 83/100",
+      "cacheHit": false,
+      "compositeScore": 83,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "1309 chars / ~397 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "2/2 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 93% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 16,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 78% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 3,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 28% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 21,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 83% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 90% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 45% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 70% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 61% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A medium-wide shot composed on the asymmetric rule of thirds: a weathered harbor captain holding a brass lantern stands along the left-third vertical line on a sunny timber pier, with open sea depth and atmospheric perspective filling the right two-thirds of the frame. A PIER 4 signboard anchors the lower-left foreground. Camera at eye level, slightly wide lens, balanced negative space to the right.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier extending into calm blue water on the right side of the frame, with distant sailboats dotting the open sea horizon. The pier planks lead the eye from the left-third subject toward the expansive right-side seascape, creating depth and open negative space per rule-of-thirds balance.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-composition-apply",
+        "fixtureTitle": "Composition Apply — Asymmetric Rule of Thirds (bbox-locked)",
+        "mode": "apply",
+        "seed": {
+          "id": "seed_comp_thirds",
+          "kind": "composition",
+          "name": "Asymmetric Rule of Thirds",
+          "descriptor": "Balanced medium-wide rule-of-thirds framing placing the subject on the left third with open sea depth on the right"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:31.381Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-composition-replace_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 954,
+      "estimatedTokens": 289,
+      "durationMs": 2876,
+      "llmDurationMs": 1916,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, background (623→88 tok) · d1-omni:2b 84/100",
+      "cacheHit": false,
+      "compositeScore": 84,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "954 chars / ~289 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "3/3 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 93% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 18,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 90% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 3,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 31% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 20,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 80% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 92% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 39% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 70% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 35% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A dramatic low-angle wide shot looking upward at a harbor captain on a timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A slightly elevated over-the-shoulder perspective angled downward toward the pier horizon, framing a harbor captain on a timber pier beside a PIER 4 signboard with the boardwalk stretching into the distance below.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier seen from above, the boardwalk planks receding toward calm blue water and distant sailboats along the horizon line.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\"color_palette\":[\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-composition-replace",
+        "fixtureTitle": "Composition Replace — Low-Angle → Elevated Over-the-Shoulder",
+        "mode": "replace",
+        "seed": {
+          "id": "seed_comp_ots",
+          "kind": "composition",
+          "name": "Elevated Over-the-Shoulder",
+          "descriptor": "Slightly elevated over-the-shoulder perspective angled downward toward the pier horizon"
+        },
+        "previousSeed": {
+          "name": "Low-Angle Hero",
+          "descriptor": "Dramatic low-angle wide shot looking upward"
+        },
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:33.664Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-costume-apply_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 887,
+      "estimatedTokens": 269,
+      "durationMs": 4150,
+      "llmDurationMs": 3134,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (631→139 tok) · d1-omni:2b 88/100",
+      "cacheHit": false,
+      "compositeScore": 88,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "887 chars / ~269 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "2/2 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 94% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 19,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 95% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 2,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 23% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 24,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 95% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 91% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 51% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 61% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 26% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain in a dark wool peacoat holding a brass lantern on the wooden pier\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a heavy waxed navy rain slicker holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a heavy waxed navy waterproof rain slicker with matte brass snap buttons, holding a brass lantern on the wooden pier\",\"color_palette\":[\"#1B2A4A\",\"#C8A15A\",\"#232931\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-costume-apply",
+        "fixtureTitle": "Costume Modifier Apply — Navy Rain Slicker",
+        "mode": "apply",
+        "seed": {
+          "id": "seed_cost_slicker",
+          "kind": "costume",
+          "name": "Navy Rain Slicker",
+          "descriptor": "Heavy waxed navy waterproof rain slicker with matte brass snap buttons",
+          "colorPalette": [
+            "#1B2A4A",
+            "#C8A15A"
+          ]
+        },
+        "targetElementId": "el_captain",
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:37.201Z"
+    },
+    {
+      "id": "run_my2va06x_dwnc_sm-costume-replace_0",
+      "runId": "run_my2va06x_dwnc",
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "trialIndex": 0,
+      "seed": 0,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 916,
+      "estimatedTokens": 278,
+      "durationMs": 3800,
+      "llmDurationMs": 2775,
+      "llmProvider": "qwen4:latest",
+      "llmSummary": "highLevelDescription, elements[el_captain].desc, elements[el_captain].colorPalette (664→116 tok) · d1-omni:2b 87/100",
+      "cacheHit": false,
+      "compositeScore": 87,
+      "scoreBreakdown": [
+        {
+          "id": "sm_gate_0",
+          "label": "Schema validity",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 caption",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_1",
+          "label": "Character budget (<= 6,200)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "916 chars / ~278 tokens",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_gate_2",
+          "label": "Non-target immutability",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "IDs, verbatim text copy, and bboxes preserved",
+          "kind": "gate"
+        },
+        {
+          "id": "sm_deterministic_cues",
+          "label": "Deterministic cues (adopted + stale removed)",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "4/4 deterministic cue checks satisfied",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_descriptions",
+          "label": "System 1 · seed_applied_descriptions",
+          "earned": 24,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 94% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_elements",
+          "label": "System 1 · seed_applied_elements",
+          "earned": 19,
+          "max": 20,
+          "passed": true,
+          "reason": "noul 95% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_applied_bboxes",
+          "label": "System 1 · seed_applied_bboxes",
+          "earned": 1,
+          "max": 10,
+          "passed": false,
+          "reason": "noul 14% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_applied",
+          "label": "System 1 · seed_prompting_applied",
+          "earned": 23,
+          "max": 25,
+          "passed": true,
+          "reason": "noul 92% (d1-omni:2b)",
+          "kind": "points"
+        },
+        {
+          "id": "s1_seed_prompting_quality",
+          "label": "Prompt critique · seed_prompting_quality",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 91% · instructions adequate for this merge",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations",
+          "label": "Prompt critique · seed_prompting_alterations",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 52% · lower is better (general prompt edits needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_descriptions",
+          "label": "Prompt critique · seed_prompting_alterations_descriptions",
+          "earned": 0,
+          "max": 0,
+          "passed": false,
+          "reason": "noul 63% · lower is better (description rules needed?)",
+          "kind": "info"
+        },
+        {
+          "id": "s1_seed_prompting_alterations_bboxes",
+          "label": "Prompt critique · seed_prompting_alterations_bboxes",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "reason": "noul 27% · lower is better (bbox rules needed?)",
+          "kind": "info"
+        }
+      ],
+      "beforePrompt": "{\n  \"high_level_description\": \"A weathered harbor captain holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\n  \"style_description\": {\n    \"lighting\": \"Crisp midday sunlight with sharp shadows across the boardwalk.\",\n    \"medium\": \"photograph\",\n    \"color_palette\": [\n      \"#3A6EA5\",\n      \"#D9C7B2\",\n      \"#232931\"\n    ]\n  },\n  \"compositional_deconstruction\": {\n    \"background\": \"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\n    \"elements\": [\n      {\n        \"type\": \"obj\",\n        \"bbox\": [\n          180,\n          240,\n          900,\n          620\n        ],\n        \"desc\": \"Weathered harbor captain wearing a bright orange canvas utility vest over a charcoal shirt, holding a brass lantern\",\n        \"color_palette\": [\n          \"#232931\",\n          \"#B5894A\"\n        ]\n      },\n      {\n        \"type\": \"text\",\n        \"bbox\": [\n          90,\n          660,\n          210,\n          920\n        ],\n        \"text\": \"PIER 4\",\n        \"desc\": \"Weathered enamel harbor signboard mounted on a timber post\",\n        \"color_palette\": [\n          \"#F3EFE6\",\n          \"#1F2933\"\n        ]\n      }\n    ]\n  }\n}",
+      "compiledPrompt": "{\"high_level_description\":\"A weathered harbor captain in a faded olive-drab canvas field jacket holding a brass lantern stands on a sunny timber pier beside a PIER 4 signboard.\",\"style_description\":{\"lighting\":\"Crisp midday sunlight with sharp shadows across the boardwalk.\",\"medium\":\"photograph\",\"color_palette\":[\"#3A6EA5\",\"#D9C7B2\",\"#232931\"]},\"compositional_deconstruction\":{\"background\":\"Sunlit coastal wooden pier overlooking calm blue water and distant sailboats.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,240,900,620],\"desc\":\"Weathered harbor captain wearing a faded olive-drab canvas field jacket with bellows pockets and dark horn buttons over a charcoal shirt, holding a brass lantern\",\"color_palette\":[\"#4A5240\",\"#2B2B2B\",\"#232931\",\"#B5894A\"]},{\"type\":\"text\",\"bbox\":[90,660,210,920],\"text\":\"PIER 4\",\"desc\":\"Weathered enamel harbor signboard mounted on a timber post\",\"color_palette\":[\"#F3EFE6\",\"#1F2933\"]}]}}",
+      "seedMergeMeta": {
+        "fixtureId": "sm-costume-replace",
+        "fixtureTitle": "Costume Modifier Replace — Orange Vest → Olive Canvas Jacket",
+        "mode": "replace",
+        "seed": {
+          "id": "seed_cost_olive",
+          "kind": "costume",
+          "name": "Olive Canvas Field Jacket",
+          "descriptor": "Faded olive-drab canvas field jacket with bellows pockets and dark horn buttons",
+          "colorPalette": [
+            "#4A5240",
+            "#2B2B2B"
+          ]
+        },
+        "previousSeed": {
+          "name": "Orange Utility Vest",
+          "descriptor": "Bright orange canvas utility vest"
+        },
+        "targetElementId": "el_captain",
+        "allowBboxSuggestions": false
+      },
+      "completedAt": "2026-12-25T10:48:40.312Z"
+    }
+  ],
+  "summaries": [
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-location",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 0.5,
+      "passAtK": 0.5,
+      "passPowK": 0.5,
+      "avgCompositeScore": 67,
+      "avgCompactChars": 1027,
+      "avgDurationMs": 7762,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-time-of-day",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 0.5,
+      "passAtK": 0.5,
+      "passPowK": 0.5,
+      "avgCompositeScore": 69,
+      "avgCompactChars": 983,
+      "avgDurationMs": 4482,
+      "deltaPassPowKVsBaseline": -0.5,
+      "verdict": "regression"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-season",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 68,
+      "avgCompactChars": 1036,
+      "avgDurationMs": 6117,
+      "deltaPassPowKVsBaseline": -1,
+      "verdict": "regression"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-composition",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 83.5,
+      "avgCompactChars": 1132,
+      "avgDurationMs": 3957,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "seed-modifier-merge-v1",
+      "caseId": "sm-costume",
+      "strategyId": "qwen4-seed-merge",
+      "strategyLabel": "Ollama qwen4:latest Seed Merge",
+      "stimulus": "ollama-qwen4",
+      "trialsN": 2,
+      "passedC": 2,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 87.5,
+      "avgCompactChars": 902,
+      "avgDurationMs": 3975,
+      "deltaPassPowKVsBaseline": 0,
+      "verdict": "winner"
+    }
+  ],
+  "persistedToDisk": true,
+  "diskPath": "evals-results/runs/2026-12-25T10-47-56_run_my2va06x_dwnc"
+}
