@@ -1,0 +1,19 @@
+{
+  "suiteId": "seed-modifier-merge-v1",
+  "pinnedAt": "2026-12-25T06:48:08.685Z",
+  "sourceRunId": "run_my2mh5mg_o49p",
+  "strategyPassPowK": {
+    "sm-location::qwen4-seed-merge": 0.5,
+    "sm-time-of-day::qwen4-seed-merge": 1,
+    "sm-season::qwen4-seed-merge": 1,
+    "sm-composition::qwen4-seed-merge": 1,
+    "sm-costume::qwen4-seed-merge": 1
+  },
+  "strategyComposite": {
+    "sm-location::qwen4-seed-merge": 96.5,
+    "sm-time-of-day::qwen4-seed-merge": 100,
+    "sm-season::qwen4-seed-merge": 100,
+    "sm-composition::qwen4-seed-merge": 100,
+    "sm-costume::qwen4-seed-merge": 100
+  }
+}
