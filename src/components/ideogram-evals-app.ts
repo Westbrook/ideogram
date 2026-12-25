@@ -832,20 +832,36 @@ export class IdeogramEvalsApp extends LitElement {
           <en-toggle-button
             size="small"
             data-testid="evals-json-pretty-toggle"
-            ?pressed=${this.jsonPrettyPrint}
-            @en-change=${() => {
-              this.jsonPrettyPrint = !this.jsonPrettyPrint;
-            }}
+            .pressed=${this.jsonPrettyPrint}
+            @en-change=${(event: Event) =>
+              observeAcceptedChange<
+                HTMLElement & { pressed: boolean | 'mixed' },
+                boolean | 'mixed'
+              >(
+                event,
+                (host) => host.pressed,
+                (proposed) => {
+                  this.jsonPrettyPrint = proposed === true;
+                },
+              )}
           >
             Pretty Print
           </en-toggle-button>
           <en-toggle-button
             size="small"
             data-testid="evals-json-escape-toggle"
-            ?pressed=${this.jsonEscape}
-            @en-change=${() => {
-              this.jsonEscape = !this.jsonEscape;
-            }}
+            .pressed=${this.jsonEscape}
+            @en-change=${(event: Event) =>
+              observeAcceptedChange<
+                HTMLElement & { pressed: boolean | 'mixed' },
+                boolean | 'mixed'
+              >(
+                event,
+                (host) => host.pressed,
+                (proposed) => {
+                  this.jsonEscape = proposed === true;
+                },
+              )}
           >
             Escape
           </en-toggle-button>
@@ -1825,7 +1841,7 @@ export class IdeogramEvalsApp extends LitElement {
         label=${inspectedSummary ? inspectedSummary.strategyLabel : 'Trial Inspector'}
         ?open=${inspectedSummary !== null}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
-          if (e.detail?.proposed === false) {
+          if (e.composedPath()[0] === e.currentTarget && e.detail?.proposed === false) {
             this.#store.setInspectedKey(null);
           }
         }}
@@ -1936,7 +1952,11 @@ export class IdeogramEvalsApp extends LitElement {
                         label="Inspected trial runs"
                         value=${primaryInspectedTrial.id}
                         @en-change=${(e: CustomEvent<{ readonly proposed?: string }>) => {
-                          if (typeof e.detail?.proposed === 'string' && e.detail.proposed) {
+                          if (
+                            e.composedPath()[0] === e.currentTarget &&
+                            typeof e.detail?.proposed === 'string' &&
+                            e.detail.proposed
+                          ) {
                             this.inspectedTrialId = e.detail.proposed;
                           }
                         }}
@@ -2268,7 +2288,7 @@ export class IdeogramEvalsApp extends LitElement {
         label="Evaluation Configuration Guide"
         ?open=${this.configGuideOpen}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
-          if (e.detail?.proposed === false) {
+          if (e.composedPath()[0] === e.currentTarget && e.detail?.proposed === false) {
             this.configGuideOpen = false;
           }
         }}
@@ -2341,7 +2361,7 @@ export class IdeogramEvalsApp extends LitElement {
         label="Success &amp; Failure Criteria"
         ?open=${this.criteriaDrawerOpen}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
-          if (e.detail?.proposed === false) {
+          if (e.composedPath()[0] === e.currentTarget && e.detail?.proposed === false) {
             this.criteriaDrawerOpen = false;
           }
         }}
@@ -2427,7 +2447,7 @@ export class IdeogramEvalsApp extends LitElement {
         label="Eval Prompts &amp; Alternative Strategies"
         ?open=${this.promptReviewCaseId !== null}
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
-          if (e.detail?.proposed === false) {
+          if (e.composedPath()[0] === e.currentTarget && e.detail?.proposed === false) {
             this.promptReviewCaseId = null;
           }
         }}

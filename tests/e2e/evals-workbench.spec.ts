@@ -88,6 +88,38 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await firstInspectBtn.click();
     await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
 
+    // 5b. Toggling Pretty Print / Escape multiple times must NOT close the Inspector drawer
+    const prettyToggle = evalsApp.locator('[data-testid="evals-json-pretty-toggle"]');
+    const escapeToggle = evalsApp.locator('[data-testid="evals-json-escape-toggle"]');
+    const firstJsonPre = evalsApp.locator('#evals-trial-drawer .json-preview').first();
+    await expect(prettyToggle).toBeVisible();
+    await expect(escapeToggle).toBeVisible();
+
+    await prettyToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect.poll(async () => (await firstJsonPre.textContent())?.includes('\n')).toBe(false);
+
+    await prettyToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect.poll(async () => (await firstJsonPre.textContent())?.includes('\n')).toBe(true);
+
+    await prettyToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+
+    await escapeToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect.poll(async () => (await firstJsonPre.textContent())?.includes('\\"')).toBe(true);
+
+    await escapeToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await expect.poll(async () => (await firstJsonPre.textContent())?.includes('\\"')).toBe(false);
+
+    await escapeToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+    await prettyToggle.click();
+    await escapeToggle.click();
+    await expect(evalsApp.locator('#evals-trial-drawer')).toHaveAttribute('open', '');
+
     // 6. Accessibility check with axe-core while inspector drawer is open
     const axeResults = await new AxeBuilder({ page }).analyze();
     expect(axeResults.violations).toEqual([]);
