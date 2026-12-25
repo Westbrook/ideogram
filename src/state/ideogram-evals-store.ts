@@ -1126,16 +1126,25 @@ export class IdeogramEvalsStore {
           },
         },
       });
+      const diskResult = await this.#persistRunToServer(finalRun);
+      const persistedRun: EvalRunRecord = {
+        ...finalRun,
+        persistedToDisk: diskResult.persistedToDisk,
+        ...(diskResult.diskPath ? { diskPath: diskResult.diskPath } : {}),
+      };
+      this.#runs.set(
+        this.#runs.get().map((r) => (r.runId === persistedRun.runId ? persistedRun : r)),
+      );
       this.#runnerProgress.set({
         phase: 'idle',
-        completedTrials: finalRun.trials.length,
+        completedTrials: persistedRun.trials.length,
         totalTrials: work.length,
         cacheHits: 0,
         currentLabel: '',
         stageLabel: '',
         startedAtMs: 0,
       });
-      return finalRun;
+      return persistedRun;
     }
 
     if (harvestSuites.length > 0 && seedMergeSuites.length === 0 && generationWork.length === 0) {

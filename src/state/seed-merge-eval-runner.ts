@@ -6,6 +6,7 @@
  * - HTTP `503`, network error, or abort -> `status: 'infra_error'`
  * - HTTP `422` -> `status: 'schema_reject'`
  */
+import { compileAndValidateFormDraft } from '../schema/ideogram-validator.js';
 import type { SeedMergeResponse } from '../server/seed-merge-engine.js';
 import {
   type EvalRunConfig,
@@ -112,6 +113,7 @@ export async function runSeedMergeEvalSuite(
 
     const t0 = Date.now();
     const baseTrialId = `${runId}_${item.fixtureId}_${item.trialIndex}`;
+    const beforePrompt = compileAndValidateFormDraft(fixture.baseDraft).prettyPrompt;
     let trial: EvalTrialRecord;
 
     try {
@@ -154,6 +156,7 @@ export async function runSeedMergeEvalSuite(
           llmSummary: errPayload.rejectReason ?? 'HTTP 422 schema reject',
           cacheHit: false,
           compositeScore: 0,
+          beforePrompt,
           compiledPrompt: '',
           error: errPayload.error ?? 'Server rejected LLM seed merge patch (HTTP 422).',
           completedAt: new Date().toISOString(),
@@ -179,6 +182,7 @@ export async function runSeedMergeEvalSuite(
           llmProvider: 'ollama-qwen4',
           cacheHit: false,
           compositeScore: 0,
+          beforePrompt,
           compiledPrompt: '',
           error: errPayload.error ?? `Ollama seed-merge unavailable (HTTP ${res.status}).`,
           completedAt: new Date().toISOString(),
@@ -204,6 +208,7 @@ export async function runSeedMergeEvalSuite(
           llmProvider: 'ollama-qwen4',
           cacheHit: false,
           compositeScore: 0,
+          beforePrompt,
           compiledPrompt: '',
           error: errPayload.error ?? `Seed merge request failed (HTTP ${res.status}).`,
           completedAt: new Date().toISOString(),
@@ -239,6 +244,7 @@ export async function runSeedMergeEvalSuite(
             passed: c.passed,
             reason: c.detail,
           })),
+          beforePrompt,
           compiledPrompt: score.compiledPrompt,
           completedAt: new Date().toISOString(),
         };
@@ -264,6 +270,7 @@ export async function runSeedMergeEvalSuite(
         llmProvider: 'ollama-qwen4',
         cacheHit: false,
         compositeScore: 0,
+        beforePrompt,
         compiledPrompt: '',
         error: err instanceof Error ? err.message : 'Network error calling /api/ollama/merge-seed.',
         completedAt: new Date().toISOString(),

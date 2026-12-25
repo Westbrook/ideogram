@@ -119,6 +119,7 @@ describe('Harvest Phase 3B seed-merge eval suite & runner', () => {
     expect(run.trackKind).toBe('seed-merge');
     expect(run.trials.map((t) => t.status)).toEqual(['infra_error', 'schema_reject']);
     expect(run.trials.every((t) => t.compiledPrompt === '')).toBe(true);
+    expect(run.trials.every((t) => Boolean(t.beforePrompt?.includes('PIER 4')))).toBe(true);
 
     // infra_error MUST be segregated from trialsN denominator while schema_reject counts as failed
     const summary = run.summaries[0]!;

@@ -667,11 +667,14 @@ export class IdeogramEvalsApp extends LitElement {
     URL.revokeObjectURL(url);
   }
 
-  #prepareTrialCanvasSession(trial: EvalTrialRecord): void {
+  #prepareTrialCanvasSession(trial: EvalTrialRecord, source: 'after' | 'before' = 'after'): void {
     if (typeof window === 'undefined') return;
     try {
+      const promptJson =
+        source === 'before' ? (trial.beforePrompt ?? trial.compiledPrompt) : trial.compiledPrompt;
+      if (!promptJson) return;
       const fd = new FormData();
-      fd.set('prompt_json', trial.compiledPrompt);
+      fd.set('prompt_json', promptJson);
       const parsed = parseIdeogramFormData(fd);
       const fixtureId = trial.harvestAudit?.fixtureId;
       const fixture = fixtureId
@@ -713,12 +716,17 @@ export class IdeogramEvalsApp extends LitElement {
     }
   }
 
-  #handleTrialSurfaceLinkClick(event: MouseEvent, trial: EvalTrialRecord, disabled: boolean): void {
+  #handleTrialSurfaceLinkClick(
+    event: MouseEvent,
+    trial: EvalTrialRecord,
+    disabled: boolean,
+    source: 'after' | 'before' = 'after',
+  ): void {
     if (disabled) {
       event.preventDefault();
       return;
     }
-    this.#prepareTrialCanvasSession(trial);
+    this.#prepareTrialCanvasSession(trial, source);
   }
 
   #buildShootoutChartData(
@@ -1706,6 +1714,35 @@ export class IdeogramEvalsApp extends LitElement {
                         >
                           API Canvas →
                         </a>
+                        ${
+                          primaryInspectedTrial.beforePrompt
+                            ? html`
+                              <a
+                                id="evals-open-source-prompt-btn"
+                                class="canvas-link-btn canvas-link-btn--ghost"
+                                href="/canvas-pro"
+                                title="Open source prompt JSON (before modifier was applied) in Canvas Pro (Command-Click for new tab)"
+                                @click=${(event: MouseEvent) =>
+                                  this.#handleTrialSurfaceLinkClick(
+                                    event,
+                                    primaryInspectedTrial,
+                                    false,
+                                    'before',
+                                  )}
+                                @auxclick=${(event: MouseEvent) => {
+                                  if (event.button === 1) {
+                                    this.#prepareTrialCanvasSession(
+                                      primaryInspectedTrial,
+                                      'before',
+                                    );
+                                  }
+                                }}
+                              >
+                                Open Source Prompt →
+                              </a>
+                            `
+                            : nothing
+                        }
                       `
                       : nothing
                   }
@@ -1933,6 +1970,27 @@ export class IdeogramEvalsApp extends LitElement {
                           Load in Canvas Pro
                         </a>
                             `
+                        }
+                        ${
+                          t.beforePrompt
+                            ? html`
+                              <a
+                                class="canvas-link-btn canvas-link-btn--ghost"
+                                href="/canvas-pro"
+                                data-open-source-prompt=${t.id}
+                                title="Open source prompt JSON (before modifier was applied) in Canvas Pro (Command-Click for new tab)"
+                                @click=${(event: MouseEvent) =>
+                                  this.#handleTrialSurfaceLinkClick(event, t, false, 'before')}
+                                @auxclick=${(event: MouseEvent) => {
+                                  if (event.button === 1) {
+                                    this.#prepareTrialCanvasSession(t, 'before');
+                                  }
+                                }}
+                              >
+                                Open Source Prompt
+                              </a>
+                            `
+                            : nothing
                         }
                         ${
                           activeRun?.trackKind === 'harvest-extraction' &&
