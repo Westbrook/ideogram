@@ -14,6 +14,10 @@ import {
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
 import { computeNextUnoccupiedBBox, describeBBoxRegion } from '../state/canvas-workflow-helpers.js';
 import {
+  computeDraftFieldDiffs,
+  type PromptNormalizationFieldDiff,
+} from '../state/draft-field-diff.js';
+import {
   extractSalientKeywords,
   type PromptCoherencyAdvisory,
   parseElementBBox,
@@ -26,11 +30,6 @@ import {
   TYPOGRAPHY_SPACING_OPTIONS,
   TYPOGRAPHY_TREATMENT_OPTIONS,
 } from '../state/typography-helpers.js';
-
-import {
-  computeDraftFieldDiffs,
-  type PromptNormalizationFieldDiff,
-} from '../state/draft-field-diff.js';
 import {
   applyAndValidateSeedMergePatch,
   buildSeedMergeJsonSchema,
@@ -40,13 +39,13 @@ import {
   type SeedMergeResponse,
 } from './seed-merge-engine.js';
 
-export { computeDraftFieldDiffs, type PromptNormalizationFieldDiff };
 export {
   SeedMergeError,
   type SeedMergeRequest,
   type SeedMergeResponse,
   type SeedMergeTelemetry,
 } from './seed-merge-engine.js';
+export { computeDraftFieldDiffs, type PromptNormalizationFieldDiff };
 
 export interface OllamaClientConfig {
   readonly baseUrl?: string;
@@ -2171,54 +2170,12 @@ export class OllamaClient {
     let completionTokens = 0;
 
     try {
-      if (response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            const chunk = JSON.parse(trimmed) as {
-              model?: string;
-              message?: { content?: string };
-              load_duration?: number;
-              eval_duration?: number;
-              prompt_eval_count?: number;
-              eval_count?: number;
-            };
-            if (typeof chunk.model === 'string') modelName = chunk.model;
-            if (typeof chunk.message?.content === 'string') rawContent += chunk.message.content;
-            if (typeof chunk.load_duration === 'number') loadDurationNs = chunk.load_duration;
-            if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
-            if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
-            if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
-          }
-        }
-        const tail = buffer.trim();
-        if (tail) {
-          const chunk = JSON.parse(tail) as {
-            model?: string;
-            message?: { content?: string };
-            load_duration?: number;
-            eval_duration?: number;
-            prompt_eval_count?: number;
-            eval_count?: number;
-          };
-          if (typeof chunk.model === 'string') modelName = chunk.model;
-          if (typeof chunk.message?.content === 'string') rawContent += chunk.message.content;
-          if (typeof chunk.load_duration === 'number') loadDurationNs = chunk.load_duration;
-          if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
-          if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
-          if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
-        }
-      } else {
-        const data = (await response.json()) as {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const processLine = (line: string): void => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        const chunk = JSON.parse(trimmed) as {
           model?: string;
           message?: { content?: string };
           load_duration?: number;
@@ -2226,12 +2183,54 @@ export class OllamaClient {
           prompt_eval_count?: number;
           eval_count?: number;
         };
-        if (typeof data.model === 'string') modelName = data.model;
-        if (typeof data.message?.content === 'string') rawContent = data.message.content;
-        if (typeof data.load_duration === 'number') loadDurationNs = data.load_duration;
-        if (typeof data.eval_duration === 'number') evalDurationNs = data.eval_duration;
-        if (typeof data.prompt_eval_count === 'number') promptTokens = data.prompt_eval_count;
-        if (typeof data.eval_count === 'number') completionTokens = data.eval_count;
+        if (typeof chunk.model === 'string') modelName = chunk.model;
+        if (typeof chunk.message?.content === 'string') rawContent += chunk.message.content;
+        if (typeof chunk.load_duration === 'number') loadDurationNs = chunk.load_duration;
+        if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
+        if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
+        if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
+      };
+      const pushChunk = (value: unknown): void => {
+        if (typeof value === 'string') {
+          buffer += value;
+        } else if (value instanceof Uint8Array) {
+          buffer += decoder.decode(value, { stream: true });
+        } else if (ArrayBuffer.isView(value)) {
+          buffer += decoder.decode(
+            new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+            { stream: true },
+          );
+        } else if (value !== null && value !== undefined) {
+          buffer += String(value);
+        }
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          processLine(line);
+        }
+      };
+
+      const body = response.body as unknown;
+      if (body && typeof (body as { getReader?: unknown }).getReader === 'function') {
+        const reader = (body as ReadableStream<Uint8Array>).getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pushChunk(value);
+        }
+      } else if (
+        body &&
+        typeof (body as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
+      ) {
+        for await (const chunk of body as AsyncIterable<unknown>) {
+          pushChunk(chunk);
+        }
+      } else {
+        pushChunk(await response.text());
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processLine(buffer);
       }
     } catch (error) {
       if (externalSignal?.aborted) {

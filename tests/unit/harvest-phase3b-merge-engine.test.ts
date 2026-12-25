@@ -277,4 +277,82 @@ describe('Phase 3B seed-merge-engine & draft-field-diff', () => {
     const offlineJson = (await offlineRes.json()) as { rejectReason?: string };
     expect(offlineJson.rejectReason).toBe('ollama_unreachable');
   });
+
+  it('handles async-iterable Ollama stream bodies without getReader() on POST /api/ollama/merge-seed', async () => {
+    const encoder = new TextEncoder();
+    const lines = [
+      JSON.stringify({
+        model: 'qwen4:latest',
+        message: {
+          content: JSON.stringify({
+            highLevelDescription: 'A harbor courier stands on a foggy iron pier.',
+          }),
+        },
+      }),
+      JSON.stringify({
+        model: 'qwen4:latest',
+        done: true,
+        load_duration: 1_000_000,
+        eval_duration: 5_000_000,
+        prompt_eval_count: 120,
+        eval_count: 24,
+      }),
+    ];
+    const ndjson = `${lines.join('\n')}\n`;
+
+    const handler = createIdeogramRequestHandler({
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        fetchImpl: async (input) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/api/tags')) {
+            return new Response(JSON.stringify({ models: [{ name: 'qwen4:latest' }] }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return {
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+            body: {
+              async *[Symbol.asyncIterator]() {
+                yield encoder.encode(ndjson.slice(0, 40));
+                yield encoder.encode(ndjson.slice(40));
+              },
+            },
+            text: async () => ndjson,
+          } as unknown as Response;
+        },
+      },
+    });
+
+    const res = await handler(
+      new Request('http://127.0.0.1:4321/api/ollama/merge-seed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          draft: makeSampleDraft(),
+          seed: {
+            id: 'loc_stream',
+            kind: 'location',
+            name: 'Foggy Iron Pier',
+            descriptor: 'riveted foggy iron pier',
+          },
+          mode: 'apply',
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      mergedDraft: { caption: { highLevelDescription: string } };
+      telemetry: { promptTokens: number; completionTokens: number };
+    };
+    expect(json.mergedDraft.caption.highLevelDescription).toBe(
+      'A harbor courier stands on a foggy iron pier.',
+    );
+    expect(json.telemetry.promptTokens).toBe(120);
+    expect(json.telemetry.completionTokens).toBe(24);
+  });
 });
