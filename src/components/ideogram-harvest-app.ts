@@ -34,6 +34,7 @@ import {
   promoteHarvestSidecarSeedToLibrary,
   promoteHarvestStyleToLibrary,
 } from '../harvest/harvest-promotion.js';
+import { ELEMENT_KIND_REGISTRY } from '../schema/elements-registry.js';
 import type {
   HarvestCropRecipe,
   HarvestEntity,
@@ -44,6 +45,7 @@ import type {
   VisionQueueSnapshot,
   VisionStatusResponse,
 } from '../schema/harvest-types.js';
+import { buildElementsHref } from '../state/generation-routing.js';
 import {
   GEN_NODE_PREFIX,
   type HarvestFilterState,
@@ -51,6 +53,7 @@ import {
   IdeogramHarvestStore,
   STUDIO_GENERATIONS_GROUP_ID,
 } from '../state/ideogram-harvest-store.js';
+import type { SharedPaletteItem } from '../state/workspace-storage.js';
 import {
   acceptColorFieldChange,
   observeAcceptedChange,
@@ -77,6 +80,8 @@ interface HarvestViewSnapshot {
     readonly id: string;
     readonly variant: 'warning' | 'danger' | 'neutral';
     readonly message: string;
+    readonly href?: string;
+    readonly linkLabel?: string;
   }[];
   readonly loading: boolean;
   readonly projectedGroups: readonly HarvestStageGroup[];
@@ -294,21 +299,32 @@ export class IdeogramHarvestApp extends LitElement {
     }
 
     .alerts {
+      position: absolute;
+      inset-block-end: 0.75rem;
+      inset-inline-start: 0.75rem;
+      z-index: 30;
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
-      padding: 0.35rem 0.75rem 0;
-      flex: 0 0 auto;
+      gap: 0.35rem;
+      inline-size: min(32rem, calc(100% - 1.5rem));
+      pointer-events: none;
+    }
+
+    .alerts en-alert {
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
     }
 
     .alert-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.65rem;
     }
 
     .workspace {
+      position: relative;
       display: flex;
       flex: 1 1 auto;
       min-block-size: 0;
@@ -573,18 +589,30 @@ export class IdeogramHarvestApp extends LitElement {
     }
   }
 
+  #pushPromotedAlert(item: SharedPaletteItem, message: string): void {
+    const href = buildElementsHref(
+      ELEMENT_KIND_REGISTRY[item.kind].superGroup,
+      { kind: 'asset', id: item.id },
+      item.kind,
+    );
+    this.#store.pushAlert('neutral', message, {
+      href,
+      label: 'View in /elements →',
+    });
+  }
+
   async #handlePromotePalette(
     event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>,
   ): Promise<void> {
     try {
-      await promoteHarvestPaletteToLibrary({
+      const item = await promoteHarvestPaletteToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec ?? undefined,
         name: `${event.detail.card.title} Palette`,
         colors: event.detail.card.stage0Report.globalPalette,
       });
-      this.#store.pushAlert(
-        'neutral',
+      this.#pushPromotedAlert(
+        item,
         `Saved palette snapshot from "${event.detail.card.title}" to /elements.`,
       );
     } catch (err) {
@@ -599,13 +627,13 @@ export class IdeogramHarvestApp extends LitElement {
     event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
   ): Promise<void> {
     try {
-      await promoteHarvestStyleToLibrary({
+      const item = await promoteHarvestStyleToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
         name: `${event.detail.card.title} Style`,
       });
-      this.#store.pushAlert(
-        'neutral',
+      this.#pushPromotedAlert(
+        item,
         `Saved style snapshot from "${event.detail.card.title}" to /elements.`,
       );
     } catch (err) {
@@ -620,13 +648,13 @@ export class IdeogramHarvestApp extends LitElement {
     event: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord }>,
   ): Promise<void> {
     try {
-      await promoteHarvestBackgroundToLibrary({
+      const item = await promoteHarvestBackgroundToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
         name: `${event.detail.card.title} Background`,
       });
-      this.#store.pushAlert(
-        'neutral',
+      this.#pushPromotedAlert(
+        item,
         `Saved background snapshot from "${event.detail.card.title}" to /elements.`,
       );
     } catch (err) {
@@ -653,17 +681,24 @@ export class IdeogramHarvestApp extends LitElement {
           : undefined;
       const label =
         el?.type === 'text' ? el.text : (el?.desc ?? `Element ${event.detail.elementIndex + 1}`);
-      await promoteHarvestElementToLibrary({
+      const item = await promoteHarvestElementToLibrary({
         card: event.detail.card,
         obsRec: event.detail.obsRec,
         elementIndex: event.detail.elementIndex,
         name: label.slice(0, 64),
         cropRecipe: event.detail.cropRecipe,
       });
-      this.#store.pushAlert(
-        'neutral',
-        `Promoted element from "${event.detail.card.title}" to /elements.`,
-      );
+      if (item) {
+        this.#pushPromotedAlert(
+          item,
+          `Promoted element from "${event.detail.card.title}" to /elements.`,
+        );
+      } else {
+        this.#store.pushAlert(
+          'warning',
+          `Element from "${event.detail.card.title}" could not be promoted to /elements.`,
+        );
+      }
     } catch (err) {
       this.#store.pushAlert(
         'danger',
@@ -1036,39 +1071,6 @@ export class IdeogramHarvestApp extends LitElement {
           : nothing
       }
 
-      ${
-        snap.alerts.length > 0
-          ? html`
-            <div class="alerts" aria-live="polite">
-              ${snap.alerts.map(
-                (alert) => html`
-                  <en-alert
-                    open
-                    dismissible
-                    dismiss-label="Dismiss"
-                    size="small"
-                    variant=${
-                      alert.variant === 'danger'
-                        ? 'danger'
-                        : alert.variant === 'warning'
-                          ? 'warning'
-                          : 'info'
-                    }
-                    @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
-                      if (e.detail?.proposed === false) {
-                        this.#store.dismissAlert(alert.id);
-                      }
-                    }}
-                  >
-                    ${alert.message}
-                  </en-alert>
-                `,
-              )}
-            </div>
-          `
-          : nothing
-      }
-
       <main class="workspace">
         <ideogram-pasteboard-stage
           .groups=${snap.projectedGroups}
@@ -1146,13 +1148,48 @@ export class IdeogramHarvestApp extends LitElement {
               kind: e.detail.kind,
               value: e.detail.value,
             }).then((item) => {
-              this.#store.pushAlert(
-                'neutral',
-                `Promoted ${item.kind} "${item.name}" to /elements.`,
-              );
+              this.#pushPromotedAlert(item, `Promoted ${item.kind} "${item.name}" to /elements.`);
             });
           }}
         ></ideogram-harvest-inspector>
+
+        <div class="alerts" aria-live="polite">
+          ${snap.alerts.map(
+            (alert) => html`
+              <en-alert
+                open
+                dismissible
+                dismiss-label="Dismiss"
+                size="small"
+                variant=${
+                  alert.variant === 'danger'
+                    ? 'danger'
+                    : alert.variant === 'warning'
+                      ? 'warning'
+                      : 'info'
+                }
+                @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                  if (e.detail?.proposed === false) {
+                    this.#store.dismissAlert(alert.id);
+                  }
+                }}
+              >
+                <div class="alert-row">
+                  <span>${alert.message}</span>
+                  ${
+                    alert.href
+                      ? html`
+                          <en-link size="small" href=${alert.href}>
+                            ${alert.linkLabel ?? 'View in /elements →'}
+                          </en-link>
+                        `
+                      : nothing
+                  }
+                </div>
+              </en-alert>
+            `,
+          )}
+        </div>
       </main>
 
       <ideogram-harvest-telemetry
@@ -1213,7 +1250,7 @@ export class IdeogramHarvestApp extends LitElement {
           const cardsById = new Map(snap.cards.map((c) => [c.itemId, c]));
           const obsByHash = this.#store.observationsByHash.get();
           void promoteHarvestEntityToLibrary({ entity, cardsById, obsByHash }).then((item) => {
-            this.#store.pushAlert('neutral', `Promoted ${item.kind} "${item.name}" to /elements.`);
+            this.#pushPromotedAlert(item, `Promoted ${item.kind} "${item.name}" to /elements.`);
           });
         }}
       ></ideogram-harvest-triage-drawer>

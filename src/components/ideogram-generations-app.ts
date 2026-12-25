@@ -27,7 +27,9 @@ import {
   computeAssetContentDedupeKey,
   computeAssetDedupeKey,
   ELEMENT_KIND_REGISTRY,
+  ELEMENT_SUPER_GROUP_REGISTRY,
   extractAssetDescriptorText,
+  type SharedPaletteKind,
 } from '../schema/elements-registry.js';
 import type { HarvestDrawerSource, HarvestEntity } from '../schema/harvest-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
@@ -41,11 +43,13 @@ import {
   buildGenerationOpenHref,
   collectBoardGenerations,
   type ElementsEntityRef,
+  type ElementsSectionTab,
   findBoardHoldingGeneration,
   findBoardLocation,
   type GenerationOpenTargetId,
   listGenerationOpenTargets,
   parseElementsEntityKey,
+  parseElementsRouteQuery,
   planArtboardFromGeneration,
   resolveGenerationSurface,
   summarizeBoardDraft,
@@ -81,13 +85,8 @@ import {
 } from '../theme/studio-theme.js';
 import { observeLiveDraftInput } from './change-events.js';
 
-export type ElementsSectionTab =
-  | 'generations'
-  | 'boards'
-  | 'elements'
-  | 'colors'
-  | 'styles'
-  | 'backgrounds';
+export type { ElementsSectionTab };
+
 type SurfaceFilter = 'all' | StudioSurface;
 type SortOrder = 'newest' | 'oldest';
 
@@ -148,16 +147,16 @@ interface NewBoardRequest {
 const NEW_CANVAS_CHOICE = '__new_canvas__';
 
 const ASSET_KIND_TAB: Readonly<Record<SharedPaletteItem['kind'], ElementsSectionTab>> = {
-  element: 'elements',
-  character: 'elements',
-  costume: 'elements',
-  'color-palette': 'colors',
-  style: 'styles',
-  background: 'backgrounds',
-  location: 'backgrounds',
-  time_of_day: 'backgrounds',
-  season: 'backgrounds',
-  composition: 'styles',
+  element: ELEMENT_KIND_REGISTRY.element.superGroup,
+  character: ELEMENT_KIND_REGISTRY.character.superGroup,
+  costume: ELEMENT_KIND_REGISTRY.costume.superGroup,
+  'color-palette': ELEMENT_KIND_REGISTRY['color-palette'].superGroup,
+  style: ELEMENT_KIND_REGISTRY.style.superGroup,
+  background: ELEMENT_KIND_REGISTRY.background.superGroup,
+  location: ELEMENT_KIND_REGISTRY.location.superGroup,
+  time_of_day: ELEMENT_KIND_REGISTRY.time_of_day.superGroup,
+  season: ELEMENT_KIND_REGISTRY.season.superGroup,
+  composition: ELEMENT_KIND_REGISTRY.composition.superGroup,
 };
 
 const ASSET_KIND_LABEL: Readonly<Record<SharedPaletteItem['kind'], string>> = {
@@ -177,6 +176,7 @@ export class IdeogramGenerationsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
     activeSection: { state: true },
+    kindFilter: { state: true },
     records: { state: true },
     paletteItems: { state: true },
     canvases: { state: true },
@@ -212,6 +212,7 @@ export class IdeogramGenerationsApp extends LitElement {
 
   declare bootstrap?: IdeogramGenerationsInitialBootstrap;
   declare activeSection: ElementsSectionTab;
+  declare kindFilter: SharedPaletteKind | null;
   declare records: readonly StoredGenerationRecord[];
   declare paletteItems: readonly SharedPaletteItem[];
   declare canvases: readonly MultiBoardCanvasDocument[];
@@ -254,6 +255,7 @@ export class IdeogramGenerationsApp extends LitElement {
   constructor() {
     super();
     this.activeSection = 'generations';
+    this.kindFilter = null;
     this.records = [];
     this.paletteItems = [];
     this.canvases = [];
@@ -889,18 +891,13 @@ export class IdeogramGenerationsApp extends LitElement {
       if (this.bootstrap.initialQuery) {
         this.searchQuery = this.bootstrap.initialQuery;
       }
-      if (this.bootstrap.initialSection) {
-        const s = this.bootstrap.initialSection;
-        this.activeSection =
-          s === 'subjects'
-            ? 'elements'
-            : s === 'scene'
-              ? 'backgrounds'
-              : s === 'look'
-                ? this.bootstrap.initialKind === 'color-palette'
-                  ? 'colors'
-                  : 'styles'
-                : s;
+      if (this.bootstrap.initialSection || this.bootstrap.initialKind) {
+        const params = new URLSearchParams();
+        if (this.bootstrap.initialSection) params.set('tab', this.bootstrap.initialSection);
+        if (this.bootstrap.initialKind) params.set('kind', this.bootstrap.initialKind);
+        const parsed = parseElementsRouteQuery(params);
+        this.activeSection = parsed.section;
+        this.kindFilter = parsed.kind;
       }
     }
   }
@@ -1003,28 +1000,18 @@ export class IdeogramGenerationsApp extends LitElement {
     return null;
   }
 
-  /** Browser Back/Forward between backlinked listings re-applies `?tab=&focus=` without pushing. */
+  /** Browser Back/Forward between backlinked listings re-applies `?tab=&kind=&focus=` without pushing. */
   readonly #onPopState = (): void => {
     const params = new URLSearchParams(window.location.search);
-    const tab = params.get('tab');
     const ref = parseElementsEntityKey(params.get('focus'));
     if (ref) {
       void this.#navigateToEntity(ref, { push: false });
-    } else if (tab && this.#isSectionTab(tab)) {
-      this.activeSection = tab;
+    } else {
+      const parsed = parseElementsRouteQuery(params);
+      this.activeSection = parsed.section;
+      this.kindFilter = parsed.kind;
     }
   };
-
-  #isSectionTab(value: string): value is ElementsSectionTab {
-    return (
-      value === 'generations' ||
-      value === 'boards' ||
-      value === 'elements' ||
-      value === 'colors' ||
-      value === 'styles' ||
-      value === 'backgrounds'
-    );
-  }
 
   protected override firstUpdated(): void {
     void this.#hydrateClientState();
@@ -1120,7 +1107,7 @@ export class IdeogramGenerationsApp extends LitElement {
     if (ref.kind === 'generation') return 'generations';
     if (ref.kind === 'board') return 'boards';
     const catalog = this.#buildCatalogAssets();
-    const all = [...catalog.elements, ...catalog.colors, ...catalog.styles, ...catalog.backgrounds];
+    const all = [...catalog.subjects, ...catalog.scene, ...catalog.look];
     const entry = all.find((e) => e.item.id === ref.id);
     return entry ? ASSET_KIND_TAB[entry.item.kind] : null;
   }
@@ -1135,7 +1122,7 @@ export class IdeogramGenerationsApp extends LitElement {
       return entry ? { kind: 'board', entry } : null;
     }
     const catalog = this.#buildCatalogAssets();
-    const all = [...catalog.elements, ...catalog.colors, ...catalog.styles, ...catalog.backgrounds];
+    const all = [...catalog.subjects, ...catalog.scene, ...catalog.look];
     const entry = all.find((e) => e.item.id === ref.id);
     return entry ? { kind: 'asset', entry } : null;
   }
@@ -1155,6 +1142,7 @@ export class IdeogramGenerationsApp extends LitElement {
     }
     this.activeSection = tab;
     // Backlinks must always land on a visible card, so clear filters that would hide it.
+    this.kindFilter = null;
     this.searchQuery = '';
     this.surfaceFilter = 'all';
     await this.updateComplete;
@@ -1187,7 +1175,7 @@ export class IdeogramGenerationsApp extends LitElement {
     className = 'provenance-link',
   ): TemplateResult {
     const tab = ref.kind === 'generation' ? 'generations' : ref.kind === 'board' ? 'boards' : null;
-    const href = buildElementsHref(tab ?? this.#tabForEntity(ref) ?? 'elements', ref);
+    const href = buildElementsHref(tab ?? this.#tabForEntity(ref) ?? 'subjects', ref);
     return html`
       <a
         class=${className}
@@ -1222,7 +1210,7 @@ export class IdeogramGenerationsApp extends LitElement {
       assetEntries ??
       (() => {
         const c = this.#buildCatalogAssets();
-        return [...c.elements, ...c.colors, ...c.styles, ...c.backgrounds];
+        return [...c.subjects, ...c.scene, ...c.look];
       })();
     const entries: BoardCatalogEntry[] = [];
     for (const canvas of this.canvases) {
@@ -1523,10 +1511,9 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #buildCatalogAssets(): {
-    readonly elements: readonly CatalogAssetEntry[];
-    readonly colors: readonly CatalogAssetEntry[];
-    readonly styles: readonly CatalogAssetEntry[];
-    readonly backgrounds: readonly CatalogAssetEntry[];
+    readonly subjects: readonly CatalogAssetEntry[];
+    readonly scene: readonly CatalogAssetEntry[];
+    readonly look: readonly CatalogAssetEntry[];
   } {
     const byKey = new Map<
       string,
@@ -1664,10 +1651,9 @@ export class IdeogramGenerationsApp extends LitElement {
       }
     }
 
-    const elements: CatalogAssetEntry[] = [];
-    const colors: CatalogAssetEntry[] = [];
-    const styles: CatalogAssetEntry[] = [];
-    const backgrounds: CatalogAssetEntry[] = [];
+    const subjects: CatalogAssetEntry[] = [];
+    const scene: CatalogAssetEntry[] = [];
+    const look: CatalogAssetEntry[] = [];
 
     for (const [key, { item, isSaved }] of byKey.entries()) {
       const { usedInBoards, usedInGenerations } = this.#computeReverseUsage(item);
@@ -1679,13 +1665,12 @@ export class IdeogramGenerationsApp extends LitElement {
         usedInGenerations,
       };
       const tab = ASSET_KIND_TAB[item.kind];
-      if (tab === 'elements') elements.push(entry);
-      else if (tab === 'colors') colors.push(entry);
-      else if (tab === 'styles') styles.push(entry);
-      else if (tab === 'backgrounds') backgrounds.push(entry);
+      if (tab === 'subjects') subjects.push(entry);
+      else if (tab === 'scene') scene.push(entry);
+      else if (tab === 'look') look.push(entry);
     }
 
-    return { elements, colors, styles, backgrounds };
+    return { subjects, scene, look };
   }
 
   #filterAssets(entries: readonly CatalogAssetEntry[]): readonly CatalogAssetEntry[] {
@@ -2231,9 +2216,7 @@ export class IdeogramGenerationsApp extends LitElement {
 
   #catalogAssetIds(): ReadonlySet<string> {
     const c = this.#buildCatalogAssets();
-    return new Set(
-      [...c.elements, ...c.colors, ...c.styles, ...c.backgrounds].map((e) => e.item.id),
-    );
+    return new Set([...c.subjects, ...c.scene, ...c.look].map((e) => e.item.id));
   }
 
   #renderBoardMedia(entry: BoardCatalogEntry): TemplateResult {
@@ -3111,21 +3094,37 @@ export class IdeogramGenerationsApp extends LitElement {
   protected override render(): TemplateResult {
     const filteredGens = this.#filteredRecords();
     const catalog = this.#buildCatalogAssets();
-    const activeAssets =
-      this.activeSection === 'elements'
-        ? this.#filterAssets(catalog.elements)
-        : this.activeSection === 'colors'
-          ? this.#filterAssets(catalog.colors)
-          : this.activeSection === 'styles'
-            ? this.#filterAssets(catalog.styles)
-            : this.activeSection === 'backgrounds'
-              ? this.#filterAssets(catalog.backgrounds)
-              : [];
+    const superGroup =
+      this.activeSection === 'subjects' ||
+      this.activeSection === 'scene' ||
+      this.activeSection === 'look'
+        ? this.activeSection
+        : null;
+    const superGroupEntries =
+      superGroup === 'subjects'
+        ? catalog.subjects
+        : superGroup === 'scene'
+          ? catalog.scene
+          : superGroup === 'look'
+            ? catalog.look
+            : [];
+    const activeKind =
+      superGroup &&
+      this.kindFilter &&
+      ELEMENT_SUPER_GROUP_REGISTRY[superGroup].kinds.includes(this.kindFilter)
+        ? this.kindFilter
+        : null;
+    const activeAssets = superGroup
+      ? this.#filterAssets(
+          activeKind
+            ? superGroupEntries.filter((e) => e.item.kind === activeKind)
+            : superGroupEntries,
+        )
+      : [];
     const allBoards = this.#buildBoardCatalog([
-      ...catalog.elements,
-      ...catalog.colors,
-      ...catalog.styles,
-      ...catalog.backgrounds,
+      ...catalog.subjects,
+      ...catalog.scene,
+      ...catalog.look,
     ]);
     const boards = this.activeSection === 'boards' ? this.#filterBoards(allBoards) : [];
 
@@ -3146,10 +3145,21 @@ export class IdeogramGenerationsApp extends LitElement {
     }[] = [
       { id: 'generations', label: 'Generations', count: this.records.length },
       { id: 'boards', label: 'Boards', count: allBoards.length },
-      { id: 'elements', label: 'Prompt Elements', count: catalog.elements.length },
-      { id: 'colors', label: 'Colors', count: catalog.colors.length },
-      { id: 'styles', label: 'Styles', count: catalog.styles.length },
-      { id: 'backgrounds', label: 'Backgrounds', count: catalog.backgrounds.length },
+      {
+        id: 'subjects',
+        label: ELEMENT_SUPER_GROUP_REGISTRY.subjects.label,
+        count: catalog.subjects.length,
+      },
+      {
+        id: 'scene',
+        label: ELEMENT_SUPER_GROUP_REGISTRY.scene.label,
+        count: catalog.scene.length,
+      },
+      {
+        id: 'look',
+        label: ELEMENT_SUPER_GROUP_REGISTRY.look.label,
+        count: catalog.look.length,
+      },
     ];
 
     const filters: readonly {
@@ -3162,6 +3172,15 @@ export class IdeogramGenerationsApp extends LitElement {
       { id: 'canvas', label: 'Canvas Studio', count: counts.canvas },
       { id: 'boards', label: 'Multi-Canvas', count: counts.boards },
     ];
+
+    const activeSectionLabel =
+      this.activeSection === 'generations'
+        ? 'generations'
+        : this.activeSection === 'boards'
+          ? 'boards'
+          : activeKind
+            ? ELEMENT_KIND_REGISTRY[activeKind].pluralLabel.toLowerCase()
+            : ELEMENT_SUPER_GROUP_REGISTRY[this.activeSection].label.toLowerCase();
 
     return html`
       <header class="topbar">
@@ -3177,8 +3196,9 @@ export class IdeogramGenerationsApp extends LitElement {
           <div class="hero-title-group">
             <h1>Elements</h1>
             <p class="hero-subtitle">
-              Shared archive of generations, boards, prompt elements, color palettes, styles, and
-              backgrounds with full reverse provenance back to every canvas and artboard.
+              Shared archive of generations, boards, subjects &amp; props, scene &amp; atmosphere
+              seeds, and look &amp; framing presets with full reverse provenance back to every
+              canvas and artboard.
             </p>
           </div>
         </div>
@@ -3193,6 +3213,7 @@ export class IdeogramGenerationsApp extends LitElement {
                 data-elements-tab=${tab.id}
                 @click=${() => {
                   this.activeSection = tab.id;
+                  this.kindFilter = null;
                 }}
               >
                 ${tab.label} (${tab.count})
@@ -3223,13 +3244,48 @@ export class IdeogramGenerationsApp extends LitElement {
                   )}
                 </div>
               `
-              : html`
-                <div class="filter-pills">
-                  <en-badge variant="neutral">
-                    ${this.activeSection === 'boards' ? boards.length : activeAssets.length} items
-                  </en-badge>
-                </div>
-              `
+              : superGroup
+                ? html`
+                  <div
+                    class="filter-pills"
+                    role="group"
+                    aria-label=${`Filter ${ELEMENT_SUPER_GROUP_REGISTRY[superGroup].label} by kind`}
+                  >
+                    <en-button
+                      size="small"
+                      variant=${activeKind === null ? 'primary' : 'secondary'}
+                      aria-pressed=${activeKind === null ? 'true' : 'false'}
+                      data-kind-filter="all"
+                      @click=${() => {
+                        this.kindFilter = null;
+                      }}
+                    >
+                      All (${superGroupEntries.length})
+                    </en-button>
+                    ${ELEMENT_SUPER_GROUP_REGISTRY[superGroup].kinds.map((k) => {
+                      const count = superGroupEntries.filter((e) => e.item.kind === k).length;
+                      const isActive = activeKind === k;
+                      return html`
+                        <en-button
+                          size="small"
+                          variant=${isActive ? 'primary' : count > 0 ? 'secondary' : 'ghost'}
+                          aria-pressed=${isActive ? 'true' : 'false'}
+                          data-kind-filter=${k}
+                          @click=${() => {
+                            this.kindFilter = isActive ? null : k;
+                          }}
+                        >
+                          ${ELEMENT_KIND_REGISTRY[k].pluralLabel} (${count})
+                        </en-button>
+                      `;
+                    })}
+                  </div>
+                `
+                : html`
+                  <div class="filter-pills">
+                    <en-badge variant="neutral">${boards.length} items</en-badge>
+                  </div>
+                `
           }
 
           <div class="filter-inputs">
@@ -3335,10 +3391,10 @@ export class IdeogramGenerationsApp extends LitElement {
               : activeAssets.length === 0
                 ? html`
                 <section class="empty-state" aria-label="No elements found">
-                  <h2>No ${this.activeSection} found</h2>
+                  <h2>No ${activeSectionLabel} found</h2>
                   <p>
-                    Create or save ${this.activeSection} in Multi-Canvas Studio to track and reuse
-                    them across canvases with reverse provenance.
+                    Create or save ${activeSectionLabel} in Multi-Canvas Studio or promote from
+                    Harvest to track and reuse them across canvases with reverse provenance.
                   </p>
                   <div class="empty-links">
                     <a class="provenance-link" href="/boards">Open Multi-Canvas Studio →</a>
@@ -3346,7 +3402,7 @@ export class IdeogramGenerationsApp extends LitElement {
                 </section>
               `
                 : html`
-                <section class="gallery-grid" aria-label=${`${this.activeSection} library`}>
+                <section class="gallery-grid" aria-label=${`${activeSectionLabel} library`}>
                   ${activeAssets.map((entry) => this.#renderAssetCard(entry))}
                 </section>
               `

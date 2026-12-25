@@ -430,7 +430,7 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
 
   // Close drawer, switch to Colors tab, and verify reverse provenance back to canvases & artboards
   await page.keyboard.press('Escape');
-  await page.locator('[data-elements-tab="colors"]').click();
+  await page.locator('[data-elements-tab="look"]').click();
   const colorCard = page.locator('article.asset-card[data-asset-kind="color-palette"]').first();
   await expect(colorCard).toBeVisible();
   await colorCard.locator('[data-open-provenance]').click();
@@ -527,7 +527,7 @@ test('/elements Boards tab carousels board generations, backlinks listings both 
   ).toHaveAttribute('data-focused', 'true');
 
   // Asset → board backlink from the color palette origin.
-  await page.locator('[data-elements-tab="colors"]').click();
+  await page.locator('[data-elements-tab="look"]').click();
   const colorOrigin = page
     .locator('article.asset-card[data-asset-kind="color-palette"] [data-asset-origin-link] a')
     .first();

@@ -185,6 +185,8 @@ export class IdeogramHarvestStore {
       readonly id: string;
       readonly variant: 'warning' | 'danger' | 'neutral';
       readonly message: string;
+      readonly href?: string;
+      readonly linkLabel?: string;
     }[]
   >([]);
   readonly loading = new Signal.State<boolean>(false);
@@ -640,9 +642,22 @@ export class IdeogramHarvestStore {
     return this.#workerClient;
   }
 
-  pushAlert(variant: 'warning' | 'danger' | 'neutral', message: string): void {
+  pushAlert(
+    variant: 'warning' | 'danger' | 'neutral',
+    message: string,
+    link?: { readonly href: string; readonly label?: string },
+  ): void {
     const id = createId('alert');
-    this.alerts.set([...this.alerts.get(), { id, variant, message }]);
+    this.alerts.set([
+      ...this.alerts.get(),
+      {
+        id,
+        variant,
+        message,
+        ...(link?.href ? { href: link.href } : {}),
+        ...(link?.label ? { linkLabel: link.label } : {}),
+      },
+    ]);
   }
 
   dismissAlert(id: string): void {

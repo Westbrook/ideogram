@@ -301,8 +301,10 @@ test('Phase 3B: /elements seed edit raises All/None/Some propagation, forks opte
     db.close();
   });
 
-  // Go to /elements Backgrounds tab where location seeds live
-  await page.goto(`${studioServer.url}/elements?tab=backgrounds`, { waitUntil: 'networkidle' });
+  // Go to /elements Scene & Atmosphere tab filtered to Locations
+  await page.goto(`${studioServer.url}/elements?tab=scene&kind=location`, {
+    waitUntil: 'networkidle',
+  });
   const harborCard = page.locator('ideogram-asset-card[data-asset-id="seed_loc_harbor"]');
   await expect(harborCard).toBeVisible();
 
