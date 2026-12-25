@@ -7,13 +7,19 @@
 import type {
   HarvestGroundTruthBox,
   HarvestObservation,
+  ReferenceFidelityAuditMetrics,
   SidecarExtractionMetadata,
 } from '../schema/harvest-types.js';
 import type { IdeogramBBox, MegapixelTier } from '../schema/ideogram-types.js';
 
+import { buildReferenceFidelitySuiteSpec } from './reference-fidelity-eval-suite.js';
 import { buildSeedMergeEvalCases, SEED_MERGE_SUITE_ID } from './seed-merge-eval-suite.js';
 
-export type EvalTrackKind = 'generation' | 'harvest-extraction' | 'seed-merge';
+export type EvalTrackKind =
+  | 'generation'
+  | 'harvest-extraction'
+  | 'seed-merge'
+  | 'reference-fidelity';
 
 export type EvalStimulusMode =
   | 'static-json'
@@ -303,9 +309,11 @@ export interface EvalTrialRecord {
   readonly compiledPrompt: string;
   readonly beforeImageUrl?: string;
   readonly imageUrl?: string;
+  readonly derivedRefUrl?: string;
   readonly diskImagePath?: string;
   readonly pixelAudit?: EvalPixelAuditMetrics | null;
   readonly harvestAudit?: HarvestExtractionAuditMetrics | null;
+  readonly referenceFidelityAudit?: ReferenceFidelityAuditMetrics | null;
   readonly seedMergeMeta?: {
     readonly fixtureId: string;
     readonly fixtureTitle: string;
@@ -462,7 +470,7 @@ export function summarizeEvalTrials(
     const infraErrorCount = group.filter((t) => t.status === 'infra_error').length;
     const schemaRejectCount = group.filter((t) => t.status === 'schema_reject').length;
     // Segregate infrastructure outages from model pass-rate denominators.
-    const scorable = group.filter((t) => t.status !== 'infra_error');
+    const scorable = group.filter((t) => t.status !== 'infra_error' && t.status !== 'skipped');
     const n = scorable.length;
     const c = scorable.filter((t) =>
       isStrictPass ? t.status === 'passed' : t.status === 'passed' || t.status === 'preflight-only',
@@ -1337,4 +1345,5 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
       'LLM-only evaluation of POST /api/ollama/merge-seed across location, time_of_day, season, composition (default bbox-locked), and modifier-mode costume for both initial apply and replacement. Requires zero ComfyUI renders. Segregates infra_error (HTTP 503/network/abort) from model pass-rate denominators and tracks schema_reject (HTTP 422) explicitly.',
     cases: buildSeedMergeEvalCases(),
   },
+  buildReferenceFidelitySuiteSpec(),
 ]);

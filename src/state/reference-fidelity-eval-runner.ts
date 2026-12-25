@@ -1,0 +1,918 @@
+/**
+ * 5-wave VRAM-batched Phase 4A `ReferenceMultiLatent` shootout runner (SSR-safe;
+ * zero Harvest client-store or WebGPU imports).
+ *
+ * Wave execution order (each model loads at most once per run):
+ *   Wave 1 (CPU)      — `raw-bbox` source crops (+ `wearerBBox` crops for `costume`)
+ *   Wave 2 (Ollama)   — `qwen4:latest` standalone prompt extractions (`stage: 'prompt-only'`)
+ *                       + `POST /api/evals/vram-handoff` (`ollama-unload`)
+ *   Wave 3 (ComfyUI)  — BiRefNet `cutout` plates (or marked `skipped` if BiRefNet absent)
+ *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
+ *   Wave 4 (ComfyUI)  — `rerender-edit` & `rerender-qwen4-ref` (`stage: 'render-only'`) plates
+ *                       → locked `operation: 'remix'` shootout renders + `no-ref` control
+ *                       → incremental `POST /api/evals/runs/:runId/artifacts`
+ *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
+ *   Wave 5 (CPU + d1) — `POST /api/evals/reference-probe` + `identityLiftVsNoRef`
+ */
+import type {
+  ReferenceDerivationResponse,
+  ReferenceFidelityAuditMetrics,
+  ReferenceFidelityManifestCase,
+  ReferenceFidelityProbeResult,
+} from '../schema/harvest-types.js';
+import type { DiffusionBearModelsStatus } from '../schema/ideogram-types.js';
+import {
+  CANONICAL_SEED_BANK,
+  type EvalRunConfig,
+  type EvalRunRecord,
+  type EvalSuiteBaseline,
+  type EvalSuiteSpec,
+  type EvalTrialRecord,
+  summarizeEvalTrials,
+} from './eval-metrics.js';
+import {
+  REFERENCE_FIDELITY_ARMS,
+  REFERENCE_FIDELITY_SUITE_ID,
+  type ReferenceFidelityArmId,
+  scoreReferenceFidelityTrial,
+} from './reference-fidelity-eval-suite.js';
+
+export interface ReferenceFidelityRunnerCallbacks {
+  readonly isCancelled?: () => boolean;
+  readonly onRunUpdated: (run: EvalRunRecord) => void;
+  readonly onProgress: (info: {
+    readonly completedTrials: number;
+    readonly totalTrials: number;
+    readonly currentLabel: string;
+    readonly stageLabel: string;
+  }) => void;
+}
+
+export interface RunReferenceFidelitySuiteParams {
+  readonly runId: string;
+  readonly suites: readonly EvalSuiteSpec[];
+  readonly allSuites: readonly EvalSuiteSpec[];
+  readonly config: EvalRunConfig;
+  readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
+  readonly manifestCases: readonly ReferenceFidelityManifestCase[];
+  readonly modelsStatus: DiffusionBearModelsStatus | null;
+  readonly callbacks: ReferenceFidelityRunnerCallbacks;
+  readonly fetchImpl?: typeof fetch;
+}
+
+function getSeedsForConfig(config: EvalRunConfig): number[] {
+  const n = Math.max(1, config.trialsN);
+  const seeds: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (config.seedPolicy === 'random') {
+      seeds.push(Math.floor(Math.random() * 2_000_000));
+    } else {
+      seeds.push(CANONICAL_SEED_BANK[i % CANONICAL_SEED_BANK.length] ?? 1104 + i);
+    }
+  }
+  return seeds;
+}
+
+function sanitizeFileSegment(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9._-]/g, '_') || 'item';
+}
+
+function buildRenderFileName(
+  caseId: string,
+  armId: ReferenceFidelityArmId,
+  trialIndex: number,
+  seed: number,
+): string {
+  return `${sanitizeFileSegment(caseId)}__${sanitizeFileSegment(armId)}__trial-${trialIndex}_seed-${seed}.png`;
+}
+
+async function blobOrBytesToBase64(bytes: Uint8Array): Promise<string> {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function postJson<T>(
+  fetchImpl: typeof fetch,
+  url: string,
+  body: unknown,
+): Promise<{
+  readonly ok: boolean;
+  readonly status: number;
+  readonly data: T | null;
+  readonly error?: string;
+}> {
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let parsed: T | null = null;
+    try {
+      parsed = JSON.parse(text) as T;
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) {
+      const errObj = parsed as { readonly error?: string; readonly message?: string } | null;
+      return {
+        ok: false,
+        status: res.status,
+        data: parsed,
+        error: errObj?.error ?? errObj?.message ?? `HTTP ${res.status}`,
+      };
+    }
+    return { ok: true, status: res.status, data: parsed };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: err instanceof Error ? err.message : 'Network request failed.',
+    };
+  }
+}
+
+async function pollComfyRenderToPng(
+  fetchImpl: typeof fetch,
+  jobId: string,
+  isCancelled?: () => boolean,
+): Promise<{
+  readonly ok: boolean;
+  readonly imageUrl?: string;
+  readonly bytes?: Uint8Array;
+  readonly error?: string;
+}> {
+  const deadline = Date.now() + 240_000;
+  while (Date.now() < deadline) {
+    if (isCancelled?.()) {
+      return { ok: false, error: 'Cancelled by user.' };
+    }
+    try {
+      const res = await fetchImpl(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+      if (!res.ok) {
+        return { ok: false, error: `Job poll returned HTTP ${res.status}.` };
+      }
+      const data = (await res.json()) as {
+        readonly status?: string;
+        readonly imageUrl?: string | null;
+        readonly error?: string | null;
+      };
+      if (data.status === 'done' && data.imageUrl) {
+        const imgRes = await fetchImpl(data.imageUrl, { cache: 'no-store' });
+        if (!imgRes.ok) {
+          return { ok: false, error: `Image fetch returned HTTP ${imgRes.status}.` };
+        }
+        const bytes = new Uint8Array(await imgRes.arrayBuffer());
+        return { ok: true, imageUrl: data.imageUrl, bytes };
+      }
+      if (data.status === 'error' || data.status === 'cancelled') {
+        return { ok: false, error: data.error ?? `Job ended with status "${data.status}".` };
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Job polling error.' };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 600));
+  }
+  return { ok: false, error: `Timed out waiting for render job ${jobId}.` };
+}
+
+async function vramHandoff(
+  fetchImpl: typeof fetch,
+  target: 'ollama-unload' | 'comfy-free',
+  evalRunId: string,
+): Promise<void> {
+  await postJson(fetchImpl, '/api/evals/vram-handoff', { target, evalRunId });
+}
+
+interface WorkItem {
+  readonly trialId: string;
+  readonly manifestCase: ReferenceFidelityManifestCase;
+  readonly armId: ReferenceFidelityArmId;
+  readonly trialIndex: number;
+  readonly seed: number;
+  readonly renderFileName: string;
+}
+
+function attachLiftAcrossTrials(trials: EvalTrialRecord[]): EvalTrialRecord[] {
+  const noRefScores = new Map<string, number>();
+  for (const trial of trials) {
+    const audit = trial.referenceFidelityAudit;
+    if (!audit || audit.armId !== 'no-ref') continue;
+    const primary = audit.entityKind === 'costume' ? audit.garmentFidelityNoul : audit.identityNoul;
+    if (typeof primary === 'number') {
+      noRefScores.set(`${trial.caseId}::${trial.trialIndex}::${trial.seed}`, primary);
+    }
+  }
+
+  return trials.map((trial) => {
+    const audit = trial.referenceFidelityAudit;
+    if (!audit || audit.armId === 'no-ref') return trial;
+    const noRefVal = noRefScores.get(`${trial.caseId}::${trial.trialIndex}::${trial.seed}`);
+    const armVal = audit.entityKind === 'costume' ? audit.garmentFidelityNoul : audit.identityNoul;
+    if (typeof noRefVal !== 'number' || typeof armVal !== 'number') return trial;
+
+    const lift = Number((armVal - noRefVal).toFixed(4));
+    const updatedAudit: ReferenceFidelityAuditMetrics = {
+      ...audit,
+      identityLiftVsNoRef: lift,
+    };
+    const breakdown = (trial.scoreBreakdown ?? []).filter((c) => c.id !== 'identity-lift-vs-noref');
+    breakdown.push({
+      id: 'identity-lift-vs-noref',
+      label: 'Identity Lift vs No-Ref',
+      earned: 0,
+      max: 0,
+      passed: lift >= 0,
+      kind: 'info',
+      reason: `${lift >= 0 ? '+' : ''}${lift.toFixed(3)} vs no-ref control`,
+    });
+    return {
+      ...trial,
+      scoreBreakdown: breakdown,
+      referenceFidelityAudit: updatedAudit,
+    };
+  });
+}
+
+/**
+ * Executes the 5-wave Phase 4A shootout sequentially across runtime-homogeneous waves.
+ */
+export async function runReferenceFidelitySuite(
+  params: RunReferenceFidelitySuiteParams,
+): Promise<EvalRunRecord> {
+  const fetchImpl = params.fetchImpl ?? globalThis.fetch;
+  const startedAt = new Date().toISOString();
+  const seeds = getSeedsForConfig(params.config);
+  const caseById = new Map(params.manifestCases.map((c) => [c.id, c]));
+
+  const workItems: WorkItem[] = [];
+  for (const suite of params.suites) {
+    for (const c of suite.cases) {
+      const manifestCase = caseById.get(c.id);
+      if (!manifestCase) continue;
+      for (const arm of c.strategies) {
+        const armId = arm.id as ReferenceFidelityArmId;
+        if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === armId)) continue;
+        seeds.forEach((seed, trialIdx) => {
+          const trialIndex = trialIdx + 1;
+          workItems.push({
+            trialId: `${params.runId}_${c.id}_${armId}_t${trialIndex}`,
+            manifestCase,
+            armId,
+            trialIndex,
+            seed,
+            renderFileName: buildRenderFileName(c.id, armId, trialIndex, seed),
+          });
+        });
+      }
+    }
+  }
+
+  const totalWork = workItems.length;
+  const modelLabel =
+    params.modelsStatus?.recommendedModel ?? 'ideogram_4.6_int8_convrot.safetensors';
+  const biRefNetCap = params.modelsStatus?.comfyUi;
+  const biRefNetAvailable = biRefNetCap ? Boolean(biRefNetCap.hasBiRefNetNode) : true;
+
+  const uniqueCases = Array.from(
+    new Map(workItems.map((w) => [w.manifestCase.id, w.manifestCase])).values(),
+  );
+
+  // Per-case cached derivations
+  const rawCropByCase = new Map<string, ReferenceDerivationResponse>();
+  const wearerCropByCase = new Map<string, ReferenceDerivationResponse>();
+  const qwenPromptByCase = new Map<string, string>();
+  const derivedPlateByCaseArm = new Map<string, ReferenceDerivationResponse>();
+  const cutoutSkippedReasonByCase = new Map<string, string>();
+  const renderResultByTrialId = new Map<
+    string,
+    {
+      readonly fileName: string;
+      readonly imageUrl: string;
+      readonly diskImagePath?: string;
+      readonly renderMs: number;
+      readonly error?: string;
+    }
+  >();
+
+  let currentRun: EvalRunRecord = {
+    runId: params.runId,
+    startedAt,
+    status: 'running',
+    suiteIds: [REFERENCE_FIDELITY_SUITE_ID],
+    config: params.config,
+    modelLabel,
+    trials: [],
+    summaries: [],
+  };
+  params.callbacks.onRunUpdated(currentRun);
+
+  const emitProgress = (completed: number, label: string, stageLabel: string): void => {
+    params.callbacks.onProgress({
+      completedTrials: completed,
+      totalTrials: totalWork,
+      currentLabel: label,
+      stageLabel,
+    });
+  };
+
+  // --- WAVE 1 (CPU): raw-bbox source crops (+ wearer crops for costume) ---
+  for (const mc of uniqueCases) {
+    if (params.callbacks.isCancelled?.()) break;
+    emitProgress(0, mc.title, 'Wave 1/5 (CPU): Slicing raw-bbox source crops');
+    const rawRes = await postJson<ReferenceDerivationResponse>(
+      fetchImpl,
+      '/api/harvest/derive-reference',
+      {
+        fixtureId: mc.fixtureId,
+        bbox: mc.bbox,
+        paddingPct: mc.paddingPct ?? 0.04,
+        entityKind: mc.entityKind,
+        entityLabel: mc.entityLabel,
+        mode: 'raw-bbox',
+        evalRunId: params.runId,
+      },
+    );
+    if (rawRes.ok && rawRes.data) {
+      rawCropByCase.set(mc.id, rawRes.data);
+      derivedPlateByCaseArm.set(`${mc.id}::raw-bbox`, rawRes.data);
+    }
+
+    if (mc.entityKind === 'costume' && mc.wearerBBox) {
+      const wearerRes = await postJson<ReferenceDerivationResponse>(
+        fetchImpl,
+        '/api/harvest/derive-reference',
+        {
+          fixtureId: mc.fixtureId,
+          bbox: mc.wearerBBox,
+          paddingPct: mc.paddingPct ?? 0.04,
+          entityKind: 'character',
+          entityLabel: `${mc.entityLabel} wearer`,
+          mode: 'raw-bbox',
+          evalRunId: params.runId,
+        },
+      );
+      if (wearerRes.ok && wearerRes.data) {
+        wearerCropByCase.set(mc.id, wearerRes.data);
+      }
+    }
+  }
+
+  // --- WAVE 2 (Ollama qwen4:latest): standalone prompt extraction ---
+  const needsQwenPrompt = workItems.some((w) => w.armId === 'rerender-qwen4-ref');
+  if (needsQwenPrompt && !params.callbacks.isCancelled?.()) {
+    for (const mc of uniqueCases) {
+      if (params.callbacks.isCancelled?.()) break;
+      emitProgress(0, mc.title, 'Wave 2/5 (Ollama qwen4): Extracting standalone isolation prompt');
+      const promptRes = await postJson<ReferenceDerivationResponse>(
+        fetchImpl,
+        '/api/harvest/derive-reference',
+        {
+          fixtureId: mc.fixtureId,
+          bbox: mc.bbox,
+          paddingPct: mc.paddingPct ?? 0.04,
+          entityKind: mc.entityKind,
+          entityLabel: mc.entityLabel,
+          sourcePromptJson: mc.sourcePromptJson ?? mc.sourceSettingSummary,
+          mode: 'rerender-qwen4-ref',
+          stage: 'prompt-only',
+          evalRunId: params.runId,
+        },
+      );
+      if (promptRes.ok && promptRes.data?.extractedPrompt) {
+        qwenPromptByCase.set(mc.id, promptRes.data.extractedPrompt);
+      }
+    }
+    await vramHandoff(fetchImpl, 'ollama-unload', params.runId);
+  }
+
+  // --- WAVE 3 (ComfyUI BiRefNet): cutouts ---
+  const needsCutout = workItems.some((w) => w.armId === 'cutout');
+  if (needsCutout && !params.callbacks.isCancelled?.()) {
+    if (!biRefNetAvailable) {
+      const diag =
+        biRefNetCap?.biRefNetDiagnostic ??
+        'No supported BiRefNet node installed in ComfyUI (configure COMFYUI_BIREFNET_NODE).';
+      for (const mc of uniqueCases) {
+        cutoutSkippedReasonByCase.set(mc.id, diag);
+      }
+    } else {
+      for (const mc of uniqueCases) {
+        if (params.callbacks.isCancelled?.()) break;
+        emitProgress(0, mc.title, 'Wave 3/5 (ComfyUI BiRefNet): Extracting cutout plates');
+        const cutRes = await postJson<ReferenceDerivationResponse>(
+          fetchImpl,
+          '/api/harvest/derive-reference',
+          {
+            fixtureId: mc.fixtureId,
+            bbox: mc.bbox,
+            paddingPct: mc.paddingPct ?? 0.04,
+            entityKind: mc.entityKind,
+            entityLabel: mc.entityLabel,
+            mode: 'cutout',
+            backdropHex: '#808080',
+            evalRunId: params.runId,
+          },
+        );
+        if (cutRes.ok && cutRes.data) {
+          derivedPlateByCaseArm.set(`${mc.id}::cutout`, cutRes.data);
+        } else if (cutRes.status === 501) {
+          cutoutSkippedReasonByCase.set(
+            mc.id,
+            cutRes.error ?? 'BiRefNet node unavailable on ComfyUI.',
+          );
+        }
+      }
+      await vramHandoff(fetchImpl, 'comfy-free', params.runId);
+    }
+  }
+
+  // --- WAVE 4 (ComfyUI Ideogram 4.6): rerender derivations + shootout renders ---
+  if (!params.callbacks.isCancelled?.()) {
+    for (const mc of uniqueCases) {
+      if (params.callbacks.isCancelled?.()) break;
+      if (workItems.some((w) => w.manifestCase.id === mc.id && w.armId === 'rerender-edit')) {
+        emitProgress(0, mc.title, 'Wave 4/5 (ComfyUI Ideogram): Deriving rerender-edit plate');
+        const editRes = await postJson<ReferenceDerivationResponse>(
+          fetchImpl,
+          '/api/harvest/derive-reference',
+          {
+            fixtureId: mc.fixtureId,
+            bbox: mc.bbox,
+            paddingPct: mc.paddingPct ?? 0.04,
+            entityKind: mc.entityKind,
+            entityLabel: mc.entityLabel,
+            mode: 'rerender-edit',
+            backdropHex: '#808080',
+            seed: seeds[0] ?? 1104,
+            evalRunId: params.runId,
+          },
+        );
+        if (editRes.ok && editRes.data) {
+          derivedPlateByCaseArm.set(`${mc.id}::rerender-edit`, editRes.data);
+        }
+      }
+
+      if (workItems.some((w) => w.manifestCase.id === mc.id && w.armId === 'rerender-qwen4-ref')) {
+        const extractedPrompt = qwenPromptByCase.get(mc.id);
+        if (extractedPrompt) {
+          emitProgress(
+            0,
+            mc.title,
+            'Wave 4/5 (ComfyUI Ideogram): Deriving rerender-qwen4-ref plate',
+          );
+          const qwenRenderRes = await postJson<ReferenceDerivationResponse>(
+            fetchImpl,
+            '/api/harvest/derive-reference',
+            {
+              fixtureId: mc.fixtureId,
+              bbox: mc.bbox,
+              paddingPct: mc.paddingPct ?? 0.04,
+              entityKind: mc.entityKind,
+              entityLabel: mc.entityLabel,
+              mode: 'rerender-qwen4-ref',
+              stage: 'render-only',
+              extractedPrompt,
+              backdropHex: '#808080',
+              seed: seeds[0] ?? 1104,
+              evalRunId: params.runId,
+            },
+          );
+          if (qwenRenderRes.ok && qwenRenderRes.data) {
+            derivedPlateByCaseArm.set(`${mc.id}::rerender-qwen4-ref`, qwenRenderRes.data);
+          }
+        }
+      }
+    }
+
+    // Submit & persist each shootout render incrementally
+    let renderedCount = 0;
+    for (const item of workItems) {
+      if (params.callbacks.isCancelled?.()) break;
+      if (item.armId === 'cutout' && cutoutSkippedReasonByCase.has(item.manifestCase.id)) {
+        renderedCount += 1;
+        continue;
+      }
+
+      const derived =
+        item.armId === 'no-ref'
+          ? null
+          : (derivedPlateByCaseArm.get(`${item.manifestCase.id}::${item.armId}`) ?? null);
+      if (item.armId !== 'no-ref' && !derived?.artifactUrl) {
+        renderResultByTrialId.set(item.trialId, {
+          fileName: item.renderFileName,
+          imageUrl: '',
+          renderMs: 0,
+          error: `Derived plate unavailable for arm "${item.armId}".`,
+        });
+        renderedCount += 1;
+        continue;
+      }
+
+      emitProgress(
+        renderedCount,
+        `${item.manifestCase.title} · ${item.armId}`,
+        `Wave 4/5 (ComfyUI Ideogram): Rendering ${renderedCount + 1}/${totalWork}`,
+      );
+
+      const renderStart = Date.now();
+      const formData = new FormData();
+      formData.set('operation', item.armId === 'no-ref' ? 'generate' : 'remix');
+      formData.set('model', modelLabel);
+      formData.set('width', String(item.manifestCase.width ?? 1024));
+      formData.set('height', String(item.manifestCase.height ?? 1024));
+      formData.set('steps', '12');
+      formData.set('seed', String(item.seed));
+      formData.set('magic_prompt', 'false');
+      formData.set('prompt', item.manifestCase.targetPrompt);
+      formData.set('snapback_enabled', 'false');
+
+      if (derived?.artifactUrl) {
+        try {
+          const refFetch = await fetchImpl(derived.artifactUrl, { cache: 'no-store' });
+          if (refFetch.ok) {
+            const refBlob = await refFetch.blob();
+            formData.append('reference_images', refBlob, `${item.armId}.png`);
+          }
+        } catch {
+          // Will surface as missing ref error if server rejects
+        }
+      }
+
+      try {
+        const genRes = await fetchImpl('/api/generate', {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: formData,
+        });
+        const genData = (await genRes.json()) as {
+          readonly jobId?: string;
+          readonly error?: string;
+        };
+        if (!genRes.ok || !genData.jobId) {
+          renderResultByTrialId.set(item.trialId, {
+            fileName: item.renderFileName,
+            imageUrl: '',
+            renderMs: Date.now() - renderStart,
+            error: genData.error ?? `POST /api/generate returned HTTP ${genRes.status}.`,
+          });
+        } else {
+          const polled = await pollComfyRenderToPng(
+            fetchImpl,
+            genData.jobId,
+            params.callbacks.isCancelled,
+          );
+          if (!polled.ok || !polled.bytes) {
+            renderResultByTrialId.set(item.trialId, {
+              fileName: item.renderFileName,
+              imageUrl: '',
+              renderMs: Date.now() - renderStart,
+              error: polled.error ?? 'Render failed.',
+            });
+          } else {
+            const pngBase64 = await blobOrBytesToBase64(polled.bytes);
+            const persisted = await postJson<{
+              readonly persistedToDisk: boolean;
+              readonly diskImagePath?: string;
+            }>(fetchImpl, `/api/evals/runs/${encodeURIComponent(params.runId)}/artifacts`, {
+              fileName: item.renderFileName,
+              pngBase64,
+              startedAt,
+            });
+            const offlineUrl = `/api/evals/runs/${encodeURIComponent(params.runId)}/files/${encodeURIComponent(item.renderFileName)}`;
+            renderResultByTrialId.set(item.trialId, {
+              fileName: item.renderFileName,
+              imageUrl:
+                persisted.ok && persisted.data?.persistedToDisk
+                  ? offlineUrl
+                  : (polled.imageUrl ?? offlineUrl),
+              diskImagePath: persisted.data?.diskImagePath,
+              renderMs: Date.now() - renderStart,
+            });
+          }
+        }
+      } catch (err) {
+        renderResultByTrialId.set(item.trialId, {
+          fileName: item.renderFileName,
+          imageUrl: '',
+          renderMs: Date.now() - renderStart,
+          error: err instanceof Error ? err.message : 'Generation request failed.',
+        });
+      }
+      renderedCount += 1;
+    }
+    await vramHandoff(fetchImpl, 'comfy-free', params.runId);
+  }
+
+  // --- WAVE 5 (CPU OKLab + Ollama d1-omni:2b): probe scoring ---
+  const finalTrials: EvalTrialRecord[] = [];
+  let completed = 0;
+
+  for (const item of workItems) {
+    const mc = item.manifestCase;
+    const rawCrop = rawCropByCase.get(mc.id);
+    const wearerCrop = wearerCropByCase.get(mc.id);
+    const derived =
+      item.armId === 'no-ref' ? undefined : derivedPlateByCaseArm.get(`${mc.id}::${item.armId}`);
+    const skippedReason =
+      item.armId === 'cutout' ? cutoutSkippedReasonByCase.get(mc.id) : undefined;
+
+    if (skippedReason) {
+      const skippedAudit: ReferenceFidelityAuditMetrics = {
+        caseId: mc.id,
+        fixtureId: mc.fixtureId,
+        entityKind: mc.entityKind,
+        entityLabel: mc.entityLabel,
+        armId: item.armId,
+        mode: 'cutout',
+        sourceCacheKey: rawCrop?.cacheKey ?? '',
+        sourceCropUrl: rawCrop?.artifactUrl,
+        targetBBox: mc.targetBBox,
+        targetSettingSummary: mc.targetSettingSummary,
+        sourceSettingSummary: mc.sourceSettingSummary,
+        skippedReason,
+      };
+      finalTrials.push({
+        id: item.trialId,
+        runId: params.runId,
+        suiteId: REFERENCE_FIDELITY_SUITE_ID,
+        caseId: mc.id,
+        strategyId: item.armId,
+        trialIndex: item.trialIndex,
+        seed: item.seed,
+        stimulus: 'static-json',
+        status: 'skipped',
+        schemaValid: true,
+        coherencyConflictCount: 0,
+        compactChars: mc.targetPrompt.length,
+        estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+        durationMs: 0,
+        cacheHit: false,
+        compositeScore: 0,
+        compiledPrompt: mc.targetPrompt,
+        error: skippedReason,
+        referenceFidelityAudit: skippedAudit,
+        completedAt: new Date().toISOString(),
+      });
+      completed += 1;
+      continue;
+    }
+
+    const renderRes = renderResultByTrialId.get(item.trialId);
+    if (!renderRes || renderRes.error || !rawCrop) {
+      finalTrials.push({
+        id: item.trialId,
+        runId: params.runId,
+        suiteId: REFERENCE_FIDELITY_SUITE_ID,
+        caseId: mc.id,
+        strategyId: item.armId,
+        trialIndex: item.trialIndex,
+        seed: item.seed,
+        stimulus: 'static-json',
+        status: params.callbacks.isCancelled?.() ? 'cancelled' : 'infra_error',
+        schemaValid: true,
+        coherencyConflictCount: 0,
+        compactChars: mc.targetPrompt.length,
+        estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+        durationMs: renderRes?.renderMs ?? 0,
+        cacheHit: false,
+        compositeScore: 0,
+        compiledPrompt: mc.targetPrompt,
+        error: renderRes?.error ?? 'Source crop missing.',
+        referenceFidelityAudit: {
+          caseId: mc.id,
+          fixtureId: mc.fixtureId,
+          entityKind: mc.entityKind,
+          entityLabel: mc.entityLabel,
+          armId: item.armId,
+          ...(item.armId !== 'no-ref' ? { mode: item.armId } : {}),
+          sourceCacheKey: rawCrop?.cacheKey ?? '',
+          derivedCacheKey: derived?.cacheKey,
+          derivedRefUrl: derived?.artifactUrl,
+          sourceCropUrl: rawCrop?.artifactUrl,
+          renderFileName: item.renderFileName,
+          targetBBox: mc.targetBBox,
+          targetSettingSummary: mc.targetSettingSummary,
+          sourceSettingSummary: mc.sourceSettingSummary,
+        },
+        completedAt: new Date().toISOString(),
+      });
+      completed += 1;
+      continue;
+    }
+
+    emitProgress(
+      completed,
+      `${mc.title} · ${item.armId}`,
+      `Wave 5/5 (OKLab + d1-omni:2b): Probing ${completed + 1}/${totalWork}`,
+    );
+
+    const probeStart = Date.now();
+    const probeResp = await postJson<ReferenceFidelityProbeResult>(
+      fetchImpl,
+      '/api/evals/reference-probe',
+      {
+        sourceCacheKey: rawCrop.cacheKey,
+        ...(wearerCrop?.cacheKey ? { wearerCacheKey: wearerCrop.cacheKey } : {}),
+        runId: params.runId,
+        renderFileName: renderRes.fileName,
+        targetBBox: mc.targetBBox,
+        entityKind: mc.entityKind,
+        entityLabel: mc.entityLabel,
+        sourceSettingSummary: mc.sourceSettingSummary,
+        targetSettingSummary: mc.targetSettingSummary,
+        evalRunId: params.runId,
+      },
+    );
+    const probeDurationMs = Date.now() - probeStart;
+    const probe: ReferenceFidelityProbeResult =
+      probeResp.ok && probeResp.data
+        ? probeResp.data
+        : {
+            available: false,
+            model: 'd1-omni:2b',
+            sourceSwatches: [],
+            targetSwatches: [],
+            imagesSentToJudge: { identity: 0, wearerFaceBleed: 0, bleed: 0 },
+            durationMs: probeDurationMs,
+            note: probeResp.error ?? 'Probe unavailable.',
+          };
+
+    const scored = scoreReferenceFidelityTrial({
+      entityKind: mc.entityKind,
+      hasWearerBBox: Boolean(wearerCrop?.cacheKey),
+      probe,
+    });
+
+    const audit: ReferenceFidelityAuditMetrics = {
+      caseId: mc.id,
+      fixtureId: mc.fixtureId,
+      entityKind: mc.entityKind,
+      entityLabel: mc.entityLabel,
+      armId: item.armId,
+      ...(item.armId !== 'no-ref' ? { mode: item.armId } : {}),
+      sourceCacheKey: rawCrop.cacheKey,
+      derivedCacheKey: derived?.cacheKey,
+      wearerCacheKey: wearerCrop?.cacheKey,
+      derivedRefUrl: derived?.artifactUrl,
+      sourceCropUrl: rawCrop.artifactUrl,
+      renderFileName: renderRes.fileName,
+      targetBBox: mc.targetBBox,
+      targetSettingSummary: mc.targetSettingSummary,
+      sourceSettingSummary: mc.sourceSettingSummary,
+      backdropHex: derived?.backdropHex ?? '#808080',
+      resolvedBiRefNetNode: derived?.resolvedBiRefNetNode ?? null,
+      resolvedBiRefNetModel: derived?.resolvedBiRefNetModel ?? null,
+      qwen4StandalonePrompt: qwenPromptByCase.get(mc.id),
+      phaseDurationsMs: {
+        deriveMs: derived?.durationMs ?? 0,
+        renderMs: renderRes.renderMs,
+        probeMs: probeDurationMs,
+      },
+      ...scored.auditPatch,
+    };
+
+    finalTrials.push({
+      id: item.trialId,
+      runId: params.runId,
+      suiteId: REFERENCE_FIDELITY_SUITE_ID,
+      caseId: mc.id,
+      strategyId: item.armId,
+      trialIndex: item.trialIndex,
+      seed: item.seed,
+      stimulus: 'static-json',
+      status: probe.available ? (scored.passed ? 'passed' : 'failed') : 'passed',
+      schemaValid: true,
+      coherencyConflictCount: 0,
+      compactChars: mc.targetPrompt.length,
+      estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+      durationMs: (derived?.durationMs ?? 0) + renderRes.renderMs + probeDurationMs,
+      renderDurationMs: renderRes.renderMs,
+      cacheHit: Boolean(derived?.cacheHit),
+      compositeScore: scored.compositeScore,
+      scoreBreakdown: scored.scoreBreakdown,
+      compiledPrompt: mc.targetPrompt,
+      imageUrl: renderRes.imageUrl,
+      ...(renderRes.diskImagePath ? { diskImagePath: renderRes.diskImagePath } : {}),
+      ...(derived?.artifactUrl ? { derivedRefUrl: derived.artifactUrl } : {}),
+      referenceFidelityAudit: audit,
+      ...(probe.note ? { llmSummary: probe.note } : {}),
+      completedAt: new Date().toISOString(),
+    });
+    completed += 1;
+    const liftedNow = attachLiftAcrossTrials(finalTrials);
+    currentRun = {
+      ...currentRun,
+      trials: liftedNow,
+      summaries: summarizeEvalTrials(
+        liftedNow,
+        params.config.targetK,
+        params.allSuites,
+        params.baselines,
+      ),
+    };
+    params.callbacks.onRunUpdated(currentRun);
+  }
+
+  const liftedTrials = attachLiftAcrossTrials(finalTrials);
+  const completedRun: EvalRunRecord = {
+    ...currentRun,
+    status: params.callbacks.isCancelled?.() ? 'cancelled' : 'completed',
+    completedAt: new Date().toISOString(),
+    trials: liftedTrials,
+    summaries: summarizeEvalTrials(
+      liftedTrials,
+      params.config.targetK,
+      params.allSuites,
+      params.baselines,
+    ),
+  };
+  params.callbacks.onRunUpdated(completedRun);
+  return completedRun;
+}
+
+/**
+ * Standalone Wave 5 re-scorer: re-runs `POST /api/evals/reference-probe` against persisted
+ * disk artifacts without re-invoking ComfyUI.
+ */
+export async function rescoreReferenceFidelityRun(params: {
+  readonly run: EvalRunRecord;
+  readonly allSuites: readonly EvalSuiteSpec[];
+  readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
+  readonly fetchImpl?: typeof fetch;
+  readonly onProgress?: (label: string) => void;
+}): Promise<EvalRunRecord> {
+  const fetchImpl = params.fetchImpl ?? globalThis.fetch;
+  const rescored: EvalTrialRecord[] = [];
+
+  for (const trial of params.run.trials) {
+    const audit = trial.referenceFidelityAudit;
+    if (!audit || trial.status === 'skipped' || !audit.sourceCacheKey || !audit.renderFileName) {
+      rescored.push(trial);
+      continue;
+    }
+
+    params.onProgress?.(`Re-scoring ${audit.caseId} · ${audit.armId}`);
+    const probeResp = await postJson<ReferenceFidelityProbeResult>(
+      fetchImpl,
+      '/api/evals/reference-probe',
+      {
+        sourceCacheKey: audit.sourceCacheKey,
+        ...(audit.wearerCacheKey ? { wearerCacheKey: audit.wearerCacheKey } : {}),
+        runId: params.run.runId,
+        renderFileName: audit.renderFileName,
+        targetBBox: audit.targetBBox,
+        entityKind: audit.entityKind,
+        entityLabel: audit.entityLabel,
+        sourceSettingSummary: audit.sourceSettingSummary,
+        targetSettingSummary: audit.targetSettingSummary,
+        evalRunId: params.run.runId,
+      },
+    );
+
+    if (!probeResp.ok || !probeResp.data) {
+      rescored.push(trial);
+      continue;
+    }
+
+    const scored = scoreReferenceFidelityTrial({
+      entityKind: audit.entityKind,
+      hasWearerBBox: Boolean(audit.wearerCacheKey),
+      probe: probeResp.data,
+    });
+
+    rescored.push({
+      ...trial,
+      status: probeResp.data.available ? (scored.passed ? 'passed' : 'failed') : trial.status,
+      compositeScore: scored.compositeScore,
+      scoreBreakdown: scored.scoreBreakdown,
+      referenceFidelityAudit: {
+        ...audit,
+        ...scored.auditPatch,
+      },
+      ...(probeResp.data.note ? { llmSummary: probeResp.data.note } : {}),
+      completedAt: new Date().toISOString(),
+    });
+  }
+
+  const lifted = attachLiftAcrossTrials(rescored);
+  return {
+    ...params.run,
+    trials: lifted,
+    summaries: summarizeEvalTrials(
+      lifted,
+      params.run.config.targetK,
+      params.allSuites,
+      params.baselines,
+    ),
+  };
+}

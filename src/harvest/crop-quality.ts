@@ -2,7 +2,11 @@
  * Pure SSR-safe versioned crop recipe builder and quality evaluator, plus browser
  * bbox crop slicing via `createImageBitmap` + `OffscreenCanvas` (HTMLCanvas fallback).
  */
-import type { CropQualityReport, HarvestCropRecipe } from '../schema/harvest-types.js';
+import type {
+  CropQualityReport,
+  HarvestCropRecipe,
+  ReferenceDerivationMode,
+} from '../schema/harvest-types.js';
 import type { IdeogramBBox } from '../schema/ideogram-types.js';
 import { Stage0DecodeError } from './stage0-pixel-pass.js';
 
@@ -18,7 +22,7 @@ export const CROP_QUALITY_DEFAULTS = Object.freeze({
 export function buildRawBBoxCropRecipe(
   sourceContentHash: string,
   bbox: IdeogramBBox,
-  paddingPct = CROP_QUALITY_DEFAULTS.paddingPct,
+  paddingPct: number = CROP_QUALITY_DEFAULTS.paddingPct,
 ): HarvestCropRecipe {
   return {
     sourceContentHash,
@@ -29,10 +33,35 @@ export function buildRawBBoxCropRecipe(
   };
 }
 
+export function buildDerivationCropRecipe(
+  sourceContentHash: string,
+  bbox: IdeogramBBox,
+  derivationMode: ReferenceDerivationMode,
+  paddingPct: number = CROP_QUALITY_DEFAULTS.paddingPct,
+  derivationSpecHash?: string,
+): HarvestCropRecipe {
+  const normalizedPad = Math.max(0, Math.min(0.25, paddingPct));
+  if (derivationMode === 'raw-bbox' && !derivationSpecHash) {
+    return buildRawBBoxCropRecipe(sourceContentHash, bbox, normalizedPad);
+  }
+  return {
+    sourceContentHash,
+    bbox,
+    paddingPct: normalizedPad,
+    derivationMode,
+    recipeVersion: 2,
+    ...(derivationSpecHash ? { derivationSpecHash } : {}),
+  };
+}
+
 export function computeCropKey(recipe: HarvestCropRecipe): string {
   const [y0, x0, y1, x1] = recipe.bbox;
   const pad = Math.round(recipe.paddingPct * 100);
-  return `${recipe.sourceContentHash}:${y0}_${x0}_${y1}_${x1}:p${pad}:v${recipe.recipeVersion}`;
+  if (recipe.recipeVersion === 1 && recipe.derivationMode === 'raw-bbox') {
+    return `${recipe.sourceContentHash}:${y0}_${x0}_${y1}_${x1}:p${pad}:v1`;
+  }
+  const specSuffix = recipe.derivationSpecHash ? `_${recipe.derivationSpecHash}` : '';
+  return `${recipe.sourceContentHash}:${y0}_${x0}_${y1}_${x1}:p${pad}:m_${recipe.derivationMode}${specSuffix}:v2`;
 }
 
 export function evaluateCropQuality(

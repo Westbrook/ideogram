@@ -45,6 +45,10 @@ import {
   renderHarvestTrialInspectSection,
   renderVisionQueueStrip,
 } from './ideogram-evals-harvest-panel.js';
+import {
+  renderReferenceFidelityMatrix,
+  renderReferenceFidelityPreflightBanner,
+} from './ideogram-evals-ref-panel.js';
 import './ideogram-expandable-image.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -1055,6 +1059,7 @@ export class IdeogramEvalsApp extends LitElement {
       visionStatus,
       visionQueueSnapshot,
       fixturesResponse,
+      referenceManifestCases,
       matchedBlobCount,
       customVisionModelId,
       promptOverrides,
@@ -1226,6 +1231,7 @@ export class IdeogramEvalsApp extends LitElement {
                   { value: 'generation', label: 'Generation' },
                   { value: 'harvest-extraction', label: 'Harvest Extraction' },
                   { value: 'seed-merge', label: 'Seed Merge' },
+                  { value: 'reference-fidelity', label: 'Reference Fidelity' },
                 ]}
                 .value=${[trackFilter]}
                 @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
@@ -1314,7 +1320,7 @@ export class IdeogramEvalsApp extends LitElement {
             </div>
 
             ${
-              trackFilter !== 'generation'
+              trackFilter !== 'generation' && trackFilter !== 'reference-fidelity'
                 ? html`
                   <div class="runner-field">
                     <en-text-field
@@ -1483,21 +1489,30 @@ export class IdeogramEvalsApp extends LitElement {
         </en-card>
 
         ${
-          trackFilter !== 'generation'
-            ? html`
-              ${renderVisionQueueStrip({
-                queueSnapshot: visionQueueSnapshot,
-                visionStatus,
-                onCancelJob: (jobId) => void this.#store.cancelVisionJob(jobId),
-                onRefresh: () => void this.#store.refreshVisionQueue(),
-              })}
-              ${renderHarvestFixturesBanner({
-                fixturesResponse,
-                matchedBlobCount,
-                onFilesDropped: (files) => void this.#store.attachFixtureFiles(files),
-              })}
-            `
-            : nothing
+          trackFilter === 'reference-fidelity'
+            ? renderReferenceFidelityPreflightBanner({
+                comfyCapabilities: modelsStatus?.comfyUi ?? null,
+                manifestCases: referenceManifestCases,
+                activeRun,
+                running: runnerProgress.phase === 'running',
+                onRescoreRun: () => void this.#store.rescoreSelectedReferenceRun(),
+                onRefreshManifest: () => void this.#store.refreshReferenceManifest(),
+              })
+            : trackFilter !== 'generation'
+              ? html`
+                ${renderVisionQueueStrip({
+                  queueSnapshot: visionQueueSnapshot,
+                  visionStatus,
+                  onCancelJob: (jobId) => void this.#store.cancelVisionJob(jobId),
+                  onRefresh: () => void this.#store.refreshVisionQueue(),
+                })}
+                ${renderHarvestFixturesBanner({
+                  fixturesResponse,
+                  matchedBlobCount,
+                  onFilesDropped: (files) => void this.#store.attachFixtureFiles(files),
+                })}
+              `
+              : nothing
         }
 
         ${
@@ -1832,6 +1847,7 @@ export class IdeogramEvalsApp extends LitElement {
             }
           </div>
           ${activeRun ? renderHarvestRollupTable(activeRun.trials) : nothing}
+          ${activeRun ? renderReferenceFidelityMatrix(activeRun.trials) : nothing}
         </section>
       </main>
 

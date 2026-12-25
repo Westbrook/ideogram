@@ -7,14 +7,22 @@
  * Stored on `globalThis` so active leases survive Vite dev handler recreation.
  */
 
+export type GpuLeaseOwner = 'interactive' | { readonly kind: 'eval'; readonly runId: string };
+
 interface ActiveLeaseEntry {
   readonly id: symbol;
   readonly routeTag: string;
+  readonly owner: GpuLeaseOwner;
+}
+
+interface GraceWindowEntry {
+  readonly expiresAt: number;
+  readonly owner: GpuLeaseOwner;
 }
 
 interface GpuLeaseState {
   readonly activeLeases: Map<symbol, ActiveLeaseEntry>;
-  graceUntilByRoute: Map<string, number>;
+  graceUntilByKey: Map<string, GraceWindowEntry>;
 }
 
 declare global {
@@ -25,28 +33,32 @@ function getState(): GpuLeaseState {
   if (!globalThis.__ideogramGpuLease) {
     globalThis.__ideogramGpuLease = {
       activeLeases: new Map<symbol, ActiveLeaseEntry>(),
-      graceUntilByRoute: new Map<string, number>(),
+      graceUntilByKey: new Map<string, GraceWindowEntry>(),
     };
   }
   return globalThis.__ideogramGpuLease;
 }
 
+function isInteractiveOwner(owner: GpuLeaseOwner): boolean {
+  return owner === 'interactive';
+}
+
+function ownerGraceKey(routeTag: string, owner: GpuLeaseOwner): string {
+  return owner === 'interactive' ? `interactive:${routeTag}` : `eval:${owner.runId}:${routeTag}`;
+}
+
 function pruneExpiredGraceWindows(state: GpuLeaseState, nowMs: number): void {
-  for (const [routeTag, expiresAt] of state.graceUntilByRoute) {
-    if (expiresAt <= nowMs) {
-      state.graceUntilByRoute.delete(routeTag);
+  for (const [key, entry] of state.graceUntilByKey) {
+    if (entry.expiresAt <= nowMs) {
+      state.graceUntilByKey.delete(key);
     }
   }
 }
 
-/**
- * Acquires a passive interactive GPU lease for the duration of a local GPU route handler.
- * Returns an idempotent release function safe to call inside `finally`.
- */
-export function acquireInteractiveLease(routeTag: string): () => void {
+function acquireLease(routeTag: string, owner: GpuLeaseOwner): () => void {
   const state = getState();
   const id = Symbol(routeTag);
-  state.activeLeases.set(id, { id, routeTag });
+  state.activeLeases.set(id, { id, routeTag, owner });
   let released = false;
 
   return () => {
@@ -57,27 +69,74 @@ export function acquireInteractiveLease(routeTag: string): () => void {
 }
 
 /**
+ * Acquires a passive interactive GPU lease for the duration of a local GPU route handler.
+ * Returns an idempotent release function safe to call inside `finally`.
+ */
+export function acquireInteractiveLease(routeTag: string): () => void {
+  return acquireLease(routeTag, 'interactive');
+}
+
+/**
+ * Acquires a partitioned eval GPU lease scoped to a specific `runId`.
+ * `VisionQueueManager` yields to eval leases, while `POST /api/evals/vram-handoff`
+ * ignores completed eval grace windows when deciding whether to free VRAM.
+ */
+export function acquireEvalLease(routeTag: string, runId: string): () => void {
+  const safeRunId = runId.trim() || 'eval';
+  return acquireLease(routeTag, { kind: 'eval', runId: safeRunId });
+}
+
+/**
  * Extends a short grace window after async HTTP `202 Accepted` submission (e.g. `/api/generate`)
  * so the vision queue holds off until ComfyUI `/queue` registers the submitted job.
  */
-export function extendInteractiveGraceWindow(routeTag: string, graceMs = 5_000): void {
+export function extendInteractiveGraceWindow(
+  routeTag: string,
+  graceMs = 5_000,
+  owner: GpuLeaseOwner = 'interactive',
+): void {
   if (!Number.isFinite(graceMs) || graceMs <= 0) return;
   const state = getState();
+  const key = ownerGraceKey(routeTag, owner);
   const expiresAt = Date.now() + graceMs;
-  const current = state.graceUntilByRoute.get(routeTag) ?? 0;
+  const current = state.graceUntilByKey.get(key)?.expiresAt ?? 0;
   if (expiresAt > current) {
-    state.graceUntilByRoute.set(routeTag, expiresAt);
+    state.graceUntilByKey.set(key, { expiresAt, owner });
   }
 }
 
 /**
- * Returns `true` while any local interactive GPU lease or post-`202` grace window is active.
+ * Returns `true` while any external studio `'interactive'` lease or grace window is active.
+ * Ignores `'eval'` leases so Phase 4A wave-boundary VRAM handoffs never self-block.
  */
-export function isInteractiveLeaseActive(nowMs = Date.now()): boolean {
+export function isExternalInteractiveLeaseActive(nowMs = Date.now()): boolean {
+  const state = getState();
+  for (const entry of state.activeLeases.values()) {
+    if (isInteractiveOwner(entry.owner)) return true;
+  }
+  pruneExpiredGraceWindows(state, nowMs);
+  for (const entry of state.graceUntilByKey.values()) {
+    if (isInteractiveOwner(entry.owner)) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns `true` while ANY GPU lease or grace window (`'interactive'` or `'eval'`) is active.
+ * Consumed by `VisionQueueManager` so background extraction pauses during both studio and eval work.
+ */
+export function isAnyGpuLeaseActive(nowMs = Date.now()): boolean {
   const state = getState();
   if (state.activeLeases.size > 0) return true;
   pruneExpiredGraceWindows(state, nowMs);
-  return state.graceUntilByRoute.size > 0;
+  return state.graceUntilByKey.size > 0;
+}
+
+/**
+ * Backwards-compatible alias for `isExternalInteractiveLeaseActive()`.
+ */
+export function isInteractiveLeaseActive(nowMs = Date.now()): boolean {
+  return isExternalInteractiveLeaseActive(nowMs);
 }
 
 /**
@@ -90,8 +149,13 @@ export function getActiveInteractiveRoutes(nowMs = Date.now()): readonly string[
   for (const entry of state.activeLeases.values()) {
     tags.add(entry.routeTag);
   }
-  for (const routeTag of state.graceUntilByRoute.keys()) {
-    tags.add(routeTag);
+  for (const [key] of state.graceUntilByKey) {
+    if (key.startsWith('interactive:')) {
+      tags.add(key.slice('interactive:'.length));
+    } else if (key.startsWith('eval:')) {
+      const idx = key.indexOf(':', 'eval:'.length);
+      tags.add(idx >= 0 ? key.slice(idx + 1) : key);
+    }
   }
   return [...tags].sort();
 }
@@ -99,6 +163,6 @@ export function getActiveInteractiveRoutes(nowMs = Date.now()): readonly string[
 export function resetGpuLeaseForTests(): void {
   globalThis.__ideogramGpuLease = {
     activeLeases: new Map<symbol, ActiveLeaseEntry>(),
-    graceUntilByRoute: new Map<string, number>(),
+    graceUntilByKey: new Map<string, GraceWindowEntry>(),
   };
 }

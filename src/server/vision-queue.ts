@@ -23,7 +23,7 @@ import {
   type VisionQueueSnapshot,
 } from '../schema/harvest-types.js';
 import type { ComfyUiClient } from './comfyui-client.js';
-import { isInteractiveLeaseActive } from './gpu-lease.js';
+import { isAnyGpuLeaseActive } from './gpu-lease.js';
 import { VisionExtractionError } from './vision-extractor.js';
 import { VisionQueueOutputJournal } from './vision-queue-journal.js';
 
@@ -379,7 +379,7 @@ export class VisionQueueManager {
 
   #computePausedReason(): VisionQueuePausedReason | null {
     if (this.#paused) return 'user';
-    if (isInteractiveLeaseActive()) return 'yielding_to_generation';
+    if (isAnyGpuLeaseActive()) return 'yielding_to_generation';
     return this.#runtimePausedReason;
   }
 
@@ -471,7 +471,7 @@ export class VisionQueueManager {
           this.#runtimePausedReason = null;
           return;
         }
-        if (isInteractiveLeaseActive()) {
+        if (isAnyGpuLeaseActive()) {
           this.#runtimePausedReason = 'yielding_to_generation';
           await sleep(this.#yieldPollIntervalMs);
           continue;

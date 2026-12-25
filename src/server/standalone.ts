@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createIdeogramRequestHandler, type IdeogramServerOptions } from './api-handler.js';
 import {
   incomingMessageToWebRequest,
+  resolveMaxBodyBytes,
   writeBridgeErrorResponse,
   writeWebResponseToServerResponse,
 } from './node-bridge.js';
@@ -264,14 +265,9 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
         }
       }
 
-      const isVisionApi = rawUrl.pathname.startsWith('/api/vision/');
-      const isSeedMergeApi = rawUrl.pathname === '/api/ollama/merge-seed';
+      const maxBodyBytes = resolveMaxBodyBytes(rawUrl.pathname);
       const webReq = await incomingMessageToWebRequest(req, `http://${host}:${requestedPort}`, {
-        ...(isVisionApi
-          ? { maxBodyBytes: 16 * 1024 * 1024 }
-          : isSeedMergeApi
-            ? { maxBodyBytes: 128 * 1024 }
-            : {}),
+        ...(maxBodyBytes !== undefined ? { maxBodyBytes } : {}),
         response: res,
       });
       const webRes = await handler(webReq);

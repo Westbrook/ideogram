@@ -44,3 +44,26 @@ On a clean checkout where `evals-fixtures/images/` is empty, open `/evals`, swit
 - Kind labels: a predicted element linked to the right images under the wrong `kind` counts as linked for pair F1 and is scored by `link-kind-accuracy`.
 
 The d1-omni presence probe covers every `(cluster, image)` pair, so absent clusters (negatives) are measured; the score is balanced accuracy `(recall + specificity) / 2`.
+
+## Phase 4A Reference Fidelity Manifest (`harvest-phase4a-reference-manifest.json`)
+
+`manifests/harvest-phase4a-reference-manifest.json` uses `"manifestKind": "reference-fidelity-v1"` (intentionally omitting `manifestVersion: 1` + `fixtures[]`) so `HarvestFixturesStorage.loadAllEntries()` ignores it while `GET /api/evals/reference-manifest` loads it for `/evals`'s **Reference Fidelity** track.
+
+All derived reference plates (`raw-bbox`, BiRefNet `cutout`, `rerender-edit`, `rerender-qwen4-ref`) are stored locally in **gitignored** `evals-fixtures/.derived-cache/` (capped at `512 MB` LRU) so copyrighted fixture pixels never enter Git or Git LFS (`evals-results/`).
+
+### Offline Garment-Box Authoring Prompt Template
+
+When adding or tightening `costume` cases in `harvest-phase4a-reference-manifest.json`, run the following prompt offline against the local fixture image:
+
+```text
+Inspect this image and identify ONLY the specified garment ("<entityLabel>").
+Return a compact JSON object with integer [y_min, x_min, y_max, x_max] coordinates in 0..1000 space:
+{
+  "bbox": [y_min, x_min, y_max, x_max],
+  "wearerBBox": [y_min, x_min, y_max, x_max],
+  "notes": "tight garment-only bounds excluding face/head/hands vs. enclosing wearer bounds"
+}
+Rules:
+- `bbox` must frame ONLY the garment (neck/collar edge down to hem/visible bottom), excluding the wearer's face, head, hair, and unrelated scenery.
+- `wearerBBox` must enclose the full visible wearer including head/face so `wearer_face_bleed` can check whether identity leaked into target renders.
+```

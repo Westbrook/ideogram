@@ -42,12 +42,19 @@ export interface VisionErrorPayload {
   readonly modelId: string;
 }
 
+export type ReferenceDerivationMode =
+  | 'raw-bbox'
+  | 'cutout'
+  | 'rerender-edit'
+  | 'rerender-qwen4-ref';
+
 export interface HarvestCropRecipe {
   readonly sourceContentHash: string;
   readonly bbox: IdeogramBBox;
   readonly paddingPct: number;
-  readonly derivationMode: 'raw-bbox' | 'cutout' | 'rerender';
-  readonly recipeVersion: 1;
+  readonly derivationMode: ReferenceDerivationMode | 'rerender';
+  readonly recipeVersion: 1 | 2;
+  readonly derivationSpecHash?: string;
 }
 
 export interface Stage0PixelReport {
@@ -1044,4 +1051,151 @@ export interface HarvestArchiveManifest {
   readonly observations: readonly HarvestObservationRecord[];
   readonly entities: readonly HarvestEntity[];
   readonly blobs: readonly HarvestArchiveBlobEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4A: ReferenceMultiLatent Reference Fidelity & Shared Derivation Engine
+// ---------------------------------------------------------------------------
+
+export type ReferenceEntityKind = 'character' | 'costume';
+
+export type ReferenceDerivationStage = 'prompt-only' | 'render-only' | 'full';
+
+export interface ReferenceDerivationRequest {
+  readonly sourceImageBase64?: string;
+  readonly fixtureId?: string;
+  readonly bbox: IdeogramBBox;
+  readonly paddingPct?: number;
+  readonly entityKind: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly sourcePromptJson?: string;
+  readonly mode: ReferenceDerivationMode;
+  readonly backdropHex?: string;
+  readonly seed?: number;
+  readonly stage?: ReferenceDerivationStage;
+  readonly extractedPrompt?: string;
+  readonly evalRunId?: string;
+}
+
+export interface ReferenceDerivationResponse {
+  readonly cacheKey: string;
+  readonly mode: ReferenceDerivationMode;
+  readonly cropKey: string;
+  readonly artifactUrl?: string;
+  readonly rgbaArtifactUrl?: string;
+  readonly rgbBase64?: string;
+  readonly width: number;
+  readonly height: number;
+  readonly backdropHex?: string;
+  readonly extractedPrompt?: string;
+  readonly resolvedBiRefNetNode?: string | null;
+  readonly resolvedBiRefNetModel?: string | null;
+  readonly cacheHit: boolean;
+  readonly durationMs: number;
+}
+
+export interface ReferenceFidelityManifestCase {
+  readonly id: string;
+  readonly title: string;
+  readonly fixtureId: string;
+  readonly contentHash: string;
+  readonly entityKind: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly stratum: 'clean' | 'occluded' | 'multi-subject' | 'garment';
+  readonly bbox: IdeogramBBox;
+  /** Enclosing source character/face bbox for costume `wearer_face_bleed` checks. */
+  readonly wearerBBox?: IdeogramBBox;
+  readonly paddingPct?: number;
+  readonly sourcePromptJson?: string;
+  readonly sourceSettingSummary: string;
+  readonly targetSettingSummary: string;
+  readonly targetPrompt: string;
+  readonly targetBBox: IdeogramBBox;
+  readonly width?: number;
+  readonly height?: number;
+  readonly availableOnDisk?: boolean;
+}
+
+export interface ReferenceFidelityManifest {
+  readonly manifestKind: 'reference-fidelity-v1';
+  readonly description: string;
+  readonly cases: readonly ReferenceFidelityManifestCase[];
+}
+
+export interface ReferenceFidelityProbeRequest {
+  readonly sourceCacheKey: string;
+  readonly wearerCacheKey?: string;
+  readonly runId: string;
+  readonly renderFileName: string;
+  readonly targetBBox: IdeogramBBox;
+  readonly entityKind: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly sourceSettingSummary: string;
+  readonly targetSettingSummary: string;
+  readonly evalRunId?: string;
+}
+
+export interface ReferenceFidelityProbeResult {
+  readonly available: boolean;
+  readonly model: string;
+  readonly identityNoul?: number | null;
+  readonly garmentFidelityNoul?: number | null;
+  readonly wearerFaceBleedNoul?: number | null;
+  readonly backgroundBleedNoul?: number | null;
+  readonly framingBleedNoul?: number | null;
+  readonly oklabChromaDrift?: number | null;
+  readonly oklabFullDeltaE?: number | null;
+  readonly sourceSwatches: readonly string[];
+  readonly targetSwatches: readonly string[];
+  readonly imagesSentToJudge: {
+    readonly identity: number;
+    readonly wearerFaceBleed: number;
+    readonly bleed: number;
+  };
+  readonly durationMs: number;
+  readonly note?: string;
+}
+
+export interface ReferenceFidelityAuditMetrics {
+  readonly caseId: string;
+  readonly fixtureId: string;
+  readonly entityKind: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly armId: 'no-ref' | ReferenceDerivationMode;
+  readonly mode?: ReferenceDerivationMode;
+  readonly sourceCacheKey: string;
+  readonly derivedCacheKey?: string;
+  readonly wearerCacheKey?: string;
+  readonly derivedRefUrl?: string;
+  readonly sourceCropUrl?: string;
+  readonly renderFileName?: string;
+  readonly targetBBox: IdeogramBBox;
+  readonly targetSettingSummary: string;
+  readonly sourceSettingSummary: string;
+  readonly backdropHex?: string;
+  readonly resolvedBiRefNetNode?: string | null;
+  readonly resolvedBiRefNetModel?: string | null;
+  readonly qwen4StandalonePrompt?: string;
+  readonly identityNoul?: number | null;
+  readonly garmentFidelityNoul?: number | null;
+  readonly wearerFaceBleedNoul?: number | null;
+  readonly backgroundBleedNoul?: number | null;
+  readonly framingBleedNoul?: number | null;
+  readonly identityLiftVsNoRef?: number | null;
+  readonly oklabChromaDrift?: number | null;
+  readonly oklabFullDeltaE?: number | null;
+  readonly sourceSwatches?: readonly string[];
+  readonly targetSwatches?: readonly string[];
+  readonly cropQualityGrade?: CropQualityReport['grade'];
+  readonly imagesSentToJudge?: {
+    readonly identity: number;
+    readonly wearerFaceBleed: number;
+    readonly bleed: number;
+  };
+  readonly phaseDurationsMs?: {
+    readonly deriveMs?: number;
+    readonly renderMs?: number;
+    readonly probeMs?: number;
+  };
+  readonly skippedReason?: string;
 }

@@ -26,6 +26,10 @@ import type {
   ValidationIssue,
 } from '../schema/ideogram-types.js';
 import {
+  buildBiRefNetCutoutWorkflow,
+  probeBiRefNetCapability,
+} from './comfyui-cutout-workflows.js';
+import {
   buildIdeogramEditWorkflow,
   buildIdeogramMagicPromptWorkflow,
   buildIdeogramT2iWorkflow,
@@ -206,7 +210,7 @@ export class ComfyUiClient {
 
   async #fetchNodeInfo(
     nodeName: string,
-    signal: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown> | null> {
     try {
       const response = await this.#fetch(
@@ -252,7 +256,7 @@ export class ComfyUiClient {
         };
       }
 
-      const [unet, clip, vae, lora, scheduler, refLatent, snapback, magicPrompt] =
+      const [unet, clip, vae, lora, scheduler, refLatent, snapback, magicPrompt, biRefNet] =
         await Promise.all([
           this.#fetchNodeInfo('UNETLoader', controller.signal),
           this.#fetchNodeInfo('CLIPLoader', controller.signal),
@@ -262,6 +266,7 @@ export class ComfyUiClient {
           this.#fetchNodeInfo('ReferenceMultiLatent', controller.signal),
           this.#fetchNodeInfo('Ideogram46Snapback', controller.signal),
           this.#fetchNodeInfo('Ideogram46MagicPrompt', controller.signal),
+          probeBiRefNetCapability((name) => this.#fetchNodeInfo(name, controller.signal)),
         ]);
 
       const diffusionModels = extractComboOptions(unet, 'unet_name').filter((m) =>
@@ -296,6 +301,11 @@ export class ComfyUiClient {
         hasSnapbackNode: snapback !== null,
         hasMagicPromptNode: magicPrompt !== null,
         hasMagicPromptLora: loras.length > 0,
+        hasBiRefNetNode: biRefNet.hasBiRefNetNode,
+        biRefNetAdapterId: biRefNet.adapterId,
+        biRefNetNodeClass: biRefNet.nodeClass,
+        biRefNetModelName: biRefNet.modelName,
+        biRefNetDiagnostic: biRefNet.diagnostic,
         diffusionModels,
         textEncoders,
         vaes,
@@ -311,6 +321,11 @@ export class ComfyUiClient {
         hasSnapbackNode: false,
         hasMagicPromptNode: false,
         hasMagicPromptLora: false,
+        hasBiRefNetNode: false,
+        biRefNetAdapterId: null,
+        biRefNetNodeClass: null,
+        biRefNetModelName: null,
+        biRefNetDiagnostic: 'ComfyUI unreachable; could not probe BiRefNet nodes.',
         diffusionModels: [],
         textEncoders: [],
         vaes: [],
@@ -776,7 +791,10 @@ export class ComfyUiClient {
     throw new ComfyUiApiError('Timed out waiting for ComfyUI Ideogram46MagicPrompt node.', 504);
   }
 
-  async getJobStatus(jobId: string): Promise<GenerationJobStatusResponse> {
+  async getJobStatus(
+    jobId: string,
+    options?: { readonly preferredOutputNodeId?: string },
+  ): Promise<GenerationJobStatusResponse> {
     let histResponse: Response;
     try {
       histResponse = await this.#fetch(`${this.baseUrl}/history/${encodeURIComponent(jobId)}`, {
@@ -832,7 +850,10 @@ export class ComfyUiClient {
           >
         | undefined;
       if (outputs) {
-        for (const nodeOut of Object.values(outputs)) {
+        const preferred = options?.preferredOutputNodeId;
+        const candidateOutputs =
+          preferred && outputs[preferred] ? [outputs[preferred]] : Object.values(outputs);
+        for (const nodeOut of candidateOutputs) {
           const firstImg = nodeOut?.images?.[0];
           if (firstImg?.filename) {
             const imageId = encodeComfyImageId({
@@ -1038,5 +1059,121 @@ export class ComfyUiClient {
       savedFiles,
       completedAt,
     };
+  }
+
+  /**
+   * Requests ComfyUI to unload cached models and free VRAM (`POST /free`).
+   */
+  async freeMemory(
+    externalSignal?: AbortSignal,
+  ): Promise<{ readonly ok: boolean; readonly error?: string }> {
+    const timeoutSignal = AbortSignal.timeout(10_000);
+    const signal = externalSignal
+      ? AbortSignal.any([externalSignal, timeoutSignal])
+      : timeoutSignal;
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/free`, {
+        method: 'POST',
+        headers: this.#headersForJson(),
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        return {
+          ok: false,
+          error: `ComfyUI POST /free returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 140)}` : ''}`,
+        };
+      }
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Failed to free ComfyUI memory.',
+      };
+    }
+  }
+
+  #headersForJson(): Record<string, string> {
+    return this.#authHeaders({
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    });
+  }
+
+  /**
+   * Executes background removal via the discovered BiRefNet ComfyUI adapter and returns the
+   * output PNG bytes from the explicit `SaveImage` output node.
+   */
+  async runBiRefNetCutout(
+    pngBytes: Uint8Array,
+    options?: {
+      readonly fileName?: string;
+      readonly filenamePrefix?: string;
+      readonly timeoutMs?: number;
+    },
+    externalSignal?: AbortSignal,
+  ): Promise<{
+    readonly bytes: Uint8Array;
+    readonly adapterId: string;
+    readonly nodeClass: string;
+    readonly modelName: string | null;
+    readonly promptId: string;
+  }> {
+    const probe = await probeBiRefNetCapability((nodeClass) =>
+      this.#fetchNodeInfo(nodeClass, externalSignal),
+    );
+    if (!probe.hasBiRefNetNode || !probe.adapterId || !probe.nodeClass) {
+      throw new ComfyUiApiError(
+        probe.diagnostic ?? 'No supported BiRefNet node installed in ComfyUI.',
+        501,
+      );
+    }
+
+    const nodeInfo = await this.#fetchNodeInfo(probe.nodeClass, externalSignal);
+    const uploaded = await this.uploadImage({
+      bytes: pngBytes,
+      fileName: options?.fileName ?? `cutout_src_${Date.now()}.png`,
+      mimeType: 'image/png',
+    });
+
+    const { graph, outputNodeId } = buildBiRefNetCutoutWorkflow({
+      imageName: uploaded.name,
+      adapterId: probe.adapterId,
+      nodeClass: probe.nodeClass,
+      modelName: probe.modelName,
+      filenamePrefix: options?.filenamePrefix ?? 'ideogram_cutout',
+      nodeInfo,
+    });
+
+    const promptId = await this.#queueWorkflow(graph);
+    const deadline = Date.now() + (options?.timeoutMs ?? 120_000);
+    while (Date.now() < deadline) {
+      if (externalSignal?.aborted) {
+        await this.#cancelPromptAndWait(promptId, 10_000);
+        throw new DOMException(`BiRefNet cutout job ${promptId} cancelled.`, 'AbortError');
+      }
+      const status = await this.getJobStatus(promptId, { preferredOutputNodeId: outputNodeId });
+      if (status.status === 'done' && status.imageId) {
+        const fetched = await this.fetchImageFile(status.imageId);
+        return {
+          bytes: fetched.bytes,
+          adapterId: probe.adapterId,
+          nodeClass: probe.nodeClass,
+          modelName: probe.modelName,
+          promptId,
+        };
+      }
+      if (status.status === 'error' || status.status === 'cancelled') {
+        throw new ComfyUiApiError(
+          status.error ?? `BiRefNet cutout job ${promptId} ended with status "${status.status}".`,
+          502,
+        );
+      }
+      await sleep(Math.min(500, this.#pollIntervalMs));
+    }
+
+    await this.#cancelPromptAndWait(promptId, 10_000);
+    throw new ComfyUiApiError(`Timed out waiting for BiRefNet cutout job ${promptId}.`, 504);
   }
 }

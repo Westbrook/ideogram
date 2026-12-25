@@ -15,6 +15,30 @@ export interface IncomingRequestBridgeOptions {
   readonly response?: ServerResponse;
 }
 
+const SIXTEEN_MIB = 16 * 1024 * 1024;
+const ONE_TWENTY_EIGHT_KIB = 128 * 1024;
+
+/**
+ * Shared request body-size cap policy consumed by both `vite.config.ts` and `src/server/standalone.ts`.
+ */
+export function resolveMaxBodyBytes(pathname: string): number | undefined {
+  if (
+    pathname.startsWith('/api/vision/') ||
+    pathname === '/api/harvest/derive-reference' ||
+    (pathname.startsWith('/api/evals/runs/') && pathname.endsWith('/artifacts'))
+  ) {
+    return SIXTEEN_MIB;
+  }
+  if (
+    pathname === '/api/ollama/merge-seed' ||
+    pathname === '/api/evals/reference-probe' ||
+    pathname === '/api/evals/vram-handoff'
+  ) {
+    return ONE_TWENTY_EIGHT_KIB;
+  }
+  return undefined;
+}
+
 export async function incomingMessageToWebRequest(
   req: IncomingMessage,
   defaultOrigin = 'http://127.0.0.1:4321',

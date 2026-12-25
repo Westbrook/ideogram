@@ -24,6 +24,7 @@ playwright/.cache/
 
 # Local harvest benchmark images (manifests remain tracked in Git)
 evals-fixtures/images/
+evals-fixtures/.derived-cache/
 
 # Python (local skill helper scripts)
 __pycache__/

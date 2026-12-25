@@ -9,9 +9,11 @@
  * to turn studio `[y_min, x_min, y_max, x_max]` bounding boxes into a valid 8-bit PNG mask
  * for `Ideogram46Snapback`.
  */
-import { deflateSync } from 'node:zlib';
 import type { IdeogramBBox, SnapbackConfig } from '../schema/ideogram-types.js';
 import { DEFAULT_SNAPBACK_CONFIG } from '../schema/ideogram-types.js';
+import { encodeRgbPng } from './png-codec.js';
+
+export { encodeRgbPng };
 
 export type ComfyNodeLink = readonly [string, number];
 
@@ -655,81 +657,6 @@ export function buildIdeogramMagicPromptWorkflow(
 // ---------------------------------------------------------------------------
 // Zero-dependency PNG mask encoder for `[y_min, x_min, y_max, x_max]` bboxes
 // ---------------------------------------------------------------------------
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i += 1) {
-    let c = i;
-    for (let k = 0; k < 8; k += 1) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i += 1) {
-    c = (CRC32_TABLE[(c ^ bytes[i]!) & 0xff] ?? 0) ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function makePngChunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i += 1) {
-    out[4 + i] = type.charCodeAt(i);
-  }
-  out.set(data, 8);
-  const crcInput = out.subarray(4, 8 + data.length);
-  view.setUint32(8 + data.length, crc32(crcInput), false);
-  return out;
-}
-
-/**
- * Encodes an 8-bit RGB PNG buffer from raw `width * height * 3` bytes.
- */
-export function encodeRgbPng(width: number, height: number, rgb: Uint8Array): Uint8Array {
-  const stride = width * 3;
-  const raw = new Uint8Array(height * (1 + stride));
-  for (let y = 0; y < height; y += 1) {
-    const rowStart = y * (1 + stride);
-    raw[rowStart] = 0; // filter type None
-    raw.set(rgb.subarray(y * stride, (y + 1) * stride), rowStart + 1);
-  }
-  const compressed = deflateSync(raw);
-
-  const ihdr = new Uint8Array(13);
-  const ihdrView = new DataView(ihdr.buffer);
-  ihdrView.setUint32(0, width, false);
-  ihdrView.setUint32(4, height, false);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB color type
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdrChunk = makePngChunk('IHDR', ihdr);
-  const idatChunk = makePngChunk('IDAT', compressed);
-  const iendChunk = makePngChunk('IEND', new Uint8Array(0));
-
-  const total = new Uint8Array(
-    signature.length + ihdrChunk.length + idatChunk.length + iendChunk.length,
-  );
-  let offset = 0;
-  total.set(signature, offset);
-  offset += signature.length;
-  total.set(ihdrChunk, offset);
-  offset += ihdrChunk.length;
-  total.set(idatChunk, offset);
-  offset += idatChunk.length;
-  total.set(iendChunk, offset);
-  return total;
-}
 
 /**
  * Rasterizes normalized `[y_min, x_min, y_max, x_max]` (0..1000) studio bounding boxes

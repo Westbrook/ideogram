@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import {
   detectRasterImageMimeType,
@@ -5,6 +8,9 @@ import {
   HARVEST_PROMPT_VERSION,
   isVisionBatchSplitReason,
   MAX_SIDECAR_PAIRS_PER_REQUEST,
+  type ReferenceDerivationRequest,
+  type ReferenceFidelityManifest,
+  type ReferenceFidelityProbeRequest,
   type SidecarSemanticField,
   type SidecarSemanticPairRequest,
   VISION_QUEUE_LIMITS,
@@ -47,7 +53,12 @@ import {
 } from './diffusionbear-client.js';
 import { auditRenderedPng } from './eval-image-auditor.js';
 import { EvalResultsStorage } from './eval-results-storage.js';
-import { acquireInteractiveLease, extendInteractiveGraceWindow } from './gpu-lease.js';
+import {
+  acquireEvalLease,
+  acquireInteractiveLease,
+  extendInteractiveGraceWindow,
+  isExternalInteractiveLeaseActive,
+} from './gpu-lease.js';
 import { HarvestFixtureError, HarvestFixturesStorage } from './harvest-fixtures-storage.js';
 import {
   type IdeogramApiAttachmentFiles,
@@ -63,6 +74,13 @@ import {
   type OllamaClientConfig,
   type SeedMergeJudgeRequest,
 } from './ollama-client.js';
+import { isPngMagicBytes } from './png-codec.js';
+import {
+  EvalDerivedCacheStore,
+  ReferenceDerivationError,
+  ReferenceDeriver,
+} from './reference-deriver.js';
+import { runReferenceFidelityProbe } from './reference-fidelity-probe.js';
 import { isSeedMergeKind, SeedMergeError, validateSeedMergeRequest } from './seed-merge-engine.js';
 import {
   type RenderBoardsDocumentOptions,
@@ -102,6 +120,8 @@ export interface IdeogramServerOptions {
   readonly vision?: LocalVisionExtractorConfig;
   readonly visionQueue?: VisionQueueManager;
   readonly harvestFixturesDir?: string;
+  readonly evalsResultsDir?: string;
+  readonly derivedCacheDir?: string;
   readonly clientScriptSrc?: string;
   readonly extraHeadTags?: string;
   readonly canvasClientScriptSrc?: string;
@@ -255,8 +275,59 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
   const client = new DiffusionBearClient(options?.diffusionBear);
   const ideogramApiClient = new IdeogramApiClient(options?.ideogramApi);
   const ollamaClient = new OllamaClient(options?.ollama);
-  const evalStorage = new EvalResultsStorage();
+  const evalStorage = new EvalResultsStorage(options?.evalsResultsDir);
   const fixturesStorage = new HarvestFixturesStorage(options?.harvestFixturesDir);
+  const derivedCache = new EvalDerivedCacheStore({ rootDir: options?.derivedCacheDir });
+  const referenceDeriver = new ReferenceDeriver({
+    sourceResolver: {
+      async resolve(req) {
+        if (req.sourceImageBase64?.trim()) {
+          const clean = req.sourceImageBase64.includes(',')
+            ? (req.sourceImageBase64.split(',')[1] ?? '')
+            : req.sourceImageBase64;
+          const bytes = new Uint8Array(Buffer.from(clean, 'base64'));
+          if (bytes.byteLength === 0) {
+            throw new ReferenceDerivationError(
+              'sourceImageBase64 decoded to zero bytes.',
+              400,
+              'empty_source_image',
+            );
+          }
+          if (!isPngMagicBytes(bytes)) {
+            throw new ReferenceDerivationError(
+              'Reference derivation requires 8-bit PNG input bytes.',
+              415,
+              'unsupported_image_format',
+            );
+          }
+          return {
+            bytes,
+            sourceHash: createHash('sha256').update(bytes).digest('hex'),
+          };
+        }
+        if (req.fixtureId?.trim()) {
+          const fixture = await fixturesStorage.readFixtureFile(req.fixtureId.trim());
+          return {
+            bytes: fixture.bytes,
+            sourceHash: fixture.contentHash,
+          };
+        }
+        throw new ReferenceDerivationError(
+          'Expected sourceImageBase64 or fixtureId in derive-reference request.',
+          400,
+          'missing_source_image',
+        );
+      },
+    },
+    artifactStore: derivedCache,
+    comfyClient,
+    ollama: {
+      baseUrl: ollamaClient.baseUrl,
+      apiKey: options?.ollama?.apiKey ?? process.env.OLLAMA_API_KEY,
+      normalizeModel: ollamaClient.normalizeModel,
+      fetchImpl: options?.ollama?.fetchImpl,
+    },
+  });
   const enableAsyncVisionQueue = options?.enableAsyncVisionQueue !== false;
   const visionExtractor = new LocalVisionExtractor({
     ollamaBaseUrl: options?.ollama?.baseUrl,
@@ -644,6 +715,308 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           return jsonResponse({ error: error.message }, error.statusCode);
         }
         return jsonResponse({ error: 'Failed to read harvest fixture image.' }, 500);
+      }
+    }
+
+    // 1i-b. Phase 4A Reference Fidelity & Shared Derivation APIs
+    if (method === 'GET' && pathname === '/api/evals/reference-manifest') {
+      try {
+        const manifestPath = join(
+          fixturesStorage.manifestsDir,
+          'harvest-phase4a-reference-manifest.json',
+        );
+        const raw = await readFile(manifestPath, 'utf8');
+        const parsed = JSON.parse(raw) as ReferenceFidelityManifest;
+        const fixturesInfo = await fixturesStorage.listFixtures();
+        const availMap = new Map(
+          fixturesInfo.fixtures.map((item) => [item.fixtureId, Boolean(item.availableOnDisk)]),
+        );
+        const cases = (parsed.cases ?? []).map((item) => ({
+          ...item,
+          availableOnDisk: availMap.get(item.fixtureId) ?? false,
+        }));
+        return jsonResponse(
+          {
+            manifestKind: 'reference-fidelity-v1',
+            description: parsed.description ?? '',
+            cases,
+          },
+          200,
+        );
+      } catch {
+        return jsonResponse(
+          {
+            manifestKind: 'reference-fidelity-v1',
+            description: 'Phase 4A reference fidelity manifest not found on disk.',
+            cases: [],
+          },
+          200,
+        );
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/harvest/derive-reference') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      let body: ReferenceDerivationRequest;
+      try {
+        body = (await request.json()) as ReferenceDerivationRequest;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for derive-reference.' }, 400);
+      }
+      if (
+        !body ||
+        !Array.isArray(body.bbox) ||
+        body.bbox.length !== 4 ||
+        (body.entityKind !== 'character' && body.entityKind !== 'costume') ||
+        typeof body.mode !== 'string'
+      ) {
+        return jsonResponse(
+          {
+            error:
+              'Expected { bbox, entityKind, entityLabel, mode, (fixtureId | sourceImageBase64) }.',
+          },
+          400,
+        );
+      }
+
+      const evalRunId =
+        typeof body.evalRunId === 'string' && body.evalRunId.trim() ? body.evalRunId.trim() : null;
+      const release = evalRunId
+        ? acquireEvalLease(pathname, evalRunId)
+        : acquireInteractiveLease(pathname);
+      try {
+        const result = await referenceDeriver.derive(body, request.signal);
+        return jsonResponse(result, 200);
+      } catch (error) {
+        if (error instanceof ReferenceDerivationError) {
+          return jsonResponse({ code: error.code, error: error.message }, error.statusCode);
+        }
+        if (error instanceof HarvestFixtureError) {
+          return jsonResponse({ code: 'fixture_error', error: error.message }, error.statusCode);
+        }
+        if (error instanceof ComfyUiApiError) {
+          return jsonResponse({ code: 'comfy_error', error: error.message }, error.statusCode);
+        }
+        return jsonResponse(
+          {
+            code: 'derivation_failed',
+            error: error instanceof Error ? error.message : 'Reference derivation failed.',
+          },
+          500,
+        );
+      } finally {
+        release();
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/evals/reference-probe') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      let body: ReferenceFidelityProbeRequest;
+      try {
+        body = (await request.json()) as ReferenceFidelityProbeRequest;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for reference-probe.' }, 400);
+      }
+      if (
+        !body?.sourceCacheKey ||
+        !body.runId ||
+        !body.renderFileName ||
+        !Array.isArray(body.targetBBox) ||
+        body.targetBBox.length !== 4
+      ) {
+        return jsonResponse(
+          {
+            error:
+              'Expected { sourceCacheKey, runId, renderFileName, targetBBox, entityKind, entityLabel }.',
+          },
+          400,
+        );
+      }
+      const release = acquireEvalLease(pathname, body.evalRunId ?? body.runId);
+      try {
+        const result = await runReferenceFidelityProbe(
+          body,
+          { deriver: referenceDeriver, evalStorage, ollamaClient },
+          request.signal,
+        );
+        return jsonResponse(result, 200);
+      } catch (error) {
+        return jsonResponse(
+          {
+            code: 'probe_failed',
+            error: error instanceof Error ? error.message : 'Reference fidelity probe failed.',
+          },
+          400,
+        );
+      } finally {
+        release();
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/evals/vram-handoff') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      let body: {
+        readonly target?: 'ollama-unload' | 'comfy-free';
+        readonly modelName?: string;
+        readonly evalRunId?: string;
+      };
+      try {
+        body = (await request.json()) as typeof body;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for vram-handoff.' }, 400);
+      }
+      if (body.target !== 'ollama-unload' && body.target !== 'comfy-free') {
+        return jsonResponse(
+          { error: 'Expected target to be "ollama-unload" or "comfy-free".' },
+          400,
+        );
+      }
+      if (isExternalInteractiveLeaseActive()) {
+        return jsonResponse({ ok: false, skipped: true, reason: 'interactive_lease_active' }, 200);
+      }
+      if (body.target === 'ollama-unload') {
+        const unloaded = await ollamaClient.unloadModel(body.modelName, request.signal);
+        return jsonResponse({ ...unloaded, skipped: false, target: body.target }, 200);
+      }
+      const freed = await comfyClient.freeMemory(request.signal);
+      return jsonResponse({ ...freed, skipped: false, target: body.target }, 200);
+    }
+
+    const artifactRunId = matchPathParam(pathname, '/api/evals/runs/', '/artifacts');
+    if (method === 'POST' && artifactRunId !== null) {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      if (process.env.NETLIFY === 'true' || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+        return jsonResponse(
+          {
+            code: 'local_runtime_required',
+            persistedToDisk: false,
+            error: 'Incremental eval artifact persistence requires a writable local server.',
+          },
+          501,
+        );
+      }
+      let body: {
+        readonly fileName?: string;
+        readonly pngBase64?: string;
+        readonly startedAt?: string;
+      };
+      try {
+        body = (await request.json()) as typeof body;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for run artifact upload.' }, 400);
+      }
+      if (!body.fileName || !body.pngBase64) {
+        return jsonResponse({ error: 'Expected { fileName, pngBase64 }.' }, 400);
+      }
+      const clean = body.pngBase64.includes(',')
+        ? (body.pngBase64.split(',')[1] ?? '')
+        : body.pngBase64;
+      const bytes = new Uint8Array(Buffer.from(clean, 'base64'));
+      if (!isPngMagicBytes(bytes)) {
+        return jsonResponse(
+          {
+            code: 'unsupported_image_format',
+            persistedToDisk: false,
+            error: 'Eval trial artifacts must be valid PNG bytes.',
+          },
+          415,
+        );
+      }
+      const saved = await evalStorage.saveTrialArtifact(
+        artifactRunId,
+        body.fileName,
+        bytes,
+        body.startedAt,
+      );
+      return jsonResponse(saved, saved.persistedToDisk ? 200 : 500);
+    }
+
+    if (
+      method === 'GET' &&
+      pathname.startsWith('/api/evals/runs/') &&
+      pathname.includes('/files/')
+    ) {
+      const rest = pathname.slice('/api/evals/runs/'.length);
+      const marker = '/files/';
+      const idx = rest.indexOf(marker);
+      if (idx > 0) {
+        const runId = decodeURIComponent(rest.slice(0, idx));
+        const fileName = decodeURIComponent(rest.slice(idx + marker.length));
+        if (!runId.includes('/') && !fileName.includes('/')) {
+          try {
+            const file = await evalStorage.readRunFile(runId, fileName);
+            if (!file) {
+              return jsonResponse({ error: 'Eval run artifact not found.' }, 404);
+            }
+            return new Response(new Uint8Array(file.bytes), {
+              status: 200,
+              headers: {
+                'Content-Type': file.contentType,
+                'Content-Length': String(file.bytes.byteLength),
+                'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
+                'Cache-Control': 'private, max-age=3600',
+              },
+            });
+          } catch (error) {
+            return jsonResponse(
+              { error: error instanceof Error ? error.message : 'Invalid run artifact path.' },
+              400,
+            );
+          }
+        }
+      }
+    }
+
+    if (method === 'GET' && pathname.startsWith('/api/evals/derived-cache/')) {
+      const rest = pathname.slice('/api/evals/derived-cache/'.length);
+      const slash = rest.indexOf('/');
+      if (slash > 0) {
+        const cacheKey = decodeURIComponent(rest.slice(0, slash));
+        const fileName = decodeURIComponent(rest.slice(slash + 1));
+        if (!fileName.includes('/')) {
+          try {
+            const file = await derivedCache.readFile(cacheKey, fileName);
+            if (!file) {
+              return jsonResponse({ error: 'Derived cache artifact not found.' }, 404);
+            }
+            return new Response(new Uint8Array(file.bytes), {
+              status: 200,
+              headers: {
+                'Content-Type': file.contentType,
+                'Content-Length': String(file.bytes.byteLength),
+                'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
+                'Cache-Control': 'private, max-age=3600',
+              },
+            });
+          } catch (error) {
+            if (error instanceof ReferenceDerivationError) {
+              return jsonResponse({ code: error.code, error: error.message }, error.statusCode);
+            }
+            return jsonResponse({ error: 'Failed to read derived cache artifact.' }, 400);
+          }
+        }
       }
     }
 

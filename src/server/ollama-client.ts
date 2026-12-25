@@ -2598,6 +2598,129 @@ export class OllamaClient {
           }),
     };
   }
+
+  /**
+   * Releases a loaded Ollama model from VRAM via `POST /api/generate` with `keep_alive: 0`.
+   */
+  async unloadModel(
+    modelName?: string,
+    externalSignal?: AbortSignal,
+  ): Promise<{ readonly ok: boolean; readonly model: string; readonly error?: string }> {
+    const model = (modelName ?? this.normalizeModel).trim() || this.normalizeModel;
+    const timeoutSignal = AbortSignal.timeout(10_000);
+    const signal = externalSignal
+      ? AbortSignal.any([externalSignal, timeoutSignal])
+      : timeoutSignal;
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/api/generate`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify({ model, keep_alive: 0 }),
+        signal,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        return {
+          ok: false,
+          model,
+          error: `Ollama unload returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 140)}` : ''}`,
+        };
+      }
+      return { ok: true, model };
+    } catch (error) {
+      return {
+        ok: false,
+        model,
+        error: error instanceof Error ? error.message : 'Failed to unload Ollama model.',
+      };
+    }
+  }
+
+  /**
+   * Thin multi-image transport helper for Ollama `/v1/systemone` (`d1-omni:2b`).
+   * Supports 0, 1, or more base64 images attached via top-level `images`.
+   */
+  async callSystemOne(
+    params: {
+      readonly state: Readonly<Record<string, unknown>>;
+      readonly questions: Readonly<
+        Record<
+          string,
+          {
+            readonly type: 'noul';
+            readonly instructions: string;
+            readonly criteria: { readonly true: string; readonly false: string };
+          }
+        >
+      >;
+      readonly images?: readonly string[];
+      readonly model?: string;
+      readonly timeoutMs?: number;
+    },
+    externalSignal?: AbortSignal,
+  ): Promise<{
+    readonly ok: boolean;
+    readonly model: string;
+    readonly answers: Readonly<Record<string, { readonly noul?: number }>>;
+    readonly error?: string;
+  }> {
+    const model = (params.model ?? this.systemOneModel).trim() || this.systemOneModel;
+    const timeoutSignal = AbortSignal.timeout(params.timeoutMs ?? 25_000);
+    const signal = externalSignal
+      ? AbortSignal.any([externalSignal, timeoutSignal])
+      : timeoutSignal;
+
+    const payload: Record<string, unknown> = {
+      model,
+      state: params.state,
+      questions: params.questions,
+    };
+    if (params.images && params.images.length > 0) {
+      payload.images = params.images.map((raw) =>
+        raw.includes(',') ? (raw.split(',')[1] ?? '') : raw,
+      );
+    }
+
+    try {
+      const response = await this.#fetch(`${this.baseUrl}/v1/systemone`, {
+        method: 'POST',
+        headers: this.#headers({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        }),
+        body: JSON.stringify(payload),
+        signal,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        return {
+          ok: false,
+          model,
+          answers: {},
+          error: `HTTP ${response.status}${detail ? `: ${detail.slice(0, 140)}` : ''}`,
+        };
+      }
+      const data = (await response.json()) as {
+        readonly model?: string;
+        readonly answers?: Record<string, { readonly noul?: number }>;
+      };
+      return {
+        ok: true,
+        model: typeof data.model === 'string' && data.model ? data.model : model,
+        answers: data.answers ?? {},
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        model,
+        answers: {},
+        error: err instanceof Error ? err.message : 'Ollama /v1/systemone request failed.',
+      };
+    }
+  }
 }
 
 const QWEN4_TYPOGRAPHY_SYNC_JSON_SCHEMA = {

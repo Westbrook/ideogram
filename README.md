@@ -91,6 +91,8 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `COMFYUI_VAE` | `flux2-vae.safetensors` | FLUX.2 VAE checkpoint required by `VAEDecode` and `ReferenceMultiLatent`. |
 | `COMFYUI_MAGIC_PROMPT_LORA` | `qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors` | Official Magic Prompt LoRA for vision-aware `Ideogram46MagicPrompt` rewriting. |
 | `COMFYUI_MAGIC_PROMPT_TIMEOUT_MS` | `300000` | Polling timeout (ms) for ComfyUI `Ideogram46MagicPrompt` execution (default 5 min for cold model loads). |
+| `COMFYUI_BIREFNET_NODE` | *(empty)* | Optional ComfyUI node class override for BiRefNet background removal (`RMBG`, `LayerMask: BiRefNetUltraV2`). |
+| `COMFYUI_BIREFNET_MODEL` | `birefnet.safetensor` | Optional BiRefNet weights override matched inside `/object_info` model combos. |
 | `DIFFUSIONBEAR_BASE_URL` | `http://127.0.0.1:8001` | Temporary legacy DiffusionBear fallback URL (only used when `LOCAL_IMAGE_BACKEND=diffusionbear`). |
 | `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token for legacy DiffusionBear fallback. |
 | `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID for legacy DiffusionBear fallback. |
@@ -125,6 +127,8 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `GET /api/evals/runs` & `POST /api/evals/runs` — Reads and writes structured evaluation runs & trial PNGs to `evals-results/`.
 - `POST /api/evals/baselines/:suiteId` — Pins a suite's `pass^k` and composite baseline to `evals-results/baselines/<suiteId>.baseline.json`.
 - `POST /api/evals/audit` — Pure-TypeScript PNG decoder & spatial/palette/Snapback outside-bbox PSNR pixel auditor.
+- `POST /api/harvest/derive-reference` — Shared stateless `ReferenceMultiLatent` derivation endpoint (`raw-bbox`, BiRefNet `cutout` alpha-composited on `#808080`, `rerender-edit`, two-stage `rerender-qwen4-ref`) backed by gitignored `evals-fixtures/.derived-cache/` (`512 MB` LRU).
+- `GET /api/evals/reference-manifest`, `POST /api/evals/reference-probe`, `POST /api/evals/vram-handoff`, `POST /api/evals/runs/:runId/artifacts`, `GET /api/evals/runs/:runId/files/:fileName`, & `GET /api/evals/derived-cache/:cacheKey/:fileName` — Phase 4A `reference-fidelity-v1` 5-wave shootout routes (`realpath`-contained, `CORP: same-origin`, incremental PNG persistence).
 - `GET /api/ollama/status`, `POST /api/ollama/*` — Ollama `qwen4:latest` & `d1-omni:2b` endpoints.
 - `POST /api/validate` — Validates structured JSON captions against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
 - `POST /api/generate` — Executes `generate` (T2I), `edit` (Multi-Ref + `Ideogram46Snapback` + optional BBox mask), and `remix` (Multi-Ref Compose) locally on ComfyUI 0.48+.

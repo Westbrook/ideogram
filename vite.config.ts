@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 import {
   incomingMessageToWebRequest,
   PayloadTooLargeError,
+  resolveMaxBodyBytes,
   writeBridgeErrorResponse,
   writeWebResponseToServerResponse,
 } from './src/server/node-bridge.js';
@@ -66,14 +67,9 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
             evalsClientScriptSrc: '/src/client/evals-main.ts',
             harvestClientScriptSrc: '/src/client/harvest-main.ts',
           });
-          const isVisionApi = pathname.startsWith('/api/vision/');
-          const isSeedMergeApi = pathname === '/api/ollama/merge-seed';
+          const maxBodyBytes = resolveMaxBodyBytes(pathname);
           const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173', {
-            ...(isVisionApi
-              ? { maxBodyBytes: 16 * 1024 * 1024 }
-              : isSeedMergeApi
-                ? { maxBodyBytes: 128 * 1024 }
-                : {}),
+            ...(maxBodyBytes !== undefined ? { maxBodyBytes } : {}),
             response: res,
           });
           const webRes = await handler(webReq);

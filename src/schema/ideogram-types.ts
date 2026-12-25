@@ -539,6 +539,11 @@ export interface ComfyUiCapabilityStatus {
   readonly vaes: readonly string[];
   readonly loras: readonly string[];
   readonly missingAssets: readonly string[];
+  readonly hasBiRefNetNode?: boolean;
+  readonly biRefNetAdapterId?: string | null;
+  readonly biRefNetNodeClass?: string | null;
+  readonly biRefNetModelName?: string | null;
+  readonly biRefNetDiagnostic?: string | null;
 }
 
 export interface DiffusionBearModelsStatus {

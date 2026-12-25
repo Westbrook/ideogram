@@ -1,0 +1,349 @@
+/**
+ * Pure SSR-safe Lit `TemplateResult` helpers for the `/evals` Phase 4A
+ * **Reference Fidelity** (`reference-fidelity-v1`) shootout panel.
+ *
+ * Mirrors `ideogram-evals-harvest-panel.ts` so no `define-evals.ts` edit is required.
+ */
+import { html, nothing, type TemplateResult } from 'lit';
+import type { ReferenceFidelityManifestCase } from '../schema/harvest-types.js';
+import type { ComfyUiCapabilityStatus } from '../schema/ideogram-types.js';
+import type { EvalRunRecord, EvalTrialRecord } from '../state/eval-metrics.js';
+import {
+  REFERENCE_FIDELITY_ARMS,
+  REFERENCE_FIDELITY_SUITE_ID,
+  type ReferenceFidelityArmId,
+} from '../state/reference-fidelity-eval-suite.js';
+
+function formatNoul(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(3) : '—';
+}
+
+function formatLift(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return `${value >= 0 ? '+' : ''}${value.toFixed(3)}`;
+}
+
+export function renderReferenceFidelityPreflightBanner(params: {
+  readonly comfyCapabilities: ComfyUiCapabilityStatus | null | undefined;
+  readonly manifestCases: readonly ReferenceFidelityManifestCase[];
+  readonly activeRun: EvalRunRecord | null;
+  readonly running: boolean;
+  readonly onRescoreRun: () => void;
+  readonly onRefreshManifest: () => void;
+}): TemplateResult {
+  const { comfyCapabilities, manifestCases, activeRun, running, onRescoreRun, onRefreshManifest } =
+    params;
+
+  const hasBiRefNet = Boolean(comfyCapabilities?.hasBiRefNetNode);
+  const biRefNetLabel = hasBiRefNet
+    ? `${comfyCapabilities?.biRefNetNodeClass ?? 'BiRefNet'}${comfyCapabilities?.biRefNetModelName ? ` (${comfyCapabilities.biRefNetModelName})` : ''}`
+    : 'Not detected';
+  const biRefNetDiagnostic =
+    comfyCapabilities?.biRefNetDiagnostic ??
+    'Configure COMFYUI_BIREFNET_NODE / COMFYUI_BIREFNET_MODEL or install ComfyUI-RMBG / BiRefNetUltraV2. Cutout trials will be marked skipped.';
+
+  const availableCount = manifestCases.filter((c) => c.availableOnDisk).length;
+  const charCount = manifestCases.filter((c) => c.entityKind === 'character').length;
+  const costumeCount = manifestCases.filter((c) => c.entityKind === 'costume').length;
+  const canRescore = Boolean(
+    activeRun &&
+      !running &&
+      activeRun.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID) &&
+      activeRun.trials.some(
+        (t) =>
+          t.status !== 'skipped' &&
+          t.referenceFidelityAudit?.sourceCacheKey &&
+          t.referenceFidelityAudit?.renderFileName,
+      ),
+  );
+
+  return html`
+    <section
+      id="evals-ref-fidelity-preflight"
+      aria-label="Reference Fidelity preflight status"
+      style="display:flex;flex-direction:column;gap:0.65rem;"
+    >
+      <en-alert
+        id="evals-birefnet-status-alert"
+        variant=${hasBiRefNet ? 'success' : 'warning'}
+      >
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+          <div>
+            <strong>
+              ${hasBiRefNet ? `BiRefNet Ready: ${biRefNetLabel}` : 'BiRefNet Unavailable — Cutout Arm Will Skip'}
+            </strong>
+            <div style="margin-block-start:0.2rem;font-size:0.82rem;opacity:0.9;">
+              ${
+                hasBiRefNet
+                  ? `5-wave VRAM-batched shootout ready (${manifestCases.length} manifest cases: ${charCount} character, ${costumeCount} garment-only costume; ${availableCount}/${manifestCases.length} source image(s) on disk).`
+                  : biRefNetDiagnostic
+              }
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <en-badge variant=${availableCount === manifestCases.length && manifestCases.length > 0 ? 'success' : 'neutral'} size="small">
+              ${availableCount}/${manifestCases.length} fixtures on disk
+            </en-badge>
+            <en-button
+              id="evals-ref-refresh-manifest-btn"
+              size="small"
+              variant="secondary"
+              ?disabled=${running}
+              @click=${() => onRefreshManifest()}
+            >
+              Refresh Manifest
+            </en-button>
+            <en-button
+              id="evals-ref-rescore-btn"
+              size="small"
+              variant="secondary"
+              ?disabled=${!canRescore}
+              @click=${() => onRescoreRun()}
+            >
+              Re-score run
+            </en-button>
+          </div>
+        </div>
+      </en-alert>
+    </section>
+  `;
+}
+
+interface RefMatrixRowGroup {
+  readonly key: string;
+  readonly caseId: string;
+  readonly entityLabel: string;
+  readonly entityKind: 'character' | 'costume';
+  readonly targetSettingSummary: string;
+  readonly trialIndex: number;
+  readonly seed: number;
+  readonly byArm: ReadonlyMap<ReferenceFidelityArmId, EvalTrialRecord>;
+}
+
+function groupTrialsForMatrix(trials: readonly EvalTrialRecord[]): RefMatrixRowGroup[] {
+  const groups = new Map<
+    string,
+    {
+      caseId: string;
+      entityLabel: string;
+      entityKind: 'character' | 'costume';
+      targetSettingSummary: string;
+      trialIndex: number;
+      seed: number;
+      byArm: Map<ReferenceFidelityArmId, EvalTrialRecord>;
+    }
+  >();
+
+  for (const trial of trials) {
+    const audit = trial.referenceFidelityAudit;
+    if (!audit) continue;
+    const key = `${trial.caseId}::${trial.trialIndex}::${trial.seed}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        caseId: trial.caseId,
+        entityLabel: audit.entityLabel,
+        entityKind: audit.entityKind,
+        targetSettingSummary: audit.targetSettingSummary,
+        trialIndex: trial.trialIndex,
+        seed: trial.seed,
+        byArm: new Map(),
+      };
+      groups.set(key, group);
+    }
+    group.byArm.set(audit.armId, trial);
+  }
+
+  return Array.from(groups.entries()).map(([key, value]) => ({ key, ...value }));
+}
+
+function renderMatrixCell(trial: EvalTrialRecord | undefined): TemplateResult {
+  if (!trial || !trial.referenceFidelityAudit) {
+    return html`<div style="font-size:0.78rem;opacity:0.6;">—</div>`;
+  }
+  const audit = trial.referenceFidelityAudit;
+
+  if (trial.status === 'skipped') {
+    return html`
+      <div style="display:flex;flex-direction:column;gap:0.35rem;padding:0.4rem 0;">
+        <en-badge variant="warning" size="small">Skipped</en-badge>
+        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;">
+          ${audit.skippedReason ?? trial.error ?? 'Skipped due to missing capability.'}
+        </div>
+      </div>
+    `;
+  }
+
+  if (trial.status === 'infra_error' || trial.status === 'cancelled') {
+    return html`
+      <div style="display:flex;flex-direction:column;gap:0.35rem;padding:0.4rem 0;">
+        <en-badge variant="danger" size="small">${trial.status === 'cancelled' ? 'Cancelled' : 'Infra Error'}</en-badge>
+        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;">
+          ${trial.error ?? 'Render or derivation failed.'}
+        </div>
+      </div>
+    `;
+  }
+
+  const primaryScore =
+    audit.entityKind === 'costume' ? audit.garmentFidelityNoul : audit.identityNoul;
+  const primaryLabel = audit.entityKind === 'costume' ? 'Garment' : 'Identity';
+
+  return html`
+    <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:155px;max-width:210px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;">
+        <en-badge
+          variant=${trial.compositeScore >= 75 ? 'success' : trial.compositeScore >= 50 ? 'warning' : 'danger'}
+          size="small"
+        >
+          ${trial.compositeScore.toFixed(1)}
+        </en-badge>
+        ${
+          audit.armId !== 'no-ref' && typeof audit.identityLiftVsNoRef === 'number'
+            ? html`
+                <span style="font-size:0.72rem;font-variant-numeric:tabular-nums;opacity:0.88;">
+                  Δ ${formatLift(audit.identityLiftVsNoRef)}
+                </span>
+              `
+            : nothing
+        }
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr;gap:0.35rem;">
+        ${
+          audit.sourceCropUrl
+            ? html`
+                <div>
+                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Source Crop</div>
+                  <ideogram-expandable-image
+                    src=${audit.sourceCropUrl}
+                    alt=${`Source crop for ${audit.entityLabel}`}
+                  ></ideogram-expandable-image>
+                </div>
+              `
+            : nothing
+        }
+        ${
+          audit.derivedRefUrl
+            ? html`
+                <div>
+                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Derived Plate (${audit.armId})</div>
+                  <ideogram-expandable-image
+                    src=${audit.derivedRefUrl}
+                    alt=${`Derived ${audit.armId} plate for ${audit.entityLabel}`}
+                  ></ideogram-expandable-image>
+                </div>
+              `
+            : nothing
+        }
+        ${
+          trial.imageUrl
+            ? html`
+                <div>
+                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Target Render</div>
+                  <ideogram-expandable-image
+                    src=${trial.imageUrl}
+                    alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
+                  ></ideogram-expandable-image>
+                </div>
+              `
+            : nothing
+        }
+      </div>
+
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:0.12rem 0.45rem;font-size:0.73rem;font-variant-numeric:tabular-nums;">
+        <span style="opacity:0.7;">${primaryLabel}</span><span>${formatNoul(primaryScore)}</span>
+        ${
+          audit.entityKind === 'costume' && audit.wearerCacheKey
+            ? html`<span style="opacity:0.7;">Face bleed</span><span>${formatNoul(audit.wearerFaceBleedNoul)}</span>`
+            : nothing
+        }
+        <span style="opacity:0.7;">BG bleed</span><span>${formatNoul(audit.backgroundBleedNoul)}</span>
+        <span style="opacity:0.7;">Frame bleed</span><span>${formatNoul(audit.framingBleedNoul)}</span>
+        <span style="opacity:0.7;">OKLab Δc</span><span>${audit.oklabChromaDrift !== null && audit.oklabChromaDrift !== undefined ? audit.oklabChromaDrift.toFixed(3) : '—'}</span>
+      </div>
+
+      <details style="font-size:0.71rem;opacity:0.8;">
+        <summary style="cursor:pointer;">Lineage</summary>
+        <div style="display:flex;flex-direction:column;gap:0.2rem;margin-block-start:0.25rem;word-break:break-word;">
+          ${audit.resolvedBiRefNetNode ? html`<div>Node: ${audit.resolvedBiRefNetNode}</div>` : nothing}
+          ${audit.resolvedBiRefNetModel ? html`<div>Model: ${audit.resolvedBiRefNetModel}</div>` : nothing}
+          ${
+            audit.phaseDurationsMs
+              ? html`<div>Timing: derive ${audit.phaseDurationsMs.deriveMs ?? 0}ms · render ${audit.phaseDurationsMs.renderMs ?? 0}ms · probe ${audit.phaseDurationsMs.probeMs ?? 0}ms</div>`
+              : nothing
+          }
+          ${
+            audit.qwen4StandalonePrompt
+              ? html`<div style="max-height:5rem;overflow:auto;font-family:monospace;font-size:0.66rem;">${audit.qwen4StandalonePrompt}</div>`
+              : nothing
+          }
+        </div>
+      </details>
+    </div>
+  `;
+}
+
+export function renderReferenceFidelityMatrix(
+  trials: readonly EvalTrialRecord[],
+): TemplateResult | typeof nothing {
+  const groups = groupTrialsForMatrix(trials);
+  if (groups.length === 0) return nothing;
+
+  return html`
+    <section
+      id="evals-ref-fidelity-matrix"
+      aria-label="5-Column ReferenceMultiLatent Comparison Matrix"
+      style="margin-block-start:1.25rem;display:flex;flex-direction:column;gap:0.65rem;"
+    >
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+        <h3 style="margin:0;font-size:1rem;">5-Column ReferenceMultiLatent Comparison Matrix</h3>
+        <span style="font-size:0.78rem;opacity:0.78;">
+          Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render
+        </span>
+      </div>
+      <div style="overflow-x:auto;">
+        <en-table>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Asset / Target / Seed</th>
+                ${REFERENCE_FIDELITY_ARMS.map((arm) => html`<th scope="col">${arm.label}</th>`)}
+              </tr>
+            </thead>
+            <tbody>
+              ${groups.map(
+                (group) => html`
+                  <tr data-ref-case-id=${group.caseId}>
+                    <th scope="row" style="vertical-align:top;min-width:170px;text-align:left;font-weight:500;">
+                      <div style="display:flex;flex-direction:column;gap:0.25rem;">
+                        <strong>${group.caseId}</strong>
+                        <div>
+                          <en-badge variant=${group.entityKind === 'costume' ? 'accent' : 'neutral'} size="small">
+                            ${group.entityKind}
+                          </en-badge>
+                        </div>
+                        <span style="font-size:0.78rem;opacity:0.88;">${group.entityLabel}</span>
+                        <span style="font-size:0.73rem;opacity:0.7;">→ ${group.targetSettingSummary}</span>
+                        <span style="font-size:0.71rem;opacity:0.65;font-variant-numeric:tabular-nums;">
+                          Trial #${group.trialIndex} · Seed ${group.seed}
+                        </span>
+                      </div>
+                    </th>
+                    ${REFERENCE_FIDELITY_ARMS.map(
+                      (arm) => html`
+                        <td style="vertical-align:top;">
+                          ${renderMatrixCell(group.byArm.get(arm.id))}
+                        </td>
+                      `,
+                    )}
+                  </tr>
+                `,
+              )}
+            </tbody>
+          </table>
+        </en-table>
+      </div>
+    </section>
+  `;
+}

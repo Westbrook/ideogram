@@ -10,6 +10,8 @@ import { Signal } from 'signal-polyfill';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import type {
   HarvestFixturesApiResponse,
+  ReferenceFidelityManifest,
+  ReferenceFidelityManifestCase,
   VisionQueueSnapshot,
   VisionStatusResponse,
 } from '../schema/harvest-types.js';
@@ -67,6 +69,14 @@ import {
   buildRemovedElementRecord,
   createLedgerFromDraft,
 } from './prompt-coherency.js';
+import {
+  rescoreReferenceFidelityRun,
+  runReferenceFidelitySuite,
+} from './reference-fidelity-eval-runner.js';
+import {
+  buildReferenceFidelitySuiteSpec,
+  REFERENCE_FIDELITY_SUITE_ID,
+} from './reference-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
 export interface IdeogramEvalsBootstrap {
@@ -99,6 +109,7 @@ export interface IdeogramEvalsSnapshot {
   readonly visionStatus: VisionStatusResponse | null;
   readonly visionQueueSnapshot: VisionQueueSnapshot | null;
   readonly fixturesResponse: HarvestFixturesApiResponse | null;
+  readonly referenceManifestCases: readonly ReferenceFidelityManifestCase[];
   readonly matchedBlobCount: number;
   readonly customVisionModelId: string;
   readonly promptOverrides: Readonly<Record<string, string>>;
@@ -169,6 +180,7 @@ export class IdeogramEvalsStore {
   readonly #visionStatus = new Signal.State<VisionStatusResponse | null>(null);
   readonly #visionQueueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
   readonly #fixturesResponse = new Signal.State<HarvestFixturesApiResponse | null>(null);
+  readonly #referenceManifestCases = new Signal.State<readonly ReferenceFidelityManifestCase[]>([]);
   readonly #matchedBlobCount = new Signal.State<number>(0);
   readonly #customVisionModelId = new Signal.State<string>('');
   readonly #promptOverrides = new Signal.State<Readonly<Record<string, string>>>({});
@@ -267,6 +279,7 @@ export class IdeogramEvalsStore {
       visionStatus: this.#visionStatus.get(),
       visionQueueSnapshot: this.#visionQueueSnapshot.get(),
       fixturesResponse: this.#fixturesResponse.get(),
+      referenceManifestCases: this.#referenceManifestCases.get(),
       matchedBlobCount: this.#matchedBlobCount.get(),
       customVisionModelId: this.#customVisionModelId.get(),
       promptOverrides: this.#promptOverrides.get(),
@@ -293,6 +306,85 @@ export class IdeogramEvalsStore {
       if (currentSuite && (currentSuite.trackKind ?? 'generation') !== track) {
         this.#selectedSuiteId.set('all');
       }
+    }
+    if (track === 'reference-fidelity') {
+      const cfg = this.#config.get();
+      if (cfg.presetId !== 'smoke' || cfg.trialsN !== 1 || cfg.targetK !== 1) {
+        this.#config.set({
+          ...cfg,
+          presetId: 'smoke',
+          trialsN: 1,
+          targetK: 1,
+          seedPolicy: 'canonical-bank',
+        });
+      }
+      void this.refreshReferenceManifest();
+    }
+  }
+
+  async refreshReferenceManifest(): Promise<readonly ReferenceFidelityManifestCase[]> {
+    if (typeof fetch === 'undefined') return this.#referenceManifestCases.get();
+    try {
+      const res = await fetch('/api/evals/reference-manifest', { cache: 'no-store' });
+      if (!res.ok) return this.#referenceManifestCases.get();
+      const data = (await res.json()) as ReferenceFidelityManifest;
+      const cases = Array.isArray(data.cases) ? data.cases : [];
+      this.#referenceManifestCases.set(cases);
+      const updatedSuite = buildReferenceFidelitySuiteSpec(cases);
+      this.#suites.set(
+        this.#suites.get().map((s) => (s.id === REFERENCE_FIDELITY_SUITE_ID ? updatedSuite : s)),
+      );
+      return cases;
+    } catch {
+      return this.#referenceManifestCases.get();
+    }
+  }
+
+  async rescoreSelectedReferenceRun(): Promise<EvalRunRecord | null> {
+    const active = this.activeRun.get();
+    if (!active || this.#runnerProgress.get().phase === 'running') return null;
+    if (!active.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID)) return null;
+
+    this.#runnerProgress.set({
+      phase: 'running',
+      completedTrials: 0,
+      totalTrials: active.trials.length,
+      cacheHits: 0,
+      currentLabel: `Re-scoring ${active.runId}…`,
+      stageLabel: 'Wave 5/5 (OKLab + d1-omni:2b): Re-probing persisted artifacts',
+      startedAtMs: Date.now(),
+    });
+    try {
+      const rescored = await rescoreReferenceFidelityRun({
+        run: active,
+        allSuites: this.#suites.get(),
+        baselines: this.#baselines.get(),
+        onProgress: (label) => {
+          this.#runnerProgress.set({
+            ...this.#runnerProgress.get(),
+            currentLabel: label,
+          });
+        },
+      });
+      const diskResult = await this.#persistRunToServer(rescored);
+      const persisted: EvalRunRecord = {
+        ...rescored,
+        persistedToDisk: diskResult.persistedToDisk,
+        ...(diskResult.diskPath ? { diskPath: diskResult.diskPath } : {}),
+      };
+      this.#runs.set(this.#runs.get().map((r) => (r.runId === persisted.runId ? persisted : r)));
+      this.#statusMessage.set('Re-scored Reference Fidelity run from persisted artifacts.');
+      return persisted;
+    } finally {
+      this.#runnerProgress.set({
+        phase: 'idle',
+        completedTrials: 0,
+        totalTrials: 0,
+        cacheHits: 0,
+        currentLabel: '',
+        stageLabel: '',
+        startedAtMs: 0,
+      });
     }
   }
 
@@ -1054,6 +1146,13 @@ export class IdeogramEvalsStore {
     const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const startedAt = new Date().toISOString();
 
+    const referenceFidelitySuites = Array.from(
+      new Map(
+        work
+          .filter((w) => (w.suite.trackKind ?? 'generation') === 'reference-fidelity')
+          .map((w) => [w.suite.id, w.suite]),
+      ).values(),
+    );
     const seedMergeSuites = Array.from(
       new Map(
         work
@@ -1070,7 +1169,100 @@ export class IdeogramEvalsStore {
     );
     const generationWork = work.filter((w) => (w.suite.trackKind ?? 'generation') === 'generation');
 
-    if (seedMergeSuites.length > 0 && harvestSuites.length === 0 && generationWork.length === 0) {
+    if (
+      referenceFidelitySuites.length > 0 &&
+      seedMergeSuites.length === 0 &&
+      harvestSuites.length === 0 &&
+      generationWork.length === 0
+    ) {
+      const refSuiteIds = new Set(referenceFidelitySuites.map((s) => s.id));
+      const caseIds = new Set(
+        this.filteredCases
+          .get()
+          .filter((c) => refSuiteIds.has(c.suiteId))
+          .map((c) => c.id),
+      );
+      const filteredRefSuites = referenceFidelitySuites.map((s) => ({
+        ...s,
+        cases: s.cases
+          .filter((c) => caseIds.has(c.id))
+          .map((c) => ({
+            ...c,
+            strategies: c.strategies.filter((st) => this.#shouldIncludeStrategy(st)),
+          }))
+          .filter((c) => c.strategies.length > 0),
+      }));
+      this.#runnerProgress.set({
+        phase: 'running',
+        completedTrials: 0,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: `Starting ${work.length} reference-fidelity trial(s)…`,
+        stageLabel: 'Wave 1/5 (CPU): Preparing raw-bbox source crops',
+        startedAtMs: Date.now(),
+      });
+      this.#selectedRunId.set(runId);
+      const manifestCases =
+        this.#referenceManifestCases.get().length > 0
+          ? this.#referenceManifestCases.get()
+          : await this.refreshReferenceManifest();
+      const finalRun = await runReferenceFidelitySuite({
+        runId,
+        suites: filteredRefSuites,
+        allSuites: this.#suites.get(),
+        config: cfg,
+        baselines: this.#baselines.get(),
+        manifestCases,
+        modelsStatus: this.#modelsStatus.get(),
+        callbacks: {
+          isCancelled: () => this.#cancelRequested,
+          onRunUpdated: (run) => {
+            const exists = this.#runs.get().some((r) => r.runId === run.runId);
+            this.#runs.set(
+              exists
+                ? this.#runs.get().map((r) => (r.runId === run.runId ? run : r))
+                : [run, ...this.#runs.get()],
+            );
+          },
+          onProgress: (info) => {
+            this.#runnerProgress.set({
+              ...this.#runnerProgress.get(),
+              phase: 'running',
+              completedTrials: info.completedTrials,
+              totalTrials: info.totalTrials,
+              currentLabel: info.currentLabel,
+              stageLabel: info.stageLabel,
+            });
+          },
+        },
+      });
+      const diskResult = await this.#persistRunToServer(finalRun);
+      const persistedRun: EvalRunRecord = {
+        ...finalRun,
+        persistedToDisk: diskResult.persistedToDisk,
+        ...(diskResult.diskPath ? { diskPath: diskResult.diskPath } : {}),
+      };
+      this.#runs.set(
+        this.#runs.get().map((r) => (r.runId === persistedRun.runId ? persistedRun : r)),
+      );
+      this.#runnerProgress.set({
+        phase: 'idle',
+        completedTrials: persistedRun.trials.length,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: '',
+        stageLabel: '',
+        startedAtMs: 0,
+      });
+      return persistedRun;
+    }
+
+    if (
+      seedMergeSuites.length > 0 &&
+      harvestSuites.length === 0 &&
+      generationWork.length === 0 &&
+      referenceFidelitySuites.length === 0
+    ) {
       const seedSuiteIds = new Set(seedMergeSuites.map((s) => s.id));
       const caseIds = new Set(
         this.filteredCases
@@ -1147,7 +1339,12 @@ export class IdeogramEvalsStore {
       return persistedRun;
     }
 
-    if (harvestSuites.length > 0 && seedMergeSuites.length === 0 && generationWork.length === 0) {
+    if (
+      harvestSuites.length > 0 &&
+      seedMergeSuites.length === 0 &&
+      generationWork.length === 0 &&
+      referenceFidelitySuites.length === 0
+    ) {
       const harvestSuiteIds = new Set(harvestSuites.map((s) => s.id));
       const caseIds = new Set(
         this.filteredCases
@@ -1224,10 +1421,11 @@ export class IdeogramEvalsStore {
     const activeTrackCount =
       (generationWork.length > 0 ? 1 : 0) +
       (harvestSuites.length > 0 ? 1 : 0) +
-      (seedMergeSuites.length > 0 ? 1 : 0);
+      (seedMergeSuites.length > 0 ? 1 : 0) +
+      (referenceFidelitySuites.length > 0 ? 1 : 0);
     if (activeTrackCount > 1) {
       this.#statusMessage.set(
-        'Select a single track (Generation, Harvest Extraction, or Seed Merge) before running a batch.',
+        'Select a single track (Generation, Harvest Extraction, Seed Merge, or Reference Fidelity) before running a batch.',
       );
       return null;
     }

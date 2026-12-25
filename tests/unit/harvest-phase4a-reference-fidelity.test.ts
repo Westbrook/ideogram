@@ -1,0 +1,871 @@
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildDerivationCropRecipe,
+  buildRawBBoxCropRecipe,
+  computeCropKey,
+} from '../../src/harvest/crop-quality.js';
+import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
+import { ComfyUiClient } from '../../src/server/comfyui-client.js';
+import {
+  buildBiRefNetCutoutWorkflow,
+  probeBiRefNetCapability,
+} from '../../src/server/comfyui-cutout-workflows.js';
+import { computeMaskedOkLabDrift } from '../../src/server/eval-image-auditor.js';
+import { EvalResultsStorage } from '../../src/server/eval-results-storage.js';
+import {
+  acquireEvalLease,
+  acquireInteractiveLease,
+  extendInteractiveGraceWindow,
+  isAnyGpuLeaseActive,
+  isExternalInteractiveLeaseActive,
+  resetGpuLeaseForTests,
+} from '../../src/server/gpu-lease.js';
+import { resolveMaxBodyBytes } from '../../src/server/node-bridge.js';
+import { OllamaClient } from '../../src/server/ollama-client.js';
+import {
+  compositeRgbaOnMatte,
+  cropRgbaBBox,
+  decodePngToRgba,
+  encodePng,
+  encodeRgbaPng,
+  encodeRgbPng,
+} from '../../src/server/png-codec.js';
+import { EvalDerivedCacheStore, ReferenceDeriver } from '../../src/server/reference-deriver.js';
+import { runReferenceFidelityProbe } from '../../src/server/reference-fidelity-probe.js';
+
+function makeSolidRgbaPng(
+  width: number,
+  height: number,
+  rgbaTuple: readonly [number, number, number, number],
+): Uint8Array {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = rgbaTuple[0];
+    data[i + 1] = rgbaTuple[1];
+    data[i + 2] = rgbaTuple[2];
+    data[i + 3] = rgbaTuple[3];
+  }
+  return encodeRgbaPng(width, height, data);
+}
+
+function makeSplitAlphaPng(width: number, height: number): Uint8Array {
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      if (x < width / 2) {
+        // Left half: opaque red
+        data[idx] = 220;
+        data[idx + 1] = 40;
+        data[idx + 2] = 40;
+        data[idx + 3] = 255;
+      } else {
+        // Right half: semi-transparent green (alpha 100 < 128 should be excluded from OKLab mask)
+        data[idx] = 20;
+        data[idx + 1] = 240;
+        data[idx + 2] = 20;
+        data[idx + 3] = 100;
+      }
+    }
+  }
+  return encodeRgbaPng(width, height, data);
+}
+
+describe('Harvest Phase 4A — Shared contracts, PNG codec & OKLab diagnostics', () => {
+  it('preserves v1 legacy raw-bbox crop keys and differentiates v2 derivation modes', () => {
+    const v1 = buildRawBBoxCropRecipe('abc123def456', [100, 200, 700, 600], 0.04);
+    expect(computeCropKey(v1)).toBe('abc123def456:100_200_700_600:p4:v1');
+
+    const v2Cutout = buildDerivationCropRecipe(
+      'abc123def456',
+      [100, 200, 700, 600],
+      'cutout',
+      0.04,
+      'deadbeef0123',
+    );
+    const v2Edit = buildDerivationCropRecipe(
+      'abc123def456',
+      [100, 200, 700, 600],
+      'rerender-edit',
+      0.04,
+      'deadbeef0123',
+    );
+
+    expect(computeCropKey(v2Cutout)).toBe(
+      'abc123def456:100_200_700_600:p4:m_cutout_deadbeef0123:v2',
+    );
+    expect(computeCropKey(v2Edit)).not.toBe(computeCropKey(v2Cutout));
+  });
+
+  it('enforces shared resolveMaxBodyBytes limits across routes', () => {
+    const mib16 = 16 * 1024 * 1024;
+    const kib128 = 128 * 1024;
+    expect(resolveMaxBodyBytes('/api/vision/extract')).toBe(mib16);
+    expect(resolveMaxBodyBytes('/api/harvest/derive-reference')).toBe(mib16);
+    expect(resolveMaxBodyBytes('/api/evals/runs/run_1/artifacts')).toBe(mib16);
+    expect(resolveMaxBodyBytes('/api/ollama/merge-seed')).toBe(kib128);
+    expect(resolveMaxBodyBytes('/api/evals/reference-probe')).toBe(kib128);
+    expect(resolveMaxBodyBytes('/api/evals/vram-handoff')).toBe(kib128);
+    expect(resolveMaxBodyBytes('/api/evals/runs')).toBeUndefined();
+  });
+
+  it('crops RGBA bboxes, composites alpha onto #808080 matte, and computes alpha-masked OKLab drift', () => {
+    const png = makeSolidRgbaPng(100, 100, [255, 0, 0, 128]);
+    const decoded = decodePngToRgba(png);
+    expect(decoded.width).toBe(100);
+    expect(decoded.height).toBe(100);
+
+    const cropped = cropRgbaBBox(decoded, [200, 200, 800, 800], 0.04);
+    expect(cropped.width).toBeGreaterThan(60);
+    expect(cropped.height).toBeGreaterThan(60);
+
+    const matted = compositeRgbaOnMatte(decoded, '#808080').rgb;
+    // ~50% red (255,0,0) over #808080 (128,128,128)
+    expect(matted[0]).toBeGreaterThan(188);
+    expect(matted[0]).toBeLessThan(196);
+    expect(matted[1]).toBeGreaterThan(60);
+    expect(matted[1]).toBeLessThan(68);
+
+    // Source has opaque red on left, alpha=100 green on right (should be masked out at alpha < 128)
+    const srcSplit = decodePngToRgba(makeSplitAlphaPng(64, 64));
+    const targetRed = decodePngToRgba(makeSolidRgbaPng(64, 64, [220, 40, 40, 255]));
+    const drift = computeMaskedOkLabDrift(srcSplit, targetRed, [0, 0, 1000, 1000]);
+    expect(drift.chromaDrift).toBe(0);
+    expect(drift.fullDeltaE).toBe(0);
+
+    // Empty mask returns null instead of NaN
+    const transparent = decodePngToRgba(makeSolidRgbaPng(16, 16, [0, 0, 0, 0]));
+    const emptyDrift = computeMaskedOkLabDrift(transparent, targetRed, [0, 0, 1000, 1000]);
+    expect(emptyDrift.chromaDrift).toBeNull();
+    expect(emptyDrift.fullDeltaE).toBeNull();
+  });
+});
+
+describe('Harvest Phase 4A — BiRefNet discovery & GPU lease partitioning', () => {
+  beforeEach(() => {
+    resetGpuLeaseForTests();
+  });
+
+  afterEach(() => {
+    resetGpuLeaseForTests();
+  });
+
+  it('probes RMBG, BiRefNetUltraV2, env overrides, and missing-node fail-closed diagnostics', async () => {
+    const rmbgProbe = await probeBiRefNetCapability(
+      async (cls) =>
+        cls === 'RMBG'
+          ? {
+              input: {
+                required: {
+                  image: ['IMAGE'],
+                  model: [['RMBG-2.0', 'birefnet.safetensor']],
+                },
+              },
+              output: ['IMAGE', 'MASK'],
+            }
+          : null,
+      { modelOverride: 'birefnet.safetensor' },
+    );
+    expect(rmbgProbe.hasBiRefNetNode).toBe(true);
+    expect(rmbgProbe.adapterId).toBe('rmbg');
+    expect(rmbgProbe.nodeClass).toBe('RMBG');
+    expect(rmbgProbe.modelName).toBe('birefnet.safetensor');
+
+    const wf = buildBiRefNetCutoutWorkflow({
+      imageName: 'crop.png',
+      adapterId: 'rmbg',
+      nodeClass: 'RMBG',
+      modelName: 'birefnet.safetensor',
+      nodeInfo: { output: ['IMAGE', 'MASK'] },
+    });
+    expect(wf.outputNodeId).toBe('4');
+    expect(wf.graph['3']?.class_type).toBe('JoinImageWithAlpha');
+    expect(wf.graph['4']?.class_type).toBe('SaveImage');
+
+    const ultraProbe = await probeBiRefNetCapability(async (cls) =>
+      cls === 'LayerMask: BiRefNetUltraV2'
+        ? { input: { required: { image: ['IMAGE'] } }, output: ['IMAGE'] }
+        : null,
+    );
+    expect(ultraProbe.hasBiRefNetNode).toBe(true);
+    expect(ultraProbe.adapterId).toBe('birefnet-ultra-v2');
+
+    const missingProbe = await probeBiRefNetCapability(async () => null);
+    expect(missingProbe.hasBiRefNetNode).toBe(false);
+    expect(missingProbe.diagnostic).toContain('COMFYUI_BIREFNET_NODE');
+  });
+
+  it('partitions interactive and eval GPU leases so eval handoffs do not self-block', () => {
+    const releaseEval = acquireEvalLease('/api/harvest/derive-reference', 'run_1');
+    expect(isAnyGpuLeaseActive()).toBe(true);
+    expect(isExternalInteractiveLeaseActive()).toBe(false);
+    releaseEval();
+    extendInteractiveGraceWindow('/api/generate', 5_000, { kind: 'eval', runId: 'run_1' });
+    expect(isAnyGpuLeaseActive()).toBe(true);
+    expect(isExternalInteractiveLeaseActive()).toBe(false);
+
+    const releaseInteractive = acquireInteractiveLease('/api/generate');
+    expect(isExternalInteractiveLeaseActive()).toBe(true);
+    releaseInteractive();
+    expect(isExternalInteractiveLeaseActive()).toBe(false);
+  });
+});
+
+describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes & HTTP routes', () => {
+  let tempRoot: string;
+  let derivedDir: string;
+  let resultsDir: string;
+
+  beforeEach(async () => {
+    resetGpuLeaseForTests();
+    tempRoot = await mkdtemp(join(tmpdir(), 'ideogram-p4a-'));
+    derivedDir = join(tempRoot, 'derived-cache');
+    resultsDir = join(tempRoot, 'evals-results');
+  });
+
+  afterEach(async () => {
+    resetGpuLeaseForTests();
+    await rm(tempRoot, { recursive: true, force: true });
+  });
+
+  it('derives raw-bbox, cutout, rerender-edit, rerender-qwen4-ref, rejects non-PNG (415) and missing extractedPrompt (400)', async () => {
+    const samplePng = makeSolidRgbaPng(64, 64, [40, 120, 200, 255]);
+    const cutoutPng = makeSplitAlphaPng(64, 64);
+    const fakeRenderPng = encodeRgbPng(64, 64, new Uint8Array(64 * 64 * 3).fill(180));
+
+    let biRefNetInstalled = true;
+    const comfyFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/object_info/RMBG')) {
+        return new Response(
+          biRefNetInstalled
+            ? JSON.stringify({
+                RMBG: {
+                  input: { required: { image: ['IMAGE'], model: [['birefnet.safetensor']] } },
+                  output: ['IMAGE'],
+                },
+              })
+            : '{}',
+          { status: biRefNetInstalled ? 200 : 404 },
+        );
+      }
+      if (url.includes('/object_info/UNETLoader')) {
+        return new Response(
+          JSON.stringify({
+            UNETLoader: {
+              input: { required: { unet_name: [['ideogram_4.6_int8_convrot.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/CLIPLoader')) {
+        return new Response(
+          JSON.stringify({
+            CLIPLoader: {
+              input: { required: { clip_name: [['qwen3vl_8b_int8_convrot.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/VAELoader')) {
+        return new Response(
+          JSON.stringify({
+            VAELoader: {
+              input: { required: { vae_name: [['flux2-vae.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/')) {
+        return new Response('{}', { status: 404 });
+      }
+      if (url.endsWith('/upload/image')) {
+        return new Response(
+          JSON.stringify({ name: 'uploaded.png', subfolder: '', type: 'input' }),
+          {
+            status: 200,
+          },
+        );
+      }
+      if (url.endsWith('/prompt')) {
+        const body = init?.body ? String(init.body) : '';
+        const isCutout = body.includes('RMBG');
+        return new Response(JSON.stringify({ prompt_id: isCutout ? 'cut_1' : 'gen_1' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/history/cut_1')) {
+        return new Response(
+          JSON.stringify({
+            cut_1: {
+              status: { status_str: 'success' },
+              outputs: {
+                '3': { images: [{ filename: 'cut.png', subfolder: '', type: 'output' }] },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/history/gen_1')) {
+        return new Response(
+          JSON.stringify({
+            gen_1: {
+              status: { status_str: 'success' },
+              outputs: {
+                '9': { images: [{ filename: 'gen.png', subfolder: '', type: 'output' }] },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/view?')) {
+        const isCut = url.includes('cut.png');
+        const bytes = isCut ? cutoutPng : fakeRenderPng;
+        return new Response(new Uint8Array(bytes), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/free')) {
+        return new Response('{}', { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const ollamaFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/chat')) {
+        const standalone = JSON.stringify({
+          high_level_description: 'Isolated studio portrait of test hero on neutral gray backdrop.',
+          style_description: {
+            aesthetics: 'Clean studio plate',
+            lighting: 'Soft diffused studio key light',
+            photo: '85mm lens',
+            color_palette: ['#808080', '#2878C8'],
+          },
+          compositional_deconstruction: {
+            background: 'Flat seamless #808080 studio background.',
+            elements: [
+              { type: 'obj', bbox: [100, 200, 900, 800], desc: 'Test hero wearing blue coat.' },
+            ],
+          },
+        });
+        return new Response(`${JSON.stringify({ message: { content: standalone } })}\n`, {
+          status: 200,
+        });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const cacheStore = new EvalDerivedCacheStore({ rootDir: derivedDir });
+    const comfyClient = new ComfyUiClient({
+      baseUrl: 'http://127.0.0.1:8188',
+      fetchImpl: comfyFetch as unknown as typeof fetch,
+      pollIntervalMs: 5,
+    });
+    const deriver = new ReferenceDeriver({
+      sourceResolver: {
+        async resolve(req) {
+          if (req.fixtureId === 'bad-jpeg') {
+            return {
+              bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+              sourceHash: 'jpeg',
+            };
+          }
+          return { bytes: samplePng, sourceHash: 'hash_sample' };
+        },
+      },
+      artifactStore: cacheStore,
+      comfyClient,
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        normalizeModel: 'qwen4:latest',
+        fetchImpl: ollamaFetch as unknown as typeof fetch,
+      },
+    });
+
+    // Rejects non-PNG with 415
+    await expect(
+      deriver.derive({
+        fixtureId: 'bad-jpeg',
+        bbox: [0, 0, 1000, 1000],
+        entityKind: 'character',
+        entityLabel: 'hero',
+        mode: 'raw-bbox',
+      }),
+    ).rejects.toMatchObject({ statusCode: 415 });
+
+    // Rejects render-only without extractedPrompt with 400
+    await expect(
+      deriver.derive({
+        fixtureId: 'fx-1',
+        bbox: [100, 100, 900, 900],
+        entityKind: 'character',
+        entityLabel: 'hero',
+        mode: 'rerender-qwen4-ref',
+        stage: 'render-only',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    // raw-bbox miss -> hit
+    const raw1 = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'character',
+      entityLabel: 'hero',
+      mode: 'raw-bbox',
+    });
+    expect(raw1.cacheHit).toBe(false);
+    const raw2 = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'character',
+      entityLabel: 'hero',
+      mode: 'raw-bbox',
+    });
+    expect(raw2.cacheHit).toBe(true);
+    expect(raw2.cacheKey).toBe(raw1.cacheKey);
+
+    // cutout success
+    const cut = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'character',
+      entityLabel: 'hero',
+      mode: 'cutout',
+    });
+    expect(cut.resolvedBiRefNetNode).toBe('RMBG');
+    expect(cut.rgbaArtifactUrl).toContain('/rgba.png');
+
+    // cutout fail-closed 501 when BiRefNet absent
+    biRefNetInstalled = false;
+    await expect(
+      deriver.derive({
+        fixtureId: 'fx-1',
+        bbox: [50, 50, 950, 950],
+        entityKind: 'character',
+        entityLabel: 'hero',
+        mode: 'cutout',
+      }),
+    ).rejects.toMatchObject({ statusCode: 501, code: 'birefnet_unavailable' });
+
+    // rerender-edit
+    const editRes = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'costume',
+      entityLabel: 'red cloak',
+      mode: 'rerender-edit',
+    });
+    expect(editRes.mode).toBe('rerender-edit');
+    expect(editRes.artifactUrl).toContain('/rgb.png');
+
+    // rerender-qwen4-ref two-stage (prompt-only -> render-only)
+    const promptOnly = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'character',
+      entityLabel: 'hero',
+      mode: 'rerender-qwen4-ref',
+      stage: 'prompt-only',
+    });
+    expect(promptOnly.extractedPrompt).toBeTruthy();
+
+    const renderOnly = await deriver.derive({
+      fixtureId: 'fx-1',
+      bbox: [100, 100, 900, 900],
+      entityKind: 'character',
+      entityLabel: 'hero',
+      mode: 'rerender-qwen4-ref',
+      stage: 'render-only',
+      extractedPrompt: promptOnly.extractedPrompt,
+    });
+    expect(renderOnly.artifactUrl).toContain('/rgb.png');
+    expect(renderOnly.extractedPrompt).toBe(promptOnly.extractedPrompt);
+  });
+
+  it('sends native 2-image d1-omni:2b payloads and handles unified runDir + realpath + CORP headers', async () => {
+    const samplePng = makeSolidRgbaPng(64, 64, [200, 80, 60, 255]);
+    const evalStorage = new EvalResultsStorage(resultsDir);
+    const cacheStore = new EvalDerivedCacheStore({ rootDir: derivedDir });
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const ollamaFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/tags')) {
+        return new Response(
+          JSON.stringify({ models: [{ name: 'd1-omni:2b' }, { name: 'qwen4:latest' }] }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/v1/systemone')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        capturedBodies.push(parsed);
+        const q = parsed.questions as Record<string, unknown>;
+        const answers: Record<string, { noul: number }> = {};
+        for (const key of Object.keys(q)) {
+          answers[key] = key.includes('bleed') ? { noul: 0.1 } : { noul: 0.86 };
+        }
+        return new Response(JSON.stringify({ model: 'd1-omni:2b', answers }), { status: 200 });
+      }
+      if (url.endsWith('/api/generate')) {
+        return new Response(JSON.stringify({ done: true }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const ollamaClient = new OllamaClient({
+      baseUrl: 'http://127.0.0.1:11434',
+      fetchImpl: ollamaFetch as unknown as typeof fetch,
+    });
+    const comfyClient = new ComfyUiClient({
+      baseUrl: 'http://127.0.0.1:8188',
+      fetchImpl: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
+    });
+    const deriver = new ReferenceDeriver({
+      sourceResolver: {
+        async resolve() {
+          return { bytes: samplePng, sourceHash: 'hash_probe' };
+        },
+      },
+      artifactStore: cacheStore,
+      comfyClient,
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        normalizeModel: 'qwen4:latest',
+        fetchImpl: ollamaFetch as unknown as typeof fetch,
+      },
+    });
+
+    const srcCrop = await deriver.derive({
+      fixtureId: 'fx-c',
+      bbox: [100, 100, 800, 800],
+      entityKind: 'costume',
+      entityLabel: 'leather coat',
+      mode: 'raw-bbox',
+    });
+    const wearerCrop = await deriver.derive({
+      fixtureId: 'fx-c',
+      bbox: [50, 50, 950, 950],
+      entityKind: 'character',
+      entityLabel: 'wearer',
+      mode: 'raw-bbox',
+    });
+
+    const savedArt = await evalStorage.saveTrialArtifact(
+      'run_test_p4a',
+      'trial_01.png',
+      samplePng,
+      '2026-12-25T10:00:00.000Z',
+    );
+    expect(savedArt.persistedToDisk).toBe(true);
+
+    const probe = await runReferenceFidelityProbe(
+      {
+        sourceCacheKey: srcCrop.cacheKey,
+        wearerCacheKey: wearerCrop.cacheKey,
+        runId: 'run_test_p4a',
+        renderFileName: 'trial_01.png',
+        targetBBox: [100, 100, 850, 850],
+        entityKind: 'costume',
+        entityLabel: 'leather coat',
+        sourceSettingSummary: 'harbor pier',
+        targetSettingSummary: 'neon alleyway',
+      },
+      { deriver, evalStorage, ollamaClient },
+    );
+
+    expect(probe.available).toBe(true);
+    expect(probe.garmentFidelityNoul).toBe(0.86);
+    expect(probe.wearerFaceBleedNoul).toBe(0.1);
+    expect(probe.imagesSentToJudge).toEqual({ identity: 2, wearerFaceBleed: 2, bleed: 1 });
+    expect(Array.isArray(capturedBodies[0]?.images) ? capturedBodies[0].images.length : 0).toBe(2);
+    expect(Array.isArray(capturedBodies[1]?.images) ? capturedBodies[1].images.length : 0).toBe(2);
+    expect(Array.isArray(capturedBodies[2]?.images) ? capturedBodies[2].images.length : 0).toBe(1);
+
+    // HTTP route check for CORP header + realpath symlink containment + vram-handoff
+    const handler = createIdeogramRequestHandler({
+      evalsResultsDir: resultsDir,
+      derivedCacheDir: derivedDir,
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        fetchImpl: ollamaFetch as unknown as typeof fetch,
+      },
+      comfyUi: {
+        baseUrl: 'http://127.0.0.1:8188',
+        fetchImpl: (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
+      },
+      enableAsyncVisionQueue: false,
+    });
+
+    const fileRes = await handler(
+      new Request('http://127.0.0.1:4321/api/evals/runs/run_test_p4a/files/trial_01.png'),
+    );
+    expect(fileRes.status).toBe(200);
+    expect(fileRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+
+    const cacheRes = await handler(
+      new Request(`http://127.0.0.1:4321/api/evals/derived-cache/${srcCrop.cacheKey}/rgb.png`),
+    );
+    expect(cacheRes.status).toBe(200);
+    expect(cacheRes.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+
+    // Escape attempt via symlink inside derived cache
+    const outsideFile = join(tempRoot, 'secret.png');
+    await writeFile(outsideFile, encodePng(1, 1, new Uint8Array([0, 0, 0]), 3));
+    const evilKey = 'abcdef012345abcdef012345';
+    await cacheStore.put(evilKey, {
+      meta: {
+        cacheKey: evilKey,
+        mode: 'raw-bbox',
+        cropKey: 'evil',
+        width: 1,
+        height: 1,
+        backdropHex: '#808080',
+        hasRgba: false,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    await symlink(outsideFile, join(derivedDir, evilKey, 'escape.png'));
+    const escRes = await handler(
+      new Request(`http://127.0.0.1:4321/api/evals/derived-cache/${evilKey}/escape.png`),
+    );
+    expect(escRes.status).toBe(400);
+
+    // VRAM handoff skips when external interactive lease is active, succeeds when eval-only
+    const releaseInteractive = acquireInteractiveLease('/api/generate');
+    const skipRes = await handler(
+      new Request('http://127.0.0.1:4321/api/evals/vram-handoff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'ollama-unload', modelName: 'qwen4:latest' }),
+      }),
+    );
+    expect(await skipRes.json()).toMatchObject({
+      skipped: true,
+      reason: 'interactive_lease_active',
+    });
+    releaseInteractive();
+
+    const okRes = await handler(
+      new Request('http://127.0.0.1:4321/api/evals/vram-handoff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target: 'ollama-unload',
+          modelName: 'qwen4:latest',
+          evalRunId: 'r1',
+        }),
+      }),
+    );
+    expect(await okRes.json()).toMatchObject({ ok: true, skipped: false, target: 'ollama-unload' });
+
+    // deleteRun removes in-flight directory created by saveTrialArtifact even before saveRun
+    const del = await evalStorage.deleteRun('run_test_p4a');
+    expect(del.deleted).toBe(true);
+    expect(await evalStorage.readRunFile('run_test_p4a', 'trial_01.png')).toBeNull();
+  });
+
+  it('scores character/costume weights with bleed polarity inversion and executes 5-wave runner ordering', async () => {
+    const { buildReferenceFidelitySuiteSpec, scoreReferenceFidelityTrial } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const { rescoreReferenceFidelityRun, runReferenceFidelitySuite } = await import(
+      '../../src/state/reference-fidelity-eval-runner.js'
+    );
+
+    const charScore = scoreReferenceFidelityTrial({
+      entityKind: 'character',
+      hasWearerBBox: false,
+      noRefIdentityNoul: 0.4,
+      probe: {
+        available: true,
+        model: 'd1-omni:2b',
+        identityNoul: 0.9,
+        backgroundBleedNoul: 0.1,
+        framingBleedNoul: 0.2,
+        oklabChromaDrift: 0.02,
+        oklabFullDeltaE: 0.05,
+        sourceSwatches: ['#223344'],
+        targetSwatches: ['#243546'],
+        imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+        durationMs: 10,
+      },
+    });
+    // 0.9*45 + 0.9*30 + 0.8*25 = 40.5 + 27 + 20 = 87.5
+    expect(charScore.compositeScore).toBe(87.5);
+    expect(charScore.passed).toBe(true);
+    expect(charScore.auditPatch.identityLiftVsNoRef).toBe(0.5);
+
+    const costumeNoWearer = scoreReferenceFidelityTrial({
+      entityKind: 'costume',
+      hasWearerBBox: false,
+      probe: {
+        available: true,
+        model: 'd1-omni:2b',
+        garmentFidelityNoul: 0.8,
+        backgroundBleedNoul: 0.2,
+        framingBleedNoul: 0.1,
+        sourceSwatches: [],
+        targetSwatches: [],
+        imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+        durationMs: 10,
+      },
+    });
+    // Re-weighted 40/30/30: 0.8*40 + 0.8*30 + 0.9*30 = 32 + 24 + 27 = 83
+    expect(costumeNoWearer.compositeScore).toBe(83);
+
+    const callLog: string[] = [];
+    const tinyPng = encodeRgbPng(2, 2, new Uint8Array(12).fill(120));
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/harvest/derive-reference')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string; stage?: string };
+        callLog.push(`derive:${body.mode}:${body.stage ?? 'full'}`);
+        if (body.mode === 'cutout') {
+          return new Response(JSON.stringify({ error: 'no birefnet' }), { status: 501 });
+        }
+        return new Response(
+          JSON.stringify({
+            cacheKey: 'cccc00001111222233334444',
+            mode: body.mode,
+            cropKey: 'k:v2',
+            artifactUrl: '/api/evals/derived-cache/cccc00001111222233334444/rgb.png',
+            width: 2,
+            height: 2,
+            backdropHex: '#808080',
+            ...(body.stage === 'prompt-only'
+              ? { extractedPrompt: '{"high_level_description":"x"}' }
+              : {}),
+            cacheHit: false,
+            durationMs: 5,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/evals/vram-handoff')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { target?: string };
+        callLog.push(`handoff:${body.target}`);
+        return new Response(JSON.stringify({ ok: true, skipped: false }), { status: 200 });
+      }
+      if (url.endsWith('/api/generate')) {
+        callLog.push('generate');
+        return new Response(JSON.stringify({ jobId: 'j1' }), { status: 202 });
+      }
+      if (url.includes('/api/jobs/')) {
+        return new Response(
+          JSON.stringify({ jobId: 'j1', status: 'done', imageUrl: '/api/images/i1/file' }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/images/') || url.includes('/api/evals/derived-cache/')) {
+        return new Response(new Uint8Array(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/artifacts')) {
+        callLog.push('persist-artifact');
+        return new Response(
+          JSON.stringify({ persistedToDisk: true, diskImagePath: 'evals-results/runs/r/t.png' }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/evals/reference-probe')) {
+        callLog.push('probe');
+        return new Response(
+          JSON.stringify({
+            available: true,
+            model: 'd1-omni:2b',
+            identityNoul: 0.85,
+            backgroundBleedNoul: 0.1,
+            framingBleedNoul: 0.1,
+            sourceSwatches: [],
+            targetSwatches: [],
+            imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+            durationMs: 4,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const manifestCases = [
+      {
+        id: 'rf-test-1',
+        title: 'Test Hero',
+        fixtureId: 'fx-1',
+        contentHash: 'hash_1',
+        entityKind: 'character' as const,
+        entityLabel: 'hero',
+        stratum: 'clean' as const,
+        bbox: [0, 0, 900, 900] as [number, number, number, number],
+        sourceSettingSummary: 'room',
+        targetSettingSummary: 'beach',
+        targetPrompt: '{}',
+        targetBBox: [100, 100, 900, 900] as [number, number, number, number],
+      },
+    ];
+    const suite = buildReferenceFidelitySuiteSpec(manifestCases);
+    const run = await runReferenceFidelitySuite({
+      runId: 'run_wave_test',
+      suites: [suite],
+      allSuites: [suite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: {
+        onRunUpdated: () => undefined,
+        onProgress: () => undefined,
+      },
+    });
+
+    // Verify wave ordering: raw-bbox -> prompt-only -> ollama-unload -> cutout -> comfy-free -> rerenders -> generates -> comfy-free -> probes
+    const iRaw = callLog.indexOf('derive:raw-bbox:full');
+    const iPrompt = callLog.indexOf('derive:rerender-qwen4-ref:prompt-only');
+    const iOllamaUnload = callLog.indexOf('handoff:ollama-unload');
+    const iCutout = callLog.indexOf('derive:cutout:full');
+    const iEdit = callLog.indexOf('derive:rerender-edit:full');
+    const iProbe = callLog.indexOf('probe');
+    expect(iRaw).toBeGreaterThanOrEqual(0);
+    expect(iPrompt).toBeGreaterThan(iRaw);
+    expect(iOllamaUnload).toBeGreaterThan(iPrompt);
+    expect(iCutout).toBeGreaterThan(iOllamaUnload);
+    expect(iEdit).toBeGreaterThan(iCutout);
+    expect(iProbe).toBeGreaterThan(iEdit);
+
+    // Cutout skipped due to 501
+    expect(run.trials.find((t) => t.strategyId === 'cutout')?.status).toBe('skipped');
+    // Excluded from trialsN denominator
+    expect(run.summaries.find((s) => s.strategyId === 'cutout')?.trialsN).toBe(0);
+
+    // Standalone Wave 5 re-score does not invoke /api/generate
+    const genCallsBefore = callLog.filter((c) => c === 'generate').length;
+    const rescored = await rescoreReferenceFidelityRun({
+      run,
+      allSuites: [suite],
+      baselines: {},
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(callLog.filter((c) => c === 'generate').length).toBe(genCallsBefore);
+    expect(rescored.trials.length).toBe(run.trials.length);
+  });
+});
