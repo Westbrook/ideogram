@@ -306,6 +306,25 @@ export interface EvalTrialRecord {
   readonly diskImagePath?: string;
   readonly pixelAudit?: EvalPixelAuditMetrics | null;
   readonly harvestAudit?: HarvestExtractionAuditMetrics | null;
+  readonly seedMergeMeta?: {
+    readonly fixtureId: string;
+    readonly fixtureTitle: string;
+    readonly mode: 'apply' | 'replace';
+    readonly seed: {
+      readonly id: string;
+      readonly kind: string;
+      readonly name: string;
+      readonly descriptor: string;
+      readonly colorPalette?: readonly string[];
+    };
+    readonly previousSeed?: {
+      readonly name: string;
+      readonly descriptor: string;
+      readonly colorPalette?: readonly string[];
+    };
+    readonly targetElementId?: string;
+    readonly allowBboxSuggestions?: boolean;
+  };
   readonly humanVote?: 'pass' | 'fail' | null;
   readonly error?: string | null;
   /** 1-based attempt counter; incremented by manual Retry Trial. Absent on first attempts. */

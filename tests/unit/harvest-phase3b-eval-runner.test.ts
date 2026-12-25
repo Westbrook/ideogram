@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OllamaClient } from '../../src/server/ollama-client.js';
 import {
   DEFAULT_EVAL_SUCCESS_CRITERIA,
   SEEDED_EVAL_SUITES,
@@ -127,6 +128,260 @@ describe('Harvest Phase 3B seed-merge eval suite & runner', () => {
     expect(summary.passedC).toBe(0);
     expect(summary.infraErrorCount).toBe(1);
     expect(summary.schemaRejectCount).toBe(1);
+  });
+
+  it('batches System 1 (d1-omni:2b) judge calls after all merges and blends output + critique scores', async () => {
+    const calledUrls: string[] = [];
+    const locSuite = SEEDED_EVAL_SUITES.find((s) => s.id === SEED_MERGE_SUITE_ID)!;
+    const onlyLocationSuite = {
+      ...locSuite,
+      cases: locSuite.cases.filter((c) => c.id === 'sm-location'),
+    };
+    const applyFixture = SEED_MERGE_EVAL_FIXTURES.find((f) => f.id === 'sm-location-apply')!;
+    const replaceFixture = SEED_MERGE_EVAL_FIXTURES.find((f) => f.id === 'sm-location-replace')!;
+
+    const goodApplyDraft = {
+      ...applyFixture.baseDraft,
+      caption: {
+        ...applyFixture.baseDraft.caption,
+        highLevelDescription:
+          'A weathered harbor captain holding a brass lantern stands on a riveted rusted iron pier wrapped in dense harbor fog beside a PIER 4 signboard.',
+        background: 'Riveted iron pier slick with sea spray and coiled dock lines in thick fog.',
+      },
+    };
+
+    const goodReplaceDraft = {
+      ...replaceFixture.baseDraft,
+      caption: {
+        ...replaceFixture.baseDraft.caption,
+        highLevelDescription:
+          'A weathered harbor captain holding a brass lantern stands on a wet red-brick wharf beside a whitewashed lighthouse and a PIER 4 signboard.',
+        background: 'Rain-slick cobblestone wharf and brick buildings beside a lighthouse.',
+      },
+    };
+
+    let mergeIdx = 0;
+    let judgeIdx = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calledUrls.push(url);
+      if (url === '/api/ollama/merge-seed') {
+        mergeIdx += 1;
+        const mergedDraft = mergeIdx === 1 ? goodApplyDraft : goodReplaceDraft;
+        return new Response(
+          JSON.stringify({
+            mergedDraft,
+            patch: { highLevelDescription: mergedDraft.caption.highLevelDescription },
+            telemetry: {
+              requestId: `req_${mergeIdx}`,
+              model: 'qwen4:latest',
+              ollamaLoadMs: 10,
+              ollamaEvalMs: 250,
+              promptTokens: 320,
+              completionTokens: 90,
+              patchedFields: ['highLevelDescription', 'background'],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      judgeIdx += 1;
+      // Trial 1 gets strong d1-omni scores (-> passed); Trial 2 gets weak d1-omni scores (-> failed despite deterministic cues!)
+      const scores =
+        judgeIdx === 1
+          ? {
+              seed_applied_descriptions: 0.92,
+              seed_applied_elements: 0.88,
+              seed_applied_bboxes: 0.95,
+              seed_prompting_applied: 0.9,
+              seed_prompting_quality: 0.86,
+              seed_prompting_alterations: 0.22,
+              seed_prompting_alterations_descriptions: 0.18,
+              seed_prompting_alterations_bboxes: 0.12,
+            }
+          : {
+              seed_applied_descriptions: 0.35,
+              seed_applied_elements: 0.4,
+              seed_applied_bboxes: 0.9,
+              seed_prompting_applied: 0.3,
+              seed_prompting_quality: 0.6,
+              seed_prompting_alterations: 0.72,
+              seed_prompting_alterations_descriptions: 0.81,
+              seed_prompting_alterations_bboxes: 0.15,
+            };
+      return new Response(
+        JSON.stringify({
+          available: true,
+          model: 'd1-omni:2b',
+          scores,
+          durationMs: 180,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const run = await runSeedMergeEvalSuite({
+      runId: 'run_test_sm_s1',
+      suites: [onlyLocationSuite],
+      allSuites: SEEDED_EVAL_SUITES,
+      config: BASE_CONFIG,
+      fetchImpl: mockFetch,
+    });
+
+    // Strict two-phase batching: both merge-seed calls finish BEFORE any judge-seed-merge call.
+    expect(calledUrls).toEqual([
+      '/api/ollama/merge-seed',
+      '/api/ollama/merge-seed',
+      '/api/ollama/judge-seed-merge',
+      '/api/ollama/judge-seed-merge',
+    ]);
+    expect(run.modelLabel).toContain('d1-omni:2b');
+
+    const [t1, t2] = run.trials;
+    expect(t1?.status).toBe('passed');
+    expect(t1?.compositeScore).toBeGreaterThanOrEqual(85);
+    expect(t1?.scoreBreakdown?.filter((c) => c.kind === 'gate').length).toBe(3);
+    expect(t1?.scoreBreakdown?.filter((c) => c.kind === 'info').length).toBe(4);
+    expect(t1?.scoreBreakdown?.some((c) => c.id === 's1_seed_applied_descriptions')).toBe(true);
+    expect(t1?.scoreBreakdown?.some((c) => c.id === 's1_seed_prompting_alterations')).toBe(true);
+
+    // Low System 1 output scores fail the trial even though deterministic cues matched 100%.
+    expect(t2?.status).toBe('failed');
+    expect(t2?.compositeScore).toBeLessThan(75);
+  });
+
+  it('gracefully preserves deterministic score and short-circuits when System 1 judge is unavailable', async () => {
+    const calledUrls: string[] = [];
+    const locSuite = SEEDED_EVAL_SUITES.find((s) => s.id === SEED_MERGE_SUITE_ID)!;
+    const onlyLocationSuite = {
+      ...locSuite,
+      cases: locSuite.cases.filter((c) => c.id === 'sm-location'),
+    };
+    const applyFixture = SEED_MERGE_EVAL_FIXTURES.find((f) => f.id === 'sm-location-apply')!;
+    const goodApplyDraft = {
+      ...applyFixture.baseDraft,
+      caption: {
+        ...applyFixture.baseDraft.caption,
+        highLevelDescription:
+          'A weathered harbor captain holding a brass lantern stands on a riveted rusted iron pier wrapped in dense harbor fog beside a PIER 4 signboard.',
+        background: 'Riveted iron pier slick with sea spray and coiled dock lines in thick fog.',
+      },
+    };
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calledUrls.push(url);
+      if (url === '/api/ollama/merge-seed') {
+        return new Response(
+          JSON.stringify({
+            mergedDraft: goodApplyDraft,
+            patch: {},
+            telemetry: {
+              requestId: 'req_offline',
+              model: 'qwen4:latest',
+              ollamaLoadMs: 5,
+              ollamaEvalMs: 120,
+              promptTokens: 200,
+              completionTokens: 50,
+              patchedFields: ['background'],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          available: false,
+          model: 'd1-omni:2b',
+          scores: {},
+          durationMs: 15,
+          note: 'System 1 model d1-omni:2b is not installed.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const run = await runSeedMergeEvalSuite({
+      runId: 'run_test_sm_offline',
+      suites: [onlyLocationSuite],
+      allSuites: SEEDED_EVAL_SUITES,
+      config: BASE_CONFIG,
+      fetchImpl: mockFetch,
+    });
+
+    // Only 1 judge call attempted before short-circuiting the remaining candidate.
+    expect(calledUrls).toEqual([
+      '/api/ollama/merge-seed',
+      '/api/ollama/merge-seed',
+      '/api/ollama/judge-seed-merge',
+    ]);
+    expect(run.trials[0]?.status).toBe('passed');
+    expect(run.trials[0]?.compositeScore).toBe(100);
+    expect(run.trials[0]?.scoreBreakdown?.some((c) => c.id === 's1_unavailable')).toBe(true);
+    expect(run.trials[1]?.scoreBreakdown?.some((c) => c.id === 's1_unavailable')).toBe(true);
+  });
+
+  it('OllamaClient.judgeSeedMerge calls /v1/systemone twice (output + critique) and clamps noul scores', async () => {
+    const systemOnePayloads: Record<string, unknown>[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/tags')) {
+        return new Response(
+          JSON.stringify({ models: [{ name: 'qwen4:latest' }, { name: 'd1-omni:2b' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/v1/systemone')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        systemOnePayloads.push(body);
+        if (systemOnePayloads.length === 1) {
+          return new Response(
+            JSON.stringify({
+              model: 'd1-omni:2b',
+              answers: {
+                seed_applied_descriptions: { noul: 1.05 },
+                seed_applied_elements: { noul: 0.82 },
+                seed_applied_bboxes: { noul: 0.94 },
+                seed_prompting_applied: { noul: 0.89 },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            model: 'd1-omni:2b',
+            answers: {
+              seed_prompting_quality: { noul: 0.91 },
+              seed_prompting_alterations: { noul: 0.2 },
+              seed_prompting_alterations_descriptions: { noul: -0.1 },
+              seed_prompting_alterations_bboxes: { noul: 0.15 },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const client = new OllamaClient({ baseUrl: 'http://127.0.0.1:11434', fetchImpl: mockFetch });
+    const fixture = SEED_MERGE_EVAL_FIXTURES[0]!;
+    const result = await client.judgeSeedMerge({
+      seed: fixture.seed,
+      mode: fixture.mode,
+      allowBboxSuggestions: false,
+      inputPrompt: '{"high_level_description":"before"}',
+      outputPrompt: '{"high_level_description":"after"}',
+    });
+
+    expect(result.available).toBe(true);
+    expect(result.model).toBe('d1-omni:2b');
+    expect(systemOnePayloads.length).toBe(2);
+    expect(result.scores.seed_applied_descriptions).toBe(1);
+    expect(result.scores.seed_applied_elements).toBe(0.82);
+    expect(result.scores.seed_prompting_alterations_descriptions).toBe(0);
+    expect(result.scores.seed_prompting_quality).toBe(0.91);
   });
 
   it('segregates all-infra_error runs with neutral verdict instead of marking them as loser', () => {

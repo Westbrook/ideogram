@@ -280,9 +280,13 @@ export interface ChatMessage {
   readonly content: string;
 }
 
-export function buildSeedMergeMessages(request: SeedMergeRequest): readonly ChatMessage[] {
-  const { draft, seed, mode, previousSeed, targetElementId, allowBboxSuggestions } = request;
-  const allowlist = [...ALLOWED_TOP_LEVEL_KEYS[seed.kind]].filter(
+export function buildSeedMergeSystemInstructions(params: {
+  readonly kind: SeedMergeKind;
+  readonly targetElementId?: string;
+  readonly allowBboxSuggestions?: boolean;
+}): string {
+  const { kind, targetElementId, allowBboxSuggestions } = params;
+  const allowlist = [...ALLOWED_TOP_LEVEL_KEYS[kind]].filter(
     (k) => k !== 'suggestedBboxAdjustments' || Boolean(allowBboxSuggestions),
   );
 
@@ -298,6 +302,19 @@ export function buildSeedMergeMessages(request: SeedMergeRequest): readonly Chat
       : 'Refine framing, camera perspective, subject placement relationships, and pose wording in highLevelDescription, background, and element desc values. Do NOT emit suggestedBboxAdjustments or coordinate edits.',
     costume: `Modify ONLY the target element "${targetElementId}" in elementPatches (desc and optional colorPalette <= 5 uppercase #RRGGBB) to wear/incorporate this costume naturally, plus an optional concise highLevelDescription summary update. Never modify any other element.`,
   };
+
+  return [
+    'You are an Ideogram 4.6 Dev structured JSON prompt patch editor.',
+    'Return ONLY a compact JSON patch object matching the provided schema. Omit unchanged fields.',
+    `Allowed top-level keys: ${allowlist.join(', ')}. Any other key will be rejected.`,
+    'Preserve styleBranch, element count, element IDs, element types, and verbatim text values.',
+    'All hex colors must be uppercase #RRGGBB.',
+    kindGuidance[kind],
+  ].join('\n');
+}
+
+export function buildSeedMergeMessages(request: SeedMergeRequest): readonly ChatMessage[] {
+  const { draft, seed, mode, previousSeed, targetElementId, allowBboxSuggestions } = request;
 
   const compactElements = draft.caption.elements.map((el) => ({
     id: el.id,
@@ -324,14 +341,11 @@ export function buildSeedMergeMessages(request: SeedMergeRequest): readonly Chat
       ? `REPLACE previous ${seed.kind} seed "${previousSeed.name}" (${previousSeed.descriptor}${previousSeed.colorPalette?.length ? `; palette: ${previousSeed.colorPalette.join(', ')}` : ''}) with new ${seed.kind} seed "${seed.name}" (${seed.descriptor}${seed.colorPalette?.length ? `; palette: ${seed.colorPalette.join(', ')}` : ''}). Remove stale cues from the previous seed and integrate the new seed cleanly.`
       : `APPLY ${seed.kind} seed "${seed.name}" (${seed.descriptor}${seed.colorPalette?.length ? `; palette: ${seed.colorPalette.join(', ')}` : ''}).`;
 
-  const systemContent = [
-    'You are an Ideogram 4.6 Dev structured JSON prompt patch editor.',
-    'Return ONLY a compact JSON patch object matching the provided schema. Omit unchanged fields.',
-    `Allowed top-level keys: ${allowlist.join(', ')}. Any other key will be rejected.`,
-    'Preserve styleBranch, element count, element IDs, element types, and verbatim text values.',
-    'All hex colors must be uppercase #RRGGBB.',
-    kindGuidance[seed.kind],
-  ].join('\n');
+  const systemContent = buildSeedMergeSystemInstructions({
+    kind: seed.kind,
+    targetElementId,
+    allowBboxSuggestions,
+  });
 
   const userContent = JSON.stringify(
     {

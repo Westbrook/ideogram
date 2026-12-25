@@ -56,16 +56,14 @@ import {
   IdeogramCloudApiError,
 } from './ideogram-api-client.js';
 import {
-  SeedMergeError,
-  validateSeedMergeRequest,
-} from './seed-merge-engine.js';
-import {
   type ArtboardRemixSource,
   type ArtboardSearchCandidate,
   OllamaApiError,
   OllamaClient,
   type OllamaClientConfig,
+  type SeedMergeJudgeRequest,
 } from './ollama-client.js';
+import { isSeedMergeKind, SeedMergeError, validateSeedMergeRequest } from './seed-merge-engine.js';
 import {
   type RenderBoardsDocumentOptions,
   type RenderCanvasDocumentOptions,
@@ -1223,7 +1221,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     // Same-origin guard across all /api/ollama/* routes (allows same-origin & loopback without Origin/Sec-Fetch-Site).
     if (pathname.startsWith('/api/ollama/') && isCrossSiteVisionRequest(request, url)) {
       return jsonResponse(
-        { error: 'Cross-site requests to /api/ollama/* are forbidden.', rejectReason: 'cross_site' },
+        {
+          error: 'Cross-site requests to /api/ollama/* are forbidden.',
+          rejectReason: 'cross_site',
+        },
         403,
       );
     }
@@ -1278,6 +1279,93 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             rejectReason: 'internal_error',
           },
           503,
+        );
+      }
+    }
+
+    // 2b-judge. Ollama System 1 (d1-omni:2b) Seed-Merge Eval Judge (`POST /api/ollama/judge-seed-merge`)
+    if (method === 'POST' && pathname === '/api/ollama/judge-seed-merge') {
+      try {
+        const rawText = await request.text();
+        if (Buffer.byteLength(rawText, 'utf8') > 128 * 1024) {
+          return jsonResponse(
+            {
+              error: 'Request body exceeded 128 KB limit for /api/ollama/judge-seed-merge.',
+            },
+            413,
+          );
+        }
+        let parsedBody: unknown;
+        try {
+          parsedBody = JSON.parse(rawText);
+        } catch {
+          return jsonResponse(
+            { error: 'Invalid JSON payload for /api/ollama/judge-seed-merge.' },
+            400,
+          );
+        }
+        const candidate = parsedBody as Partial<SeedMergeJudgeRequest> | null;
+        if (
+          !candidate ||
+          typeof candidate !== 'object' ||
+          !candidate.seed ||
+          typeof candidate.seed !== 'object' ||
+          !isSeedMergeKind(candidate.seed.kind) ||
+          typeof candidate.seed.name !== 'string' ||
+          typeof candidate.seed.descriptor !== 'string' ||
+          (candidate.mode !== 'apply' && candidate.mode !== 'replace') ||
+          typeof candidate.inputPrompt !== 'string' ||
+          typeof candidate.outputPrompt !== 'string' ||
+          !candidate.inputPrompt.trim() ||
+          !candidate.outputPrompt.trim()
+        ) {
+          return jsonResponse(
+            {
+              error:
+                'Expected { seed: { id, kind, name, descriptor }, mode: "apply" | "replace", inputPrompt, outputPrompt }.',
+            },
+            400,
+          );
+        }
+        const result = await ollamaClient.judgeSeedMerge(
+          {
+            seed: {
+              id: typeof candidate.seed.id === 'string' ? candidate.seed.id : 'seed',
+              kind: candidate.seed.kind,
+              name: candidate.seed.name,
+              descriptor: candidate.seed.descriptor,
+              ...(Array.isArray(candidate.seed.colorPalette)
+                ? { colorPalette: candidate.seed.colorPalette }
+                : {}),
+            },
+            mode: candidate.mode,
+            ...(candidate.previousSeed ? { previousSeed: candidate.previousSeed } : {}),
+            ...(typeof candidate.targetElementId === 'string' && candidate.targetElementId.trim()
+              ? { targetElementId: candidate.targetElementId.trim() }
+              : {}),
+            allowBboxSuggestions: Boolean(candidate.allowBboxSuggestions),
+            inputPrompt: candidate.inputPrompt,
+            outputPrompt: candidate.outputPrompt,
+            ...(typeof candidate.systemPrompt === 'string' && candidate.systemPrompt.trim()
+              ? { systemPrompt: candidate.systemPrompt.trim() }
+              : {}),
+          },
+          request.signal,
+        );
+        return jsonResponse(result, 200);
+      } catch (error) {
+        return jsonResponse(
+          {
+            available: false,
+            model: ollamaClient.systemOneModel,
+            scores: {},
+            durationMs: 0,
+            note:
+              error instanceof Error
+                ? error.message
+                : 'Failed to judge seed merge via Ollama System 1.',
+          },
+          200,
         );
       }
     }

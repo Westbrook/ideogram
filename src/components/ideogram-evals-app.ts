@@ -36,6 +36,7 @@ import {
   type IdeogramEvalsSnapshot,
   IdeogramEvalsStore,
 } from '../state/ideogram-evals-store.js';
+import { SEED_MERGE_EVAL_FIXTURES } from '../state/seed-merge-eval-suite.js';
 import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import {
@@ -165,6 +166,10 @@ export class IdeogramEvalsApp extends LitElement {
     customPromptStimulus: { state: true },
     customPromptJson: { state: true },
     chartMetric: { state: true },
+    inspectedTrialId: { state: true },
+    jsonPrettyPrint: { state: true },
+    jsonEscape: { state: true },
+    copiedJsonKey: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
@@ -175,11 +180,16 @@ export class IdeogramEvalsApp extends LitElement {
   declare customPromptStimulus: EvalStimulusMode;
   declare customPromptJson: string;
   declare chartMetric: EvalShootoutMetric;
+  declare inspectedTrialId: string | null;
+  declare jsonPrettyPrint: boolean;
+  declare jsonEscape: boolean;
+  declare copiedJsonKey: string | null;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
   #bootstrapApplied = false;
   #remoteRefreshStarted = false;
+  #copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
@@ -190,8 +200,20 @@ export class IdeogramEvalsApp extends LitElement {
     this.customPromptStimulus = 'ollama-qwen4';
     this.customPromptJson = '';
     this.chartMetric = 'passPowK';
+    this.inspectedTrialId = null;
+    this.jsonPrettyPrint = true;
+    this.jsonEscape = false;
+    this.copiedJsonKey = null;
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this.#copyResetTimer) {
+      clearTimeout(this.#copyResetTimer);
+      this.#copyResetTimer = null;
+    }
   }
 
   static override styles = css`
@@ -562,6 +584,34 @@ export class IdeogramEvalsApp extends LitElement {
       max-block-size: 14rem;
     }
 
+    .json-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .json-toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+
+    .json-pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .trial-tabs {
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+
     a.canvas-link-btn {
       display: inline-flex;
       align-items: center;
@@ -727,6 +777,132 @@ export class IdeogramEvalsApp extends LitElement {
       return;
     }
     this.#prepareTrialCanvasSession(trial, source);
+  }
+
+  #resolveSeedMergeMeta(trial: EvalTrialRecord): EvalTrialRecord['seedMergeMeta'] {
+    if (trial.seedMergeMeta) return trial.seedMergeMeta;
+    const suffix = `_${trial.trialIndex}`;
+    const matched = SEED_MERGE_EVAL_FIXTURES.find(
+      (f) => f.caseId === trial.caseId && trial.id.endsWith(`_${f.id}${suffix}`),
+    );
+    if (!matched) return undefined;
+    return {
+      fixtureId: matched.id,
+      fixtureTitle: matched.title,
+      mode: matched.mode,
+      seed: matched.seed,
+      ...(matched.previousSeed ? { previousSeed: matched.previousSeed } : {}),
+      ...(matched.targetElementId ? { targetElementId: matched.targetElementId } : {}),
+      allowBboxSuggestions: Boolean(matched.allowBboxSuggestions),
+    };
+  }
+
+  #formatJsonListing(raw: string): string {
+    let formatted = raw;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      formatted = this.jsonPrettyPrint ? JSON.stringify(parsed, null, 2) : JSON.stringify(parsed);
+    } catch {
+      // Keep raw string when not valid JSON
+    }
+    return this.jsonEscape ? formatted.replace(/"/g, '\\"') : formatted;
+  }
+
+  async #copyJsonText(key: string, text: string): Promise<void> {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+      this.copiedJsonKey = key;
+      if (this.#copyResetTimer) clearTimeout(this.#copyResetTimer);
+      this.#copyResetTimer = setTimeout(() => {
+        this.copiedJsonKey = null;
+        this.#copyResetTimer = null;
+      }, 1500);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  #renderJsonToolbar() {
+    return html`
+      <div class="json-toolbar" role="toolbar" aria-label="JSON display options">
+        <span class="compare-label">JSON Payloads</span>
+        <div class="json-toolbar-controls">
+          <en-toggle-button
+            size="small"
+            data-testid="evals-json-pretty-toggle"
+            ?pressed=${this.jsonPrettyPrint}
+            @en-change=${() => {
+              this.jsonPrettyPrint = !this.jsonPrettyPrint;
+            }}
+          >
+            Pretty Print
+          </en-toggle-button>
+          <en-toggle-button
+            size="small"
+            data-testid="evals-json-escape-toggle"
+            ?pressed=${this.jsonEscape}
+            @en-change=${() => {
+              this.jsonEscape = !this.jsonEscape;
+            }}
+          >
+            Escape
+          </en-toggle-button>
+        </div>
+      </div>
+    `;
+  }
+
+  #renderJsonPane(label: string, raw: string, key: string, ariaLabel: string) {
+    const formatted = this.#formatJsonListing(raw);
+    const copied = this.copiedJsonKey === key;
+    return html`
+      <div class="compare-pane">
+        <div class="json-pane-header">
+          <span class="compare-label">${label}</span>
+          <en-button
+            size="small"
+            variant="ghost"
+            data-copy-json=${key}
+            @click=${() => void this.#copyJsonText(key, formatted)}
+          >
+            ${copied ? 'Copied' : 'Copy'}
+          </en-button>
+        </div>
+        <pre class="json-preview" tabindex="0" aria-label=${ariaLabel}>${formatted}</pre>
+      </div>
+    `;
+  }
+
+  #trialTabLabel(trial: EvalTrialRecord): string {
+    const meta = this.#resolveSeedMergeMeta(trial);
+    const mark =
+      trial.status === 'passed' || trial.status === 'preflight-only'
+        ? '✓'
+        : trial.status === 'infra_error'
+          ? '!'
+          : '✗';
+    if (meta) {
+      const modeLabel = meta.mode === 'replace' ? 'Replace' : 'Apply';
+      return `${modeLabel} #${trial.trialIndex + 1} · ${mark}`;
+    }
+    if (trial.harvestAudit?.fixtureId) {
+      return `${trial.harvestAudit.fixtureId} #${trial.trialIndex + 1} · ${mark}`;
+    }
+    return trial.seed > 0
+      ? `Trial #${trial.trialIndex + 1} (Seed ${trial.seed}) · ${mark}`
+      : `Trial #${trial.trialIndex + 1} · ${mark}`;
+  }
+
+  #trialHeadingLabel(trial: EvalTrialRecord): string {
+    const meta = this.#resolveSeedMergeMeta(trial);
+    if (meta) {
+      return `${meta.fixtureTitle} · Trial #${trial.trialIndex + 1}`;
+    }
+    return trial.seed > 0
+      ? `Trial #${trial.trialIndex + 1} · Seed ${trial.seed}`
+      : `Trial #${trial.trialIndex + 1}`;
   }
 
   #buildShootoutChartData(
@@ -912,7 +1088,12 @@ export class IdeogramEvalsApp extends LitElement {
               (t.modelId ?? '') === (inspectedSummary.modelId ?? ''),
           )
         : [];
-    const primaryInspectedTrial = inspectedTrials[0] ?? null;
+    const primaryInspectedTrial =
+      (this.inspectedTrialId
+        ? inspectedTrials.find((t) => t.id === this.inspectedTrialId)
+        : undefined) ??
+      inspectedTrials[0] ??
+      null;
     const isHarvestTrialDisabled = (t: EvalTrialRecord): boolean =>
       Boolean(t.harvestAudit && (t.harvestAudit.outputKind !== 't2i-caption' || !t.compiledPrompt));
     const elapsedSec =
@@ -1747,8 +1928,53 @@ export class IdeogramEvalsApp extends LitElement {
                       : nothing
                   }
                 </div>
-                ${inspectedTrials.map((t) => {
+                ${
+                  inspectedTrials.length > 1 && primaryInspectedTrial
+                    ? html`
+                      <en-tabs
+                        class="trial-tabs"
+                        label="Inspected trial runs"
+                        value=${primaryInspectedTrial.id}
+                        @en-change=${(e: CustomEvent<{ readonly proposed?: string }>) => {
+                          if (typeof e.detail?.proposed === 'string' && e.detail.proposed) {
+                            this.inspectedTrialId = e.detail.proposed;
+                          }
+                        }}
+                      >
+                        ${inspectedTrials.map(
+                          (trial) => html`
+                            <en-tab slot="tab" value=${trial.id}>
+                              ${this.#trialTabLabel(trial)}
+                            </en-tab>
+                          `,
+                        )}
+                      </en-tabs>
+                    `
+                    : nothing
+                }
+                ${(() => {
+                  const t = primaryInspectedTrial;
+                  if (!t) return nothing;
+                  const seedMeta = this.#resolveSeedMergeMeta(t);
+                  const seedPayloadJson = seedMeta
+                    ? JSON.stringify(
+                        {
+                          mode: seedMeta.mode,
+                          seed: seedMeta.seed,
+                          ...(seedMeta.previousSeed ? { previousSeed: seedMeta.previousSeed } : {}),
+                          ...(seedMeta.targetElementId
+                            ? { targetElementId: seedMeta.targetElementId }
+                            : {}),
+                          allowBboxSuggestions: Boolean(seedMeta.allowBboxSuggestions),
+                        },
+                        null,
+                        2,
+                      )
+                    : null;
                   const hasDiff = Boolean(t.beforePrompt && t.beforePrompt !== t.compiledPrompt);
+                  const hasJsonPayloads = Boolean(
+                    seedPayloadJson || t.beforePrompt || t.compiledPrompt,
+                  );
                   const isGenerating = generatingTrialId === t.id;
                   // Harvest trials are extraction evals: no generated output, vote or ComfyUI actions.
                   const isHarvestTrial = Boolean(t.harvestAudit);
@@ -1765,7 +1991,7 @@ export class IdeogramEvalsApp extends LitElement {
                   return html`
                     <div class="trial-card">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                        <strong>Trial #${t.trialIndex + 1} · Seed ${t.seed}</strong>
+                        <strong>${this.#trialHeadingLabel(t)}</strong>
                         <en-badge variant=${badgeVariant}>
                           ${t.status} · ${t.compositeScore}/100
                         </en-badge>
@@ -1792,7 +2018,6 @@ export class IdeogramEvalsApp extends LitElement {
                           `
                           : nothing
                       }
-                      ${t.llmSummary && !isHarvestTrial ? html`<p class="muted">${t.llmSummary}</p>` : nothing}
                       ${renderHarvestTrialInspectSection(
                         t,
                         t.harvestAudit
@@ -1884,37 +2109,50 @@ export class IdeogramEvalsApp extends LitElement {
                           `
                           : nothing
                       }
+                      ${hasJsonPayloads ? this.#renderJsonToolbar() : nothing}
+                      ${
+                        seedPayloadJson
+                          ? this.#renderJsonPane(
+                              `Seed Object (${seedMeta?.mode === 'replace' ? 'Replace' : 'Apply'})`,
+                              seedPayloadJson,
+                              `${t.id}:seed`,
+                              'Seed modifier object JSON',
+                            )
+                          : nothing
+                      }
                       ${
                         hasDiff && t.beforePrompt
                           ? html`
                             <div class="compare-grid">
-                              <div class="compare-pane">
-                                <span class="compare-label">Before (Input JSON)</span>
-                                <pre
-                                  class="json-preview"
-                                  tabindex="0"
-                                  aria-label="Before input prompt JSON"
-                                >${t.beforePrompt}</pre>
-                              </div>
-                              <div class="compare-pane">
-                                <span class="compare-label">After (Processed JSON)</span>
-                                <pre
-                                  class="json-preview"
-                                  tabindex="0"
-                                  aria-label="After processed prompt JSON"
-                                >${t.compiledPrompt}</pre>
-                              </div>
+                              ${this.#renderJsonPane(
+                                'Before (Input JSON)',
+                                t.beforePrompt,
+                                `${t.id}:before`,
+                                'Before input prompt JSON',
+                              )}
+                              ${this.#renderJsonPane(
+                                'After (Processed JSON)',
+                                t.compiledPrompt,
+                                `${t.id}:after`,
+                                'After processed prompt JSON',
+                              )}
                             </div>
                           `
                           : t.compiledPrompt
-                            ? html`
-                              <pre
-                                class="json-preview"
-                                tabindex="0"
-                                aria-label="Compiled prompt JSON"
-                              >${t.compiledPrompt}</pre>
-                            `
-                            : nothing
+                            ? this.#renderJsonPane(
+                                'Compiled JSON',
+                                t.compiledPrompt,
+                                `${t.id}:compiled`,
+                                'Compiled prompt JSON',
+                              )
+                            : t.beforePrompt
+                              ? this.#renderJsonPane(
+                                  'Before (Input JSON)',
+                                  t.beforePrompt,
+                                  `${t.id}:before`,
+                                  'Before input prompt JSON',
+                                )
+                              : nothing
                       }
                       <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
                         ${
@@ -2017,7 +2255,7 @@ export class IdeogramEvalsApp extends LitElement {
                       </div>
                     </div>
                   `;
-                })}
+                })()}
               </div>
             `
             : nothing

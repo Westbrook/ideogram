@@ -34,9 +34,12 @@ import {
   applyAndValidateSeedMergePatch,
   buildSeedMergeJsonSchema,
   buildSeedMergeMessages,
+  buildSeedMergeSystemInstructions,
   SeedMergeError,
+  type SeedMergePreviousSeedInput,
   type SeedMergeRequest,
   type SeedMergeResponse,
+  type SeedMergeSeedInput,
 } from './seed-merge-engine.js';
 
 export {
@@ -46,6 +49,43 @@ export {
   type SeedMergeTelemetry,
 } from './seed-merge-engine.js';
 export { computeDraftFieldDiffs, type PromptNormalizationFieldDiff };
+
+export const SEED_MERGE_JUDGE_OUTPUT_KEYS = [
+  'seed_applied_descriptions',
+  'seed_applied_elements',
+  'seed_applied_bboxes',
+  'seed_prompting_applied',
+] as const;
+
+export const SEED_MERGE_JUDGE_CRITIQUE_KEYS = [
+  'seed_prompting_quality',
+  'seed_prompting_alterations',
+  'seed_prompting_alterations_descriptions',
+  'seed_prompting_alterations_bboxes',
+] as const;
+
+export type SeedMergeJudgeQuestionId =
+  | (typeof SEED_MERGE_JUDGE_OUTPUT_KEYS)[number]
+  | (typeof SEED_MERGE_JUDGE_CRITIQUE_KEYS)[number];
+
+export interface SeedMergeJudgeRequest {
+  readonly seed: SeedMergeSeedInput;
+  readonly mode: 'apply' | 'replace';
+  readonly previousSeed?: SeedMergePreviousSeedInput;
+  readonly targetElementId?: string;
+  readonly allowBboxSuggestions?: boolean;
+  readonly inputPrompt: string;
+  readonly outputPrompt: string;
+  readonly systemPrompt?: string;
+}
+
+export interface SeedMergeJudgeResult {
+  readonly available: boolean;
+  readonly model: string;
+  readonly scores: Partial<Record<SeedMergeJudgeQuestionId, number>>;
+  readonly durationMs: number;
+  readonly note?: string;
+}
 
 export interface OllamaClientConfig {
   readonly baseUrl?: string;
@@ -2262,6 +2302,273 @@ export class OllamaClient {
         completionTokens,
         patchedFields: applied.patchedFields,
       },
+    };
+  }
+
+  /**
+   * Grades a completed seed-modifier merge trial via Ollama System 1 (`/v1/systemone`,
+   * `d1-omni:2b`) in two compact question batches:
+   * 1) Output adherence (`seed_applied_descriptions`, `seed_applied_elements`,
+   *    `seed_applied_bboxes`, `seed_prompting_applied`).
+   * 2) Meta-prompt critique (`seed_prompting_quality`, `seed_prompting_alterations`,
+   *    `seed_prompting_alterations_descriptions`, `seed_prompting_alterations_bboxes`).
+   *
+   * Returns `{ available: false }` cleanly if Ollama or `d1-omni:2b` is unreachable so
+   * callers can fall back to deterministic scoring without aborting the eval run.
+   */
+  async judgeSeedMerge(
+    request: SeedMergeJudgeRequest,
+    externalSignal?: AbortSignal,
+  ): Promise<SeedMergeJudgeResult> {
+    const startedAt = Date.now();
+    const status = await this.getStatus(1500);
+    if (!status.reachable || !status.hasSystemOneModel) {
+      return {
+        available: false,
+        model: this.systemOneModel,
+        scores: {},
+        durationMs: Date.now() - startedAt,
+        note: !status.reachable
+          ? `Ollama unreachable at ${this.baseUrl}; skipped System 1 (${this.systemOneModel}) judge pass.`
+          : `System 1 model ${this.systemOneModel} is not installed; skipped System 1 judge pass.`,
+      };
+    }
+
+    const compactPromptText = (raw: string): string => {
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      let compact = trimmed;
+      try {
+        compact = JSON.stringify(JSON.parse(trimmed));
+      } catch {
+        compact = trimmed.replace(/\s+/g, ' ');
+      }
+      return compact.length > 2600 ? `${compact.slice(0, 2597)}...` : compact;
+    };
+
+    const compactInput = compactPromptText(request.inputPrompt);
+    const compactOutput = compactPromptText(request.outputPrompt);
+    const allowBboxes = Boolean(request.allowBboxSuggestions);
+    const promptInstructions =
+      request.systemPrompt?.trim() ||
+      buildSeedMergeSystemInstructions({
+        kind: request.seed.kind,
+        targetElementId: request.targetElementId,
+        allowBboxSuggestions: allowBboxes,
+      });
+
+    const invokeSystemOne = async (
+      state: Record<string, unknown>,
+      questions: Record<
+        string,
+        {
+          readonly type: 'noul';
+          readonly instructions: string;
+          readonly criteria: { readonly true: string; readonly false: string };
+        }
+      >,
+    ): Promise<{
+      readonly ok: boolean;
+      readonly model: string;
+      readonly answers: Record<string, { readonly noul?: number }>;
+      readonly error?: string;
+    }> => {
+      const timeoutSignal = AbortSignal.timeout(25_000);
+      const signal = externalSignal
+        ? AbortSignal.any([externalSignal, timeoutSignal])
+        : timeoutSignal;
+      try {
+        const response = await this.#fetch(`${this.baseUrl}/v1/systemone`, {
+          method: 'POST',
+          headers: this.#headers({
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          }),
+          body: JSON.stringify({
+            model: this.systemOneModel,
+            state,
+            questions,
+          }),
+          signal,
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          return {
+            ok: false,
+            model: this.systemOneModel,
+            answers: {},
+            error: `HTTP ${response.status}${detail ? `: ${detail.slice(0, 140)}` : ''}`,
+          };
+        }
+        const data = (await response.json()) as {
+          readonly model?: string;
+          readonly answers?: Record<string, { readonly noul?: number }>;
+        };
+        return {
+          ok: true,
+          model: typeof data.model === 'string' && data.model ? data.model : this.systemOneModel,
+          answers: data.answers ?? {},
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          model: this.systemOneModel,
+          answers: {},
+          error: err instanceof Error ? err.message : 'System 1 judge request failed.',
+        };
+      }
+    };
+
+    const outputBatch = await invokeSystemOne(
+      {
+        seed: request.seed,
+        ...(request.previousSeed ? { previous_seed: request.previousSeed } : {}),
+        mode: request.mode,
+        ...(request.targetElementId ? { target_element_id: request.targetElementId } : {}),
+        allow_bbox_suggestions: allowBboxes,
+        input_prompt: compactInput,
+        output_prompt: compactOutput,
+      },
+      {
+        seed_applied_descriptions: {
+          type: 'noul',
+          instructions:
+            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering description data (high_level_description, background, lighting, color_palette) in appropriate ways?",
+          criteria: {
+            true: "output_prompt integrates the seed's visual concepts cleanly into scene description fields (and removes previous_seed cues when mode is 'replace') while keeping the core scene coherent.",
+            false:
+              'output_prompt ignores the seed, leaves stale previous_seed descriptions behind on replace, or corrupts unrelated scene descriptions.',
+          },
+        },
+        seed_applied_elements: {
+          type: 'noul',
+          instructions:
+            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' by altering element data in appropriate ways?",
+          criteria: {
+            true: 'Affected elements (or target_element_id for costume seeds) reflect the seed naturally while preserving element count, types, verbatim text strings, and non-target elements.',
+            false:
+              'Required element descriptions were not updated, wrong elements were mutated, or verbatim text/non-target elements were altered.',
+          },
+        },
+        seed_applied_bboxes: {
+          type: 'noul',
+          instructions:
+            "Has 'seed' been applied to 'input_prompt' to achieve 'output_prompt' with appropriate bbox data handling?",
+          criteria: allowBboxes
+            ? {
+                true: 'Element bbox coordinates remain valid [y_min, x_min, y_max, x_max] within 0..1000 and any adjusted non-text boxes reflect the seed framing without moving text elements.',
+                false:
+                  'Bbox coordinates are invalid, contradict the seed spatial framing, or improperly shift text elements.',
+              }
+            : {
+                true: 'All element bbox coordinates remain strictly locked and unchanged from input_prompt because allow_bbox_suggestions is false.',
+                false:
+                  'One or more element bbox coordinates were altered or dropped despite allow_bbox_suggestions being false.',
+              },
+        },
+        seed_prompting_applied: {
+          type: 'noul',
+          instructions:
+            "Was the whole merge goal followed when applying 'seed' to 'input_prompt' in order to create 'output_prompt'?",
+          criteria: {
+            true: 'output_prompt faithfully accomplishes the full seed apply/replace request, maintains schema structure, and keeps non-target details intact.',
+            false:
+              'output_prompt misses part of the seed request, leaves conflicting previous_seed details, or breaks structural constraints.',
+          },
+        },
+      },
+    );
+
+    if (!outputBatch.ok) {
+      return {
+        available: false,
+        model: outputBatch.model,
+        scores: {},
+        durationMs: Date.now() - startedAt,
+        note: `System 1 output grading failed (${outputBatch.error ?? 'unknown error'}).`,
+      };
+    }
+
+    const scores: Partial<Record<SeedMergeJudgeQuestionId, number>> = {};
+    for (const key of SEED_MERGE_JUDGE_OUTPUT_KEYS) {
+      const val = outputBatch.answers[key]?.noul;
+      if (typeof val === 'number' && !Number.isNaN(val)) {
+        scores[key] = clamp01(val);
+      }
+    }
+
+    const critiqueBatch = await invokeSystemOne(
+      {
+        prompt: promptInstructions,
+        seed: request.seed,
+        ...(request.previousSeed ? { previous_seed: request.previousSeed } : {}),
+        mode: request.mode,
+        allow_bbox_suggestions: allowBboxes,
+        input_prompt: compactInput,
+        output_prompt: compactOutput,
+      },
+      {
+        seed_prompting_quality: {
+          type: 'noul',
+          instructions:
+            "Do the instructions in 'prompt' adequately inform an LLM to apply the data in 'seed' to 'input_prompt' in order to create a new 'output_prompt'?",
+          criteria: {
+            true: 'The instructions in prompt are clear, unambiguous, and sufficient to guide an LLM to merge seed into input_prompt accurately.',
+            false:
+              'The instructions in prompt are vague, incomplete, or leave critical merge rules unspecified.',
+          },
+        },
+        seed_prompting_alterations: {
+          type: 'noul',
+          instructions:
+            "Would edits, additions, or alternative approaches to the instructions in 'prompt' better inform an LLM to apply 'seed' to 'input_prompt' than the current instructions in 'prompt'?",
+          criteria: {
+            true: 'There are clear gaps or weaknesses in prompt where rewording or added guidance would noticeably improve output_prompt.',
+            false:
+              'The current instructions in prompt are already strong and do not need material edits for this merge.',
+          },
+        },
+        seed_prompting_alterations_descriptions: {
+          type: 'noul',
+          instructions:
+            "Would more directly addressing description entries (high_level_description, background, lighting, color_palette) in 'prompt' better inform an LLM to apply 'seed' to 'input_prompt'?",
+          criteria: {
+            true: 'More explicit guidance on updating or preserving scene description fields in prompt would meaningfully improve output_prompt.',
+            false:
+              'Prompt already gives sufficient guidance for scene description entries on this merge.',
+          },
+        },
+        seed_prompting_alterations_bboxes: {
+          type: 'noul',
+          instructions:
+            "Would more directly addressing bbox data in 'prompt' better inform an LLM to apply 'seed' to 'input_prompt'?",
+          criteria: {
+            true: 'More explicit bbox handling rules in prompt would prevent errors or improve spatial layout in output_prompt.',
+            false: 'Prompt already addresses bbox constraints clearly enough for this merge.',
+          },
+        },
+      },
+    );
+
+    if (critiqueBatch.ok) {
+      for (const key of SEED_MERGE_JUDGE_CRITIQUE_KEYS) {
+        const val = critiqueBatch.answers[key]?.noul;
+        if (typeof val === 'number' && !Number.isNaN(val)) {
+          scores[key] = clamp01(val);
+        }
+      }
+    }
+
+    return {
+      available: true,
+      model: outputBatch.model,
+      scores,
+      durationMs: Date.now() - startedAt,
+      ...(critiqueBatch.ok
+        ? {}
+        : {
+            note: `Meta-prompt critique batch failed (${critiqueBatch.error ?? 'unknown error'}); output scores preserved.`,
+          }),
     };
   }
 }
