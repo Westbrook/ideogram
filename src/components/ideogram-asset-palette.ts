@@ -8,11 +8,12 @@
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import {
+  canApplySeedKind,
   ELEMENT_KIND_REGISTRY,
   ELEMENT_SUPER_GROUP_REGISTRY,
   ELEMENT_SUPER_GROUPS,
   extractAssetDescriptorText,
-  PHASE3B_APPLY_DISABLED_TEXT,
+  type OllamaAvailabilityGate,
   SHARED_PALETTE_KINDS,
 } from '../schema/elements-registry.js';
 import type { LivePaletteEntry } from '../state/ideogram-boards-store.js';
@@ -26,6 +27,7 @@ type PaletteScopeFilter = 'all' | 'canvas' | 'saved';
 export class IdeogramAssetPalette extends LitElement {
   static override properties = {
     entries: { attribute: false },
+    ollamaStatus: { attribute: false },
     activeCanvasId: { type: String },
     targetCount: { type: Number },
     targetLabel: { type: String },
@@ -38,6 +40,7 @@ export class IdeogramAssetPalette extends LitElement {
   };
 
   declare entries: readonly LivePaletteEntry[];
+  declare ollamaStatus: OllamaAvailabilityGate | null;
   declare activeCanvasId: string;
   declare targetCount: number;
   declare targetLabel: string;
@@ -51,6 +54,7 @@ export class IdeogramAssetPalette extends LitElement {
   constructor() {
     super();
     this.entries = [];
+    this.ollamaStatus = null;
     this.activeCanvasId = '';
     this.targetCount = 1;
     this.targetLabel = 'Selected artboard';
@@ -519,7 +523,14 @@ export class IdeogramAssetPalette extends LitElement {
             : filtered.map((entry) => {
                 const { item, isLiveOnly } = entry;
                 const descriptor = ELEMENT_KIND_REGISTRY[item.kind];
-                const isPhase3bDisabled = descriptor.applyMode === 'llm-merge-phase3b';
+                const isDualCostume = item.kind === 'costume';
+                const detGate = canApplySeedKind(item.kind, 'deterministic', this.ollamaStatus);
+                const llmGate = canApplySeedKind(item.kind, 'llm-merge', this.ollamaStatus);
+                const isLlmOnly =
+                  descriptor.applyModes.length === 1 && descriptor.applyModes[0] === 'llm-merge';
+                const primaryAllowed = isLlmOnly ? llmGate.allowed : detGate.allowed;
+                const primaryMode: 'element' | 'modifier' = isLlmOnly ? 'modifier' : 'element';
+                const primaryReason = isLlmOnly ? llmGate.reason : detGate.reason;
                 const originText =
                   item.origin.artboardTitle ||
                   item.origin.canvasName ||
@@ -528,7 +539,7 @@ export class IdeogramAssetPalette extends LitElement {
                 const isHighlighted = this.highlightedItemId === item.id;
 
                 return html`
-                <article
+                <div
                   class="asset-card"
                   role="listitem"
                   data-palette-item-id=${item.id}
@@ -543,11 +554,13 @@ export class IdeogramAssetPalette extends LitElement {
                       <span class="asset-name" title=${item.name}>${item.name}</span>
                     </div>
                     ${
-                      isLiveOnly
-                        ? html`<en-badge variant="neutral">Live</en-badge>`
-                        : item.canvasScopeId
-                          ? html`<en-badge variant="accent">Pinned</en-badge>`
-                          : html`<en-badge variant="success">Saved</en-badge>`
+                      item.forkedFrom
+                        ? html`<en-badge variant="neutral">Forked</en-badge>`
+                        : isLiveOnly
+                          ? html`<en-badge variant="neutral">Live</en-badge>`
+                          : item.canvasScopeId
+                            ? html`<en-badge variant="accent">Pinned</en-badge>`
+                            : html`<en-badge variant="success">Saved</en-badge>`
                     }
                   </div>
 
@@ -563,28 +576,61 @@ export class IdeogramAssetPalette extends LitElement {
                   </div>
 
                   <div class="asset-actions">
-                    <en-button
-                      size="small"
-                      variant="secondary"
-                      data-primary-apply
-                      ?disabled=${this.targetCount === 0 || isPhase3bDisabled}
-                      title=${
-                        isPhase3bDisabled
-                          ? PHASE3B_APPLY_DISABLED_TEXT
-                          : `Apply "${item.name}" to ${this.targetLabel}`
-                      }
-                      @click=${() => {
-                        if (!isPhase3bDisabled) {
-                          this.#emit('palette-apply', { item });
-                        }
-                      }}
-                    >
-                      ${isPhase3bDisabled ? 'Phase 3B' : applyVerb}
-                    </en-button>
                     ${
-                      isPhase3bDisabled
-                        ? html`<span class="origin-label">${PHASE3B_APPLY_DISABLED_TEXT}</span>`
-                        : nothing
+                      isDualCostume
+                        ? html`
+                            <en-button
+                              size="small"
+                              variant="secondary"
+                              data-primary-apply
+                              ?disabled=${this.targetCount === 0}
+                              title=${`Add "${item.name}" as standalone element`}
+                              @click=${() => this.#emit('palette-apply', { item, mode: 'element' })}
+                            >
+                              Add as element
+                            </en-button>
+                            <en-button
+                              size="small"
+                              variant="accent"
+                              data-modifier-apply
+                              ?disabled=${this.targetCount === 0 || !llmGate.allowed}
+                              title=${llmGate.allowed ? `Apply "${item.name}" onto a character element` : (llmGate.reason ?? 'Ollama offline')}
+                              @click=${() => {
+                                if (llmGate.allowed) {
+                                  this.#emit('palette-apply', { item, mode: 'modifier' });
+                                }
+                              }}
+                            >
+                              Apply to character
+                            </en-button>
+                          `
+                        : html`
+                            <en-button
+                              size="small"
+                              variant=${isLlmOnly ? 'accent' : 'secondary'}
+                              data-primary-apply
+                              ?disabled=${this.targetCount === 0 || !primaryAllowed}
+                              title=${
+                                primaryAllowed
+                                  ? `Apply "${item.name}" to ${this.targetLabel}`
+                                  : (primaryReason ?? 'Unavailable offline')
+                              }
+                              @click=${() => {
+                                if (primaryAllowed) {
+                                  this.#emit('palette-apply', { item, mode: primaryMode });
+                                }
+                              }}
+                            >
+                              ${isLlmOnly ? 'Merge modifier' : applyVerb}
+                            </en-button>
+                          `
+                    }
+                    ${
+                      !primaryAllowed && primaryReason
+                        ? html`<span class="origin-label">${primaryReason}</span>`
+                        : isDualCostume && !llmGate.allowed && llmGate.reason
+                          ? html`<span class="origin-label">${llmGate.reason}</span>`
+                          : nothing
                     }
 
                     ${
@@ -656,7 +702,7 @@ export class IdeogramAssetPalette extends LitElement {
                         : nothing
                     }
                   </div>
-                </article>
+                </div>
               `;
               })
         }

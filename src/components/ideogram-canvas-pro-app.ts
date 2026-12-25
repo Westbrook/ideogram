@@ -6,6 +6,7 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import { canApplySeedKind } from '../schema/elements-registry.js';
 import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
   AspectRatioPreset,
@@ -13,6 +14,8 @@ import type {
   GenerationJobStatusResponse,
   IdeogramIntrospectionPackage,
 } from '../schema/ideogram-types.js';
+import type { OllamaServiceStatus } from '../server/ollama-client.js';
+import type { SeedMergeKind } from '../server/seed-merge-engine.js';
 import { abstractIdeaToElementDraft } from '../state/abstract-scene-adapter.js';
 import type {
   AbstractCraftLevel,
@@ -32,6 +35,13 @@ import {
   type IdeogramCanvasProBootstrap,
   IdeogramCanvasProStore,
 } from '../state/ideogram-canvas-pro-store.js';
+import { SeedMergeController, type SeedMergePreviewState } from '../state/seed-merge-controller.js';
+import {
+  type CharacterTargetCandidate,
+  extractSeedMergePayload,
+  findPreviousSingletonEntry,
+  listCharacterTargetCandidates,
+} from '../state/seed-propagation.js';
 import {
   archiveGenerationToStorage,
   extractDraftColors,
@@ -57,6 +67,13 @@ export class IdeogramCanvasProApp extends LitElement {
     boardSyncState: { state: true },
     harvestDrawerOpen: { state: true },
     harvestDrawerSource: { state: true },
+    seedMergePhase: { state: true },
+    seedMergePreview: { state: true },
+    seedMergeError: { state: true },
+    charPickerOpen: { state: true },
+    charPickerItem: { state: true },
+    charPickerCandidates: { state: true },
+    charPickerSelectedId: { state: true },
   };
 
   declare bootstrap?: IdeogramCanvasProBootstrap;
@@ -68,19 +85,32 @@ export class IdeogramCanvasProApp extends LitElement {
   declare boardSyncState: BoardLinkSyncState;
   declare harvestDrawerOpen: boolean;
   declare harvestDrawerSource: HarvestDrawerSource | null;
+  declare seedMergePhase: 'idle' | 'proposing' | 'previewing' | 'applying' | 'error';
+  declare seedMergePreview: SeedMergePreviewState | null;
+  declare seedMergeError: string;
+  declare charPickerOpen: boolean;
+  declare charPickerItem: SharedPaletteItem | null;
+  declare charPickerCandidates: readonly CharacterTargetCandidate[];
+  declare charPickerSelectedId: string;
 
   #store: IdeogramCanvasProStore;
   #observer: SignalController<CanvasProSnapshot>;
+  #seedMergeController: SeedMergeController;
   #boardLink: BoardPromptSyncController | null = null;
   #hydrated = false;
   #unsubscribeStorage: (() => void) | null = null;
   #toastTimer: ReturnType<typeof setTimeout> | null = null;
+  #ollamaPollTimer: ReturnType<typeof setInterval> | null = null;
+  #lastPersistedSavedAt = '';
   #lastHarvestTrigger: HTMLElement | null = null;
 
   constructor() {
     super();
     this.#store = new IdeogramCanvasProStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+    this.#seedMergeController = new SeedMergeController({
+      onBusyChange: (busy) => this.#store.setSeedMergeBusy(busy),
+    });
     this.ideaPaletteOpen = false;
     this.ideaPalettePinned = false;
     this.peeling = false;
@@ -89,6 +119,13 @@ export class IdeogramCanvasProApp extends LitElement {
     this.boardSyncState = 'synced';
     this.harvestDrawerOpen = false;
     this.harvestDrawerSource = null;
+    this.seedMergePhase = 'idle';
+    this.seedMergePreview = null;
+    this.seedMergeError = '';
+    this.charPickerOpen = false;
+    this.charPickerItem = null;
+    this.charPickerCandidates = [];
+    this.charPickerSelectedId = '';
   }
 
   static override styles = css`
@@ -252,8 +289,26 @@ export class IdeogramCanvasProApp extends LitElement {
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'palette' || topic === 'generations') {
           void this.#refreshLibrary();
+        } else if (topic === 'session') {
+          const latest = loadActiveCanvasSession();
+          if (latest?.draft && latest.savedAt !== this.#lastPersistedSavedAt) {
+            this.#lastPersistedSavedAt = latest.savedAt;
+            this.#store.hydrateFromDraft({
+              title:
+                latest.draft.caption.highLevelDescription.slice(0, 40) || 'Untitled Composition',
+              draft: latest.draft,
+              meta: latest.abstractMeta,
+            });
+            this.#store.setAppliedSeeds(latest.appliedSeeds ?? []);
+          }
         }
       });
+      void this.#refreshOllamaStatus();
+      this.#ollamaPollTimer = setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          void this.#refreshOllamaStatus();
+        }
+      }, 30_000);
     }
   }
 
@@ -271,9 +326,142 @@ export class IdeogramCanvasProApp extends LitElement {
     this.#boardLink?.dispose();
     this.#boardLink = null;
     if (this.#toastTimer) clearTimeout(this.#toastTimer);
+    if (this.#ollamaPollTimer) clearInterval(this.#ollamaPollTimer);
+    this.#ollamaPollTimer = null;
+    this.#seedMergeController.cancel();
+  }
+
+  async #refreshOllamaStatus(): Promise<void> {
+    try {
+      const res = await fetch('/api/ollama/status');
+      if (res.ok) {
+        const ollama = (await res.json()) as OllamaServiceStatus;
+        this.#store.setOllamaStatus(ollama);
+      }
+    } catch {
+      // Non-fatal: keep last known status.
+    }
+  }
+
+  #syncSeedMergeState(): void {
+    this.seedMergePhase = this.#seedMergeController.phase;
+    this.seedMergePreview = this.#seedMergeController.preview;
+    this.seedMergeError = this.#seedMergeController.error ?? '';
+  }
+
+  async #startSeedMerge(item: SharedPaletteItem, targetElementId?: string): Promise<void> {
+    const snap = this.#store.snapshot.get();
+    const payload = extractSeedMergePayload(item);
+    const prevSingleton = findPreviousSingletonEntry(snap.appliedSeeds, item.kind);
+    const promise = this.#seedMergeController.propose({
+      target: {
+        seedId: item.id,
+        kind: item.kind as SeedMergeKind,
+        name: payload.name,
+        descriptor: payload.descriptor,
+        ...(payload.colorPalette ? { colorPalette: payload.colorPalette } : {}),
+        mode: prevSingleton ? 'replace' : 'apply',
+        ...(prevSingleton
+          ? {
+              previousSeed: {
+                name: prevSingleton.appliedName,
+                descriptor: prevSingleton.appliedDescriptor,
+                ...(prevSingleton.appliedPalette
+                  ? { colorPalette: prevSingleton.appliedPalette }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(targetElementId ? { targetElementId } : {}),
+      },
+      draft: snap.draft,
+      draftRevision: snap.draftRevision,
+      allowBboxSuggestions: item.kind === 'composition',
+    });
+    this.#syncSeedMergeState();
+    await promise;
+    this.#syncSeedMergeState();
+  }
+
+  #acceptSeedMerge(): void {
+    const accepted = this.#seedMergeController.buildAcceptedDraft();
+    if (!accepted) return;
+    const { target } = accepted.preview;
+    this.#store.applySeedMergeResult(accepted.draft, {
+      seedId: target.seedId,
+      kind: target.kind,
+      mode: 'modifier',
+      ...(target.targetElementId ? { targetElementId: target.targetElementId } : {}),
+      appliedName: target.name,
+      appliedDescriptor: target.descriptor,
+      ...(target.colorPalette ? { appliedPalette: target.colorPalette } : {}),
+      appliedUpdatedAt: new Date().toISOString(),
+      syncState: 'synced',
+    });
+    this.#persistSession();
+    this.#seedMergeController.markApplied();
+    this.#syncSeedMergeState();
+    this.#showToast(`Merged "${target.name}".`);
+  }
+
+  #discardSeedMerge(): void {
+    this.#seedMergeController.cancel();
+    this.#syncSeedMergeState();
+  }
+
+  async #handleJitApply(
+    item: SharedPaletteItem,
+    mode: 'element' | 'modifier' = 'element',
+  ): Promise<void> {
+    const snap = this.#store.snapshot.get();
+    const isLlmModifier =
+      mode === 'modifier' ||
+      item.kind === 'location' ||
+      item.kind === 'composition' ||
+      item.kind === 'time_of_day' ||
+      item.kind === 'season';
+
+    if (isLlmModifier) {
+      const gate = canApplySeedKind(item.kind, 'llm-merge', snap.ollamaStatus);
+      if (!gate.allowed) {
+        this.#showToast(gate.reason ?? 'Ollama offline.');
+        return;
+      }
+      if (item.kind === 'costume') {
+        const { candidates, autoTargetElementId } = listCharacterTargetCandidates({
+          draft: snap.draft,
+          appliedSeeds: snap.appliedSeeds,
+          abstractIdeas: snap.scene.ideas,
+        });
+        if (candidates.length === 0) {
+          this.#showToast(
+            'Add a character or object idea first before applying a costume modifier.',
+          );
+          return;
+        }
+        if (autoTargetElementId) {
+          await this.#startSeedMerge(item, autoTargetElementId);
+          return;
+        }
+        this.charPickerItem = item;
+        this.charPickerCandidates = candidates;
+        this.charPickerSelectedId = candidates[0]!.element.id;
+        this.charPickerOpen = true;
+        return;
+      }
+      await this.#startSeedMerge(item);
+      return;
+    }
+
+    if (this.#store.applySharedPaletteItem(item)) {
+      this.#persistSession();
+    }
   }
 
   protected override firstUpdated(): void {
+    if (this.bootstrap?.ollamaStatus) {
+      this.#store.setOllamaStatus(this.bootstrap.ollamaStatus);
+    }
     void this.#hydrateClientState();
   }
 
@@ -326,6 +514,7 @@ export class IdeogramCanvasProApp extends LitElement {
         meta: resolvedBoardLink.artboard.abstractMeta,
         takes: relatedTakes,
       });
+      this.#store.setAppliedSeeds(resolvedBoardLink.artboard.appliedSeeds ?? []);
       this.#hydrated = true;
       return;
     }
@@ -369,14 +558,15 @@ export class IdeogramCanvasProApp extends LitElement {
             record: g,
           }))
         : [];
+      this.#lastPersistedSavedAt = session.savedAt;
       this.#store.hydrateFromDraft({
         title: session.draft.caption.highLevelDescription.slice(0, 40) || 'Untitled Composition',
         draft: session.draft,
         meta: session.abstractMeta,
         takes: recentTakes,
       });
+      this.#store.setAppliedSeeds(session.appliedSeeds ?? []);
     }
-
     this.#hydrated = true;
   }
 
@@ -384,9 +574,11 @@ export class IdeogramCanvasProApp extends LitElement {
     if (!this.#hydrated || typeof window === 'undefined') return;
     const snap = this.#store.snapshot.get();
     const existing = loadActiveCanvasSession();
+    const savedAt = new Date().toISOString();
+    this.#lastPersistedSavedAt = savedAt;
     saveActiveCanvasSession({
       version: 1,
-      savedAt: new Date().toISOString(),
+      savedAt,
       presetId: existing?.presetId ?? 'custom',
       draft: snap.draft,
       activeFrameId: snap.activeTake?.id ?? null,
@@ -398,6 +590,7 @@ export class IdeogramCanvasProApp extends LitElement {
       deconstructionMode: existing?.deconstructionMode ?? 'ghost-deconstruct',
       referenceAssets: existing?.referenceAssets ?? [],
       abstractMeta: snap.meta,
+      appliedSeeds: snap.appliedSeeds,
     });
     this.#boardLink?.schedule(snap.draft);
   }
@@ -599,7 +792,7 @@ export class IdeogramCanvasProApp extends LitElement {
       const stored = await archiveGenerationToStorage(finalPkg, snap.draft, 'canvas', {
         surface: 'canvas',
         ...(this.#boardLink ? this.#boardLink.provenance : {}),
-        paletteItemsUsed: [],
+        paletteItemsUsed: this.#store.buildPaletteItemsUsed(),
         colorsUsed: extractDraftColors(snap.draft),
         paletteColorsUsed: [...snap.draft.caption.colorPalette],
       });
@@ -945,6 +1138,7 @@ export class IdeogramCanvasProApp extends LitElement {
           ?open=${this.ideaPaletteOpen}
           ?pinned=${this.ideaPalettePinned}
           .items=${snap.paletteItems}
+          .ollamaStatus=${snap.ollamaStatus}
           @close-palette=${() => {
             this.ideaPaletteOpen = false;
           }}
@@ -955,10 +1149,10 @@ export class IdeogramCanvasProApp extends LitElement {
             this.#store.addIdea(e.detail);
             this.#persistSession();
           }}
-          @apply-palette-item=${(e: CustomEvent<{ item: SharedPaletteItem }>) => {
-            if (this.#store.applySharedPaletteItem(e.detail.item)) {
-              this.#persistSession();
-            }
+          @apply-palette-item=${(
+            e: CustomEvent<{ item: SharedPaletteItem; mode?: 'element' | 'modifier' }>,
+          ) => {
+            void this.#handleJitApply(e.detail.item, e.detail.mode);
           }}
         ></ideogram-jit-idea-palette>
       </main>
@@ -974,6 +1168,80 @@ export class IdeogramCanvasProApp extends LitElement {
           }
         }}
       ></ideogram-harvest-drawer>
+
+      <ideogram-seed-merge-dialog
+        .open=${this.seedMergePhase !== 'idle'}
+        .phase=${this.seedMergePhase}
+        .pendingTarget=${this.#seedMergeController.pendingTarget}
+        .preview=${this.seedMergePreview}
+        .errorMessage=${this.seedMergeError}
+        .stale=${this.#seedMergeController.isStale(snap.draftRevision)}
+        @seed-merge-accept=${() => this.#acceptSeedMerge()}
+        @seed-merge-discard=${() => this.#discardSeedMerge()}
+        @seed-merge-bbox-toggle=${(e: CustomEvent<{ include: boolean }>) => {
+          this.#seedMergeController.setIncludeBboxSuggestions(e.detail.include);
+          this.#syncSeedMergeState();
+        }}
+      ></ideogram-seed-merge-dialog>
+
+      <en-dialog
+        label="Choose target character or object"
+        ?open=${this.charPickerOpen}
+        @en-change=${(e: CustomEvent<{ proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.charPickerOpen = false;
+          }
+        }}
+      >
+        <div style="display:flex;flex-direction:column;gap:0.75rem;min-width:min(24rem,80vw);">
+          <p style="margin:0;font-size:0.84rem;">
+            Choose which element should receive "${this.charPickerItem?.name ?? 'costume'}":
+          </p>
+          <en-select
+            label="Target element"
+            .value=${this.charPickerSelectedId}
+            @en-change=${(e: CustomEvent<{ proposed?: string }>) => {
+              if (typeof e.detail?.proposed === 'string') {
+                this.charPickerSelectedId = e.detail.proposed;
+              }
+            }}
+          >
+            ${this.charPickerCandidates.map(
+              (c) => html`
+                <en-select-option value=${c.element.id}>
+                  ${c.isExplicitCharacter ? `Character · ${c.label}` : c.label}
+                </en-select-option>
+              `,
+            )}
+          </en-select>
+        </div>
+        <div slot="footer" style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <en-button
+            size="small"
+            variant="secondary"
+            @click=${() => {
+              this.charPickerOpen = false;
+            }}
+          >
+            Cancel
+          </en-button>
+          <en-button
+            size="small"
+            variant="primary"
+            ?disabled=${!this.charPickerSelectedId || !this.charPickerItem}
+            @click=${() => {
+              const item = this.charPickerItem;
+              const targetId = this.charPickerSelectedId;
+              this.charPickerOpen = false;
+              if (item && targetId) {
+                void this.#startSeedMerge(item, targetId);
+              }
+            }}
+          >
+            Continue
+          </en-button>
+        </div>
+      </en-dialog>
 
       ${this.toastMessage ? html`<div class="toast" role="status">${this.toastMessage}</div>` : nothing}
       <span class="sr-only" role="status" aria-live="polite">${snap.announcement}</span>

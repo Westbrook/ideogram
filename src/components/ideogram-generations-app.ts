@@ -18,7 +18,20 @@
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import './ideogram-expandable-image.js';
-import { ELEMENT_KIND_REGISTRY, extractAssetDescriptorText } from '../schema/elements-registry.js';
+import {
+  checkSnapshotFreshness,
+  loadEntitiesForSnapshots,
+  stageRefreshPromotedSnapshotFromHarvest,
+} from '../harvest/harvest-snapshot-sync.js';
+import {
+  computeAssetContentDedupeKey,
+  computeAssetDedupeKey,
+  ELEMENT_KIND_REGISTRY,
+  extractAssetDescriptorText,
+} from '../schema/elements-registry.js';
+import type { HarvestDrawerSource, HarvestEntity } from '../schema/harvest-types.js';
+import type { OllamaServiceStatus } from '../server/ollama-client.js';
+import type { CatalogAssetEntry as IndexCatalogAssetEntry } from '../state/elements-catalog-index.js';
 import {
   type BoardContinuationMode,
   type BoardLocation,
@@ -40,6 +53,11 @@ import {
 import { resolveHarvestCropObjectUrl } from '../state/harvest-storage.js';
 import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
+  findMutableSeedConsumers,
+  findStaleSeedIds,
+  type MutableSeedConsumer,
+} from '../state/seed-propagation.js';
+import {
   appendArtboardToBoardCanvasInStorage,
   deleteSharedPaletteItem,
   deleteStoredGenerationFromStorage,
@@ -54,12 +72,14 @@ import {
   type SharedPaletteOriginSurface,
   type StoredGenerationRecord,
   type StudioSurface,
+  saveSharedPaletteItem,
   subscribeWorkspaceStorageChanges,
 } from '../state/workspace-storage.js';
 import {
   applyStudioAppearanceInBrowser,
   type StudioAppearancePreference,
 } from '../theme/studio-theme.js';
+import { observeLiveDraftInput } from './change-events.js';
 
 export type ElementsSectionTab =
   | 'generations'
@@ -153,8 +173,6 @@ const ASSET_KIND_LABEL: Readonly<Record<SharedPaletteItem['kind'], string>> = {
   composition: ELEMENT_KIND_REGISTRY.composition.label,
 };
 
-import type { HarvestDrawerSource } from '../schema/harvest-types.js';
-
 export class IdeogramGenerationsApp extends LitElement {
   static override properties = {
     bootstrap: { attribute: false },
@@ -176,6 +194,20 @@ export class IdeogramGenerationsApp extends LitElement {
     newBoardCanvasName: { state: true },
     harvestDrawerOpen: { state: true },
     harvestDrawerSource: { state: true },
+    ollamaStatus: { state: true },
+    staleSeedIds: { state: true },
+    entityMap: { state: true },
+    refreshingAssetId: { state: true },
+    editingSeed: { state: true },
+    editName: { state: true },
+    editDescriptor: { state: true },
+    editPaletteText: { state: true },
+    editError: { state: true },
+    editSaving: { state: true },
+    propOpen: { state: true },
+    propPrevSeed: { state: true },
+    propNextSeed: { state: true },
+    propConsumers: { state: true },
   };
 
   declare bootstrap?: IdeogramGenerationsInitialBootstrap;
@@ -197,8 +229,23 @@ export class IdeogramGenerationsApp extends LitElement {
   declare newBoardCanvasName: string;
   declare harvestDrawerOpen: boolean;
   declare harvestDrawerSource: HarvestDrawerSource | null;
+  declare ollamaStatus: OllamaServiceStatus | null;
+  declare staleSeedIds: ReadonlySet<string>;
+  declare entityMap: ReadonlyMap<string, HarvestEntity>;
+  declare refreshingAssetId: string | null;
+  declare editingSeed: SharedPaletteItem | null;
+  declare editName: string;
+  declare editDescriptor: string;
+  declare editPaletteText: string;
+  declare editError: string;
+  declare editSaving: boolean;
+  declare propOpen: boolean;
+  declare propPrevSeed: SharedPaletteItem | null;
+  declare propNextSeed: SharedPaletteItem | null;
+  declare propConsumers: readonly MutableSeedConsumer[];
 
   #lastHarvestTrigger: HTMLElement | null = null;
+  #ollamaPollTimer: ReturnType<typeof setInterval> | null = null;
 
   #unsubscribeStorage: (() => void) | null = null;
   #focusClearTimer: ReturnType<typeof setTimeout> | undefined;
@@ -224,6 +271,20 @@ export class IdeogramGenerationsApp extends LitElement {
     this.newBoardCanvasName = '';
     this.harvestDrawerOpen = false;
     this.harvestDrawerSource = null;
+    this.ollamaStatus = null;
+    this.staleSeedIds = new Set();
+    this.entityMap = new Map();
+    this.refreshingAssetId = null;
+    this.editingSeed = null;
+    this.editName = '';
+    this.editDescriptor = '';
+    this.editPaletteText = '';
+    this.editError = '';
+    this.editSaving = false;
+    this.propOpen = false;
+    this.propPrevSeed = null;
+    this.propNextSeed = null;
+    this.propConsumers = [];
   }
 
   static override styles = css`
@@ -819,6 +880,9 @@ export class IdeogramGenerationsApp extends LitElement {
 
   override willUpdate(changed: Map<string, unknown>): void {
     if (changed.has('bootstrap') && this.bootstrap) {
+      if (this.bootstrap.ollamaStatus && !this.ollamaStatus) {
+        this.ollamaStatus = this.bootstrap.ollamaStatus;
+      }
       if (this.bootstrap.initialSurface) {
         this.surfaceFilter = this.bootstrap.initialSurface;
       }
@@ -845,8 +909,15 @@ export class IdeogramGenerationsApp extends LitElement {
     super.connectedCallback();
     if (typeof window !== 'undefined') {
       window.addEventListener('popstate', this.#onPopState);
+      document.addEventListener('visibilitychange', this.#onVisibilityChange);
+      this.#startOllamaPolling();
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
-        if (topic === 'generations' || topic === 'palette' || topic === 'boards') {
+        if (
+          topic === 'generations' ||
+          topic === 'palette' ||
+          topic === 'boards' ||
+          topic === 'session'
+        ) {
           void this.#loadAllData();
         }
       });
@@ -857,7 +928,9 @@ export class IdeogramGenerationsApp extends LitElement {
     super.disconnectedCallback();
     if (typeof window !== 'undefined') {
       window.removeEventListener('popstate', this.#onPopState);
+      document.removeEventListener('visibilitychange', this.#onVisibilityChange);
     }
+    this.#stopOllamaPolling();
     if (this.#focusClearTimer) clearTimeout(this.#focusClearTimer);
     this.#unsubscribeStorage?.();
     this.#unsubscribeStorage = null;
@@ -867,6 +940,41 @@ export class IdeogramGenerationsApp extends LitElement {
       }
     }
     this.#harvestCropUrls.clear();
+  }
+
+  readonly #onVisibilityChange = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void this.#pollOllamaStatus();
+    }
+  };
+
+  #startOllamaPolling(): void {
+    if (typeof window === 'undefined' || this.#ollamaPollTimer) return;
+    void this.#pollOllamaStatus();
+    this.#ollamaPollTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void this.#pollOllamaStatus();
+      }
+    }, 30_000);
+  }
+
+  #stopOllamaPolling(): void {
+    if (this.#ollamaPollTimer) {
+      clearInterval(this.#ollamaPollTimer);
+      this.#ollamaPollTimer = null;
+    }
+  }
+
+  async #pollOllamaStatus(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    try {
+      const res = await fetch('/api/ollama/status', { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        this.ollamaStatus = (await res.json()) as OllamaServiceStatus;
+      }
+    } catch {
+      // Non-fatal
+    }
   }
 
   #harvestCropUrls = new Map<string, string | null>();
@@ -946,6 +1054,12 @@ export class IdeogramGenerationsApp extends LitElement {
     this.records = records;
     this.paletteItems = paletteItems;
     this.canvases = canvases;
+    const [staleSeedIds, entityMap] = await Promise.all([
+      findStaleSeedIds(),
+      loadEntitiesForSnapshots(paletteItems),
+    ]);
+    this.staleSeedIds = staleSeedIds;
+    this.entityMap = entityMap;
   }
 
   #surfaceLabel(surface: SharedPaletteOriginSurface): string {
@@ -1564,10 +1678,11 @@ export class IdeogramGenerationsApp extends LitElement {
         usedInBoards,
         usedInGenerations,
       };
-      if (item.kind === 'element') elements.push(entry);
-      else if (item.kind === 'color-palette') colors.push(entry);
-      else if (item.kind === 'style') styles.push(entry);
-      else if (item.kind === 'background') backgrounds.push(entry);
+      const tab = ASSET_KIND_TAB[item.kind];
+      if (tab === 'elements') elements.push(entry);
+      else if (tab === 'colors') colors.push(entry);
+      else if (tab === 'styles') styles.push(entry);
+      else if (tab === 'backgrounds') backgrounds.push(entry);
     }
 
     return { elements, colors, styles, backgrounds };
@@ -1679,6 +1794,294 @@ export class IdeogramGenerationsApp extends LitElement {
     }
     await this.#loadAllData();
     this.announcement = `Removed "${item.name}" from Shared Palette.`;
+  }
+
+  #toIndexCatalogEntry(entry: CatalogAssetEntry): IndexCatalogAssetEntry {
+    const desc = ELEMENT_KIND_REGISTRY[entry.item.kind];
+    return {
+      id: entry.item.id,
+      kind: entry.item.kind,
+      superGroup: desc.superGroup,
+      item: entry.item,
+      saved: entry.isSaved,
+      dedupeKey: computeAssetDedupeKey(entry.item),
+      contentDedupeKey: computeAssetContentDedupeKey(entry.item),
+      boardUsages: entry.usedInBoards.map((u) => ({
+        canvasId: u.canvasId,
+        canvasName: u.canvasName,
+        artboardId: u.artboardId,
+        artboardTitle: u.artboardTitle,
+      })),
+      generationIds: entry.usedInGenerations.map((g) => g.id),
+    };
+  }
+
+  #parseEditPalette(): string[] {
+    return this.editPaletteText
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^#[0-9a-fA-F]{6}$/.test(s))
+      .map((s) => s.toUpperCase());
+  }
+
+  #openSeedEditor(item: SharedPaletteItem): void {
+    this.editingSeed = item;
+    this.editName = item.name;
+    this.editDescriptor = extractAssetDescriptorText(item);
+    const colors =
+      item.kind === 'color-palette'
+        ? item.colors
+        : item.kind === 'style'
+          ? item.colorPalette
+          : item.kind === 'element' || item.kind === 'character' || item.kind === 'costume'
+            ? item.element.colorPalette
+            : item.kind === 'location'
+              ? (item.palette ?? [])
+              : [];
+    this.editPaletteText = colors.join(', ');
+    this.editError = '';
+    this.editSaving = false;
+  }
+
+  #buildEditedSeed(base: SharedPaletteItem): SharedPaletteItem {
+    const name = this.editName.trim() || base.name;
+    const desc = this.editDescriptor.trim();
+    const palette = this.#parseEditPalette();
+    const now = new Date().toISOString();
+    switch (base.kind) {
+      case 'element':
+      case 'character':
+      case 'costume':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          ...(base.kind !== 'element' ? { descriptor: desc || base.descriptor } : {}),
+          element: {
+            ...base.element,
+            desc: desc || base.element.desc,
+            ...(palette.length > 0 ? { colorPalette: palette } : {}),
+          },
+        };
+      case 'location':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          descriptor: desc || base.descriptor,
+          ...(palette.length > 0 ? { palette } : {}),
+        };
+      case 'composition':
+      case 'time_of_day':
+      case 'season':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          descriptor: desc || base.descriptor,
+        };
+      case 'background':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          background: desc || base.background,
+        };
+      case 'color-palette':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          ...(palette.length > 0 ? { colors: palette } : {}),
+        };
+      case 'style':
+        return {
+          ...base,
+          name,
+          updatedAt: now,
+          ...(desc ? { aesthetics: desc } : {}),
+          ...(palette.length > 0 ? { colorPalette: palette } : {}),
+        };
+    }
+  }
+
+  #openPropagationDialog(
+    prevSeed: SharedPaletteItem,
+    nextSeed: SharedPaletteItem,
+    consumers: readonly MutableSeedConsumer[],
+  ): void {
+    this.propPrevSeed = prevSeed;
+    this.propNextSeed = nextSeed;
+    this.propConsumers = consumers;
+    this.propOpen = true;
+  }
+
+  #closePropagationDialog(): void {
+    this.propOpen = false;
+    this.propPrevSeed = null;
+    this.propNextSeed = null;
+    this.propConsumers = [];
+  }
+
+  async #saveSeedEditor(): Promise<void> {
+    const base = this.editingSeed;
+    if (!base || this.editSaving) return;
+    if (!this.editName.trim()) {
+      this.editError = 'Name is required.';
+      return;
+    }
+    this.editSaving = true;
+    this.editError = '';
+    try {
+      const nextItem = this.#buildEditedSeed(base);
+      const consumers = await findMutableSeedConsumers(base.id, base.kind);
+      this.editingSeed = null;
+      if (consumers.length > 0) {
+        this.#openPropagationDialog(base, nextItem, consumers);
+      } else {
+        await saveSharedPaletteItem(nextItem);
+        await this.#loadAllData();
+        this.announcement = `Saved changes to "${nextItem.name}".`;
+      }
+    } catch (err) {
+      this.editError = err instanceof Error ? err.message : 'Unable to save seed.';
+    } finally {
+      this.editSaving = false;
+    }
+  }
+
+  async #handleAssetRefresh(item: SharedPaletteItem): Promise<void> {
+    if (this.refreshingAssetId) return;
+    this.refreshingAssetId = item.id;
+    try {
+      const staged = await stageRefreshPromotedSnapshotFromHarvest(item);
+      if (!staged.changed || !staged.nextItem) {
+        this.announcement =
+          staged.outcome.status === 'up_to_date'
+            ? `"${item.name}" is already up to date.`
+            : `Unable to refresh "${item.name}" (${staged.outcome.status}).`;
+        return;
+      }
+      const consumers = await findMutableSeedConsumers(item.id, item.kind);
+      if (consumers.length > 0) {
+        this.#openPropagationDialog(staged.previousItem, staged.nextItem, consumers);
+      } else {
+        await saveSharedPaletteItem(staged.nextItem);
+        await this.#loadAllData();
+        this.announcement = `Refreshed "${staged.nextItem.name}" from Harvest.`;
+      }
+    } catch (err) {
+      this.announcement = err instanceof Error ? err.message : 'Refresh failed.';
+    } finally {
+      this.refreshingAssetId = null;
+    }
+  }
+
+  async #handleResumePropagation(item: SharedPaletteItem): Promise<void> {
+    const allConsumers = await findMutableSeedConsumers(item.id, item.kind);
+    const staleConsumers = allConsumers.filter((c) => c.ledgerEntry?.syncState === 'stale');
+    if (staleConsumers.length === 0) {
+      this.announcement = `No pending consumers remain for "${item.name}".`;
+      return;
+    }
+    this.#openPropagationDialog(item, item, staleConsumers);
+  }
+
+  #renderSeedEditorDialog(): TemplateResult {
+    const item = this.editingSeed;
+    const showsPalette =
+      item &&
+      (item.kind === 'color-palette' ||
+        item.kind === 'style' ||
+        item.kind === 'element' ||
+        item.kind === 'character' ||
+        item.kind === 'costume' ||
+        item.kind === 'location');
+    return html`
+      <en-dialog
+        id="elements-seed-editor-dialog"
+        label=${item ? `Edit ${item.name}` : 'Edit seed'}
+        ?open=${Boolean(item)}
+        @en-change=${(e: CustomEvent<{ proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.editingSeed = null;
+          }
+        }}
+      >
+        ${
+          item
+            ? html`
+                <div style="display:flex;flex-direction:column;gap:0.75rem;min-width:min(28rem,84vw);">
+                  ${
+                    this.editError
+                      ? html`<en-alert variant="danger">${this.editError}</en-alert>`
+                      : nothing
+                  }
+                  <en-text-field
+                    size="small"
+                    label="Name"
+                    .value=${this.editName}
+                    @en-input=${(e: Event) =>
+                      observeLiveDraftInput(e, (val) => {
+                        this.editName = val;
+                      })}
+                  ></en-text-field>
+                  ${
+                    item.kind !== 'color-palette'
+                      ? html`
+                          <en-textarea
+                            label=${item.kind === 'style' ? 'Style summary' : 'Description'}
+                            rows="4"
+                            .value=${this.editDescriptor}
+                            @en-input=${(e: Event) =>
+                              observeLiveDraftInput(e, (val) => {
+                                this.editDescriptor = val;
+                              })}
+                          ></en-textarea>
+                        `
+                      : nothing
+                  }
+                  ${
+                    showsPalette
+                      ? html`
+                          <en-text-field
+                            size="small"
+                            label="Palette hex codes (comma-separated)"
+                            placeholder="#1E293B, #D97706"
+                            .value=${this.editPaletteText}
+                            @en-input=${(e: Event) =>
+                              observeLiveDraftInput(e, (val) => {
+                                this.editPaletteText = val;
+                              })}
+                          ></en-text-field>
+                        `
+                      : nothing
+                  }
+                </div>
+                <div slot="footer" style="display:flex;justify-content:flex-end;gap:0.5rem;">
+                  <en-button
+                    size="small"
+                    variant="secondary"
+                    @click=${() => {
+                      this.editingSeed = null;
+                    }}
+                  >
+                    Cancel
+                  </en-button>
+                  <en-button
+                    size="small"
+                    variant="primary"
+                    ?disabled=${this.editSaving}
+                    @click=${() => void this.#saveSeedEditor()}
+                  >
+                    ${this.editSaving ? 'Saving…' : 'Save seed'}
+                  </en-button>
+                </div>
+              `
+            : nothing
+        }
+      </en-dialog>
+    `;
   }
 
   #formatTimestamp(iso: string): string {
@@ -2264,163 +2667,65 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   #renderAssetCard(entry: CatalogAssetEntry): TemplateResult {
-    const { item, isSaved, usedInBoards, usedInGenerations } = entry;
-    const totalUses = usedInBoards.length + usedInGenerations.length;
+    const { item } = entry;
     const key = buildElementsEntityKey({ kind: 'asset', id: item.id });
-    // Color palettes are the only asset kind without an .asset-desc, so their title row absorbs
-    // the row-equalizing free space instead.
-    const hasDescription = item.kind !== 'color-palette';
+    const freshnessInfo = item.promotedFrom?.entityId
+      ? checkSnapshotFreshness(item, this.entityMap)
+      : null;
+    const freshness = freshnessInfo?.state ?? '';
+    const mergedIntoName =
+      freshness === 'merged' && freshnessInfo?.canonicalEntity
+        ? freshnessInfo.canonicalEntity.canonicalName
+        : '';
+    const indexEntry = this.#toIndexCatalogEntry(entry);
+    const hasStaleConsumers = this.staleSeedIds.has(item.id);
+    const focused = this.focusedEntityKey === key;
     const originBoard = findBoardLocation(
       this.canvases,
       item.origin.canvasId,
       item.origin.artboardId,
     );
+    const originRef = originBoard ? this.#boardRef(originBoard) : null;
+    const originHref = originRef
+      ? buildElementsHref(this.#tabForEntity(originRef) ?? 'boards', originRef)
+      : '';
+    const originLabel = originBoard?.artboard.title ?? '';
 
     return html`
-      <article
-        class="asset-card"
+      <ideogram-asset-card
         data-asset-id=${item.id}
         data-asset-kind=${item.kind}
         data-entity-key=${key}
-        data-focused=${this.focusedEntityKey === key ? 'true' : 'false'}
+        data-focus-key=${`asset:${item.id}`}
+        data-focused=${focused ? 'true' : 'false'}
         tabindex="-1"
-        aria-label=${`${ASSET_KIND_LABEL[item.kind]} ${item.name}`}
-      >
-        <div class="gen-title-row ${hasDescription ? '' : 'flex-anchor'}">
-          <h2 class="gen-title" title=${item.name}>${item.name}</h2>
-          <en-badge variant=${isSaved ? 'success' : 'neutral'}>
-            ${isSaved ? 'Saved' : 'Live'}
-          </en-badge>
-        </div>
-
-        ${
-          item.kind === 'element'
-            ? html`
-              ${
-                item.element.type === 'text' && item.element.text
-                  ? html`<p class="asset-quote">“${item.element.text}”</p>`
-                  : nothing
-              }
-              <p class="asset-desc flex-anchor">${item.element.desc}</p>
-              ${
-                item.element.colorPalette.length > 0
-                  ? html`
-                    <ideogram-color-strip
-                      size="medium"
-                      label=${`${item.name} colors`}
-                      .colors=${item.element.colorPalette}
-                    ></ideogram-color-strip>
-                  `
-                  : nothing
-              }
-            `
-            : item.kind === 'color-palette'
-              ? html`
-                <ideogram-color-strip
-                  size="medium"
-                  label=${`${item.name} swatches`}
-                  .colors=${item.colors}
-                ></ideogram-color-strip>
-              `
-              : item.kind === 'style'
-                ? html`
-                  <p class="asset-desc flex-anchor">
-                    ${[item.medium, item.aesthetics, item.lighting].filter(Boolean).join(' · ') || 'Saved style preset'}
-                  </p>
-                  ${
-                    item.colorPalette.length > 0
-                      ? html`
-                        <ideogram-color-strip
-                          size="medium"
-                          label=${`${item.name} colors`}
-                          .colors=${item.colorPalette}
-                        ></ideogram-color-strip>
-                      `
-                      : nothing
-                  }
-                `
-                : html`<p class="asset-desc flex-anchor">${extractAssetDescriptorText(item)}</p>`
-        }
-
-        <div class="gen-summary-meta">
-          <span>
-            ${usedInBoards.length} artboard${usedInBoards.length === 1 ? '' : 's'}
-          </span>
-          <span>
-            ${usedInGenerations.length} generation${usedInGenerations.length === 1 ? '' : 's'}
-          </span>
-          ${
-            item.kind === 'element' && item.cropRecipe
-              ? (
-                  () => {
-                    const cropUrl = this.#getHarvestCropUrl(item);
-                    return cropUrl
-                      ? html`<img src=${cropUrl} alt=${item.name} style="width:100%;max-height:120px;object-fit:contain;border-radius:4px;margin-bottom:0.25rem;" />`
-                      : nothing;
-                  }
-                )()
-              : nothing
+        .entry=${indexEntry}
+        .freshness=${freshness}
+        .mergedIntoName=${mergedIntoName}
+        .refreshing=${this.refreshingAssetId === item.id}
+        .hasStaleConsumers=${hasStaleConsumers}
+        .focused=${focused}
+        .originLabel=${originLabel}
+        .originHref=${originHref}
+        .ollamaStatus=${this.ollamaStatus}
+        @asset-open-origin=${() => {
+          if (originRef) {
+            void this.#navigateToEntity(originRef, { push: true });
           }
-          ${
-            item.promotedFrom
-              ? html`<span data-harvest-origin-link>
-                  From:
-                  <a
-                    class="provenance-link"
-                    href=${`/harvest?projectId=${encodeURIComponent(item.promotedFrom.projectId)}&itemId=${encodeURIComponent(item.promotedFrom.itemId)}`}
-                  >
-                    Harvest card →
-                  </a>
-                </span>`
-              : originBoard
-                ? html`<span data-asset-origin-link>
-                    Origin:
-                    ${this.#renderEntityLink(
-                      this.#boardRef(originBoard),
-                      originBoard.artboard.title,
-                      `View origin board ${originBoard.artboard.title}`,
-                    )}
-                  </span>`
-                : item.origin.canvasName
-                  ? html`<span>Origin: ${item.origin.canvasName}</span>`
-                  : nothing
-          }
-        </div>
-
-        <div class="gen-actions">
-          <en-button
-            size="small"
-            variant="secondary"
-            data-open-provenance=${item.id}
-            @click=${() => this.#openProvenanceDrawer({ kind: 'asset', entry })}
-          >
-            Provenance${totalUses > 0 ? ` (${totalUses})` : ''}
-          </en-button>
-          ${
-            usedInBoards[0]
-              ? html`
-                <a class="provenance-link" href=${usedInBoards[0].href}>
-                  Jump to ${usedInBoards[0].artboardTitle} →
-                </a>
-              `
-              : nothing
-          }
-          ${
-            isSaved
-              ? html`
-                <en-button
-                  size="small"
-                  variant="ghost"
-                  aria-label=${`Remove ${item.name}`}
-                  @click=${() => void this.#deleteSavedAsset(item)}
-                >
-                  Remove
-                </en-button>
-              `
-              : nothing
-          }
-        </div>
-      </article>
+        }}
+        @asset-open-provenance=${() => this.#openProvenanceDrawer({ kind: 'asset', entry })}
+        @asset-copy=${() => {
+          this.announcement = `Copied "${item.name}" to clipboard.`;
+        }}
+        @asset-edit=${(e: CustomEvent<{ item: SharedPaletteItem }>) =>
+          this.#openSeedEditor(e.detail.item)}
+        @asset-refresh=${(e: CustomEvent<{ item: SharedPaletteItem }>) =>
+          void this.#handleAssetRefresh(e.detail.item)}
+        @asset-resume-propagation=${(e: CustomEvent<{ item: SharedPaletteItem }>) =>
+          void this.#handleResumePropagation(e.detail.item)}
+        @asset-delete=${(e: CustomEvent<{ item: SharedPaletteItem }>) =>
+          void this.#deleteSavedAsset(e.detail.item)}
+      ></ideogram-asset-card>
     `;
   }
 
@@ -3062,6 +3367,25 @@ export class IdeogramGenerationsApp extends LitElement {
           }
         }}
       ></ideogram-harvest-drawer>
+
+      ${this.#renderSeedEditorDialog()}
+
+      <ideogram-seed-propagation-dialog
+        .open=${this.propOpen}
+        .previousSeed=${this.propPrevSeed}
+        .updatedSeed=${this.propNextSeed}
+        .consumers=${this.propConsumers}
+        .ollamaStatus=${this.ollamaStatus}
+        @seed-propagation-cancel=${() => {
+          this.#closePropagationDialog();
+        }}
+        @seed-propagation-complete=${() => {
+          const name = this.propNextSeed?.name ?? 'seed';
+          this.#closePropagationDialog();
+          void this.#loadAllData();
+          this.announcement = `Propagated updates for "${name}".`;
+        }}
+      ></ideogram-seed-propagation-dialog>
 
       <div class="sr-only" role="status" aria-live="polite">${this.announcement}</div>
     `;

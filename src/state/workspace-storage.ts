@@ -8,7 +8,11 @@
  */
 
 import {
+  computeSeedDescriptorHash,
+  ELEMENT_KIND_REGISTRY,
+  extractItemVisualRefs,
   extractPinnedContentHashes,
+  type ForkProvenance,
   isSharedPaletteKind,
   type SharedPaletteKind,
 } from '../schema/elements-registry.js';
@@ -23,11 +27,27 @@ import type {
   IdeogramIntrospectionPackage,
   StyleBranch,
 } from '../schema/ideogram-types.js';
+import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import type { StudioAppearancePreference } from '../theme/studio-theme.js';
 import type { AbstractFrameMeta, TabletopSectionRecord } from './abstract-scene-model.js';
+import { artboardContentKey } from './board-canvas-merge.js';
 import { updateUiPrefsCookieInBrowser } from './ui-prefs-cookie.js';
 
-export type { SharedPaletteKind } from '../schema/elements-registry.js';
+export type { ForkProvenance, SharedPaletteKind } from '../schema/elements-registry.js';
+
+export type AppliedSeedSyncState = 'synced' | 'diverged' | 'stale';
+
+export interface AppliedSeedLedgerEntry {
+  readonly seedId: string;
+  readonly kind: SharedPaletteKind;
+  readonly mode: 'element' | 'modifier';
+  readonly targetElementId?: string;
+  readonly appliedName: string;
+  readonly appliedDescriptor: string;
+  readonly appliedPalette?: readonly string[];
+  readonly appliedUpdatedAt: string;
+  readonly syncState: AppliedSeedSyncState;
+}
 
 export type StudioSurface = 'form' | 'canvas' | 'boards';
 export type SharedPaletteOriginSurface = StudioSurface | 'harvest';
@@ -48,6 +68,7 @@ export interface IdeogramGenerationsInitialBootstrap {
   readonly initialQuery?: string;
   /** In-page entity to scroll to and highlight (`generation:<id>`, `board:<canvasId>~<artboardId>`, `asset:<id>`). */
   readonly initialFocus?: string;
+  readonly ollamaStatus?: OllamaServiceStatus;
 }
 
 export interface SavedPromptRecord {
@@ -91,6 +112,8 @@ export interface SharedPaletteItemBase {
   readonly origin: SharedPaletteOrigin;
   /** Immutable promotion provenance when promoted from `/harvest`. */
   readonly promotedFrom?: HarvestPromotionProvenance;
+  /** Lineage when forked to preserve an older seed version for diverging consumers. */
+  readonly forkedFrom?: ForkProvenance;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly useCount: number;
@@ -228,6 +251,7 @@ export interface BoardArtboardRecord {
   readonly latestImageUrl: string | null;
   readonly latestSeed: number | null;
   readonly paletteItemIds: readonly string[];
+  readonly appliedSeeds?: readonly AppliedSeedLedgerEntry[];
   readonly remixedFromArtboardId?: string;
   readonly abstractMeta?: AbstractFrameMeta;
   readonly createdAt: string;
@@ -337,6 +361,7 @@ export interface ActiveCanvasSessionRecord {
     | 'wireframe-only';
   readonly referenceAssets: readonly PersistedReferenceAssetMeta[];
   readonly abstractMeta?: AbstractFrameMeta;
+  readonly appliedSeeds?: readonly AppliedSeedLedgerEntry[];
 }
 
 const DB_NAME = 'ideogram-studio-workspace';
@@ -427,7 +452,37 @@ function openWorkspaceDb(): Promise<IDBDatabase | null> {
   return openDbPromise;
 }
 
-function broadcastWorkspaceChange(topic: WorkspaceSyncTopic): void {
+const WORKSPACE_MUTATION_LOCK_NAME = 'ideogram-workspace-mutation';
+let fallbackLockChain: Promise<void> = Promise.resolve();
+
+/**
+ * Serializes mutating workspace writes across tabs using Web Locks API when available,
+ * with a sequential in-process promise queue fallback for SSR/Node/test contexts.
+ * Public mutators acquire this lock; internal `*InTx` helpers must never call it.
+ */
+export async function withWorkspaceMutationLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator !== null &&
+    'locks' in navigator &&
+    typeof navigator.locks?.request === 'function'
+  ) {
+    return navigator.locks.request(WORKSPACE_MUTATION_LOCK_NAME, async () => fn());
+  }
+  const previous = fallbackLockChain;
+  let release!: () => void;
+  fallbackLockChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
+export function broadcastWorkspaceChange(topic: WorkspaceSyncTopic): void {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
@@ -463,6 +518,7 @@ export function subscribeWorkspaceStorageChanges(
       listener('preferences');
     else if (ev.key === LS_PALETTE_KEY) listener('palette');
     else if (ev.key === LS_MULTI_CANVASES_KEY) listener('boards');
+    else if (ev.key === LS_ACTIVE_SESSION_KEY) listener('session');
   };
   window.addEventListener('storage', onStorage);
 
@@ -884,6 +940,7 @@ export function saveActiveCanvasSession(session: ActiveCanvasSessionRecord): voi
       referenceAssets: sanitizedAssets,
     };
     localStorage.setItem(LS_ACTIVE_SESSION_KEY, JSON.stringify(payload));
+    broadcastWorkspaceChange('session');
   } catch {
     // Ignore storage quota errors cleanly
   }
@@ -948,6 +1005,10 @@ export function loadActiveCanvasSessionState(): ActiveCanvasSessionLoadResult {
         placeholderOverride,
         deconstructionMode,
         referenceAssets: Array.isArray(parsed.referenceAssets) ? parsed.referenceAssets : [],
+        ...(parsed.abstractMeta && typeof parsed.abstractMeta === 'object'
+          ? { abstractMeta: parsed.abstractMeta }
+          : {}),
+        ...(Array.isArray(parsed.appliedSeeds) ? { appliedSeeds: parsed.appliedSeeds } : {}),
       },
     };
   } catch {
@@ -1008,7 +1069,7 @@ export async function listSharedPaletteItems(): Promise<readonly SharedPaletteIt
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function saveSharedPaletteItem(
+async function saveSharedPaletteItemUnlocked(
   item: SharedPaletteItemInput,
 ): Promise<SharedPaletteItem> {
   const now = new Date().toISOString();
@@ -1086,34 +1147,75 @@ export async function saveSharedPaletteItem(
   return record;
 }
 
+export async function saveSharedPaletteItem(
+  item: SharedPaletteItemInput,
+): Promise<SharedPaletteItem> {
+  return withWorkspaceMutationLock(() => saveSharedPaletteItemUnlocked(item));
+}
+
 export async function deleteSharedPaletteItem(id: string): Promise<void> {
-  const db = await openWorkspaceDb();
-  let prior: SharedPaletteItem | undefined;
-  if (db) {
-    try {
-      prior = await idbGet<SharedPaletteItem>(db, STORE_ASSET_PALETTE, id);
-      await idbDelete(db, STORE_ASSET_PALETTE, id);
-    } catch {
-      // Fall through to localStorage cleanup
+  return withWorkspaceMutationLock(async () => {
+    const db = await openWorkspaceDb();
+    let prior: SharedPaletteItem | undefined;
+    if (db) {
+      try {
+        prior = await idbGet<SharedPaletteItem>(db, STORE_ASSET_PALETTE, id);
+        await idbDelete(db, STORE_ASSET_PALETTE, id);
+      } catch {
+        // Fall through to localStorage cleanup
+      }
     }
-  }
-  if (hasLocalStorage()) {
-    const lsItems = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
-    if (!prior) {
-      prior = lsItems.find((r) => r.id === id);
+    if (hasLocalStorage()) {
+      const lsItems = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+      if (!prior) {
+        prior = lsItems.find((r) => r.id === id);
+      }
+      const remaining = lsItems.filter((r) => r.id !== id);
+      writeLsArray(LS_PALETTE_KEY, remaining);
     }
-    const remaining = lsItems.filter((r) => r.id !== id);
-    writeLsArray(LS_PALETTE_KEY, remaining);
-  }
-  // Unpin AFTER deleting from workspace so no surface can leave a dangling ref or leak a pin.
-  if (prior) {
-    const hashes = extractPinnedContentHashes(prior);
-    if (hashes.length > 0) {
-      const harvestStorage = await import('./harvest-storage.js');
-      await harvestStorage.unpinBlobsForPaletteItem(hashes, id).catch(() => undefined);
+    // Unpin AFTER deleting from workspace so no surface can leave a dangling ref or leak a pin.
+    if (prior) {
+      const hashes = extractPinnedContentHashes(prior);
+      if (hashes.length > 0) {
+        const harvestStorage = await import('./harvest-storage.js');
+        await harvestStorage.unpinBlobsForPaletteItem(hashes, id).catch(() => undefined);
+      }
     }
-  }
-  broadcastWorkspaceChange('palette');
+    broadcastWorkspaceChange('palette');
+  });
+}
+
+/**
+ * Pure builder for a frozen legacy fork of a `SharedPaletteItem`:
+ * - assigns a fresh `id`,
+ * - strips `promotedFrom` (preventing `fp:v1:<kind>:entity:<entityId>` collisions & false Stale badges),
+ * - migrates any legacy `promotedFrom.contentHash` into `visualRefs` so Harvest pins are preserved,
+ * - attaches `forkedFrom` lineage with full-payload `descriptorHash`.
+ */
+export function buildForkedPaletteItem(
+  originItem: SharedPaletteItem,
+  nowIso = new Date().toISOString(),
+  forkId = createAssetId('fork'),
+): SharedPaletteItem {
+  const descriptorHash = computeSeedDescriptorHash(originItem);
+  const migratedRefs = extractItemVisualRefs(originItem);
+  const supportsRefs = ELEMENT_KIND_REGISTRY[originItem.kind].supportsVisualRefs;
+  const { promotedFrom, ...withoutPromoted } = structuredClone(originItem);
+  const forkedFrom: ForkProvenance = {
+    paletteItemId: originItem.id,
+    ...(promotedFrom?.entityId ? { entityId: promotedFrom.entityId } : {}),
+    forkedAt: nowIso,
+    descriptorHash,
+  };
+  return {
+    ...withoutPromoted,
+    id: forkId,
+    forkedFrom,
+    ...(supportsRefs && migratedRefs.length > 0 ? { visualRefs: migratedRefs } : {}),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    useCount: 0,
+  } as SharedPaletteItem;
 }
 
 export async function listMultiBoardCanvases(): Promise<readonly MultiBoardCanvasDocument[]> {
@@ -1131,7 +1233,7 @@ export async function listMultiBoardCanvases(): Promise<readonly MultiBoardCanva
   return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function saveMultiBoardCanvas(
+async function saveMultiBoardCanvasUnlocked(
   doc: MultiBoardCanvasDocument,
 ): Promise<MultiBoardCanvasDocument> {
   const updated: MultiBoardCanvasDocument = {
@@ -1155,22 +1257,30 @@ export async function saveMultiBoardCanvas(
   return updated;
 }
 
+export async function saveMultiBoardCanvas(
+  doc: MultiBoardCanvasDocument,
+): Promise<MultiBoardCanvasDocument> {
+  return withWorkspaceMutationLock(() => saveMultiBoardCanvasUnlocked(doc));
+}
+
 export async function deleteMultiBoardCanvas(id: string): Promise<void> {
-  const db = await openWorkspaceDb();
-  if (db) {
-    try {
-      await idbDelete(db, STORE_MULTI_CANVASES, id);
-    } catch {
-      // Fall through to localStorage cleanup
+  return withWorkspaceMutationLock(async () => {
+    const db = await openWorkspaceDb();
+    if (db) {
+      try {
+        await idbDelete(db, STORE_MULTI_CANVASES, id);
+      } catch {
+        // Fall through to localStorage cleanup
+      }
     }
-  }
-  if (hasLocalStorage()) {
-    const remaining = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY).filter(
-      (r) => r.id !== id,
-    );
-    writeLsArray(LS_MULTI_CANVASES_KEY, remaining);
-  }
-  broadcastWorkspaceChange('boards');
+    if (hasLocalStorage()) {
+      const remaining = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY).filter(
+        (r) => r.id !== id,
+      );
+      writeLsArray(LS_MULTI_CANVASES_KEY, remaining);
+    }
+    broadcastWorkspaceChange('boards');
+  });
 }
 
 /**
@@ -1185,17 +1295,257 @@ export async function updateBoardArtboardInStorage(
   readonly canvas: MultiBoardCanvasDocument;
   readonly artboard: BoardArtboardRecord;
 } | null> {
-  const canvases = await listMultiBoardCanvases();
-  const canvas = canvases.find((c) => c.id === canvasId);
-  const current = canvas?.artboards.find((a) => a.id === artboardId);
-  if (!canvas || !current) return null;
-  const nextArtboard = update(current);
-  const saved = await saveMultiBoardCanvas({
-    ...canvas,
-    artboards: canvas.artboards.map((a) => (a.id === artboardId ? nextArtboard : a)),
+  return withWorkspaceMutationLock(async () => {
+    const canvases = await listMultiBoardCanvases();
+    const canvas = canvases.find((c) => c.id === canvasId);
+    const current = canvas?.artboards.find((a) => a.id === artboardId);
+    if (!canvas || !current) return null;
+    const nextArtboard = update(current);
+    const saved = await saveMultiBoardCanvasUnlocked({
+      ...canvas,
+      artboards: canvas.artboards.map((a) => (a.id === artboardId ? nextArtboard : a)),
+    });
+    return { canvas: saved, artboard: nextArtboard };
   });
-  return { canvas: saved, artboard: nextArtboard };
 }
+
+export interface ArtboardPropagationCasUpdate {
+  readonly canvasId: string;
+  readonly artboardId: string;
+  readonly expectedContentKey: string;
+  readonly nextArtboard: BoardArtboardRecord;
+}
+
+export interface SeedPropagationCommitInput {
+  readonly previousSeed: SharedPaletteItem;
+  readonly updatedSeed: SharedPaletteItem;
+  readonly needsFork: boolean;
+  readonly artboardUpdates: readonly ArtboardPropagationCasUpdate[];
+  readonly sessionUpdate?: ActiveCanvasSessionRecord | null;
+}
+
+export interface SeedPropagationCommitResult {
+  readonly savedSeed: SharedPaletteItem;
+  readonly forkedSeed: SharedPaletteItem | null;
+  readonly committedArtboardKeys: readonly string[];
+  readonly staleConflictArtboardKeys: readonly string[];
+  readonly sessionCommitted: boolean;
+}
+
+function idbReqPromise<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+/**
+ * Staged crash-safe propagation commit:
+ * - Phase 1 (`ideogram-harvest-v1`): pin any new fork's `visualRefs` hashes (plus updated seed deltas) first.
+ * - Phase 2 (`ideogram-studio-workspace`): single multi-store `readwrite` tx over `['asset_palette', 'multi_canvases']`
+ *   checking per-artboard `artboardContentKey()` compare-and-swap (CAS).
+ * - Phase 3 (`localStorage`): write updated `ActiveCanvasSessionRecord` if provided and broadcast topics.
+ */
+export async function commitSeedPropagationInStorage(
+  input: SeedPropagationCommitInput,
+): Promise<SeedPropagationCommitResult> {
+  return withWorkspaceMutationLock(async () => {
+    const now = new Date().toISOString();
+    const db = await openWorkspaceDb();
+    const existingPalette: SharedPaletteItem[] = db
+      ? (await idbGetAll<unknown>(db, STORE_ASSET_PALETTE)).filter(isValidSharedPaletteRecord)
+      : readLsArray<unknown>(LS_PALETTE_KEY).filter(isValidSharedPaletteRecord);
+
+    const originDescriptorHash = computeSeedDescriptorHash(input.previousSeed);
+    let forkedSeed: SharedPaletteItem | null = null;
+    let isNewFork = false;
+
+    if (input.needsFork) {
+      const reused = existingPalette.find(
+        (item) =>
+          item.forkedFrom?.paletteItemId === input.previousSeed.id &&
+          item.forkedFrom?.descriptorHash === originDescriptorHash,
+      );
+      if (reused) {
+        forkedSeed = reused;
+      } else {
+        forkedSeed = buildForkedPaletteItem(input.previousSeed, now);
+        isNewFork = true;
+      }
+    }
+
+    const savedSeed: SharedPaletteItem = {
+      ...structuredClone(input.updatedSeed),
+      id: input.previousSeed.id,
+      createdAt: input.previousSeed.createdAt,
+      updatedAt: now,
+    };
+
+    const prevSeedHashes = extractPinnedContentHashes(input.previousSeed);
+    const nextSeedHashes = extractPinnedContentHashes(savedSeed);
+    const prevSeedSet = new Set(prevSeedHashes);
+    const nextSeedSet = new Set(nextSeedHashes);
+    const seedAddedHashes = nextSeedHashes.filter((h) => !prevSeedSet.has(h));
+    const seedRemovedHashes = prevSeedHashes.filter((h) => !nextSeedSet.has(h));
+    const forkHashes = isNewFork && forkedSeed ? extractPinnedContentHashes(forkedSeed) : [];
+
+    let harvestStorage: typeof import('./harvest-storage.js') | null = null;
+    if (seedAddedHashes.length > 0 || seedRemovedHashes.length > 0 || forkHashes.length > 0) {
+      harvestStorage = await import('./harvest-storage.js');
+    }
+    if (isNewFork && forkedSeed && forkHashes.length > 0 && harvestStorage) {
+      await harvestStorage.pinBlobsForPaletteItem(forkHashes, forkedSeed.id);
+    }
+    if (seedAddedHashes.length > 0 && harvestStorage) {
+      await harvestStorage.pinBlobsForPaletteItem(seedAddedHashes, savedSeed.id);
+    }
+
+    const committedArtboardKeys: string[] = [];
+    const staleConflictArtboardKeys: string[] = [];
+
+    try {
+      if (db) {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction([STORE_ASSET_PALETTE, STORE_MULTI_CANVASES], 'readwrite');
+          const palStore = tx.objectStore(STORE_ASSET_PALETTE);
+          const boardStore = tx.objectStore(STORE_MULTI_CANVASES);
+          palStore.put(savedSeed);
+          if (isNewFork && forkedSeed) {
+            palStore.put(forkedSeed);
+          }
+
+          if (input.artboardUpdates.length > 0) {
+            const byCanvas = new Map<string, ArtboardPropagationCasUpdate[]>();
+            for (const upd of input.artboardUpdates) {
+              const bucket = byCanvas.get(upd.canvasId) ?? [];
+              bucket.push(upd);
+              byCanvas.set(upd.canvasId, bucket);
+            }
+            const getAllReq = boardStore.getAll();
+            getAllReq.onsuccess = () => {
+              const canvases = (getAllReq.result as MultiBoardCanvasDocument[]) ?? [];
+              const canvasById = new Map(canvases.map((c) => [c.id, c]));
+              for (const [canvasId, updates] of byCanvas.entries()) {
+                const canvas = canvasById.get(canvasId);
+                if (!canvas) {
+                  for (const u of updates) staleConflictArtboardKeys.push(`${canvasId}~${u.artboardId}`);
+                  continue;
+                }
+                const nextArtboards = [...canvas.artboards];
+                let canvasMutated = false;
+                for (const upd of updates) {
+                  const idx = nextArtboards.findIndex((a) => a.id === upd.artboardId);
+                  if (idx < 0) {
+                    staleConflictArtboardKeys.push(`${canvasId}~${upd.artboardId}`);
+                    continue;
+                  }
+                  const currentAb = nextArtboards[idx];
+                  if (!currentAb || artboardContentKey(currentAb) !== upd.expectedContentKey) {
+                    staleConflictArtboardKeys.push(`${canvasId}~${upd.artboardId}`);
+                    continue;
+                  }
+                  const finalAb: BoardArtboardRecord = {
+                    ...structuredClone(upd.nextArtboard),
+                    updatedAt: now,
+                  };
+                  nextArtboards[idx] = finalAb;
+                  committedArtboardKeys.push(`${canvasId}~${upd.artboardId}`);
+                  canvasMutated = true;
+                }
+                if (canvasMutated) {
+                  boardStore.put({ ...canvas, artboards: nextArtboards, updatedAt: now });
+                }
+              }
+            };
+          }
+
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error ?? new Error('Propagation IDB transaction failed'));
+          tx.onabort = () => reject(tx.error ?? new Error('Propagation IDB transaction aborted'));
+        });
+      } else {
+        // localStorage fallback (used by Node/unit tests without IndexedDB)
+        const nextPalette = [
+          savedSeed,
+          ...(isNewFork && forkedSeed ? [forkedSeed] : []),
+          ...existingPalette.filter(
+            (r) => r.id !== savedSeed.id && (!isNewFork || !forkedSeed || r.id !== forkedSeed.id),
+          ),
+        ];
+        writeLsArray(LS_PALETTE_KEY, nextPalette);
+
+        if (input.artboardUpdates.length > 0) {
+          const canvases = readLsArray<MultiBoardCanvasDocument>(LS_MULTI_CANVASES_KEY);
+          const byCanvas = new Map<string, ArtboardPropagationCasUpdate[]>();
+          for (const upd of input.artboardUpdates) {
+            const bucket = byCanvas.get(upd.canvasId) ?? [];
+            bucket.push(upd);
+            byCanvas.set(upd.canvasId, bucket);
+          }
+          const nextCanvases = canvases.map((canvas) => {
+            const updates = byCanvas.get(canvas.id);
+            if (!updates) return canvas;
+            const nextArtboards = [...canvas.artboards];
+            let canvasMutated = false;
+            for (const upd of updates) {
+              const idx = nextArtboards.findIndex((a) => a.id === upd.artboardId);
+              const currentAb = idx >= 0 ? nextArtboards[idx] : undefined;
+              if (!currentAb || artboardContentKey(currentAb) !== upd.expectedContentKey) {
+                staleConflictArtboardKeys.push(`${canvas.id}~${upd.artboardId}`);
+                continue;
+              }
+              nextArtboards[idx] = { ...structuredClone(upd.nextArtboard), updatedAt: now };
+              committedArtboardKeys.push(`${canvas.id}~${upd.artboardId}`);
+              canvasMutated = true;
+            }
+            return canvasMutated ? { ...canvas, artboards: nextArtboards, updatedAt: now } : canvas;
+          });
+          writeLsArray(LS_MULTI_CANVASES_KEY, nextCanvases);
+        }
+      }
+    } catch (err) {
+      if (isNewFork && forkedSeed && forkHashes.length > 0 && harvestStorage) {
+        await harvestStorage
+          .unpinBlobsForPaletteItem(forkHashes, forkedSeed.id)
+          .catch(() => undefined);
+      }
+      if (seedAddedHashes.length > 0 && harvestStorage) {
+        await harvestStorage
+          .unpinBlobsForPaletteItem(seedAddedHashes, savedSeed.id)
+          .catch(() => undefined);
+      }
+      throw err;
+    }
+
+    if (seedRemovedHashes.length > 0 && harvestStorage) {
+      await harvestStorage
+        .unpinBlobsForPaletteItem(seedRemovedHashes, savedSeed.id)
+        .catch(() => undefined);
+    }
+
+    let sessionCommitted = false;
+    if (input.sessionUpdate) {
+      saveActiveCanvasSession(input.sessionUpdate);
+      sessionCommitted = true;
+    }
+
+    broadcastWorkspaceChange('palette');
+    if (committedArtboardKeys.length > 0) {
+      broadcastWorkspaceChange('boards');
+    }
+
+    return {
+      savedSeed,
+      forkedSeed,
+      committedArtboardKeys,
+      staleConflictArtboardKeys,
+      sessionCommitted,
+    };
+  });
+}
+
+// Unused helper suppression guard — keep available for future single-store reads
+export { idbReqPromise };
 
 /** Appends an artboard to an existing stored canvas, or creates a new canvas when none is given. */
 export async function appendArtboardToBoardCanvasInStorage(params: {
@@ -1203,23 +1553,25 @@ export async function appendArtboardToBoardCanvasInStorage(params: {
   readonly newCanvasName: string;
   readonly artboard: BoardArtboardRecord;
 }): Promise<{ readonly canvas: MultiBoardCanvasDocument; readonly artboard: BoardArtboardRecord }> {
-  const canvases = await listMultiBoardCanvases();
-  const existing = params.canvasId ? canvases.find((c) => c.id === params.canvasId) : undefined;
-  const now = new Date().toISOString();
-  const base: MultiBoardCanvasDocument = existing ?? {
-    id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    name: params.newCanvasName.trim() || 'Untitled Canvas',
-    description: '',
-    artboards: [],
-    viewport: { zoom: 0.72, panX: 20, panY: 20 },
-    createdAt: now,
-    updatedAt: now,
-  };
-  const saved = await saveMultiBoardCanvas({
-    ...base,
-    artboards: [...base.artboards, params.artboard],
+  return withWorkspaceMutationLock(async () => {
+    const canvases = await listMultiBoardCanvases();
+    const existing = params.canvasId ? canvases.find((c) => c.id === params.canvasId) : undefined;
+    const now = new Date().toISOString();
+    const base: MultiBoardCanvasDocument = existing ?? {
+      id: `canvas_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      name: params.newCanvasName.trim() || 'Untitled Canvas',
+      description: '',
+      artboards: [],
+      viewport: { zoom: 0.72, panX: 20, panY: 20 },
+      createdAt: now,
+      updatedAt: now,
+    };
+    const saved = await saveMultiBoardCanvasUnlocked({
+      ...base,
+      artboards: [...base.artboards, params.artboard],
+    });
+    return { canvas: saved, artboard: params.artboard };
   });
-  return { canvas: saved, artboard: params.artboard };
 }
 
 export function loadActiveBoardCanvasId(): string | null {

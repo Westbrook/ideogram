@@ -10,6 +10,7 @@ import { IdeogramCompareLoupe } from './ideogram-compare-loupe.js';
 import { IdeogramFloatingComposer } from './ideogram-floating-composer.js';
 import { IdeogramJitIdeaPalette } from './ideogram-jit-idea-palette.js';
 import { IdeogramLookPicker } from './ideogram-look-picker.js';
+import { IdeogramSeedMergeDialog } from './ideogram-seed-merge-dialog.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
 import { IdeogramVariationMatrixDialog } from './ideogram-variation-matrix-dialog.js';
 import { IdeogramZoomControls } from './ideogram-zoom-controls.js';
@@ -34,6 +35,7 @@ export function registerBoardsProElements(): void {
     ['ideogram-jit-idea-palette', IdeogramJitIdeaPalette],
     ['ideogram-compare-loupe', IdeogramCompareLoupe],
     ['ideogram-variation-matrix-dialog', IdeogramVariationMatrixDialog],
+    ['ideogram-seed-merge-dialog', IdeogramSeedMergeDialog],
     ['ideogram-boards-pro-app', IdeogramBoardsProApp],
   ];
   for (const [tag, ctor] of defs) {

@@ -31,10 +31,18 @@ import type {
 } from './abstract-scene-model.js';
 import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 import type {
+  AppliedSeedLedgerEntry,
+  GenerationPaletteReference,
   SharedPaletteItem,
   StoredGenerationRecord,
   StylePaletteAssetItem,
 } from './workspace-storage.js';
+import type { OllamaServiceStatus } from '../server/ollama-client.js';
+import {
+  extractSeedMergePayload,
+  projectDraftMergeToAbstractMeta,
+  upsertAppliedSeedLedger,
+} from './seed-propagation.js';
 
 export interface CanvasProTake {
   readonly id: string;
@@ -47,6 +55,7 @@ export interface CanvasProTake {
 
 export interface IdeogramCanvasProBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
+  readonly ollamaStatus?: OllamaServiceStatus;
   readonly initialGenerationId?: string;
   readonly initialCanvasId?: string;
   readonly initialArtboardId?: string;
@@ -55,6 +64,7 @@ export interface IdeogramCanvasProBootstrap {
 interface HistorySnapshot {
   readonly draft: IdeogramFormDraft;
   readonly meta: AbstractFrameMeta;
+  readonly appliedSeeds: readonly AppliedSeedLedgerEntry[];
   readonly label: string;
 }
 
@@ -72,12 +82,16 @@ export interface CanvasProSnapshot {
   readonly previousTake: CanvasProTake | null;
   readonly zoom: number;
   readonly paletteItems: readonly SharedPaletteItem[];
+  readonly appliedSeeds: readonly AppliedSeedLedgerEntry[];
+  readonly draftRevision: number;
   readonly busy: boolean;
+  readonly seedMergeBusy: boolean;
   readonly errorMessage: string | null;
   readonly announcement: string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly modelsStatus: DiffusionBearModelsStatus;
+  readonly ollamaStatus: OllamaServiceStatus;
 }
 
 const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
@@ -88,6 +102,16 @@ const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
   ideogramApiConfigured: false,
 });
 
+const DEFAULT_OLLAMA_STATUS: OllamaServiceStatus = Object.freeze({
+  reachable: false,
+  baseUrl: 'http://127.0.0.1:11434',
+  normalizeModel: 'qwen4:latest',
+  systemOneModel: 'd1-omni:2b',
+  hasNormalizeModel: false,
+  hasSystemOneModel: false,
+  installedModels: [],
+});
+
 function makeIdeaId(): string {
   return `idea_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -96,15 +120,19 @@ export class IdeogramCanvasProStore {
   readonly #title = new Signal.State<string>('Untitled Composition');
   readonly #draft: Signal.State<IdeogramFormDraft>;
   readonly #meta = new Signal.State<AbstractFrameMeta>({});
+  readonly #appliedSeeds = new Signal.State<readonly AppliedSeedLedgerEntry[]>([]);
+  readonly #draftRevision = new Signal.State<number>(1);
   readonly #selectedIdeaId = new Signal.State<string | null>(null);
   readonly #takes = new Signal.State<readonly CanvasProTake[]>([]);
   readonly #activeTakeIndex = new Signal.State<number>(0);
   readonly #zoom = new Signal.State<number>(1);
   readonly #paletteItems = new Signal.State<readonly SharedPaletteItem[]>([]);
   readonly #busy = new Signal.State<boolean>(false);
+  readonly #seedMergeBusy = new Signal.State<boolean>(false);
   readonly #errorMessage = new Signal.State<string | null>(null);
   readonly #announcement = new Signal.State<string>('');
   readonly #modelsStatus: Signal.State<DiffusionBearModelsStatus>;
+  readonly #ollamaStatus: Signal.State<OllamaServiceStatus>;
   readonly #undoStack = new Signal.State<readonly HistorySnapshot[]>([]);
   readonly #redoStack = new Signal.State<readonly HistorySnapshot[]>([]);
 
@@ -118,6 +146,9 @@ export class IdeogramCanvasProStore {
     this.#draft = new Signal.State<IdeogramFormDraft>(starter.createDraft());
     this.#modelsStatus = new Signal.State<DiffusionBearModelsStatus>(
       bootstrap?.modelsStatus ?? DEFAULT_MODELS_STATUS,
+    );
+    this.#ollamaStatus = new Signal.State<OllamaServiceStatus>(
+      bootstrap?.ollamaStatus ?? DEFAULT_OLLAMA_STATUS,
     );
 
     this.scene = new Signal.Computed(() =>
@@ -145,12 +176,16 @@ export class IdeogramCanvasProStore {
         previousTake: takes[activeTakeIndex + 1] ?? takes[activeTakeIndex - 1] ?? null,
         zoom: this.#zoom.get(),
         paletteItems: this.#paletteItems.get(),
+        appliedSeeds: this.#appliedSeeds.get(),
+        draftRevision: this.#draftRevision.get(),
         busy: this.#busy.get(),
+        seedMergeBusy: this.#seedMergeBusy.get(),
         errorMessage: this.#errorMessage.get(),
         announcement: this.#announcement.get(),
         canUndo: this.#undoStack.get().length > 0,
         canRedo: this.#redoStack.get().length > 0,
         modelsStatus: this.#modelsStatus.get(),
+        ollamaStatus: this.#ollamaStatus.get(),
       };
     });
   }
@@ -160,10 +195,16 @@ export class IdeogramCanvasProStore {
       const prev = this.#undoStack.get();
       this.#undoStack.set([
         ...prev.slice(-39),
-        { draft: this.#draft.get(), meta: this.#meta.get(), label },
+        {
+          draft: this.#draft.get(),
+          meta: this.#meta.get(),
+          appliedSeeds: this.#appliedSeeds.get(),
+          label,
+        },
       ]);
       this.#redoStack.set([]);
     }
+    this.#draftRevision.set(this.#draftRevision.get() + 1);
     const compiled = abstractSceneToDraft(nextScene, this.#draft.get());
     this.#draft.set(compiled.draft);
     this.#meta.set({
@@ -399,10 +440,80 @@ export class IdeogramCanvasProStore {
     }
   }
 
+  setOllamaStatus(status: OllamaServiceStatus): void {
+    this.#ollamaStatus.set(status);
+  }
+
+  setSeedMergeBusy(busy: boolean): void {
+    this.#seedMergeBusy.set(busy);
+  }
+
+  setAppliedSeeds(entries: readonly AppliedSeedLedgerEntry[]): void {
+    this.#appliedSeeds.set(entries);
+  }
+
+  buildPaletteItemsUsed(): readonly GenerationPaletteReference[] {
+    const ids = new Set(this.#draft.get().caption.paletteItemIds ?? []);
+    for (const entry of this.#appliedSeeds.get()) {
+      ids.add(entry.seedId);
+    }
+    const itemsById = new Map(this.#paletteItems.get().map((i) => [i.id, i]));
+    const refs: GenerationPaletteReference[] = [];
+    for (const id of ids) {
+      const item = itemsById.get(id);
+      if (item) {
+        refs.push({
+          id: item.id,
+          kind: item.kind,
+          name: item.name,
+          ...(item.kind === 'color-palette'
+            ? { colors: [...item.colors] }
+            : item.kind === 'location' && item.palette
+              ? { colors: [...item.palette] }
+              : {}),
+        });
+      }
+    }
+    return refs;
+  }
+
+  #recordLedgerForItem(
+    item: SharedPaletteItem,
+    mode: 'element' | 'modifier',
+    targetElementId?: string,
+  ): void {
+    const payload = extractSeedMergePayload(item);
+    const { appliedSeeds, paletteItemIds } = upsertAppliedSeedLedger(
+      this.#appliedSeeds.get(),
+      this.#draft.get().caption.paletteItemIds,
+      {
+        seedId: item.id,
+        kind: item.kind,
+        mode,
+        ...(targetElementId ? { targetElementId } : {}),
+        appliedName: payload.name,
+        appliedDescriptor: payload.descriptor,
+        ...(payload.colorPalette ? { appliedPalette: payload.colorPalette } : {}),
+        appliedUpdatedAt: new Date().toISOString(),
+        syncState: 'synced',
+      },
+    );
+    this.#appliedSeeds.set(appliedSeeds);
+    const d = this.#draft.get();
+    this.#draft.set({
+      ...d,
+      caption: {
+        ...d.caption,
+        paletteItemIds,
+      },
+    });
+  }
+
   applySharedPaletteItem(item: SharedPaletteItem): boolean {
     switch (item.kind) {
       case 'color-palette':
         this.setPalette(item.colors);
+        this.#recordLedgerForItem(item, 'modifier');
         this.announce(`Applied palette "${item.name}".`);
         return true;
       case 'background':
@@ -410,10 +521,12 @@ export class IdeogramCanvasProStore {
           ...this.scene.get(),
           backdrop: item.background,
         });
+        this.#recordLedgerForItem(item, 'modifier');
         this.announce(`Applied backdrop "${item.name}".`);
         return true;
       case 'style':
         this.applySavedStyle(item);
+        this.#recordLedgerForItem(item, 'modifier');
         return true;
       case 'element': {
         const idea = elementDraftToAbstractIdea(item.element, false);
@@ -426,6 +539,7 @@ export class IdeogramCanvasProStore {
           ...this.scene.get(),
           ideas: [...this.scene.get().ideas, next],
         });
+        this.#recordLedgerForItem(item, 'element', next.id);
         this.#selectedIdeaId.set(next.id);
         this.announce(`Placed "${item.name}" on stage.`);
         return true;
@@ -448,6 +562,7 @@ export class IdeogramCanvasProStore {
           ...this.scene.get(),
           ideas: [...this.scene.get().ideas, next],
         });
+        this.#recordLedgerForItem(item, 'element', next.id);
         this.#selectedIdeaId.set(next.id);
         this.announce(`Placed ${item.kind} "${item.name}" on stage.`);
         return true;
@@ -460,17 +575,60 @@ export class IdeogramCanvasProStore {
     }
   }
 
+  applySeedMergeResult(
+    mergedDraft: IdeogramFormDraft,
+    ledgerEntry: AppliedSeedLedgerEntry,
+  ): void {
+    const prev = this.#undoStack.get();
+    this.#undoStack.set([
+      ...prev.slice(-39),
+      {
+        draft: this.#draft.get(),
+        meta: this.#meta.get(),
+        appliedSeeds: this.#appliedSeeds.get(),
+        label: `Merge "${ledgerEntry.appliedName}"`,
+      },
+    ]);
+    this.#redoStack.set([]);
+
+    const { appliedSeeds, paletteItemIds } = upsertAppliedSeedLedger(
+      this.#appliedSeeds.get(),
+      this.#draft.get().caption.paletteItemIds,
+      { ...ledgerEntry, appliedUpdatedAt: new Date().toISOString(), syncState: 'synced' },
+    );
+    const nextDraft: IdeogramFormDraft = {
+      ...structuredClone(mergedDraft),
+      caption: {
+        ...mergedDraft.caption,
+        paletteItemIds,
+      },
+    };
+    this.#draft.set(nextDraft);
+    const projectedMeta = projectDraftMergeToAbstractMeta(this.#meta.get(), nextDraft);
+    if (projectedMeta) this.#meta.set(projectedMeta);
+    this.#appliedSeeds.set(appliedSeeds);
+    this.#draftRevision.set(this.#draftRevision.get() + 1);
+    this.announce(`Merged "${ledgerEntry.appliedName}" into scene.`);
+  }
+
   undo(): void {
     const stack = this.#undoStack.get();
     const last = stack[stack.length - 1];
     if (!last) return;
     this.#redoStack.set([
       ...this.#redoStack.get(),
-      { draft: this.#draft.get(), meta: this.#meta.get(), label: last.label },
+      {
+        draft: this.#draft.get(),
+        meta: this.#meta.get(),
+        appliedSeeds: this.#appliedSeeds.get(),
+        label: last.label,
+      },
     ]);
     this.#undoStack.set(stack.slice(0, -1));
     this.#draft.set(last.draft);
     this.#meta.set(last.meta);
+    this.#appliedSeeds.set(last.appliedSeeds);
+    this.#draftRevision.set(this.#draftRevision.get() + 1);
     this.announce(`Undid ${last.label}.`);
   }
 
@@ -480,11 +638,18 @@ export class IdeogramCanvasProStore {
     if (!next) return;
     this.#undoStack.set([
       ...this.#undoStack.get(),
-      { draft: this.#draft.get(), meta: this.#meta.get(), label: next.label },
+      {
+        draft: this.#draft.get(),
+        meta: this.#meta.get(),
+        appliedSeeds: this.#appliedSeeds.get(),
+        label: next.label,
+      },
     ]);
     this.#redoStack.set(stack.slice(0, -1));
     this.#draft.set(next.draft);
     this.#meta.set(next.meta);
+    this.#appliedSeeds.set(next.appliedSeeds);
+    this.#draftRevision.set(this.#draftRevision.get() + 1);
     this.announce(`Redid ${next.label}.`);
   }
 }

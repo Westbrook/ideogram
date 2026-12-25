@@ -1380,6 +1380,31 @@ export class IdeogramCanvasApp extends LitElement {
       this.#unsubscribeStorage = subscribeWorkspaceStorageChanges((topic) => {
         if (topic === 'prompts' || topic === 'generations') {
           void this.#refreshWorkspaceStorage(false);
+        } else if (topic === 'session') {
+          const sessionState = loadActiveCanvasSessionState();
+          if (sessionState.status === 'valid' && sessionState.session.draft) {
+            const session = sessionState.session;
+            const incomingKey = JSON.stringify({
+              draft: session.draft,
+              activeFrameId: session.activeFrameId,
+              selectionKind: session.selectionKind,
+              selectedElementId: session.selectedElementId,
+              inspectorTab: session.inspectorTab,
+              placeholderOverride: session.placeholderOverride,
+              deconstructionMode: session.deconstructionMode,
+              referenceAssets: session.referenceAssets,
+            });
+            if (incomingKey === this.#lastSavedSessionKey) return;
+            this.#lastSavedSessionKey = incomingKey;
+            if (
+              JSON.stringify(this.#store.studioStore.draft.get()) !== JSON.stringify(session.draft)
+            ) {
+              this.#store.studioStore.replaceDraft(
+                structuredClone(session.draft),
+                'Synced active canvas session from another tab.',
+              );
+            }
+          }
         }
       });
     }

@@ -27,6 +27,27 @@ import {
   TYPOGRAPHY_TREATMENT_OPTIONS,
 } from '../state/typography-helpers.js';
 
+import {
+  computeDraftFieldDiffs,
+  type PromptNormalizationFieldDiff,
+} from '../state/draft-field-diff.js';
+import {
+  applyAndValidateSeedMergePatch,
+  buildSeedMergeJsonSchema,
+  buildSeedMergeMessages,
+  SeedMergeError,
+  type SeedMergeRequest,
+  type SeedMergeResponse,
+} from './seed-merge-engine.js';
+
+export { computeDraftFieldDiffs, type PromptNormalizationFieldDiff };
+export {
+  SeedMergeError,
+  type SeedMergeRequest,
+  type SeedMergeResponse,
+  type SeedMergeTelemetry,
+} from './seed-merge-engine.js';
+
 export interface OllamaClientConfig {
   readonly baseUrl?: string;
   readonly apiKey?: string;
@@ -62,12 +83,6 @@ export interface PromptSimilarityDecision {
   readonly provider: 'ollama-systemone' | 'heuristic-fallback';
   readonly model: string;
   readonly note?: string;
-}
-
-export interface PromptNormalizationFieldDiff {
-  readonly field: string;
-  readonly before: string;
-  readonly after: string;
 }
 
 export interface PromptNormalizationResult {
@@ -611,104 +626,6 @@ export function applyDeterministicNormalization(params: {
     provider: 'deterministic-fallback',
     model: 'local-rule-normalizer',
   };
-}
-
-export function computeDraftFieldDiffs(
-  before: IdeogramFormDraft,
-  after: IdeogramFormDraft,
-): PromptNormalizationFieldDiff[] {
-  const diffs: PromptNormalizationFieldDiff[] = [];
-  if (before.caption.highLevelDescription !== after.caption.highLevelDescription) {
-    diffs.push({
-      field: 'high_level_description',
-      before: before.caption.highLevelDescription,
-      after: after.caption.highLevelDescription,
-    });
-  }
-  if (before.caption.aesthetics !== after.caption.aesthetics) {
-    diffs.push({
-      field: 'style_description.aesthetics',
-      before: before.caption.aesthetics,
-      after: after.caption.aesthetics,
-    });
-  }
-  if (before.caption.lighting !== after.caption.lighting) {
-    diffs.push({
-      field: 'style_description.lighting',
-      before: before.caption.lighting,
-      after: after.caption.lighting,
-    });
-  }
-  if (before.caption.photo !== after.caption.photo) {
-    diffs.push({
-      field: 'style_description.photo',
-      before: before.caption.photo,
-      after: after.caption.photo,
-    });
-  }
-  if (before.caption.medium !== after.caption.medium) {
-    diffs.push({
-      field: 'style_description.medium',
-      before: before.caption.medium,
-      after: after.caption.medium,
-    });
-  }
-  if (before.caption.artStyle !== after.caption.artStyle) {
-    diffs.push({
-      field: 'style_description.art_style',
-      before: before.caption.artStyle,
-      after: after.caption.artStyle,
-    });
-  }
-  if (before.caption.colorPalette.join(',') !== after.caption.colorPalette.join(',')) {
-    diffs.push({
-      field: 'style_description.color_palette',
-      before: before.caption.colorPalette.join(', '),
-      after: after.caption.colorPalette.join(', '),
-    });
-  }
-  if (before.caption.background !== after.caption.background) {
-    diffs.push({
-      field: 'compositional_deconstruction.background',
-      before: before.caption.background,
-      after: after.caption.background,
-    });
-  }
-
-  const maxLen = Math.max(before.caption.elements.length, after.caption.elements.length);
-  for (let i = 0; i < maxLen; i += 1) {
-    const bEl = before.caption.elements[i];
-    const aEl = after.caption.elements[i];
-    if (!bEl && aEl) {
-      diffs.push({
-        field: `elements[${i + 1}]`,
-        before: '(absent)',
-        after: aEl.desc || aEl.text,
-      });
-    } else if (bEl && !aEl) {
-      diffs.push({
-        field: `elements[${i + 1}]`,
-        before: bEl.desc || bEl.text,
-        after: '(merged into background / removed)',
-      });
-    } else if (bEl && aEl && (bEl.desc !== aEl.desc || bEl.text !== aEl.text)) {
-      diffs.push({
-        field: `elements[${i + 1}].desc`,
-        before: bEl.desc,
-        after: aEl.desc,
-      });
-    }
-  }
-
-  if (before.instruction.highLevelInstruction !== after.instruction.highLevelInstruction) {
-    diffs.push({
-      field: 'instruction_caption.high_level_instruction',
-      before: before.instruction.highLevelInstruction,
-      after: after.instruction.highLevelInstruction,
-    });
-  }
-
-  return diffs;
 }
 
 const QWEN4_NORMALIZE_JSON_SCHEMA = {
@@ -2166,6 +2083,187 @@ export class OllamaClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * Streams a kind-scoped JSON patch from Ollama `/api/chat` (`allowFallback: false`).
+   * Plumbs `request.signal` through NDJSON reading so client disconnects release the GPU lease promptly.
+   */
+  async mergeSeed(
+    request: SeedMergeRequest,
+    externalSignal?: AbortSignal,
+  ): Promise<SeedMergeResponse> {
+    const requestId = `sm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const timeoutSignal = AbortSignal.timeout(45_000);
+    const signal = externalSignal
+      ? AbortSignal.any([externalSignal, timeoutSignal])
+      : timeoutSignal;
+
+    const status = await this.getStatus(1500);
+    if (!status.reachable) {
+      throw new SeedMergeError(
+        503,
+        'ollama_unreachable',
+        status.error ?? `Ollama is unreachable at ${this.baseUrl}.`,
+      );
+    }
+    if (!status.hasNormalizeModel) {
+      throw new SeedMergeError(
+        503,
+        'model_missing',
+        `Required model "${this.normalizeModel}" is not installed in local Ollama.`,
+      );
+    }
+
+    const formatSchema = buildSeedMergeJsonSchema(
+      request.seed.kind,
+      Boolean(request.allowBboxSuggestions),
+    );
+    const messages = buildSeedMergeMessages(request);
+
+    let response: Response;
+    try {
+      response = await this.#fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: this.#headers({ 'Content-Type': 'application/json' }),
+        signal,
+        body: JSON.stringify({
+          model: this.normalizeModel,
+          stream: true,
+          think: false,
+          format: formatSchema,
+          options: {
+            num_ctx: 8192,
+            num_predict: 2048,
+            temperature: 0.2,
+          },
+          messages,
+        }),
+      });
+    } catch (error) {
+      if (externalSignal?.aborted) {
+        throw new SeedMergeError(503, 'client_aborted', 'Seed merge cancelled by client.');
+      }
+      if (timeoutSignal.aborted) {
+        throw new SeedMergeError(503, 'ollama_timeout', 'Seed merge timed out after 45s.');
+      }
+      throw new SeedMergeError(
+        503,
+        'ollama_unreachable',
+        error instanceof Error ? error.message : 'Failed to connect to Ollama.',
+      );
+    }
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new SeedMergeError(
+        503,
+        'ollama_http_error',
+        `Ollama POST /api/chat (${this.normalizeModel}) returned HTTP ${response.status}: ${errBody.slice(0, 200) || response.statusText}`,
+      );
+    }
+
+    let rawContent = '';
+    let modelName = this.normalizeModel;
+    let loadDurationNs = 0;
+    let evalDurationNs = 0;
+    let promptTokens = 0;
+    let completionTokens = 0;
+
+    try {
+      if (response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const chunk = JSON.parse(trimmed) as {
+              model?: string;
+              message?: { content?: string };
+              load_duration?: number;
+              eval_duration?: number;
+              prompt_eval_count?: number;
+              eval_count?: number;
+            };
+            if (typeof chunk.model === 'string') modelName = chunk.model;
+            if (typeof chunk.message?.content === 'string') rawContent += chunk.message.content;
+            if (typeof chunk.load_duration === 'number') loadDurationNs = chunk.load_duration;
+            if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
+            if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
+            if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
+          }
+        }
+        const tail = buffer.trim();
+        if (tail) {
+          const chunk = JSON.parse(tail) as {
+            model?: string;
+            message?: { content?: string };
+            load_duration?: number;
+            eval_duration?: number;
+            prompt_eval_count?: number;
+            eval_count?: number;
+          };
+          if (typeof chunk.model === 'string') modelName = chunk.model;
+          if (typeof chunk.message?.content === 'string') rawContent += chunk.message.content;
+          if (typeof chunk.load_duration === 'number') loadDurationNs = chunk.load_duration;
+          if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
+          if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
+          if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
+        }
+      } else {
+        const data = (await response.json()) as {
+          model?: string;
+          message?: { content?: string };
+          load_duration?: number;
+          eval_duration?: number;
+          prompt_eval_count?: number;
+          eval_count?: number;
+        };
+        if (typeof data.model === 'string') modelName = data.model;
+        if (typeof data.message?.content === 'string') rawContent = data.message.content;
+        if (typeof data.load_duration === 'number') loadDurationNs = data.load_duration;
+        if (typeof data.eval_duration === 'number') evalDurationNs = data.eval_duration;
+        if (typeof data.prompt_eval_count === 'number') promptTokens = data.prompt_eval_count;
+        if (typeof data.eval_count === 'number') completionTokens = data.eval_count;
+      }
+    } catch (error) {
+      if (externalSignal?.aborted) {
+        throw new SeedMergeError(503, 'client_aborted', 'Seed merge cancelled by client.');
+      }
+      if (timeoutSignal.aborted) {
+        throw new SeedMergeError(503, 'ollama_timeout', 'Seed merge timed out after 45s.');
+      }
+      throw new SeedMergeError(
+        422,
+        'invalid_stream_chunk',
+        error instanceof Error ? error.message : 'Failed to parse Ollama stream response.',
+      );
+    }
+
+    const applied = applyAndValidateSeedMergePatch(request, rawContent);
+    return {
+      mergedDraft: applied.mergedDraft,
+      patch: applied.patch,
+      ...(applied.suggestedBboxAdjustments
+        ? { suggestedBboxAdjustments: applied.suggestedBboxAdjustments }
+        : {}),
+      telemetry: {
+        requestId,
+        model: modelName,
+        ollamaLoadMs: Math.round(loadDurationNs / 1_000_000),
+        ollamaEvalMs: Math.round(evalDurationNs / 1_000_000),
+        promptTokens,
+        completionTokens,
+        patchedFields: applied.patchedFields,
+      },
+    };
   }
 }
 

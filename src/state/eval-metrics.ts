@@ -11,7 +11,9 @@ import type {
 } from '../schema/harvest-types.js';
 import type { IdeogramBBox, MegapixelTier } from '../schema/ideogram-types.js';
 
-export type EvalTrackKind = 'generation' | 'harvest-extraction';
+import { buildSeedMergeEvalCases, SEED_MERGE_SUITE_ID } from './seed-merge-eval-suite.js';
+
+export type EvalTrackKind = 'generation' | 'harvest-extraction' | 'seed-merge';
 
 export type EvalStimulusMode =
   | 'static-json'
@@ -276,7 +278,15 @@ export interface EvalTrialRecord {
   readonly trialIndex: number;
   readonly seed: number;
   readonly stimulus: EvalStimulusMode;
-  readonly status: 'passed' | 'failed' | 'preflight-only' | 'error' | 'skipped' | 'cancelled';
+  readonly status:
+    | 'passed'
+    | 'failed'
+    | 'preflight-only'
+    | 'error'
+    | 'infra_error'
+    | 'schema_reject'
+    | 'skipped'
+    | 'cancelled';
   readonly schemaValid: boolean;
   readonly coherencyConflictCount: number;
   readonly compactChars: number;
@@ -321,6 +331,8 @@ export interface EvalStrategySummary {
   readonly stimulus: EvalStimulusMode;
   readonly trialsN: number;
   readonly passedC: number;
+  readonly infraErrorCount?: number;
+  readonly schemaRejectCount?: number;
   readonly targetK: number;
   readonly passAt1: number;
   readonly passAtK: number;
@@ -426,22 +438,26 @@ export function summarizeEvalTrials(
     const spec =
       strategyLookup.get(key) ??
       strategyLookup.get(`${first.suiteId}::${first.caseId}::${first.strategyId}`);
-    const isHarvest = suiteTrackLookup.get(first.suiteId) === 'harvest-extraction';
-    const n = group.length;
-    const c = group.filter((t) =>
-      isHarvest ? t.status === 'passed' : t.status === 'passed' || t.status === 'preflight-only',
+    const track = suiteTrackLookup.get(first.suiteId) ?? 'generation';
+    const isStrictPass = track === 'harvest-extraction' || track === 'seed-merge';
+    const infraErrorCount = group.filter((t) => t.status === 'infra_error').length;
+    const schemaRejectCount = group.filter((t) => t.status === 'schema_reject').length;
+    // Segregate infrastructure outages from model pass-rate denominators.
+    const scorable = group.filter((t) => t.status !== 'infra_error');
+    const n = scorable.length;
+    const c = scorable.filter((t) =>
+      isStrictPass ? t.status === 'passed' : t.status === 'passed' || t.status === 'preflight-only',
     ).length;
-    const effK = Math.max(1, Math.min(n, targetK));
+    const effK = Math.max(1, Math.min(Math.max(1, n), targetK));
     const passAt1 = computePassAtK(n, c, 1);
     const passAtK = computePassAtK(n, c, effK);
     const passPowK = computePassPowK(n, c, effK);
-    const avgCompositeScore = group.reduce((sum, t) => sum + t.compositeScore, 0) / Math.max(1, n);
-    const avgCompactChars = Math.round(
-      group.reduce((sum, t) => sum + t.compactChars, 0) / Math.max(1, n),
-    );
-    const avgDurationMs = Math.round(
-      group.reduce((sum, t) => sum + t.durationMs, 0) / Math.max(1, n),
-    );
+    const avgCompositeScore =
+      n > 0 ? scorable.reduce((sum, t) => sum + t.compositeScore, 0) / n : 0;
+    const avgCompactChars =
+      n > 0 ? Math.round(scorable.reduce((sum, t) => sum + t.compactChars, 0) / n) : 0;
+    const avgDurationMs =
+      n > 0 ? Math.round(scorable.reduce((sum, t) => sum + t.durationMs, 0) / n) : 0;
 
     const baseline = baselines?.[first.suiteId];
     const baselineKey = first.modelId
@@ -451,7 +467,7 @@ export function summarizeEvalTrials(
       baseline?.strategyPassPowK[baselineKey] ??
       baseline?.strategyPassPowK[`${first.caseId}::${first.strategyId}`];
     const deltaPassPowKVsBaseline =
-      typeof basePassPowK === 'number' ? passPowK - basePassPowK : null;
+      n > 0 && typeof basePassPowK === 'number' ? passPowK - basePassPowK : null;
 
     rawSummaries.push({
       suiteId: first.suiteId,
@@ -464,6 +480,8 @@ export function summarizeEvalTrials(
       stimulus: spec?.stimulus ?? first.stimulus,
       trialsN: n,
       passedC: c,
+      ...(infraErrorCount > 0 ? { infraErrorCount } : {}),
+      ...(schemaRejectCount > 0 ? { schemaRejectCount } : {}),
       targetK: effK,
       passAt1,
       passAtK,
@@ -497,7 +515,9 @@ export function summarizeEvalTrials(
 
     for (const item of group) {
       let verdict: EvalVerdictBadge = 'neutral';
-      if (item.deltaPassPowKVsBaseline !== null && item.deltaPassPowKVsBaseline <= -0.1) {
+      if (item.trialsN === 0) {
+        verdict = 'neutral';
+      } else if (item.deltaPassPowKVsBaseline !== null && item.deltaPassPowKVsBaseline <= -0.1) {
         verdict = 'regression';
       } else if (group.length > 1 && best && worst && identity(best) !== identity(worst)) {
         const bestScore = best.passPowK * 100 + best.avgCompositeScore;
@@ -1288,5 +1308,14 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
       // Every size runs every model so size and model are not confounded.
       strategies: harvestBatchStrategies(size),
     })),
+  },
+  {
+    id: SEED_MERGE_SUITE_ID,
+    title: '11. Seed-Modifier Merge (LLM-Only)',
+    category: 'harvest',
+    trackKind: 'seed-merge',
+    summary:
+      'LLM-only evaluation of POST /api/ollama/merge-seed across location, time_of_day, season, composition (default bbox-locked), and modifier-mode costume for both initial apply and replacement. Requires zero ComfyUI renders. Segregates infra_error (HTTP 503/network/abort) from model pass-rate denominators and tracks schema_reject (HTTP 422) explicitly.',
+    cases: buildSeedMergeEvalCases(),
   },
 ]);

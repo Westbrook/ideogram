@@ -6,11 +6,12 @@
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import {
+  canApplySeedKind,
   ELEMENT_KIND_REGISTRY,
   ELEMENT_SUPER_GROUP_REGISTRY,
   ELEMENT_SUPER_GROUPS,
   extractAssetDescriptorText,
-  PHASE3B_APPLY_DISABLED_TEXT,
+  type OllamaAvailabilityGate,
   SHARED_PALETTE_KINDS,
 } from '../schema/elements-registry.js';
 import type { SharedPaletteItem } from '../state/workspace-storage.js';
@@ -23,6 +24,7 @@ export class IdeogramJitIdeaPalette extends LitElement {
     open: { type: Boolean, reflect: true },
     pinned: { type: Boolean, reflect: true },
     items: { attribute: false },
+    ollamaStatus: { attribute: false },
     activeTab: { state: true },
     query: { state: true },
     quickIdeaText: { state: true },
@@ -31,6 +33,7 @@ export class IdeogramJitIdeaPalette extends LitElement {
   declare open: boolean;
   declare pinned: boolean;
   declare items: readonly SharedPaletteItem[];
+  declare ollamaStatus: OllamaAvailabilityGate | null;
   declare activeTab: IdeaFilterTab;
   declare query: string;
   declare quickIdeaText: string;
@@ -40,6 +43,7 @@ export class IdeogramJitIdeaPalette extends LitElement {
     this.open = false;
     this.pinned = false;
     this.items = [];
+    this.ollamaStatus = null;
     this.activeTab = 'all';
     this.query = '';
     this.quickIdeaText = '';
@@ -275,8 +279,8 @@ export class IdeogramJitIdeaPalette extends LitElement {
     }
   }
 
-  #applyItem(item: SharedPaletteItem): void {
-    this.#emit('apply-palette-item', { item });
+  #applyItem(item: SharedPaletteItem, mode: 'element' | 'modifier' = 'element'): void {
+    this.#emit('apply-palette-item', { item, mode });
     if (!this.pinned) {
       this.#emit('close-palette');
     }
@@ -431,7 +435,14 @@ export class IdeogramJitIdeaPalette extends LitElement {
               ? html`<div class="empty">No matching items in /elements yet. Add a quick idea above or save items from any frame.</div>`
               : filtered.slice(0, 40).map((item) => {
                   const descriptor = ELEMENT_KIND_REGISTRY[item.kind];
-                  const isPhase3bDisabled = descriptor.applyMode === 'llm-merge-phase3b';
+                  const isDualCostume = item.kind === 'costume';
+                  const isLlmOnly =
+                    descriptor.applyModes.length === 1 && descriptor.applyModes[0] === 'llm-merge';
+                  const detGate = canApplySeedKind(item.kind, 'deterministic', this.ollamaStatus);
+                  const llmGate = canApplySeedKind(item.kind, 'llm-merge', this.ollamaStatus);
+                  const primaryAllowed = isLlmOnly ? llmGate.allowed : detGate.allowed;
+                  const primaryMode: 'element' | 'modifier' = isLlmOnly ? 'modifier' : 'element';
+                  const primaryReason = isLlmOnly ? llmGate.reason : detGate.reason;
                   const kindLabel =
                     item.kind === 'element'
                       ? item.element.type === 'text'
@@ -441,27 +452,19 @@ export class IdeogramJitIdeaPalette extends LitElement {
                   const desc =
                     item.kind === 'color-palette' ? '' : extractAssetDescriptorText(item);
                   return html`
-                    <button
-                      type="button"
+                    <article
                       class="item-card"
                       data-palette-item-id=${item.id}
                       data-palette-kind=${item.kind}
-                      ?disabled=${isPhase3bDisabled}
-                      title=${isPhase3bDisabled ? PHASE3B_APPLY_DISABLED_TEXT : `Apply "${item.name}"`}
-                      @click=${() => {
-                        if (!isPhase3bDisabled) this.#applyItem(item);
-                      }}
+                      role="listitem"
                     >
                       <span class="item-top">
                         <span class="item-name">${item.name}</span>
-                        <span class="item-kind">${isPhase3bDisabled ? `${kindLabel} · 3B` : kindLabel}</span>
+                        <span class="item-kind">
+                          ${item.forkedFrom ? `${kindLabel} · Forked` : kindLabel}
+                        </span>
                       </span>
                       ${desc ? html`<span class="item-desc">${desc}</span>` : nothing}
-                      ${
-                        isPhase3bDisabled
-                          ? html`<span class="item-desc">${PHASE3B_APPLY_DISABLED_TEXT}</span>`
-                          : nothing
-                      }
                       ${
                         item.kind === 'color-palette'
                           ? html`
@@ -481,7 +484,52 @@ export class IdeogramJitIdeaPalette extends LitElement {
                               `
                             : nothing
                       }
-                    </button>
+                      ${
+                        !primaryAllowed && primaryReason
+                          ? html`<span class="item-desc">${primaryReason}</span>`
+                          : isDualCostume && !llmGate.allowed && llmGate.reason
+                            ? html`<span class="item-desc">${llmGate.reason}</span>`
+                            : nothing
+                      }
+                      <div style="display:flex;flex-wrap:wrap;gap:0.25rem;margin-top:0.2rem;">
+                        ${
+                          isDualCostume
+                            ? html`
+                                <en-button
+                                  size="small"
+                                  variant="secondary"
+                                  @click=${() => this.#applyItem(item, 'element')}
+                                >
+                                  Add as element
+                                </en-button>
+                                <en-button
+                                  size="small"
+                                  variant="accent"
+                                  ?disabled=${!llmGate.allowed}
+                                  title=${llmGate.allowed ? `Apply "${item.name}" to character` : (llmGate.reason ?? 'Ollama offline')}
+                                  @click=${() => {
+                                    if (llmGate.allowed) this.#applyItem(item, 'modifier');
+                                  }}
+                                >
+                                  Apply to character
+                                </en-button>
+                              `
+                            : html`
+                                <en-button
+                                  size="small"
+                                  variant=${isLlmOnly ? 'accent' : 'secondary'}
+                                  ?disabled=${!primaryAllowed}
+                                  title=${primaryAllowed ? `Apply "${item.name}"` : (primaryReason ?? 'Unavailable offline')}
+                                  @click=${() => {
+                                    if (primaryAllowed) this.#applyItem(item, primaryMode);
+                                  }}
+                                >
+                                  ${isLlmOnly ? 'Merge modifier' : 'Apply'}
+                                </en-button>
+                              `
+                        }
+                      </div>
+                    </article>
                   `;
                 })
           }

@@ -39,6 +39,7 @@ import type {
   TypographyPromptSyncResult,
   ValidationIssueResolutionResult,
 } from '../server/ollama-client.js';
+import type { SeedMergeKind } from '../server/seed-merge-engine.js';
 import {
   type BoardAlignMode,
   type BoardDistributeMode,
@@ -49,6 +50,13 @@ import {
 } from '../state/ideogram-boards-store.js';
 import { createBlankStructuredDraft, IDEOGRAM_STARTER_PRESETS } from '../state/ideogram-presets.js';
 import { parseElementBBox, summarizeElementLabel } from '../state/prompt-coherency.js';
+import { SeedMergeController, type SeedMergePreviewState } from '../state/seed-merge-controller.js';
+import {
+  type CharacterTargetCandidate,
+  extractSeedMergePayload,
+  findPreviousSingletonEntry,
+  listCharacterTargetCandidates,
+} from '../state/seed-propagation.js';
 import { updateUiPrefsCookieInBrowser } from '../state/ui-prefs-cookie.js';
 import {
   archiveGenerationToStorage,
@@ -136,6 +144,14 @@ export class IdeogramBoardsApp extends LitElement {
     addArtboardImageUrl: { state: true },
     addArtboardImageColors: { state: true },
     addArtboardBusy: { state: true },
+    seedMergePhase: { state: true },
+    seedMergePreview: { state: true },
+    seedMergeError: { state: true },
+    charPickerOpen: { state: true },
+    charPickerItem: { state: true },
+    charPickerCandidates: { state: true },
+    charPickerSelectedId: { state: true },
+    charPickerArtboardId: { state: true },
   };
 
   declare bootstrap?: IdeogramBoardsInitialBootstrap;
@@ -168,9 +184,19 @@ export class IdeogramBoardsApp extends LitElement {
   declare addArtboardBusy: boolean;
   declare harvestDrawerOpen: boolean;
   declare harvestDrawerSource: HarvestDrawerSource | null;
+  declare seedMergePhase: 'idle' | 'proposing' | 'previewing' | 'applying' | 'error';
+  declare seedMergePreview: SeedMergePreviewState | null;
+  declare seedMergeError: string;
+  declare charPickerOpen: boolean;
+  declare charPickerItem: SharedPaletteItem | null;
+  declare charPickerCandidates: readonly CharacterTargetCandidate[];
+  declare charPickerSelectedId: string;
+  declare charPickerArtboardId: string;
 
   #store: IdeogramBoardsStore;
   #observer: SignalController<IdeogramBoardsSnapshot>;
+  #seedMergeController: SeedMergeController;
+  #seedMergeArtboardId = '';
   #unsubscribeStorage: (() => void) | null = null;
   #persistCanvasTimer: ReturnType<typeof setTimeout> | null = null;
   #searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -186,9 +212,20 @@ export class IdeogramBoardsApp extends LitElement {
     super();
     this.#store = new IdeogramBoardsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
+    this.#seedMergeController = new SeedMergeController({
+      onBusyChange: (busy) => this.#store.setSeedMergeBusy(busy),
+    });
     this.appearance = 'auto';
     this.harvestDrawerOpen = false;
     this.harvestDrawerSource = null;
+    this.seedMergePhase = 'idle';
+    this.seedMergePreview = null;
+    this.seedMergeError = '';
+    this.charPickerOpen = false;
+    this.charPickerItem = null;
+    this.charPickerCandidates = [];
+    this.charPickerSelectedId = '';
+    this.charPickerArtboardId = '';
     this.contextMenu = { open: false, detail: null };
     this.copyTargetArtboardId = '';
     this.newColorHex = '#2563EB';
@@ -1787,13 +1824,127 @@ export class IdeogramBoardsApp extends LitElement {
     this.#showToast(`Saved "${item.name}" to Shared Palette.`);
   }
 
-  async #handlePaletteApply(item: SharedPaletteItem): Promise<void> {
+  #syncSeedMergeState(): void {
+    this.seedMergePhase = this.#seedMergeController.phase;
+    this.seedMergePreview = this.#seedMergeController.preview;
+    this.seedMergeError = this.#seedMergeController.error ?? '';
+  }
+
+  async #startSeedMerge(
+    item: SharedPaletteItem,
+    artboardId: string,
+    targetElementId?: string,
+  ): Promise<void> {
+    const snap = this.#store.snapshot.get();
+    const ab = snap.activeCanvas.artboards.find((a) => a.id === artboardId);
+    if (!ab) return;
+    const payload = extractSeedMergePayload(item);
+    const prevSingleton = findPreviousSingletonEntry(ab.appliedSeeds, item.kind);
+    const mode = prevSingleton ? 'replace' : 'apply';
+    this.#seedMergeArtboardId = artboardId;
+    const proposePromise = this.#seedMergeController.propose({
+      target: {
+        seedId: item.id,
+        kind: item.kind as SeedMergeKind,
+        name: payload.name,
+        descriptor: payload.descriptor,
+        ...(payload.colorPalette ? { colorPalette: payload.colorPalette } : {}),
+        mode,
+        ...(prevSingleton
+          ? {
+              previousSeed: {
+                name: prevSingleton.appliedName,
+                descriptor: prevSingleton.appliedDescriptor,
+                ...(prevSingleton.appliedPalette
+                  ? { colorPalette: prevSingleton.appliedPalette }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(targetElementId ? { targetElementId } : {}),
+      },
+      draft: ab.draft,
+      draftRevision: snap.formRevision,
+      allowBboxSuggestions: item.kind === 'composition',
+    });
+    this.#syncSeedMergeState();
+    await proposePromise;
+    this.#syncSeedMergeState();
+  }
+
+  #acceptSeedMerge(): void {
+    const accepted = this.#seedMergeController.buildAcceptedDraft();
+    if (!accepted || !this.#seedMergeArtboardId) return;
+    const { target } = accepted.preview;
+    this.#store.applySeedMergeResultToArtboard(this.#seedMergeArtboardId, accepted.draft, {
+      seedId: target.seedId,
+      kind: target.kind,
+      mode: 'modifier',
+      ...(target.targetElementId ? { targetElementId: target.targetElementId } : {}),
+      appliedName: target.name,
+      appliedDescriptor: target.descriptor,
+      ...(target.colorPalette ? { appliedPalette: target.colorPalette } : {}),
+      appliedUpdatedAt: new Date().toISOString(),
+      syncState: 'synced',
+    });
+    this.#persistActiveCanvasDebounced();
+    this.#seedMergeController.markApplied();
+    this.#syncSeedMergeState();
+    this.#showToast(`Merged "${target.name}".`);
+  }
+
+  #discardSeedMerge(): void {
+    this.#seedMergeController.cancel();
+    this.#syncSeedMergeState();
+  }
+
+  async #handlePaletteApply(
+    item: SharedPaletteItem,
+    mode: 'element' | 'modifier' = 'element',
+  ): Promise<void> {
     const snap = this.#store.snapshot.get();
     const targetIds = snap.selectedArtboardIds;
     if (targetIds.length === 0) {
       this.#showToast('Select one or more artboards first.');
       return;
     }
+    const isLlmModifier =
+      mode === 'modifier' ||
+      item.kind === 'location' ||
+      item.kind === 'composition' ||
+      item.kind === 'time_of_day' ||
+      item.kind === 'season';
+
+    if (isLlmModifier) {
+      const targetArtboardId = targetIds[0]!;
+      const ab = snap.activeCanvas.artboards.find((a) => a.id === targetArtboardId);
+      if (!ab) return;
+      if (item.kind === 'costume') {
+        const { candidates, autoTargetElementId } = listCharacterTargetCandidates({
+          draft: ab.draft,
+          appliedSeeds: ab.appliedSeeds,
+        });
+        if (candidates.length === 0) {
+          this.#showToast(
+            'Add a character or object element first before applying a costume modifier.',
+          );
+          return;
+        }
+        if (autoTargetElementId) {
+          await this.#startSeedMerge(item, targetArtboardId, autoTargetElementId);
+          return;
+        }
+        this.charPickerItem = item;
+        this.charPickerCandidates = candidates;
+        this.charPickerSelectedId = candidates[0]!.element.id;
+        this.charPickerArtboardId = targetArtboardId;
+        this.charPickerOpen = true;
+        return;
+      }
+      await this.#startSeedMerge(item, targetArtboardId);
+      return;
+    }
+
     const appliedCount = this.#store.applyPaletteItemToArtboards(item, targetIds);
     if (appliedCount > 0) {
       this.#persistActiveCanvasDebounced();
@@ -1817,6 +1968,7 @@ export class IdeogramBoardsApp extends LitElement {
     if (snap.normalizingArtboardId)
       reasons.push('An AI prompt sync/auto-resolve update is running.');
     if (snap.magicBusy) reasons.push('An AI Magic Element request is still running.');
+    if (snap.seedMergeBusy) reasons.push('An AI scene-modifier seed merge is currently running.');
     if (snap.typographySyncStatus?.phase === 'syncing') {
       reasons.push('Typography styling is still syncing to the prompt.');
     }
@@ -2573,14 +2725,19 @@ export class IdeogramBoardsApp extends LitElement {
               <div class="pane-body-flush">
                 <ideogram-asset-palette
                   .entries=${snap.livePaletteEntries}
+                  .ollamaStatus=${snap.ollamaStatus}
                   .activeCanvasId=${activeCanvas.id}
                   .targetCount=${selectedArtboardIds.length}
                   .targetLabel=${targetLabel}
                   .canSendToNewCanvas=${true}
                   .usageByItemId=${usageByItemId}
                   .highlightedItemId=${this.highlightedPaletteItemId}
-                  @palette-apply=${(e: CustomEvent<{ readonly item: SharedPaletteItem }>) =>
-                    void this.#handlePaletteApply(e.detail.item)}
+                  @palette-apply=${(
+                    e: CustomEvent<{
+                      readonly item: SharedPaletteItem;
+                      readonly mode?: 'element' | 'modifier';
+                    }>,
+                  ) => void this.#handlePaletteApply(e.detail.item, e.detail.mode)}
                   @palette-highlight-usage=${(
                     e: CustomEvent<{ readonly item: SharedPaletteItem }>,
                   ) => this.#togglePaletteUsageHighlight(e.detail.item)}
@@ -5077,6 +5234,81 @@ export class IdeogramBoardsApp extends LitElement {
           }
         }}
       ></ideogram-harvest-drawer>
+
+      <ideogram-seed-merge-dialog
+        .open=${this.seedMergePhase !== 'idle'}
+        .phase=${this.seedMergePhase}
+        .pendingTarget=${this.#seedMergeController.pendingTarget}
+        .preview=${this.seedMergePreview}
+        .errorMessage=${this.seedMergeError}
+        .stale=${this.#seedMergeController.isStale(snap.formRevision)}
+        @seed-merge-accept=${() => this.#acceptSeedMerge()}
+        @seed-merge-discard=${() => this.#discardSeedMerge()}
+        @seed-merge-bbox-toggle=${(e: CustomEvent<{ include: boolean }>) => {
+          this.#seedMergeController.setIncludeBboxSuggestions(e.detail.include);
+          this.#syncSeedMergeState();
+        }}
+      ></ideogram-seed-merge-dialog>
+
+      <en-dialog
+        label="Choose target character or object"
+        ?open=${this.charPickerOpen}
+        @en-change=${(e: CustomEvent<{ proposed?: boolean }>) => {
+          if (e.detail?.proposed === false) {
+            this.charPickerOpen = false;
+          }
+        }}
+      >
+        <div style="display:flex;flex-direction:column;gap:0.75rem;min-width:min(24rem,80vw);">
+          <p style="margin:0;font-size:0.84rem;">
+            Choose which element should receive "${this.charPickerItem?.name ?? 'costume'}":
+          </p>
+          <en-select
+            label="Target element"
+            .value=${this.charPickerSelectedId}
+            @en-change=${(e: CustomEvent<{ proposed?: string }>) => {
+              if (typeof e.detail?.proposed === 'string') {
+                this.charPickerSelectedId = e.detail.proposed;
+              }
+            }}
+          >
+            ${this.charPickerCandidates.map(
+              (c) => html`
+                <en-select-option value=${c.element.id}>
+                  ${c.isExplicitCharacter ? `Character · ${c.label}` : c.label}
+                </en-select-option>
+              `,
+            )}
+          </en-select>
+        </div>
+        <div slot="footer" style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <en-button
+            size="small"
+            variant="secondary"
+            @click=${() => {
+              this.charPickerOpen = false;
+            }}
+          >
+            Cancel
+          </en-button>
+          <en-button
+            size="small"
+            variant="primary"
+            ?disabled=${!this.charPickerSelectedId || !this.charPickerItem}
+            @click=${() => {
+              const item = this.charPickerItem;
+              const abId = this.charPickerArtboardId;
+              const targetId = this.charPickerSelectedId;
+              this.charPickerOpen = false;
+              if (item && abId && targetId) {
+                void this.#startSeedMerge(item, abId, targetId);
+              }
+            }}
+          >
+            Continue
+          </en-button>
+        </div>
+      </en-dialog>
 
       ${
         this.statusToast

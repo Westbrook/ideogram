@@ -67,11 +67,15 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
             harvestClientScriptSrc: '/src/client/harvest-main.ts',
           });
           const isVisionApi = pathname.startsWith('/api/vision/');
-          const webReq = await incomingMessageToWebRequest(
-            req,
-            'http://127.0.0.1:5173',
-            isVisionApi ? { maxBodyBytes: 16 * 1024 * 1024 } : undefined,
-          );
+          const isSeedMergeApi = pathname === '/api/ollama/merge-seed';
+          const webReq = await incomingMessageToWebRequest(req, 'http://127.0.0.1:5173', {
+            ...(isVisionApi
+              ? { maxBodyBytes: 16 * 1024 * 1024 }
+              : isSeedMergeApi
+                ? { maxBodyBytes: 128 * 1024 }
+                : {}),
+            response: res,
+          });
           const webRes = await handler(webReq);
 
           if (isSsrPage && (webRes.headers.get('content-type') ?? '').includes('text/html')) {

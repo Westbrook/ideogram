@@ -30,7 +30,19 @@ export type SharedPaletteKind = (typeof SHARED_PALETTE_KINDS)[number];
 export const ELEMENT_SUPER_GROUPS = ['subjects', 'scene', 'look'] as const;
 export type ElementSuperGroup = (typeof ELEMENT_SUPER_GROUPS)[number];
 
-export type ElementApplyMode = 'deterministic' | 'llm-merge-phase3b';
+export type SeedApplyMode = 'deterministic' | 'llm-merge';
+
+export interface ForkProvenance {
+  readonly paletteItemId: string;
+  readonly entityId?: string;
+  readonly forkedAt: string;
+  readonly descriptorHash: string;
+}
+
+export interface OllamaAvailabilityGate {
+  readonly reachable: boolean;
+  readonly hasNormalizeModel: boolean;
+}
 
 export type ElementBadgeVariant = 'info' | 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -71,10 +83,9 @@ export interface ElementKindDescriptor {
   readonly shortLabel: string;
   readonly superGroup: ElementSuperGroup;
   readonly badgeVariant: ElementBadgeVariant;
-  readonly applyMode: ElementApplyMode;
+  readonly applyModes: readonly SeedApplyMode[];
   readonly supportsVisualRefs: boolean;
   readonly hasDescription: boolean;
-  readonly applyDisabledReason?: string;
 }
 
 export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKindDescriptor>> = {
@@ -85,7 +96,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Element',
     superGroup: 'subjects',
     badgeVariant: 'info',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic'],
     supportsVisualRefs: true,
     hasDescription: true,
   },
@@ -96,7 +107,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Character',
     superGroup: 'subjects',
     badgeVariant: 'info',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic'],
     supportsVisualRefs: true,
     hasDescription: true,
   },
@@ -107,7 +118,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Costume',
     superGroup: 'subjects',
     badgeVariant: 'neutral',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic', 'llm-merge'],
     supportsVisualRefs: true,
     hasDescription: true,
   },
@@ -118,7 +129,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'BG',
     superGroup: 'scene',
     badgeVariant: 'neutral',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic'],
     supportsVisualRefs: false,
     hasDescription: true,
   },
@@ -129,10 +140,9 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Location',
     superGroup: 'scene',
     badgeVariant: 'warning',
-    applyMode: 'llm-merge-phase3b',
+    applyModes: ['llm-merge'],
     supportsVisualRefs: true,
     hasDescription: true,
-    applyDisabledReason: 'LLM merge arrives in Phase 3B — inspect or copy descriptor',
   },
   time_of_day: {
     kind: 'time_of_day',
@@ -141,10 +151,9 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Time',
     superGroup: 'scene',
     badgeVariant: 'warning',
-    applyMode: 'llm-merge-phase3b',
+    applyModes: ['llm-merge'],
     supportsVisualRefs: false,
     hasDescription: true,
-    applyDisabledReason: 'LLM merge arrives in Phase 3B — inspect or copy descriptor',
   },
   season: {
     kind: 'season',
@@ -153,10 +162,9 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Season',
     superGroup: 'scene',
     badgeVariant: 'warning',
-    applyMode: 'llm-merge-phase3b',
+    applyModes: ['llm-merge'],
     supportsVisualRefs: false,
     hasDescription: true,
-    applyDisabledReason: 'LLM merge arrives in Phase 3B — inspect or copy descriptor',
   },
   style: {
     kind: 'style',
@@ -165,7 +173,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Style',
     superGroup: 'look',
     badgeVariant: 'neutral',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic'],
     supportsVisualRefs: false,
     hasDescription: true,
   },
@@ -176,7 +184,7 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Palette',
     superGroup: 'look',
     badgeVariant: 'success',
-    applyMode: 'deterministic',
+    applyModes: ['deterministic'],
     supportsVisualRefs: false,
     hasDescription: false,
   },
@@ -187,15 +195,53 @@ export const ELEMENT_KIND_REGISTRY: Readonly<Record<SharedPaletteKind, ElementKi
     shortLabel: 'Comp',
     superGroup: 'look',
     badgeVariant: 'warning',
-    applyMode: 'llm-merge-phase3b',
+    applyModes: ['llm-merge'],
     supportsVisualRefs: true,
     hasDescription: true,
-    applyDisabledReason: 'LLM merge arrives in Phase 3B — inspect or copy descriptor',
   },
 };
 
-export const PHASE3B_APPLY_DISABLED_TEXT =
-  'LLM merge arrives in Phase 3B — inspect or copy descriptor';
+export const OLLAMA_MERGE_OFFLINE_REASON =
+  'Local Ollama with qwen4:latest is offline — start Ollama to apply LLM scene modifiers.';
+
+export const OLLAMA_MERGE_MODEL_MISSING_REASON =
+  'Local Ollama is running, but qwen4:latest is not installed.';
+
+export function canApplySeedKind(
+  kind: SharedPaletteKind,
+  mode: SeedApplyMode,
+  ollamaStatus?: OllamaAvailabilityGate | null,
+): { readonly allowed: boolean; readonly reason?: string } {
+  const descriptor = ELEMENT_KIND_REGISTRY[kind];
+  if (!descriptor.applyModes.includes(mode)) {
+    return {
+      allowed: false,
+      reason: `${descriptor.label} does not support ${mode} application.`,
+    };
+  }
+  if (mode === 'deterministic') {
+    return { allowed: true };
+  }
+  if (!ollamaStatus || !ollamaStatus.reachable) {
+    return { allowed: false, reason: OLLAMA_MERGE_OFFLINE_REASON };
+  }
+  if (!ollamaStatus.hasNormalizeModel) {
+    return { allowed: false, reason: OLLAMA_MERGE_MODEL_MISSING_REASON };
+  }
+  return { allowed: true };
+}
+
+export function isSingletonSceneKind(kind: SharedPaletteKind): boolean {
+  return (
+    kind === 'location' ||
+    kind === 'time_of_day' ||
+    kind === 'season' ||
+    kind === 'composition' ||
+    kind === 'background' ||
+    kind === 'style' ||
+    kind === 'color-palette'
+  );
+}
 
 const SHARED_PALETTE_KIND_SET: ReadonlySet<string> = new Set(SHARED_PALETTE_KINDS);
 
@@ -432,4 +478,21 @@ export function extractPinnedContentHashes(item: RegistryPaletteItemShape): read
     hashes.add(item.promotedFrom.cropRecipe.sourceContentHash);
   }
   return [...hashes];
+}
+
+/**
+ * Deterministic full-payload hash over normalized `name` plus the kind's canonical
+ * content fields (`computeAssetContentDedupeKey`). Used to deduplicate fork-on-diverge
+ * snapshots by `(originSeedId, descriptorHash)`.
+ */
+export function computeSeedDescriptorHash(
+  item: RegistryPaletteItemShape & { readonly name?: string },
+): string {
+  const payload = `${normalizeText(item.name)}|${computeAssetContentDedupeKey(item)}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i += 1) {
+    hash ^= payload.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fh_${(hash >>> 0).toString(36)}`;
 }

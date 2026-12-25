@@ -56,6 +56,10 @@ import {
   IdeogramCloudApiError,
 } from './ideogram-api-client.js';
 import {
+  SeedMergeError,
+  validateSeedMergeRequest,
+} from './seed-merge-engine.js';
+import {
   type ArtboardRemixSource,
   type ArtboardSearchCandidate,
   OllamaApiError,
@@ -408,11 +412,15 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       method === 'GET' &&
       (pathname === '/canvas-pro' || pathname === '/canvas-pro/' || pathname === '/canvas-pro.html')
     ) {
-      const modelsStatus = await listModelsWithCapabilities(800);
+      const [modelsStatus, ollamaStatus] = await Promise.all([
+        listModelsWithCapabilities(800),
+        ollamaClient.getStatus(800),
+      ]);
       const html = await renderCanvasProDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           modelsStatus,
+          ollamaStatus,
           initialGenerationId: url.searchParams.get('generationId') ?? undefined,
           initialCanvasId: url.searchParams.get('canvasId') ?? undefined,
           initialArtboardId: url.searchParams.get('artboardId') ?? undefined,
@@ -460,6 +468,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           ? rawSurface
           : 'all';
       const parsedRoute = parseElementsRouteQuery(url.searchParams);
+      const ollamaStatus = await ollamaClient.getStatus(800);
       const html = await renderGenerationsDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
@@ -468,6 +477,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           initialKind: parsedRoute.kind,
           initialQuery: url.searchParams.get('q') ?? undefined,
           initialFocus: url.searchParams.get('focus') ?? undefined,
+          ollamaStatus,
         },
       });
       return htmlResponse(html, 200);
@@ -1210,10 +1220,66 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return jsonResponse(status, 200);
     }
 
+    // Same-origin guard across all /api/ollama/* routes (allows same-origin & loopback without Origin/Sec-Fetch-Site).
+    if (pathname.startsWith('/api/ollama/') && isCrossSiteVisionRequest(request, url)) {
+      return jsonResponse(
+        { error: 'Cross-site requests to /api/ollama/* are forbidden.', rejectReason: 'cross_site' },
+        403,
+      );
+    }
+
     // 2b. Ollama Status (`GET /api/ollama/status`)
     if (method === 'GET' && pathname === '/api/ollama/status') {
       const status = await ollamaClient.getStatus(2500);
       return jsonResponse(status, 200);
+    }
+
+    // 2b-merge. Ollama qwen4:latest Kind-Scoped Seed Merge (`POST /api/ollama/merge-seed`, allowFallback: false)
+    if (method === 'POST' && pathname === '/api/ollama/merge-seed') {
+      try {
+        const rawText = await request.text();
+        if (Buffer.byteLength(rawText, 'utf8') > 128 * 1024) {
+          return jsonResponse(
+            {
+              error: 'Request body exceeded 128 KB limit for /api/ollama/merge-seed.',
+              rejectReason: 'payload_too_large',
+            },
+            413,
+          );
+        }
+        let parsedBody: unknown;
+        try {
+          parsedBody = JSON.parse(rawText);
+        } catch {
+          return jsonResponse(
+            {
+              error: 'Invalid JSON payload for /api/ollama/merge-seed.',
+              rejectReason: 'invalid_json',
+            },
+            400,
+          );
+        }
+        const mergeRequest = validateSeedMergeRequest(parsedBody);
+        const result = await ollamaClient.mergeSeed(mergeRequest, request.signal);
+        return jsonResponse(result, 200);
+      } catch (error) {
+        if (error instanceof SeedMergeError) {
+          return jsonResponse(
+            {
+              error: error.message,
+              rejectReason: error.rejectReason,
+            },
+            error.statusCode,
+          );
+        }
+        return jsonResponse(
+          {
+            error: error instanceof Error ? error.message : 'Failed to merge seed via Ollama.',
+            rejectReason: 'internal_error',
+          },
+          503,
+        );
+      }
     }
 
     // 2c. Ollama System 1 Prompt-Image Equivalence (`POST /api/ollama/similarity`)

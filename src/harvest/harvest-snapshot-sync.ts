@@ -308,22 +308,34 @@ export function checkSnapshotFreshness(
   return { state: 'synced', canonicalEntity: canonical };
 }
 
+export interface StagedRefreshPromotedSnapshot {
+  readonly outcome: RefreshSnapshotOutcome;
+  readonly previousItem: SharedPaletteItem;
+  readonly nextItem: SharedPaletteItem | null;
+  readonly changed: boolean;
+}
+
 /**
- * Explicitly refreshes an `entityId`-linked `/elements` snapshot from `ideogram-harvest-v1`.
- * Preserves `item.id`, `useCount`, `canvasScopeId`, and custom user renames (detected via
- * `promotedFrom.sourceCanonicalName`). Delegates pin delta + persistence to `saveSharedPaletteItem()`.
+ * Pure non-persisting refresh staging step: computes `{ previousItem, nextItem, changed }`
+ * without mutating `ideogram-studio-workspace` so `/elements` can open the propagation dialog
+ * before committing storage writes.
  */
-export async function refreshPromotedSnapshotFromHarvest(
+export async function stageRefreshPromotedSnapshotFromHarvest(
   item: SharedPaletteItem,
-): Promise<RefreshSnapshotOutcome> {
+): Promise<StagedRefreshPromotedSnapshot> {
   const prov = item.promotedFrom;
   if (!prov?.entityId || !prov.projectId) {
     return {
-      status: 'source_missing',
-      entityId: prov?.entityId ?? '',
-      addedHashes: [],
-      removedHashes: [],
-      renamedPreserved: false,
+      outcome: {
+        status: 'source_missing',
+        entityId: prov?.entityId ?? '',
+        addedHashes: [],
+        removedHashes: [],
+        renamedPreserved: false,
+      },
+      previousItem: item,
+      nextItem: null,
+      changed: false,
     };
   }
 
@@ -337,21 +349,31 @@ export async function refreshPromotedSnapshotFromHarvest(
 
   if (!canonical) {
     return {
-      status: 'source_missing',
-      entityId: prov.entityId,
-      addedHashes: [],
-      removedHashes: [],
-      renamedPreserved: false,
+      outcome: {
+        status: 'source_missing',
+        entityId: prov.entityId,
+        addedHashes: [],
+        removedHashes: [],
+        renamedPreserved: false,
+      },
+      previousItem: item,
+      nextItem: null,
+      changed: false,
     };
   }
   if (canonical.status === 'rejected') {
     return {
-      status: 'source_rejected',
-      entityId: prov.entityId,
-      resolvedEntityId: canonical.entityId,
-      addedHashes: [],
-      removedHashes: [],
-      renamedPreserved: false,
+      outcome: {
+        status: 'source_rejected',
+        entityId: prov.entityId,
+        resolvedEntityId: canonical.entityId,
+        addedHashes: [],
+        removedHashes: [],
+        renamedPreserved: false,
+      },
+      previousItem: item,
+      nextItem: null,
+      changed: false,
     };
   }
 
@@ -384,12 +406,17 @@ export async function refreshPromotedSnapshotFromHarvest(
     removedHashes.length === 0;
   if (isUpToDate) {
     return {
-      status: 'up_to_date',
-      entityId: prov.entityId,
-      resolvedEntityId: canonical.entityId,
-      addedHashes: [],
-      removedHashes: [],
-      renamedPreserved: false,
+      outcome: {
+        status: 'up_to_date',
+        entityId: prov.entityId,
+        resolvedEntityId: canonical.entityId,
+        addedHashes: [],
+        removedHashes: [],
+        renamedPreserved: false,
+      },
+      previousItem: item,
+      nextItem: null,
+      changed: false,
     };
   }
 
@@ -486,13 +513,32 @@ export async function refreshPromotedSnapshotFromHarvest(
       break;
   }
 
-  await saveSharedPaletteItem(nextItem);
   return {
-    status: followedMerge ? 'followed_merge' : 'updated',
-    entityId: prov.entityId,
-    resolvedEntityId: canonical.entityId,
-    addedHashes,
-    removedHashes,
-    renamedPreserved,
+    outcome: {
+      status: followedMerge ? 'followed_merge' : 'updated',
+      entityId: prov.entityId,
+      resolvedEntityId: canonical.entityId,
+      addedHashes,
+      removedHashes,
+      renamedPreserved,
+    },
+    previousItem: item,
+    nextItem,
+    changed: true,
   };
+}
+
+/**
+ * Explicitly refreshes an `entityId`-linked `/elements` snapshot from `ideogram-harvest-v1`.
+ * Preserves `item.id`, `useCount`, `canvasScopeId`, and custom user renames (detected via
+ * `promotedFrom.sourceCanonicalName`). Delegates pin delta + persistence to `saveSharedPaletteItem()`.
+ */
+export async function refreshPromotedSnapshotFromHarvest(
+  item: SharedPaletteItem,
+): Promise<RefreshSnapshotOutcome> {
+  const staged = await stageRefreshPromotedSnapshotFromHarvest(item);
+  if (staged.changed && staged.nextItem) {
+    await saveSharedPaletteItem(staged.nextItem);
+  }
+  return staged.outcome;
 }

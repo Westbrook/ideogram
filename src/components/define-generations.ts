@@ -5,6 +5,7 @@ import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
 import { IdeogramAssetCard } from './ideogram-asset-card.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramGenerationsApp } from './ideogram-generations-app.js';
+import { IdeogramSeedPropagationDialog } from './ideogram-seed-propagation-dialog.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
 import { registerStudioIconComponent } from './studio-icons.js';
 
@@ -19,6 +20,9 @@ export function registerGenerationsPageComponents(): void {
   }
   if (!customElements.get('ideogram-asset-card')) {
     customElements.define('ideogram-asset-card', IdeogramAssetCard);
+  }
+  if (!customElements.get('ideogram-seed-propagation-dialog')) {
+    customElements.define('ideogram-seed-propagation-dialog', IdeogramSeedPropagationDialog);
   }
   if (!customElements.get('ideogram-generations-app')) {
     customElements.define('ideogram-generations-app', IdeogramGenerationsApp);

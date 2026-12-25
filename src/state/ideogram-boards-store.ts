@@ -9,10 +9,13 @@
  */
 import { Signal } from 'signal-polyfill';
 import {
+  canApplySeedKind,
   computeAssetContentDedupeKey,
-  ELEMENT_KIND_REGISTRY,
-  PHASE3B_APPLY_DISABLED_TEXT,
 } from '../schema/elements-registry.js';
+import {
+  extractSeedMergePayload,
+  upsertAppliedSeedLedger,
+} from './seed-propagation.js';
 import type {
   DiffusionBearModelsStatus,
   ElementFormDraft,
@@ -41,6 +44,7 @@ import {
 } from './prompt-coherency.js';
 import { computeTypographyBBoxUpdate, resolveElementTypography } from './typography-helpers.js';
 import {
+  type AppliedSeedLedgerEntry,
   type BoardArtboardRecord,
   type BoardsUiPreferences,
   DEFAULT_BOARDS_UI_PREFERENCES,
@@ -119,6 +123,7 @@ export interface IdeogramBoardsSnapshot {
   readonly remixBusy: boolean;
   readonly normalizingArtboardId: string | null;
   readonly magicBusy: boolean;
+  readonly seedMergeBusy: boolean;
   readonly typographySyncStatus: TypographySyncStatus | null;
   readonly clipboardArtboardCount: number;
   readonly canUndo: boolean;
@@ -291,6 +296,7 @@ export class IdeogramBoardsStore {
   readonly #remixBusy = new Signal.State<boolean>(false);
   readonly #normalizingArtboardId = new Signal.State<string | null>(null);
   readonly #magicBusy = new Signal.State<boolean>(false);
+  readonly #seedMergeBusy = new Signal.State<boolean>(false);
   readonly #typographySyncStatus = new Signal.State<TypographySyncStatus | null>(null);
   readonly #clipboardArtboards = new Signal.State<readonly BoardArtboardRecord[]>([]);
   readonly #ledgersByArtboardId = new Signal.State<Readonly<Record<string, PromptMutationLedger>>>(
@@ -512,6 +518,7 @@ export class IdeogramBoardsStore {
         remixBusy: this.#remixBusy.get(),
         normalizingArtboardId: this.#normalizingArtboardId.get(),
         magicBusy: this.#magicBusy.get(),
+        seedMergeBusy: this.#seedMergeBusy.get(),
         typographySyncStatus: this.#typographySyncStatus.get(),
         clipboardArtboardCount: this.#clipboardArtboards.get().length,
         canUndo: undoStack.length > 0,
@@ -1451,8 +1458,9 @@ export class IdeogramBoardsStore {
     item: SharedPaletteItem,
     targetArtboardIds: readonly string[],
   ): number {
-    if (ELEMENT_KIND_REGISTRY[item.kind].applyMode === 'llm-merge-phase3b') {
-      this.announce(PHASE3B_APPLY_DISABLED_TEXT);
+    const detGate = canApplySeedKind(item.kind, 'deterministic', this.#ollamaStatus.get());
+    if (!detGate.allowed) {
+      this.announce(detGate.reason ?? 'This asset kind requires LLM merge.');
       return 0;
     }
 
@@ -1462,14 +1470,17 @@ export class IdeogramBoardsStore {
     );
     if (validTargets.length === 0) return 0;
 
+    const payload = extractSeedMergePayload(item);
+    const nowIso = new Date().toISOString();
+
     this.#mutateActiveCanvas(
       `Apply "${item.name}" to ${validTargets.length} artboard${validTargets.length === 1 ? '' : 's'}`,
       (doc) => ({
         ...doc,
         artboards: doc.artboards.map((ab) => {
           if (!validTargets.includes(ab.id)) return ab;
-          const nextPaletteIds = Array.from(new Set([...ab.paletteItemIds, item.id]));
           let nextDraft = ab.draft;
+          let createdElementId: string | undefined;
 
           switch (item.kind) {
             case 'element': {
@@ -1478,12 +1489,12 @@ export class IdeogramBoardsStore {
                 id: makeBoardId('el'),
                 sourcePaletteItemId: item.id,
               };
+              createdElementId = cloned.id;
               nextDraft = {
                 ...ab.draft,
                 caption: {
                   ...ab.draft.caption,
                   elements: [...ab.draft.caption.elements, cloned],
-                  paletteItemIds: nextPaletteIds,
                 },
               };
               break;
@@ -1505,12 +1516,12 @@ export class IdeogramBoardsStore {
                 colorPalette: [...item.element.colorPalette],
                 sourcePaletteItemId: item.id,
               };
+              createdElementId = cloned.id;
               nextDraft = {
                 ...ab.draft,
                 caption: {
                   ...ab.draft.caption,
                   elements: [...ab.draft.caption.elements, cloned],
-                  paletteItemIds: nextPaletteIds,
                 },
               };
               break;
@@ -1522,7 +1533,6 @@ export class IdeogramBoardsStore {
                   ...ab.draft.caption,
                   styleEnabled: true,
                   colorPalette: item.colors.slice(0, 16),
-                  paletteItemIds: nextPaletteIds,
                 },
               };
               break;
@@ -1542,7 +1552,6 @@ export class IdeogramBoardsStore {
                     item.colorPalette.length > 0
                       ? item.colorPalette.slice(0, 16)
                       : ab.draft.caption.colorPalette,
-                  paletteItemIds: nextPaletteIds,
                 },
               };
               break;
@@ -1552,7 +1561,6 @@ export class IdeogramBoardsStore {
                 caption: {
                   ...ab.draft.caption,
                   background: item.background,
-                  paletteItemIds: nextPaletteIds,
                 },
               };
               break;
@@ -1563,11 +1571,38 @@ export class IdeogramBoardsStore {
               return ab;
           }
 
+          const ledgerEntry: AppliedSeedLedgerEntry = {
+            seedId: item.id,
+            kind: item.kind,
+            mode:
+              item.kind === 'element' || item.kind === 'character' || item.kind === 'costume'
+                ? 'element'
+                : 'modifier',
+            ...(createdElementId ? { targetElementId: createdElementId } : {}),
+            appliedName: payload.name,
+            appliedDescriptor: payload.descriptor,
+            ...(payload.colorPalette ? { appliedPalette: payload.colorPalette } : {}),
+            appliedUpdatedAt: nowIso,
+            syncState: 'synced',
+          };
+          const { appliedSeeds, paletteItemIds } = upsertAppliedSeedLedger(
+            ab.appliedSeeds,
+            ab.paletteItemIds,
+            ledgerEntry,
+          );
+
           return {
             ...ab,
-            draft: nextDraft,
-            paletteItemIds: nextPaletteIds,
-            updatedAt: new Date().toISOString(),
+            draft: {
+              ...nextDraft,
+              caption: {
+                ...nextDraft.caption,
+                paletteItemIds,
+              },
+            },
+            paletteItemIds,
+            appliedSeeds,
+            updatedAt: nowIso,
           };
         }),
       }),
@@ -1578,6 +1613,51 @@ export class IdeogramBoardsStore {
       `Applied "${item.name}" to ${validTargets.length} artboard${validTargets.length === 1 ? '' : 's'}.`,
     );
     return validTargets.length;
+  }
+
+  /**
+   * Commits an accepted LLM seed-merge patch and its `appliedSeeds` ledger entry
+   * as a single coalesced undo entry on `artboardId`.
+   */
+  applySeedMergeResultToArtboard(
+    artboardId: string,
+    mergedDraft: IdeogramFormDraft,
+    ledgerEntry: AppliedSeedLedgerEntry,
+  ): boolean {
+    const canvas = this.activeCanvas.get();
+    if (!canvas.artboards.some((a) => a.id === artboardId)) return false;
+    const nowIso = new Date().toISOString();
+
+    this.#mutateActiveCanvas(
+      `Merge "${ledgerEntry.appliedName}" (${ledgerEntry.kind})`,
+      (doc) => ({
+        ...doc,
+        artboards: doc.artboards.map((ab) => {
+          if (ab.id !== artboardId) return ab;
+          const { appliedSeeds, paletteItemIds } = upsertAppliedSeedLedger(
+            ab.appliedSeeds,
+            ab.paletteItemIds,
+            { ...ledgerEntry, appliedUpdatedAt: nowIso, syncState: 'synced' },
+          );
+          return {
+            ...ab,
+            draft: {
+              ...structuredClone(mergedDraft),
+              caption: {
+                ...mergedDraft.caption,
+                paletteItemIds,
+              },
+            },
+            paletteItemIds,
+            appliedSeeds,
+            updatedAt: nowIso,
+          };
+        }),
+      }),
+      { bumpRevision: true },
+    );
+    this.announce(`Merged "${ledgerEntry.appliedName}" into artboard.`);
+    return true;
   }
 
   buildProvenanceForArtboard(artboardId: string): GenerationProvenanceMeta {
@@ -1769,6 +1849,10 @@ export class IdeogramBoardsStore {
 
   setMagicBusy(busy: boolean): void {
     this.#magicBusy.set(busy);
+  }
+
+  setSeedMergeBusy(busy: boolean): void {
+    this.#seedMergeBusy.set(busy);
   }
 
   setTypographySyncStatus(status: TypographySyncStatus | null): void {

@@ -12,6 +12,7 @@ export class PayloadTooLargeError extends Error {
 
 export interface IncomingRequestBridgeOptions {
   readonly maxBodyBytes?: number;
+  readonly response?: ServerResponse;
 }
 
 export async function incomingMessageToWebRequest(
@@ -25,6 +26,22 @@ export async function incomingMessageToWebRequest(
   const url = new URL(req.url ?? '/', origin);
   const method = (req.method ?? 'GET').toUpperCase();
   const maxBodyBytes = options?.maxBodyBytes;
+  const res = options?.response;
+
+  const disconnectController = new AbortController();
+  const abortIfDisconnected = (): void => {
+    if (!disconnectController.signal.aborted) {
+      disconnectController.abort();
+    }
+  };
+  req.on('aborted', abortIfDisconnected);
+  if (res) {
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortIfDisconnected();
+      }
+    });
+  }
 
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
@@ -69,6 +86,7 @@ export async function incomingMessageToWebRequest(
   return new Request(url.href, {
     method,
     headers,
+    signal: disconnectController.signal,
     ...(body ? { body } : {}),
   });
 }

@@ -87,6 +87,8 @@ describe('Harvest Phase 2E bundle isolation & En Reve contract gates', () => {
       'src/components/ideogram-asset-card.ts',
       'src/components/ideogram-asset-palette.ts',
       'src/components/ideogram-jit-idea-palette.ts',
+      'src/components/ideogram-seed-merge-dialog.ts',
+      'src/components/ideogram-seed-propagation-dialog.ts',
     ];
 
     for (const rel of componentFiles) {

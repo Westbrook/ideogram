@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canApplySeedKind,
   computeAssetContentDedupeKey,
   computeAssetDedupeKey,
   ELEMENT_KIND_REGISTRY,
@@ -181,5 +182,31 @@ describe('Harvest Phase 3A: 10-kind registry, dedupe keys, routing & catalog ind
     expect(snap.countsByKind.character).toBe(2);
     expect(snap.countsBySuperGroup.subjects).toBe(2);
     expect(snap.byEntityId.get('ent-1')?.length).toBe(2);
+  });
+
+  it('gates applyModes via canApplySeedKind across online, missing-model, and offline Ollama states', () => {
+    const online = { reachable: true, hasNormalizeModel: true };
+    const missingModel = { reachable: true, hasNormalizeModel: false };
+    const offline = { reachable: false, hasNormalizeModel: false };
+
+    expect(ELEMENT_KIND_REGISTRY.costume.applyModes).toEqual(['deterministic', 'llm-merge']);
+    expect(canApplySeedKind('costume', 'deterministic', offline).allowed).toBe(true);
+    expect(canApplySeedKind('costume', 'llm-merge', offline).allowed).toBe(false);
+    expect(canApplySeedKind('costume', 'llm-merge', missingModel).allowed).toBe(false);
+    expect(canApplySeedKind('costume', 'llm-merge', online).allowed).toBe(true);
+
+    for (const kind of ['location', 'time_of_day', 'season', 'composition'] as const) {
+      expect(ELEMENT_KIND_REGISTRY[kind].applyModes).toEqual(['llm-merge']);
+      expect(canApplySeedKind(kind, 'deterministic', online).allowed).toBe(false);
+      expect(canApplySeedKind(kind, 'llm-merge', offline).allowed).toBe(false);
+      expect(canApplySeedKind(kind, 'llm-merge', missingModel).allowed).toBe(false);
+      expect(canApplySeedKind(kind, 'llm-merge', online).allowed).toBe(true);
+    }
+
+    for (const kind of ['element', 'character', 'background', 'style', 'color-palette'] as const) {
+      expect(ELEMENT_KIND_REGISTRY[kind].applyModes).toEqual(['deterministic']);
+      expect(canApplySeedKind(kind, 'deterministic', offline).allowed).toBe(true);
+      expect(canApplySeedKind(kind, 'llm-merge', online).allowed).toBe(false);
+    }
   });
 });

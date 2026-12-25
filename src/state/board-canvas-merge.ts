@@ -4,7 +4,7 @@
  */
 import type { BoardArtboardRecord, MultiBoardCanvasDocument } from './workspace-storage.js';
 
-function artboardContentKey(ab: BoardArtboardRecord): string {
+export function artboardContentKey(ab: BoardArtboardRecord): string {
   return JSON.stringify([
     ab.title,
     ab.draft,
@@ -12,6 +12,8 @@ function artboardContentKey(ab: BoardArtboardRecord): string {
     ab.latestImageUrl,
     ab.latestSeed,
     ab.tags,
+    ab.paletteItemIds,
+    ab.appliedSeeds ?? [],
   ]);
 }
 

@@ -1020,6 +1020,7 @@ export class IdeogramEvalsApp extends LitElement {
                   { value: 'all', label: 'All' },
                   { value: 'generation', label: 'Generation' },
                   { value: 'harvest-extraction', label: 'Harvest Extraction' },
+                  { value: 'seed-merge', label: 'Seed Merge' },
                 ]}
                 .value=${[trackFilter]}
                 @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
@@ -1714,11 +1715,21 @@ export class IdeogramEvalsApp extends LitElement {
                   const isGenerating = generatingTrialId === t.id;
                   // Harvest trials are extraction evals: no generated output, vote or ComfyUI actions.
                   const isHarvestTrial = Boolean(t.harvestAudit);
+                  const badgeVariant =
+                    t.status === 'infra_error'
+                      ? 'warning'
+                      : t.status === 'failed' ||
+                          t.status === 'error' ||
+                          t.status === 'schema_reject'
+                        ? 'danger'
+                        : t.status === 'skipped' || t.status === 'cancelled'
+                          ? 'neutral'
+                          : 'success';
                   return html`
                     <div class="trial-card">
                       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                         <strong>Trial #${t.trialIndex + 1} · Seed ${t.seed}</strong>
-                        <en-badge variant=${t.status === 'failed' || t.status === 'error' ? 'danger' : 'success'}>
+                        <en-badge variant=${badgeVariant}>
                           ${t.status} · ${t.compositeScore}/100
                         </en-badge>
                       </div>
@@ -1728,6 +1739,7 @@ export class IdeogramEvalsApp extends LitElement {
                           : html`<p class="muted">
                         ${t.compactChars} chars (~${t.estimatedTokens} tokens) · Total ${t.durationMs}ms
                         ${t.llmProvider ? ` · LLM: ${t.llmProvider} (${t.llmDurationMs ?? 0}ms)` : ''}
+                        ${t.llmSummary ? ` · ${t.llmSummary}` : ''}
                         ${typeof t.renderDurationMs === 'number' && t.renderDurationMs > 0 ? ` · Render: ${t.renderDurationMs}ms` : ''}
                         ${t.cacheHit ? ' · Cached' : ''}
                       </p>`

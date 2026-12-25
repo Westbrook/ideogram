@@ -11,6 +11,7 @@ import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramFloatingComposer } from './ideogram-floating-composer.js';
 import { IdeogramJitIdeaPalette } from './ideogram-jit-idea-palette.js';
 import { IdeogramLookPicker } from './ideogram-look-picker.js';
+import { IdeogramSeedMergeDialog } from './ideogram-seed-merge-dialog.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
 import { IdeogramZoomControls } from './ideogram-zoom-controls.js';
 import './register-en-reve.js';
@@ -34,6 +35,7 @@ export function registerCanvasProElements(): void {
     ['ideogram-floating-composer', IdeogramFloatingComposer],
     ['ideogram-jit-idea-palette', IdeogramJitIdeaPalette],
     ['ideogram-canvas-pro-stage', IdeogramCanvasProStage],
+    ['ideogram-seed-merge-dialog', IdeogramSeedMergeDialog],
     ['ideogram-canvas-pro-app', IdeogramCanvasProApp],
   ];
   for (const [tag, ctor] of defs) {

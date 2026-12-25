@@ -67,6 +67,7 @@ import {
   buildRemovedElementRecord,
   createLedgerFromDraft,
 } from './prompt-coherency.js';
+import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
@@ -1053,6 +1054,13 @@ export class IdeogramEvalsStore {
     const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const startedAt = new Date().toISOString();
 
+    const seedMergeSuites = Array.from(
+      new Map(
+        work
+          .filter((w) => (w.suite.trackKind ?? 'generation') === 'seed-merge')
+          .map((w) => [w.suite.id, w.suite]),
+      ).values(),
+    );
     const harvestSuites = Array.from(
       new Map(
         work
@@ -1060,11 +1068,77 @@ export class IdeogramEvalsStore {
           .map((w) => [w.suite.id, w.suite]),
       ).values(),
     );
-    const generationWork = work.filter(
-      (w) => (w.suite.trackKind ?? 'generation') !== 'harvest-extraction',
-    );
+    const generationWork = work.filter((w) => (w.suite.trackKind ?? 'generation') === 'generation');
 
-    if (harvestSuites.length > 0 && generationWork.length === 0) {
+    if (seedMergeSuites.length > 0 && harvestSuites.length === 0 && generationWork.length === 0) {
+      const seedSuiteIds = new Set(seedMergeSuites.map((s) => s.id));
+      const caseIds = new Set(
+        this.filteredCases
+          .get()
+          .filter((c) => seedSuiteIds.has(c.suiteId))
+          .map((c) => c.id),
+      );
+      const filteredSeedSuites = seedMergeSuites.map((s) => ({
+        ...s,
+        cases: s.cases
+          .filter((c) => caseIds.has(c.id))
+          .map((c) => ({
+            ...c,
+            strategies: c.strategies.filter((st) => this.#shouldIncludeStrategy(st)),
+          }))
+          .filter((c) => c.strategies.length > 0),
+      }));
+      this.#runnerProgress.set({
+        phase: 'running',
+        completedTrials: 0,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: `Starting ${work.length} seed-merge LLM trial(s)…`,
+        stageLabel: 'Calling POST /api/ollama/merge-seed',
+        startedAtMs: Date.now(),
+      });
+      this.#selectedRunId.set(runId);
+      const finalRun = await runSeedMergeEvalSuite({
+        runId,
+        suites: filteredSeedSuites,
+        allSuites: this.#suites.get(),
+        config: cfg,
+        baselines: this.#baselines.get(),
+        callbacks: {
+          isCancelled: () => this.#cancelRequested,
+          onRunUpdated: (run) => {
+            const exists = this.#runs.get().some((r) => r.runId === run.runId);
+            this.#runs.set(
+              exists
+                ? this.#runs.get().map((r) => (r.runId === run.runId ? run : r))
+                : [run, ...this.#runs.get()],
+            );
+          },
+          onProgress: (info) => {
+            this.#runnerProgress.set({
+              ...this.#runnerProgress.get(),
+              phase: 'running',
+              completedTrials: info.completedTrials,
+              totalTrials: info.totalTrials,
+              currentLabel: info.currentLabel,
+              stageLabel: info.stageLabel,
+            });
+          },
+        },
+      });
+      this.#runnerProgress.set({
+        phase: 'idle',
+        completedTrials: finalRun.trials.length,
+        totalTrials: work.length,
+        cacheHits: 0,
+        currentLabel: '',
+        stageLabel: '',
+        startedAtMs: 0,
+      });
+      return finalRun;
+    }
+
+    if (harvestSuites.length > 0 && seedMergeSuites.length === 0 && generationWork.length === 0) {
       const harvestSuiteIds = new Set(harvestSuites.map((s) => s.id));
       const caseIds = new Set(
         this.filteredCases
@@ -1138,9 +1212,13 @@ export class IdeogramEvalsStore {
       return finalRun;
     }
 
-    if (harvestSuites.length > 0 && generationWork.length > 0) {
+    const activeTrackCount =
+      (generationWork.length > 0 ? 1 : 0) +
+      (harvestSuites.length > 0 ? 1 : 0) +
+      (seedMergeSuites.length > 0 ? 1 : 0);
+    if (activeTrackCount > 1) {
       this.#statusMessage.set(
-        'Select either Generation or Harvest Extraction track before running a mixed batch.',
+        'Select a single track (Generation, Harvest Extraction, or Seed Merge) before running a batch.',
       );
       return null;
     }
