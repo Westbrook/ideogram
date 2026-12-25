@@ -292,7 +292,10 @@ export class IdeogramCanvasProStore {
     const current = this.scene.get();
     const activeSeed = this.snapshot.get().activeTake?.seed;
     const seed = locked
-      ? current.variationSeed || (activeSeed !== null && activeSeed !== undefined ? String(activeSeed) : String(Math.floor(Math.random() * 1_000_000)))
+      ? current.variationSeed ||
+        (activeSeed !== null && activeSeed !== undefined
+          ? String(activeSeed)
+          : String(Math.floor(Math.random() * 1_000_000)))
       : '';
     this.#commitScene(locked ? 'Lock variation' : 'Unlock variation', {
       ...current,
@@ -341,11 +344,7 @@ export class IdeogramCanvasProStore {
     return idea;
   }
 
-  updateIdea(
-    id: string,
-    patch: Partial<AbstractIdeaRegion>,
-    recordHistory = true,
-  ): void {
+  updateIdea(id: string, patch: Partial<AbstractIdeaRegion>, recordHistory = true): void {
     const current = this.scene.get();
     this.#commitScene(
       'Edit idea',
@@ -400,37 +399,64 @@ export class IdeogramCanvasProStore {
     }
   }
 
-  applySharedPaletteItem(item: SharedPaletteItem): void {
-    if (item.kind === 'color-palette') {
-      this.setPalette(item.colors);
-      this.announce(`Applied palette "${item.name}".`);
-      return;
-    }
-    if (item.kind === 'background') {
-      this.#commitScene(`Apply backdrop ${item.name}`, {
-        ...this.scene.get(),
-        backdrop: item.background,
-      });
-      this.announce(`Applied backdrop "${item.name}".`);
-      return;
-    }
-    if (item.kind === 'style') {
-      this.applySavedStyle(item);
-      return;
-    }
-    if (item.kind === 'element') {
-      const idea = elementDraftToAbstractIdea(item.element, false);
-      const next: AbstractIdeaRegion = {
-        ...idea,
-        id: makeIdeaId(),
-        sourceElementId: item.id,
-      };
-      this.#commitScene(`Add ${item.name}`, {
-        ...this.scene.get(),
-        ideas: [...this.scene.get().ideas, next],
-      });
-      this.#selectedIdeaId.set(next.id);
-      this.announce(`Placed "${item.name}" on stage.`);
+  applySharedPaletteItem(item: SharedPaletteItem): boolean {
+    switch (item.kind) {
+      case 'color-palette':
+        this.setPalette(item.colors);
+        this.announce(`Applied palette "${item.name}".`);
+        return true;
+      case 'background':
+        this.#commitScene(`Apply backdrop ${item.name}`, {
+          ...this.scene.get(),
+          backdrop: item.background,
+        });
+        this.announce(`Applied backdrop "${item.name}".`);
+        return true;
+      case 'style':
+        this.applySavedStyle(item);
+        return true;
+      case 'element': {
+        const idea = elementDraftToAbstractIdea(item.element, false);
+        const next: AbstractIdeaRegion = {
+          ...idea,
+          id: makeIdeaId(),
+          sourceElementId: item.id,
+        };
+        this.#commitScene(`Add ${item.name}`, {
+          ...this.scene.get(),
+          ideas: [...this.scene.get().ideas, next],
+        });
+        this.#selectedIdeaId.set(next.id);
+        this.announce(`Placed "${item.name}" on stage.`);
+        return true;
+      }
+      case 'character':
+      case 'costume': {
+        const baseIdea = elementDraftToAbstractIdea(
+          { ...item.element, desc: item.element.desc || item.descriptor },
+          false,
+        );
+        const next: AbstractIdeaRegion = {
+          ...baseIdea,
+          id: makeIdeaId(),
+          kind: 'subject',
+          label: item.name,
+          description: item.descriptor || item.element.desc,
+          sourceElementId: item.id,
+        };
+        this.#commitScene(`Add ${item.name}`, {
+          ...this.scene.get(),
+          ideas: [...this.scene.get().ideas, next],
+        });
+        this.#selectedIdeaId.set(next.id);
+        this.announce(`Placed ${item.kind} "${item.name}" on stage.`);
+        return true;
+      }
+      case 'location':
+      case 'composition':
+      case 'time_of_day':
+      case 'season':
+        return false;
     }
   }
 

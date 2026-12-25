@@ -51,6 +51,7 @@ describe('Harvest Phase 2E bundle isolation & En Reve contract gates', () => {
       'boards.html',
       'boards-pro.html',
       'generations.html',
+      'evals.html',
     ];
 
     const forbiddenSubstrings = [
@@ -71,17 +72,21 @@ describe('Harvest Phase 2E bundle isolation & En Reve contract gates', () => {
     }
   });
 
-  it('uses valid En Reve control sizes and en-change events across Phase 2E components', () => {
+  it('uses valid En Reve control sizes and en-change events across Phase 2E and 3A components', () => {
     const componentFiles = [
       'src/components/ideogram-harvest-drawer.ts',
       'src/components/ideogram-harvest-inspector.ts',
       'src/components/ideogram-harvest-app.ts',
+      'src/components/ideogram-harvest-triage-drawer.ts',
       'src/components/ideogram-pasteboard-stage.ts',
       'src/components/ideogram-boards-pro-app.ts',
       'src/components/ideogram-boards-app.ts',
       'src/components/ideogram-canvas-pro-app.ts',
       'src/components/ideogram-canvas-app.ts',
       'src/components/ideogram-generations-app.ts',
+      'src/components/ideogram-asset-card.ts',
+      'src/components/ideogram-asset-palette.ts',
+      'src/components/ideogram-jit-idea-palette.ts',
     ];
 
     for (const rel of componentFiles) {

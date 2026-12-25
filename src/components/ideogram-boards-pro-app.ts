@@ -1589,9 +1589,11 @@ export class IdeogramBoardsProApp extends LitElement {
         }}
         @apply-palette-item=${(e: CustomEvent<{ item: SharedPaletteItem }>) => {
           if (!primary) return;
-          this.#store.applyPaletteItemToArtboards(e.detail.item, [primary.id]);
-          this.#schedulePersist();
-          this.#showToast(`Applied "${e.detail.item.name}".`);
+          const applied = this.#store.applyPaletteItemToArtboards(e.detail.item, [primary.id]);
+          if (applied > 0) {
+            this.#schedulePersist();
+            this.#showToast(`Applied "${e.detail.item.name}".`);
+          }
         }}
       ></ideogram-jit-idea-palette>
 

@@ -8,6 +8,11 @@
  * Strictly SSR-safe: never reads browser globals at module evaluation time.
  */
 import { Signal } from 'signal-polyfill';
+import {
+  computeAssetContentDedupeKey,
+  ELEMENT_KIND_REGISTRY,
+  PHASE3B_APPLY_DISABLED_TEXT,
+} from '../schema/elements-registry.js';
 import type {
   DiffusionBearModelsStatus,
   ElementFormDraft,
@@ -39,13 +44,13 @@ import {
   type BoardArtboardRecord,
   type BoardsUiPreferences,
   DEFAULT_BOARDS_UI_PREFERENCES,
-  saveBoardsViewportZoomHint,
   extractDraftColors,
   type GenerationPaletteReference,
   type GenerationProvenanceMeta,
   type MultiBoardCanvasDocument,
   type SharedPaletteItem,
   type StoredGenerationRecord,
+  saveBoardsViewportZoomHint,
 } from './workspace-storage.js';
 
 export type BoardToolMode = 'select' | 'pan';
@@ -380,8 +385,11 @@ export class IdeogramBoardsStore {
       }
       const seenDesc = new Set<string>(
         saved
-          .filter((i): i is Extract<SharedPaletteItem, { kind: 'element' }> => i.kind === 'element')
-          .map((i) => `${i.element.type}:${i.element.text}:${i.element.desc.slice(0, 60)}`),
+          .filter(
+            (i): i is Extract<SharedPaletteItem, { kind: 'element' | 'character' | 'costume' }> =>
+              i.kind === 'element' || i.kind === 'character' || i.kind === 'costume',
+          )
+          .map((i) => computeAssetContentDedupeKey({ ...i, kind: 'element' })),
       );
       const seenPalettes = new Set<string>(
         saved
@@ -389,12 +397,15 @@ export class IdeogramBoardsStore {
             (i): i is Extract<SharedPaletteItem, { kind: 'color-palette' }> =>
               i.kind === 'color-palette',
           )
-          .map((i) => i.colors.join(',')),
+          .map((i) => computeAssetContentDedupeKey(i)),
       );
 
       for (const ab of canvas.artboards) {
         ab.draft.caption.elements.forEach((el, idx) => {
-          const key = `${el.type}:${el.text}:${el.desc.slice(0, 60)}`;
+          const key = computeAssetContentDedupeKey({
+            kind: 'element',
+            element: el,
+          });
           if (seenDesc.has(key) || (!el.desc.trim() && !el.text.trim())) return;
           seenDesc.add(key);
           entries.push({
@@ -1440,6 +1451,11 @@ export class IdeogramBoardsStore {
     item: SharedPaletteItem,
     targetArtboardIds: readonly string[],
   ): number {
+    if (ELEMENT_KIND_REGISTRY[item.kind].applyMode === 'llm-merge-phase3b') {
+      this.announce(PHASE3B_APPLY_DISABLED_TEXT);
+      return 0;
+    }
+
     const canvas = this.activeCanvas.get();
     const validTargets = targetArtboardIds.filter((id) =>
       canvas.artboards.some((a) => a.id === id),
@@ -1455,58 +1471,96 @@ export class IdeogramBoardsStore {
           const nextPaletteIds = Array.from(new Set([...ab.paletteItemIds, item.id]));
           let nextDraft = ab.draft;
 
-          if (item.kind === 'element') {
-            const cloned: ElementFormDraft = {
-              ...structuredClone(item.element),
-              id: makeBoardId('el'),
-              sourcePaletteItemId: item.id,
-            };
-            nextDraft = {
-              ...ab.draft,
-              caption: {
-                ...ab.draft.caption,
-                elements: [...ab.draft.caption.elements, cloned],
-                paletteItemIds: nextPaletteIds,
-              },
-            };
-          } else if (item.kind === 'color-palette') {
-            nextDraft = {
-              ...ab.draft,
-              caption: {
-                ...ab.draft.caption,
-                styleEnabled: true,
-                colorPalette: item.colors.slice(0, 16),
-                paletteItemIds: nextPaletteIds,
-              },
-            };
-          } else if (item.kind === 'style') {
-            nextDraft = {
-              ...ab.draft,
-              caption: {
-                ...ab.draft.caption,
-                styleEnabled: true,
-                styleBranch: item.styleBranch,
-                aesthetics: item.aesthetics,
-                lighting: item.lighting,
-                photo: item.photo,
-                medium: item.medium,
-                artStyle: item.artStyle,
-                colorPalette:
-                  item.colorPalette.length > 0
-                    ? item.colorPalette.slice(0, 16)
-                    : ab.draft.caption.colorPalette,
-                paletteItemIds: nextPaletteIds,
-              },
-            };
-          } else if (item.kind === 'background') {
-            nextDraft = {
-              ...ab.draft,
-              caption: {
-                ...ab.draft.caption,
-                background: item.background,
-                paletteItemIds: nextPaletteIds,
-              },
-            };
+          switch (item.kind) {
+            case 'element': {
+              const cloned: ElementFormDraft = {
+                ...structuredClone(item.element),
+                id: makeBoardId('el'),
+                sourcePaletteItemId: item.id,
+              };
+              nextDraft = {
+                ...ab.draft,
+                caption: {
+                  ...ab.draft.caption,
+                  elements: [...ab.draft.caption.elements, cloned],
+                  paletteItemIds: nextPaletteIds,
+                },
+              };
+              break;
+            }
+            case 'character':
+            case 'costume': {
+              const existingCount = ab.draft.caption.elements.length;
+              const offset = Math.min(200, existingCount * 40);
+              const cloned: ElementFormDraft = {
+                ...structuredClone(item.element),
+                id: makeBoardId('el'),
+                type: 'obj',
+                bboxEnabled: true,
+                yMin: item.element.yMin || String(120 + offset),
+                xMin: item.element.xMin || String(180 + offset),
+                yMax: item.element.yMax || String(780 + Math.min(offset, 120)),
+                xMax: item.element.xMax || String(680 + Math.min(offset, 180)),
+                desc: item.element.desc || item.descriptor,
+                colorPalette: [...item.element.colorPalette],
+                sourcePaletteItemId: item.id,
+              };
+              nextDraft = {
+                ...ab.draft,
+                caption: {
+                  ...ab.draft.caption,
+                  elements: [...ab.draft.caption.elements, cloned],
+                  paletteItemIds: nextPaletteIds,
+                },
+              };
+              break;
+            }
+            case 'color-palette':
+              nextDraft = {
+                ...ab.draft,
+                caption: {
+                  ...ab.draft.caption,
+                  styleEnabled: true,
+                  colorPalette: item.colors.slice(0, 16),
+                  paletteItemIds: nextPaletteIds,
+                },
+              };
+              break;
+            case 'style':
+              nextDraft = {
+                ...ab.draft,
+                caption: {
+                  ...ab.draft.caption,
+                  styleEnabled: true,
+                  styleBranch: item.styleBranch,
+                  aesthetics: item.aesthetics,
+                  lighting: item.lighting,
+                  photo: item.photo,
+                  medium: item.medium,
+                  artStyle: item.artStyle,
+                  colorPalette:
+                    item.colorPalette.length > 0
+                      ? item.colorPalette.slice(0, 16)
+                      : ab.draft.caption.colorPalette,
+                  paletteItemIds: nextPaletteIds,
+                },
+              };
+              break;
+            case 'background':
+              nextDraft = {
+                ...ab.draft,
+                caption: {
+                  ...ab.draft.caption,
+                  background: item.background,
+                  paletteItemIds: nextPaletteIds,
+                },
+              };
+              break;
+            case 'location':
+            case 'composition':
+            case 'time_of_day':
+            case 'season':
+              return ab;
           }
 
           return {
@@ -1564,9 +1618,11 @@ export class IdeogramBoardsStore {
           ? found.colors
           : found.kind === 'style'
             ? found.colorPalette
-            : found.kind === 'element'
+            : found.kind === 'element' || found.kind === 'character' || found.kind === 'costume'
               ? found.element.colorPalette
-              : [];
+              : found.kind === 'location'
+                ? (found.palette ?? [])
+                : [];
       for (const c of itemColors) paletteColorSet.add(normalizeHexColor(c));
       paletteItemsUsed.push({
         id: found.id,
@@ -1736,7 +1792,9 @@ export class IdeogramBoardsStore {
   updateArtboardAbstractMeta(
     artboardId: string,
     label: string,
-    updater: (prev: NonNullable<BoardArtboardRecord['abstractMeta']>) => NonNullable<BoardArtboardRecord['abstractMeta']>,
+    updater: (
+      prev: NonNullable<BoardArtboardRecord['abstractMeta']>,
+    ) => NonNullable<BoardArtboardRecord['abstractMeta']>,
   ): void {
     this.#mutateActiveCanvas(label, (doc) => ({
       ...doc,
@@ -1752,10 +1810,7 @@ export class IdeogramBoardsStore {
     }));
   }
 
-  addArtboardsBatch(
-    label: string,
-    newArtboards: readonly BoardArtboardRecord[],
-  ): void {
+  addArtboardsBatch(label: string, newArtboards: readonly BoardArtboardRecord[]): void {
     if (newArtboards.length === 0) return;
     this.#mutateActiveCanvas(label, (doc) => ({
       ...doc,
@@ -1768,9 +1823,7 @@ export class IdeogramBoardsStore {
   packArtboardsIntoGrid(columns = 3, gap = 72): void {
     const canvas = this.activeCanvas.get();
     const targetIds =
-      this.#selectedArtboardIds.get().length >= 2
-        ? new Set(this.#selectedArtboardIds.get())
-        : null;
+      this.#selectedArtboardIds.get().length >= 2 ? new Set(this.#selectedArtboardIds.get()) : null;
     const items = targetIds
       ? canvas.artboards.filter((a) => targetIds.has(a.id))
       : canvas.artboards;

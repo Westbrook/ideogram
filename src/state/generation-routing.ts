@@ -10,6 +10,12 @@
  * - A generation can only live on one board. Opening a board generation in a new board (or a
  *   Form/Canvas generation that already lives on a board) always creates a new, unassociated prompt.
  */
+import {
+  ELEMENT_KIND_REGISTRY,
+  type ElementSuperGroup,
+  isSharedPaletteKind,
+  type SharedPaletteKind,
+} from '../schema/elements-registry.js';
 import type { IdeogramFormDraft } from '../schema/ideogram-types.js';
 import { createStarterBoardArtboard, getArtboardWorldDimensions } from './ideogram-boards-store.js';
 import type {
@@ -290,13 +296,48 @@ export function planArtboardFromGeneration(
   };
 }
 
-export type ElementsTab =
-  | 'generations'
-  | 'boards'
-  | 'elements'
-  | 'colors'
-  | 'styles'
-  | 'backgrounds';
+export type ElementsSectionTab = 'generations' | 'boards' | ElementSuperGroup;
+
+export type ElementsTab = ElementsSectionTab | 'elements' | 'colors' | 'styles' | 'backgrounds';
+
+export interface ParsedElementsRouteQuery {
+  readonly section: ElementsSectionTab;
+  readonly kind: SharedPaletteKind | null;
+}
+
+const LEGACY_TAB_MAP: Readonly<Record<string, ParsedElementsRouteQuery>> = {
+  generations: { section: 'generations', kind: null },
+  boards: { section: 'boards', kind: null },
+  subjects: { section: 'subjects', kind: null },
+  scene: { section: 'scene', kind: null },
+  look: { section: 'look', kind: null },
+  elements: { section: 'subjects', kind: 'element' },
+  colors: { section: 'look', kind: 'color-palette' },
+  styles: { section: 'look', kind: 'style' },
+  backgrounds: { section: 'scene', kind: 'background' },
+};
+
+/**
+ * Parses `/elements?tab=...&kind=...` consistently across SSR (`api-handler.ts`)
+ * and client hydration (`ideogram-generations-app.ts`).
+ * A valid `?kind=` always derives its owning super-group and overrides `?tab=`.
+ */
+export function parseElementsRouteQuery(
+  params: URLSearchParams | { get(name: string): string | null },
+): ParsedElementsRouteQuery {
+  const rawKind = params.get('kind');
+  if (rawKind && isSharedPaletteKind(rawKind)) {
+    return {
+      section: ELEMENT_KIND_REGISTRY[rawKind].superGroup,
+      kind: rawKind,
+    };
+  }
+  const rawTab = params.get('tab');
+  if (rawTab && rawTab in LEGACY_TAB_MAP) {
+    return LEGACY_TAB_MAP[rawTab]!;
+  }
+  return { section: 'generations', kind: null };
+}
 
 export type ElementsEntityRef =
   | { readonly kind: 'generation'; readonly id: string }
@@ -328,8 +369,13 @@ export function parseElementsEntityKey(raw: string | null | undefined): Elements
   return null;
 }
 
-export function buildElementsHref(tab: ElementsTab, ref?: ElementsEntityRef): string {
+export function buildElementsHref(
+  tab: ElementsTab,
+  ref?: ElementsEntityRef,
+  kind?: SharedPaletteKind | null,
+): string {
   const params = new URLSearchParams({ tab });
+  if (kind) params.set('kind', kind);
   if (ref) params.set('focus', buildElementsEntityKey(ref));
   return `/elements?${params.toString()}`;
 }

@@ -18,6 +18,7 @@
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import './ideogram-expandable-image.js';
+import { ELEMENT_KIND_REGISTRY, extractAssetDescriptorText } from '../schema/elements-registry.js';
 import {
   type BoardContinuationMode,
   type BoardLocation,
@@ -36,7 +37,7 @@ import {
   resolveGenerationSurface,
   summarizeBoardDraft,
 } from '../state/generation-routing.js';
-import { resolveHarvestCropObjectUrl, unpinBlobForPaletteItem } from '../state/harvest-storage.js';
+import { resolveHarvestCropObjectUrl } from '../state/harvest-storage.js';
 import { summarizeElementLabel } from '../state/prompt-coherency.js';
 import {
   appendArtboardToBoardCanvasInStorage,
@@ -128,16 +129,28 @@ const NEW_CANVAS_CHOICE = '__new_canvas__';
 
 const ASSET_KIND_TAB: Readonly<Record<SharedPaletteItem['kind'], ElementsSectionTab>> = {
   element: 'elements',
+  character: 'elements',
+  costume: 'elements',
   'color-palette': 'colors',
   style: 'styles',
   background: 'backgrounds',
+  location: 'backgrounds',
+  time_of_day: 'backgrounds',
+  season: 'backgrounds',
+  composition: 'styles',
 };
 
 const ASSET_KIND_LABEL: Readonly<Record<SharedPaletteItem['kind'], string>> = {
-  element: 'Prompt element',
-  'color-palette': 'Color palette',
-  style: 'Style',
-  background: 'Background',
+  element: ELEMENT_KIND_REGISTRY.element.label,
+  character: ELEMENT_KIND_REGISTRY.character.label,
+  costume: ELEMENT_KIND_REGISTRY.costume.label,
+  'color-palette': ELEMENT_KIND_REGISTRY['color-palette'].label,
+  style: ELEMENT_KIND_REGISTRY.style.label,
+  background: ELEMENT_KIND_REGISTRY.background.label,
+  location: ELEMENT_KIND_REGISTRY.location.label,
+  time_of_day: ELEMENT_KIND_REGISTRY.time_of_day.label,
+  season: ELEMENT_KIND_REGISTRY.season.label,
+  composition: ELEMENT_KIND_REGISTRY.composition.label,
 };
 
 import type { HarvestDrawerSource } from '../schema/harvest-types.js';
@@ -813,7 +826,17 @@ export class IdeogramGenerationsApp extends LitElement {
         this.searchQuery = this.bootstrap.initialQuery;
       }
       if (this.bootstrap.initialSection) {
-        this.activeSection = this.bootstrap.initialSection;
+        const s = this.bootstrap.initialSection;
+        this.activeSection =
+          s === 'subjects'
+            ? 'elements'
+            : s === 'scene'
+              ? 'backgrounds'
+              : s === 'look'
+                ? this.bootstrap.initialKind === 'color-palette'
+                  ? 'colors'
+                  : 'styles'
+                : s;
       }
     }
   }
@@ -1649,9 +1672,6 @@ export class IdeogramGenerationsApp extends LitElement {
   }
 
   async #deleteSavedAsset(item: SharedPaletteItem): Promise<void> {
-    if (item.promotedFrom?.contentHash) {
-      await unpinBlobForPaletteItem(item.promotedFrom.contentHash, item.id).catch(() => undefined);
-    }
     await deleteSharedPaletteItem(item.id);
     if (this.drawerTarget?.kind === 'asset' && this.drawerTarget.entry.item.id === item.id) {
       this.#closeProvenanceDrawer();
@@ -2319,7 +2339,7 @@ export class IdeogramGenerationsApp extends LitElement {
                       : nothing
                   }
                 `
-                : html`<p class="asset-desc flex-anchor">${item.background}</p>`
+                : html`<p class="asset-desc flex-anchor">${extractAssetDescriptorText(item)}</p>`
         }
 
         <div class="gen-summary-meta">

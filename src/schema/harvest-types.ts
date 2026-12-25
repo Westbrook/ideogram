@@ -832,6 +832,30 @@ export type HarvestEntityKind =
   | 'season'
   | 'time_of_day';
 
+export const MAX_ASSET_VISUAL_REFS = 3;
+
+export interface AssetVisualRef {
+  readonly contentHash: string;
+  readonly cropRecipe?: HarvestCropRecipe;
+  readonly role: 'primary' | 'supporting';
+}
+
+export type SnapshotFreshnessState = 'synced' | 'stale' | 'merged' | 'rejected' | 'missing-source';
+
+export interface RefreshSnapshotOutcome {
+  readonly status:
+    | 'updated'
+    | 'up_to_date'
+    | 'followed_merge'
+    | 'source_rejected'
+    | 'source_missing';
+  readonly entityId: string;
+  readonly resolvedEntityId?: string;
+  readonly addedHashes: readonly string[];
+  readonly removedHashes: readonly string[];
+  readonly renamedPreserved: boolean;
+}
+
 export interface HarvestPromotionProvenance {
   readonly projectId: string;
   readonly itemId: string;
@@ -839,6 +863,14 @@ export interface HarvestPromotionProvenance {
   readonly observationId?: string;
   readonly entityId?: string;
   readonly cropRecipe?: HarvestCropRecipe;
+  /** Entity canonicalName captured at promotion or latest refresh, preserving custom user renames. */
+  readonly sourceCanonicalName?: string;
+  /** Deterministic digest of upstream HarvestEntity metadata and top-3 visual refs. */
+  readonly sourceDigest?: string;
+  /** ISO timestamp of initial promotion or latest explicit refresh. */
+  readonly lastSyncedAt?: string;
+  /** Deduplicated contentHashes (<= 3) pinned in ideogram-harvest-v1 for this snapshot. */
+  readonly pinnedContentHashes?: readonly string[];
   readonly promotedAt: string;
 }
 

@@ -1220,48 +1220,102 @@ export class IdeogramBoardsApp extends LitElement {
 
     if (this.copyPendingPaletteItem) {
       const base = this.copyPendingPaletteItem;
-      if (base.kind === 'element') {
-        assetsToCopy.push({
-          kind: 'element',
-          name: base.name,
-          tags: [...base.tags],
-          canvasScopeId: newCanvas.id,
-          origin: base.origin,
-          element: structuredClone(base.element),
-        });
-      } else if (base.kind === 'color-palette') {
-        assetsToCopy.push({
-          kind: 'color-palette',
-          name: base.name,
-          tags: [...base.tags],
-          canvasScopeId: newCanvas.id,
-          origin: base.origin,
-          colors: [...base.colors],
-        });
-      } else if (base.kind === 'style') {
-        assetsToCopy.push({
-          kind: 'style',
-          name: base.name,
-          tags: [...base.tags],
-          canvasScopeId: newCanvas.id,
-          origin: base.origin,
-          styleBranch: base.styleBranch,
-          aesthetics: base.aesthetics,
-          lighting: base.lighting,
-          photo: base.photo,
-          medium: base.medium,
-          artStyle: base.artStyle,
-          colorPalette: [...base.colorPalette],
-        });
-      } else {
-        assetsToCopy.push({
-          kind: 'background',
-          name: base.name,
-          tags: [...base.tags],
-          canvasScopeId: newCanvas.id,
-          origin: base.origin,
-          background: base.background,
-        });
+      const clonedCommon = {
+        name: base.name,
+        tags: [...base.tags],
+        canvasScopeId: newCanvas.id,
+        origin: base.origin,
+        ...(base.promotedFrom ? { promotedFrom: structuredClone(base.promotedFrom) } : {}),
+      };
+      switch (base.kind) {
+        case 'element':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'element',
+            element: structuredClone(base.element),
+            ...(base.cropRecipe ? { cropRecipe: structuredClone(base.cropRecipe) } : {}),
+            ...(base.visualRefs ? { visualRefs: structuredClone(base.visualRefs) } : {}),
+          });
+          break;
+        case 'character':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'character',
+            element: structuredClone(base.element),
+            descriptor: base.descriptor,
+            aliases: [...base.aliases],
+            ...(base.visualRefs ? { visualRefs: structuredClone(base.visualRefs) } : {}),
+          });
+          break;
+        case 'costume':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'costume',
+            element: structuredClone(base.element),
+            descriptor: base.descriptor,
+            aliases: [...base.aliases],
+            ...(base.visualRefs ? { visualRefs: structuredClone(base.visualRefs) } : {}),
+          });
+          break;
+        case 'location':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'location',
+            descriptor: base.descriptor,
+            aliases: [...base.aliases],
+            ...(base.palette ? { palette: [...base.palette] } : {}),
+            ...(base.visualRefs ? { visualRefs: structuredClone(base.visualRefs) } : {}),
+          });
+          break;
+        case 'composition':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'composition',
+            descriptor: base.descriptor,
+            ...(base.visualRefs ? { visualRefs: structuredClone(base.visualRefs) } : {}),
+          });
+          break;
+        case 'time_of_day':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'time_of_day',
+            descriptor: base.descriptor,
+          });
+          break;
+        case 'season':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'season',
+            descriptor: base.descriptor,
+          });
+          break;
+        case 'color-palette':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'color-palette',
+            colors: [...base.colors],
+          });
+          break;
+        case 'style':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'style',
+            styleBranch: base.styleBranch,
+            aesthetics: base.aesthetics,
+            lighting: base.lighting,
+            photo: base.photo,
+            medium: base.medium,
+            artStyle: base.artStyle,
+            colorPalette: [...base.colorPalette],
+          });
+          break;
+        case 'background':
+          assetsToCopy.push({
+            ...clonedCommon,
+            kind: 'background',
+            background: base.background,
+          });
+          break;
       }
     } else if (this.copyIncludePaletteAssets) {
       const sourceArtboards =

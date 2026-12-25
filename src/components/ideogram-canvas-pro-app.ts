@@ -956,8 +956,9 @@ export class IdeogramCanvasProApp extends LitElement {
             this.#persistSession();
           }}
           @apply-palette-item=${(e: CustomEvent<{ item: SharedPaletteItem }>) => {
-            this.#store.applySharedPaletteItem(e.detail.item);
-            this.#persistSession();
+            if (this.#store.applySharedPaletteItem(e.detail.item)) {
+              this.#persistSession();
+            }
           }}
         ></ideogram-jit-idea-palette>
       </main>

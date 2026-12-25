@@ -7,7 +7,11 @@
  * **Undo merge** without mutating immutable `observations`.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
-import type { HarvestEntity, HarvestEntityKind, HarvestReferenceCard } from '../schema/harvest-types.js';
+import type {
+  HarvestEntity,
+  HarvestEntityKind,
+  HarvestReferenceCard,
+} from '../schema/harvest-types.js';
 import { observeLiveDraftInput } from './change-events.js';
 
 const KIND_ORDER: readonly HarvestEntityKind[] = [
@@ -196,8 +200,9 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
         }}
       >
         <div class="body">
-          ${this._selectedForMerge.size >= 2
-            ? html`
+          ${
+            this._selectedForMerge.size >= 2
+              ? html`
                 <div class="merge-bar">
                   <span>${this._selectedForMerge.size} clusters selected</span>
                   <en-button size="small" variant="primary" @click=${() => this.#mergeSelected()}>
@@ -205,14 +210,16 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                   </en-button>
                 </div>
               `
-            : nothing}
+              : nothing
+          }
 
-          ${active.length === 0
-            ? html`<p class="muted">No cross-image entity clusters yet. Run extraction or click Find Links Across Project.</p>`
-            : KIND_ORDER.map((kind) => {
-                const group = active.filter((e) => e.kind === kind);
-                if (group.length === 0) return nothing;
-                return html`
+          ${
+            active.length === 0
+              ? html`<p class="muted">No cross-image entity clusters yet. Run extraction or click Find Links Across Project.</p>`
+              : KIND_ORDER.map((kind) => {
+                  const group = active.filter((e) => e.kind === kind);
+                  if (group.length === 0) return nothing;
+                  return html`
                   <section>
                     <h3 class="group-title">${kind.replace('_', ' ')} (${group.length})</h3>
                     <div style="display:flex;flex-direction:column;gap:0.5rem;">
@@ -227,7 +234,9 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                   size="small"
                                   label=${`Select ${entity.canonicalName} for merge`}
                                   ?checked=${this._selectedForMerge.has(entity.entityId)}
-                                  @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                                  @en-change=${(
+                                    e: CustomEvent<{ readonly proposed?: boolean }>,
+                                  ) => {
                                     const nextChecked = Boolean(e.detail?.proposed);
                                     const next = new Set(this._selectedForMerge);
                                     if (nextChecked) next.add(entity.entityId);
@@ -235,8 +244,9 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                     this._selectedForMerge = next;
                                   }}
                                 ></en-checkbox>
-                                ${this._editingEntityId === entity.entityId
-                                  ? html`
+                                ${
+                                  this._editingEntityId === entity.entityId
+                                    ? html`
                                       <en-text-field
                                         class="rename-field"
                                         size="small"
@@ -270,20 +280,25 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                         Save
                                       </en-button>
                                     `
-                                  : html`<strong>${entity.canonicalName}</strong>`}
+                                    : html`<strong>${entity.canonicalName}</strong>`
+                                }
                                 <en-badge
                                   size="small"
-                                  variant=${entity.status === 'confirmed'
-                                    ? 'success'
-                                    : entity.status === 'rejected'
-                                      ? 'danger'
-                                      : 'accent'}
+                                  variant=${
+                                    entity.status === 'confirmed'
+                                      ? 'success'
+                                      : entity.status === 'rejected'
+                                        ? 'danger'
+                                        : 'accent'
+                                  }
                                 >
                                   ${entity.status}
                                 </en-badge>
-                                ${conflicts.size > 0
-                                  ? html`<en-badge size="small" variant="warning">${conflicts.size} conflict(s)</en-badge>`
-                                  : nothing}
+                                ${
+                                  conflicts.size > 0
+                                    ? html`<en-badge size="small" variant="warning">${conflicts.size} conflict(s)</en-badge>`
+                                    : nothing
+                                }
                               </div>
                               <div class="cluster-actions">
                                 <en-button
@@ -320,6 +335,22 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                                 >
                                   Verify with d1-omni
                                 </en-button>
+                                ${
+                                  entity.status === 'confirmed'
+                                    ? html`
+                                        <en-button
+                                          size="small"
+                                          variant="secondary"
+                                          @click=${() =>
+                                            this.#emit('triage-promote-entity', {
+                                              entityId: entity.entityId,
+                                            })}
+                                        >
+                                          Promote to /elements
+                                        </en-button>
+                                      `
+                                    : nothing
+                                }
                               </div>
                             </div>
 
@@ -354,10 +385,12 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                     </div>
                   </section>
                 `;
-              })}
+                })
+          }
 
-          ${archived.length > 0
-            ? html`
+          ${
+            archived.length > 0
+              ? html`
                 <section>
                   <h3 class="group-title">Recently merged (${archived.length})</h3>
                   <div style="display:flex;flex-direction:column;gap:0.3rem;">
@@ -379,7 +412,8 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
                   </div>
                 </section>
               `
-            : nothing}
+              : nothing
+          }
         </div>
       </en-drawer>
     `;

@@ -2,6 +2,7 @@ import './register-en-reve.js';
 import { html, type TemplateResult } from 'lit';
 import type { IdeogramGenerationsInitialBootstrap } from '../state/workspace-storage.js';
 import { registerHarvestDrawerElements } from './define-harvest-drawer.js';
+import { IdeogramAssetCard } from './ideogram-asset-card.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramGenerationsApp } from './ideogram-generations-app.js';
 import { IdeogramSurfaceNav } from './ideogram-surface-nav.js';
@@ -15,6 +16,9 @@ export function registerGenerationsPageComponents(): void {
   }
   if (!customElements.get('ideogram-color-strip')) {
     customElements.define('ideogram-color-strip', IdeogramColorStrip);
+  }
+  if (!customElements.get('ideogram-asset-card')) {
+    customElements.define('ideogram-asset-card', IdeogramAssetCard);
   }
   if (!customElements.get('ideogram-generations-app')) {
     customElements.define('ideogram-generations-app', IdeogramGenerationsApp);

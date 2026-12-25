@@ -5,9 +5,18 @@
  * images from reusable ideas without permanent sidebar clutter.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
-import type { SharedPaletteItem, SharedPaletteKind } from '../state/workspace-storage.js';
+import {
+  ELEMENT_KIND_REGISTRY,
+  ELEMENT_SUPER_GROUP_REGISTRY,
+  ELEMENT_SUPER_GROUPS,
+  extractAssetDescriptorText,
+  PHASE3B_APPLY_DISABLED_TEXT,
+  SHARED_PALETTE_KINDS,
+} from '../schema/elements-registry.js';
+import type { SharedPaletteItem } from '../state/workspace-storage.js';
+import { observeAcceptedChange } from './change-events.js';
 
-type IdeaFilterTab = 'all' | SharedPaletteKind;
+type IdeaFilterTab = string; // 'all' | 'group:<ElementSuperGroup>' | 'kind:<SharedPaletteKind>'
 
 export class IdeogramJitIdeaPalette extends LitElement {
   static override properties = {
@@ -273,18 +282,29 @@ export class IdeogramJitIdeaPalette extends LitElement {
     }
   }
 
+  #matchesTab(item: SharedPaletteItem): boolean {
+    const f = this.activeTab || 'all';
+    if (f === 'all') return true;
+    if (f.startsWith('group:')) {
+      return ELEMENT_KIND_REGISTRY[item.kind].superGroup === f.slice('group:'.length);
+    }
+    if (f.startsWith('kind:')) {
+      return item.kind === f.slice('kind:'.length);
+    }
+    return item.kind === f;
+  }
+
   #filteredItems(): readonly SharedPaletteItem[] {
     const q = this.query.trim().toLowerCase();
     return this.items.filter((item) => {
-      if (this.activeTab !== 'all' && item.kind !== this.activeTab) return false;
+      if (!this.#matchesTab(item)) return false;
       if (!q) return true;
       const haystack = [
         item.name,
+        item.kind,
+        ELEMENT_KIND_REGISTRY[item.kind].label,
         ...item.tags,
-        item.kind === 'element' ? `${item.element.desc} ${item.element.text}` : '',
-        item.kind === 'background' ? item.background : '',
-        item.kind === 'style' ? `${item.medium} ${item.aesthetics} ${item.lighting}` : '',
-        item.kind === 'color-palette' ? item.colors.join(' ') : '',
+        extractAssetDescriptorText(item),
       ]
         .join(' ')
         .toLowerCase();
@@ -294,13 +314,20 @@ export class IdeogramJitIdeaPalette extends LitElement {
 
   protected override render(): TemplateResult {
     const filtered = this.#filteredItems();
-    const tabs: readonly { readonly id: IdeaFilterTab; readonly label: string }[] = [
-      { id: 'all', label: 'All' },
-      { id: 'element', label: 'Ideas' },
-      { id: 'style', label: 'Looks' },
-      { id: 'background', label: 'Backdrops' },
-      { id: 'color-palette', label: 'Palettes' },
-    ];
+    const countByKind = new Map<string, number>();
+    const countByGroup = new Map<string, number>();
+    for (const item of this.items) {
+      countByKind.set(item.kind, (countByKind.get(item.kind) ?? 0) + 1);
+      const g = ELEMENT_KIND_REGISTRY[item.kind].superGroup;
+      countByGroup.set(g, (countByGroup.get(g) ?? 0) + 1);
+    }
+
+    const normalizedFilterValue =
+      this.activeTab === 'all' ||
+      this.activeTab.startsWith('group:') ||
+      this.activeTab.startsWith('kind:')
+        ? this.activeTab
+        : `kind:${this.activeTab}`;
 
     return html`
       <aside class="sheet" role="dialog" aria-label="Idea Shelf">
@@ -364,21 +391,38 @@ export class IdeogramJitIdeaPalette extends LitElement {
           />
         </div>
 
-        <div class="tabs" role="group" aria-label="Filter by element type">
-          ${tabs.map(
-            (tab) => html`
-              <button
-                type="button"
-                class="tab-pill"
-                aria-pressed=${this.activeTab === tab.id ? 'true' : 'false'}
-                @click=${() => {
-                  this.activeTab = tab.id;
-                }}
-              >
-                ${tab.label}
-              </button>
-            `,
-          )}
+        <div class="quick-create" style="padding-top:0;">
+          <en-select
+            size="small"
+            label="Filter by element type"
+            style="width:100%;"
+            .value=${normalizedFilterValue}
+            @en-change=${(e: Event) => {
+              observeAcceptedChange<HTMLElement & { value?: string }, string>(
+                e,
+                (host) => host.value ?? '',
+                (proposed) => {
+                  this.activeTab = proposed || 'all';
+                },
+              );
+            }}
+          >
+            <en-select-option value="all">All kinds (${this.items.length})</en-select-option>
+            ${ELEMENT_SUPER_GROUPS.map(
+              (g) => html`
+                <en-select-option value=${`group:${g}`}>
+                  ${ELEMENT_SUPER_GROUP_REGISTRY[g].label} (${countByGroup.get(g) ?? 0})
+                </en-select-option>
+              `,
+            )}
+            ${SHARED_PALETTE_KINDS.map(
+              (k) => html`
+                <en-select-option value=${`kind:${k}`}>
+                  — ${ELEMENT_KIND_REGISTRY[k].pluralLabel} (${countByKind.get(k) ?? 0})
+                </en-select-option>
+              `,
+            )}
+          </en-select>
         </div>
 
         <div class="list">
@@ -386,36 +430,38 @@ export class IdeogramJitIdeaPalette extends LitElement {
             filtered.length === 0
               ? html`<div class="empty">No matching items in /elements yet. Add a quick idea above or save items from any frame.</div>`
               : filtered.slice(0, 40).map((item) => {
+                  const descriptor = ELEMENT_KIND_REGISTRY[item.kind];
+                  const isPhase3bDisabled = descriptor.applyMode === 'llm-merge-phase3b';
                   const kindLabel =
                     item.kind === 'element'
                       ? item.element.type === 'text'
                         ? 'Copy'
                         : 'Subject'
-                      : item.kind === 'color-palette'
-                        ? 'Palette'
-                        : item.kind === 'style'
-                          ? 'Look'
-                          : 'Backdrop';
+                      : descriptor.shortLabel;
                   const desc =
-                    item.kind === 'element'
-                      ? item.element.text || item.element.desc
-                      : item.kind === 'background'
-                        ? item.background
-                        : item.kind === 'style'
-                          ? `${item.medium} · ${item.lighting}`.trim()
-                          : '';
+                    item.kind === 'color-palette' ? '' : extractAssetDescriptorText(item);
                   return html`
                     <button
                       type="button"
                       class="item-card"
                       data-palette-item-id=${item.id}
-                      @click=${() => this.#applyItem(item)}
+                      data-palette-kind=${item.kind}
+                      ?disabled=${isPhase3bDisabled}
+                      title=${isPhase3bDisabled ? PHASE3B_APPLY_DISABLED_TEXT : `Apply "${item.name}"`}
+                      @click=${() => {
+                        if (!isPhase3bDisabled) this.#applyItem(item);
+                      }}
                     >
                       <span class="item-top">
                         <span class="item-name">${item.name}</span>
-                        <span class="item-kind">${kindLabel}</span>
+                        <span class="item-kind">${isPhase3bDisabled ? `${kindLabel} · 3B` : kindLabel}</span>
                       </span>
                       ${desc ? html`<span class="item-desc">${desc}</span>` : nothing}
+                      ${
+                        isPhase3bDisabled
+                          ? html`<span class="item-desc">${PHASE3B_APPLY_DISABLED_TEXT}</span>`
+                          : nothing
+                      }
                       ${
                         item.kind === 'color-palette'
                           ? html`
@@ -425,7 +471,15 @@ export class IdeogramJitIdeaPalette extends LitElement {
                                 .colors=${item.colors}
                               ></ideogram-color-strip>
                             `
-                          : nothing
+                          : item.kind === 'location' && item.palette && item.palette.length > 0
+                            ? html`
+                                <ideogram-color-strip
+                                  size="thin"
+                                  label=${item.name}
+                                  .colors=${item.palette}
+                                ></ideogram-color-strip>
+                              `
+                            : nothing
                       }
                     </button>
                   `;

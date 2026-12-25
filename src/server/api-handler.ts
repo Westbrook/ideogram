@@ -23,6 +23,7 @@ import {
   validateCaptionPayload,
 } from '../schema/ideogram-validator.js';
 import type { EvalRunRecord, EvalSuiteBaseline } from '../state/eval-metrics.js';
+import { parseElementsRouteQuery } from '../state/generation-routing.js';
 import {
   analyzePromptCoherency,
   createLedgerFromDraft,
@@ -458,20 +459,13 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         rawSurface === 'form' || rawSurface === 'canvas' || rawSurface === 'boards'
           ? rawSurface
           : 'all';
-      const rawSection = url.searchParams.get('tab');
-      const initialSection =
-        rawSection === 'boards' ||
-        rawSection === 'elements' ||
-        rawSection === 'colors' ||
-        rawSection === 'styles' ||
-        rawSection === 'backgrounds'
-          ? rawSection
-          : 'generations';
+      const parsedRoute = parseElementsRouteQuery(url.searchParams);
       const html = await renderGenerationsDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
           initialSurface,
-          initialSection,
+          initialSection: parsedRoute.section,
+          initialKind: parsedRoute.kind,
           initialQuery: url.searchParams.get('q') ?? undefined,
           initialFocus: url.searchParams.get('focus') ?? undefined,
         },

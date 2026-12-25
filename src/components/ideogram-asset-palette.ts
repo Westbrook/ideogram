@@ -7,11 +7,20 @@
  * Strictly SSR-safe: no browser globals read at module evaluation or render time.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
+import {
+  ELEMENT_KIND_REGISTRY,
+  ELEMENT_SUPER_GROUP_REGISTRY,
+  ELEMENT_SUPER_GROUPS,
+  extractAssetDescriptorText,
+  PHASE3B_APPLY_DISABLED_TEXT,
+  SHARED_PALETTE_KINDS,
+} from '../schema/elements-registry.js';
 import type { LivePaletteEntry } from '../state/ideogram-boards-store.js';
-import type { SharedPaletteItem, SharedPaletteKind } from '../state/workspace-storage.js';
+import type { SharedPaletteItem } from '../state/workspace-storage.js';
+import { observeAcceptedChange } from './change-events.js';
 import { renderStudioIcon } from './studio-icons.js';
 
-type PaletteKindFilter = 'all' | SharedPaletteKind;
+type PaletteKindFilter = string; // 'all' | 'group:<ElementSuperGroup>' | 'kind:<SharedPaletteKind>'
 type PaletteScopeFilter = 'all' | 'canvas' | 'saved';
 
 export class IdeogramAssetPalette extends LitElement {
@@ -246,11 +255,24 @@ export class IdeogramAssetPalette extends LitElement {
     }
   `;
 
+  #matchesKindFilter(item: SharedPaletteItem): boolean {
+    const f = this.kindFilter || 'all';
+    if (f === 'all') return true;
+    if (f.startsWith('group:')) {
+      const groupId = f.slice('group:'.length);
+      return ELEMENT_KIND_REGISTRY[item.kind].superGroup === groupId;
+    }
+    if (f.startsWith('kind:')) {
+      return item.kind === f.slice('kind:'.length);
+    }
+    return item.kind === f;
+  }
+
   #filteredEntries(): readonly LivePaletteEntry[] {
     const q = this.searchQuery.trim().toLowerCase();
     return this.entries.filter((entry) => {
       const { item, isLiveOnly } = entry;
-      if (this.kindFilter !== 'all' && item.kind !== this.kindFilter) return false;
+      if (!this.#matchesKindFilter(item)) return false;
       if (this.scopeFilter === 'saved' && isLiveOnly) return false;
       if (
         this.scopeFilter === 'canvas' &&
@@ -263,26 +285,20 @@ export class IdeogramAssetPalette extends LitElement {
       const haystackParts: string[] = [
         item.name,
         item.kind,
+        ELEMENT_KIND_REGISTRY[item.kind].label,
         ...item.tags,
         item.origin.artboardTitle ?? '',
         item.origin.canvasName ?? '',
+        extractAssetDescriptorText(item),
       ];
-      if (item.kind === 'element') {
-        haystackParts.push(item.element.desc, item.element.text, ...item.element.colorPalette);
+      if (item.kind === 'element' || item.kind === 'character' || item.kind === 'costume') {
+        haystackParts.push(...item.element.colorPalette);
       } else if (item.kind === 'color-palette') {
         haystackParts.push(...item.colors);
       } else if (item.kind === 'style') {
-        haystackParts.push(
-          item.styleBranch,
-          item.medium,
-          item.aesthetics,
-          item.lighting,
-          item.photo,
-          item.artStyle,
-          ...item.colorPalette,
-        );
-      } else if (item.kind === 'background') {
-        haystackParts.push(item.background);
+        haystackParts.push(...item.colorPalette);
+      } else if (item.kind === 'location' && item.palette) {
+        haystackParts.push(...item.palette);
       }
       return haystackParts.join(' ').toLowerCase().includes(q);
     });
@@ -294,70 +310,106 @@ export class IdeogramAssetPalette extends LitElement {
 
   #kindBadgeLabel(item: SharedPaletteItem): string {
     if (item.kind === 'element') return item.element.type === 'text' ? 'Text' : 'Object';
-    if (item.kind === 'color-palette') return 'Colors';
     if (item.kind === 'style') return item.styleBranch === 'photo' ? 'Photo Style' : 'Art Style';
-    return 'Background';
+    return ELEMENT_KIND_REGISTRY[item.kind].label;
   }
 
   #kindBadgeVariant(item: SharedPaletteItem): 'neutral' | 'accent' | 'success' | 'warning' {
     if (item.kind === 'element') return item.element.type === 'text' ? 'accent' : 'neutral';
     if (item.kind === 'color-palette') return 'success';
     if (item.kind === 'style') return 'warning';
+    const v = ELEMENT_KIND_REGISTRY[item.kind].badgeVariant;
+    if (v === 'success') return 'success';
+    if (v === 'warning') return 'warning';
+    if (v === 'info') return 'accent';
     return 'neutral';
   }
 
   #renderCardBody(item: SharedPaletteItem): TemplateResult {
-    if (item.kind === 'element') {
-      return html`
-        ${
-          item.element.type === 'text' && item.element.text
-            ? html`<p class="asset-verbatim" title=${item.element.text}>“${item.element.text}”</p>`
-            : nothing
-        }
-        <p class="asset-desc">${item.element.desc}</p>
-        ${
-          item.element.colorPalette.length > 0
-            ? html`
-              <ideogram-color-strip
-                size="medium"
-                label="Element colors"
-                .colors=${item.element.colorPalette.slice(0, 8)}
-              ></ideogram-color-strip>
-            `
-            : nothing
-        }
-      `;
+    switch (item.kind) {
+      case 'element':
+        return html`
+          ${
+            item.element.type === 'text' && item.element.text
+              ? html`<p class="asset-verbatim" title=${item.element.text}>“${item.element.text}”</p>`
+              : nothing
+          }
+          <p class="asset-desc">${item.element.desc}</p>
+          ${
+            item.element.colorPalette.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  label="Element colors"
+                  .colors=${item.element.colorPalette.slice(0, 8)}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+        `;
+      case 'character':
+      case 'costume':
+        return html`
+          <p class="asset-desc">${item.descriptor || item.element.desc}</p>
+          ${
+            item.element.colorPalette.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  label="Element colors"
+                  .colors=${item.element.colorPalette.slice(0, 8)}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+        `;
+      case 'location':
+        return html`
+          <p class="asset-desc">${item.descriptor}</p>
+          ${
+            item.palette && item.palette.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  label="Location colors"
+                  .colors=${item.palette.slice(0, 8)}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+        `;
+      case 'composition':
+      case 'time_of_day':
+      case 'season':
+        return html`<p class="asset-desc">${item.descriptor}</p>`;
+      case 'color-palette':
+        return html`
+          <ideogram-color-strip
+            size="medium"
+            label="Color palette swatches"
+            .colors=${item.colors.slice(0, 10)}
+          ></ideogram-color-strip>
+        `;
+      case 'style': {
+        const summary = [item.medium, item.aesthetics, item.lighting].filter(Boolean).join(' · ');
+        return html`
+          <p class="asset-desc">${summary || 'Saved style preset'}</p>
+          ${
+            item.colorPalette.length > 0
+              ? html`
+                <ideogram-color-strip
+                  size="medium"
+                  label="Style palette colors"
+                  .colors=${item.colorPalette.slice(0, 8)}
+                ></ideogram-color-strip>
+              `
+              : nothing
+          }
+        `;
+      }
+      case 'background':
+        return html`<p class="asset-desc">${item.background}</p>`;
     }
-
-    if (item.kind === 'color-palette') {
-      return html`
-        <ideogram-color-strip
-          size="medium"
-          label="Color palette swatches"
-          .colors=${item.colors.slice(0, 10)}
-        ></ideogram-color-strip>
-      `;
-    }
-
-    if (item.kind === 'style') {
-      const summary = [item.medium, item.aesthetics, item.lighting].filter(Boolean).join(' · ');
-      return html`
-        <p class="asset-desc">${summary || 'Saved style preset'}</p>
-        ${
-          item.colorPalette.length > 0
-            ? html`
-              <ideogram-color-strip
-                size="medium"
-                label="Style palette colors"
-                .colors=${item.colorPalette.slice(0, 8)}
-              ></ideogram-color-strip>
-            `
-            : nothing
-        }
-      `;
-    }
-
-    return html`<p class="asset-desc">${item.background}</p>`;
   }
 
   protected override render(): TemplateResult {
@@ -369,13 +421,21 @@ export class IdeogramAssetPalette extends LitElement {
           ? 'Apply'
           : 'Select Artboard';
 
-    const kinds: readonly { readonly id: PaletteKindFilter; readonly label: string }[] = [
-      { id: 'all', label: 'All' },
-      { id: 'element', label: 'Elements' },
-      { id: 'color-palette', label: 'Colors' },
-      { id: 'style', label: 'Styles' },
-      { id: 'background', label: 'BG' },
-    ];
+    const countByKind = new Map<string, number>();
+    const countByGroup = new Map<string, number>();
+    for (const entry of this.entries) {
+      const k = entry.item.kind;
+      countByKind.set(k, (countByKind.get(k) ?? 0) + 1);
+      const g = ELEMENT_KIND_REGISTRY[k].superGroup;
+      countByGroup.set(g, (countByGroup.get(g) ?? 0) + 1);
+    }
+
+    const normalizedFilterValue =
+      this.kindFilter === 'all' ||
+      this.kindFilter.startsWith('group:') ||
+      this.kindFilter.startsWith('kind:')
+        ? this.kindFilter
+        : `kind:${this.kindFilter}`;
 
     const scopes: readonly { readonly id: PaletteScopeFilter; readonly label: string }[] = [
       { id: 'all', label: 'All' },
@@ -395,22 +455,36 @@ export class IdeogramAssetPalette extends LitElement {
           }}
         ></en-text-field>
 
-        <div class="filter-row" role="group" aria-label="Filter palette by asset kind">
-          ${kinds.map(
-            (k) => html`
-              <en-button
-                size="small"
-                variant=${this.kindFilter === k.id ? 'primary' : 'ghost'}
-                aria-pressed=${this.kindFilter === k.id ? 'true' : 'false'}
-                @click=${() => {
-                  this.kindFilter = k.id;
-                }}
-              >
-                ${k.label}
-              </en-button>
+        <en-select
+          size="small"
+          label="Asset kind filter"
+          .value=${normalizedFilterValue}
+          @en-change=${(e: Event) => {
+            observeAcceptedChange<HTMLElement & { value?: string }, string>(
+              e,
+              (host) => host.value ?? '',
+              (proposed) => {
+                this.kindFilter = proposed || 'all';
+              },
+            );
+          }}
+        >
+          <en-select-option value="all">All kinds (${this.entries.length})</en-select-option>
+          ${ELEMENT_SUPER_GROUPS.map(
+            (g) => html`
+              <en-select-option value=${`group:${g}`}>
+                ${ELEMENT_SUPER_GROUP_REGISTRY[g].label} (${countByGroup.get(g) ?? 0})
+              </en-select-option>
             `,
           )}
-        </div>
+          ${SHARED_PALETTE_KINDS.map(
+            (k) => html`
+              <en-select-option value=${`kind:${k}`}>
+                — ${ELEMENT_KIND_REGISTRY[k].pluralLabel} (${countByKind.get(k) ?? 0})
+              </en-select-option>
+            `,
+          )}
+        </en-select>
 
         <div class="scope-row">
           <div class="scope-pills" role="group" aria-label="Filter palette scope">
@@ -444,6 +518,8 @@ export class IdeogramAssetPalette extends LitElement {
             `
             : filtered.map((entry) => {
                 const { item, isLiveOnly } = entry;
+                const descriptor = ELEMENT_KIND_REGISTRY[item.kind];
+                const isPhase3bDisabled = descriptor.applyMode === 'llm-merge-phase3b';
                 const originText =
                   item.origin.artboardTitle ||
                   item.origin.canvasName ||
@@ -491,12 +567,25 @@ export class IdeogramAssetPalette extends LitElement {
                       size="small"
                       variant="secondary"
                       data-primary-apply
-                      ?disabled=${this.targetCount === 0}
-                      title=${`Apply "${item.name}" to ${this.targetLabel}`}
-                      @click=${() => this.#emit('palette-apply', { item })}
+                      ?disabled=${this.targetCount === 0 || isPhase3bDisabled}
+                      title=${
+                        isPhase3bDisabled
+                          ? PHASE3B_APPLY_DISABLED_TEXT
+                          : `Apply "${item.name}" to ${this.targetLabel}`
+                      }
+                      @click=${() => {
+                        if (!isPhase3bDisabled) {
+                          this.#emit('palette-apply', { item });
+                        }
+                      }}
                     >
-                      ${applyVerb}
+                      ${isPhase3bDisabled ? 'Phase 3B' : applyVerb}
                     </en-button>
+                    ${
+                      isPhase3bDisabled
+                        ? html`<span class="origin-label">${PHASE3B_APPLY_DISABLED_TEXT}</span>`
+                        : nothing
+                    }
 
                     ${
                       usedInArtboards.length > 0

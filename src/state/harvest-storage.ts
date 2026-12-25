@@ -487,43 +487,112 @@ export async function deleteCardsAndGcBlobs(itemIds: readonly string[]): Promise
   }
 }
 
+export async function pinBlobsForPaletteItem(
+  contentHashes: readonly string[],
+  paletteItemId: string,
+): Promise<void> {
+  const uniqueHashes = [...new Set(contentHashes.filter((h) => h.length > 0))];
+  if (uniqueHashes.length === 0) return;
+  await idbBatchTx([HARVEST_STORES.blobs], 'readwrite', async (tx) => {
+    const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+    for (const contentHash of uniqueHashes) {
+      const existing = (await requestToPromise(blobsStore.get(contentHash))) as
+        | HarvestBlobRecord
+        | undefined;
+      if (!existing) continue;
+      if (existing.pinnedByPaletteItemIds.includes(paletteItemId)) continue;
+      blobsStore.put({
+        ...existing,
+        pinnedByPaletteItemIds: [...existing.pinnedByPaletteItemIds, paletteItemId],
+      });
+    }
+  });
+}
+
+export async function unpinBlobsForPaletteItem(
+  contentHashes: readonly string[],
+  paletteItemId: string,
+): Promise<void> {
+  const uniqueHashes = [...new Set(contentHashes.filter((h) => h.length > 0))];
+  if (uniqueHashes.length === 0) return;
+  await idbBatchTx(
+    [HARVEST_STORES.blobs, HARVEST_STORES.proxies, HARVEST_STORES.thumbs, HARVEST_STORES.crops],
+    'readwrite',
+    async (tx) => {
+      const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
+      for (const contentHash of uniqueHashes) {
+        const existing = (await requestToPromise(blobsStore.get(contentHash))) as
+          | HarvestBlobRecord
+          | undefined;
+        if (!existing) continue;
+        const nextPins = existing.pinnedByPaletteItemIds.filter((id) => id !== paletteItemId);
+        if (nextPins.length === existing.pinnedByPaletteItemIds.length) continue;
+        blobsStore.put({ ...existing, pinnedByPaletteItemIds: nextPins });
+        await pruneIfUnreferenced(tx, contentHash);
+      }
+    },
+  );
+}
+
 export async function pinBlobForPaletteItem(
   contentHash: string,
   paletteItemId: string,
 ): Promise<void> {
-  await idbBatchTx([HARVEST_STORES.blobs], 'readwrite', async (tx) => {
-    const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
-    const existing = (await requestToPromise(blobsStore.get(contentHash))) as
-      | HarvestBlobRecord
-      | undefined;
-    if (!existing) return;
-    if (existing.pinnedByPaletteItemIds.includes(paletteItemId)) return;
-    blobsStore.put({
-      ...existing,
-      pinnedByPaletteItemIds: [...existing.pinnedByPaletteItemIds, paletteItemId],
-    });
-  });
+  await pinBlobsForPaletteItem([contentHash], paletteItemId);
 }
 
 export async function unpinBlobForPaletteItem(
   contentHash: string,
   paletteItemId: string,
 ): Promise<void> {
-  await idbBatchTx(
-    [HARVEST_STORES.blobs, HARVEST_STORES.proxies, HARVEST_STORES.thumbs, HARVEST_STORES.crops],
-    'readwrite',
-    async (tx) => {
-      const blobsStore = tx.objectStore(HARVEST_STORES.blobs);
-      const existing = (await requestToPromise(blobsStore.get(contentHash))) as
-        | HarvestBlobRecord
-        | undefined;
-      if (!existing) return;
-      const nextPins = existing.pinnedByPaletteItemIds.filter((id) => id !== paletteItemId);
-      if (nextPins.length === existing.pinnedByPaletteItemIds.length) return;
-      blobsStore.put({ ...existing, pinnedByPaletteItemIds: nextPins });
-      await pruneIfUnreferenced(tx, contentHash);
-    },
-  );
+  await unpinBlobsForPaletteItem([contentHash], paletteItemId);
+}
+
+export type HarvestVisualRefResolveResult =
+  | { readonly url: string }
+  | {
+      readonly url: null;
+      readonly reason: 'ssr' | 'db_unavailable' | 'crop_missing' | 'blob_missing';
+    };
+
+/**
+ * Unified resolver for metadata-only `AssetVisualRef` previews:
+ * `crop` (`HARVEST_STORES.crops`) -> `thumb` (`HARVEST_STORES.thumbs`) -> `proxy` (`HARVEST_STORES.proxies`).
+ * Callers must revoke the returned `blob:` URL on item refresh and `disconnectedCallback`.
+ */
+export async function resolveHarvestVisualRefObjectUrl(ref: {
+  readonly contentHash: string;
+  readonly cropRecipe?: HarvestCropRecipe;
+}): Promise<HarvestVisualRefResolveResult> {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return { url: null, reason: 'ssr' };
+  }
+  try {
+    if (ref.cropRecipe) {
+      const cropKey = computeCropKey(ref.cropRecipe);
+      const cropRec = await harvestGet<HarvestCropRecord>(HARVEST_STORES.crops, cropKey);
+      if (cropRec?.blob) {
+        return { url: URL.createObjectURL(cropRec.blob) };
+      }
+    }
+    const thumbRec = await harvestGet<HarvestDerivativeRecord>(
+      HARVEST_STORES.thumbs,
+      ref.contentHash,
+    );
+    if (thumbRec?.blob) {
+      return { url: URL.createObjectURL(thumbRec.blob) };
+    }
+    const proxyRec = await harvestGet<HarvestDerivativeRecord>(
+      HARVEST_STORES.proxies,
+      ref.contentHash,
+    );
+    if (proxyRec?.blob) {
+      return { url: URL.createObjectURL(proxyRec.blob) };
+    }
+    return { url: null, reason: ref.cropRecipe ? 'crop_missing' : 'blob_missing' };
+  } catch {
+    return { url: null, reason: 'db_unavailable' };
+  }
 }
 
 /**
@@ -533,15 +602,11 @@ export async function unpinBlobForPaletteItem(
 export async function resolveHarvestCropObjectUrl(
   cropRecipe: HarvestCropRecipe,
 ): Promise<string | null> {
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
-  const cropKey = computeCropKey(cropRecipe);
-  const record = await harvestGet<HarvestCropRecord>(HARVEST_STORES.crops, cropKey);
-  if (!record?.blob) return null;
-  try {
-    return URL.createObjectURL(record.blob);
-  } catch {
-    return null;
-  }
+  const res = await resolveHarvestVisualRefObjectUrl({
+    contentHash: cropRecipe.sourceContentHash,
+    cropRecipe,
+  });
+  return res.url;
 }
 
 export async function saveObservationIfAbsentByJobId(

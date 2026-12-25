@@ -403,6 +403,12 @@ export async function restoreArchivePayloadToStorage(
     for (const entry of payload.manifest.blobs) {
       const bytes = payload.blobBytesByHash.get(entry.contentHash);
       if (!bytes) continue;
+      const existing = await new Promise<HarvestBlobRecord | undefined>((resolve, reject) => {
+        const req = store.get(entry.contentHash);
+        req.onsuccess = () => resolve(req.result as HarvestBlobRecord | undefined);
+        req.onerror = () => reject(req.error ?? new Error('Failed to read existing blob record'));
+      });
+      const importedRefCount = refCountsByHash.get(entry.contentHash) ?? 1;
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       const record: HarvestBlobRecord = {
@@ -410,9 +416,9 @@ export async function restoreArchivePayloadToStorage(
         blob: new Blob([copy.buffer], { type: entry.mimeType }),
         mimeType: entry.mimeType,
         byteLength: bytes.byteLength,
-        refCount: refCountsByHash.get(entry.contentHash) ?? 1,
-        pinnedByPaletteItemIds: [],
-        createdAt: new Date().toISOString(),
+        refCount: existing ? existing.refCount + importedRefCount : importedRefCount,
+        pinnedByPaletteItemIds: existing ? [...existing.pinnedByPaletteItemIds] : [],
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
       };
       store.put(record);
       blobsImported += 1;

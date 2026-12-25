@@ -416,15 +416,80 @@ export class IdeogramHarvestInspector extends LitElement {
         sidecar
           ? html`
             <h4>World-Building Tags</h4>
-            <p class="muted">Saved on this board · Library promotion arrives in Phase 3.</p>
+            <p class="muted">Promote location, composition, time of day, or season seeds to /elements.</p>
             <div class="tag-list">
-              ${[
-                ...sidecar.characters,
-                ...sidecar.costumes,
-                ...sidecar.locations,
-                ...(sidecar.timeOfDay ? [sidecar.timeOfDay] : []),
-                ...(sidecar.season ? [sidecar.season] : []),
-              ].map((tag) => html`<en-badge size="small" variant="neutral">${tag}</en-badge>`)}
+              ${sidecar.characters.map(
+                (tag) => html`<en-badge size="small" variant="neutral">${tag}</en-badge>`,
+              )}
+              ${sidecar.costumes.map(
+                (tag) => html`<en-badge size="small" variant="neutral">${tag}</en-badge>`,
+              )}
+              ${sidecar.locations.map(
+                (tag) => html`
+                  <en-button
+                    size="small"
+                    variant="secondary"
+                    @click=${() =>
+                      this.#emit('inspector-promote-sidecar', {
+                        kind: 'location',
+                        value: tag,
+                      })}
+                  >
+                    Promote location: ${tag}
+                  </en-button>
+                `,
+              )}
+              ${
+                sidecar.composition
+                  ? html`
+                      <en-button
+                        size="small"
+                        variant="secondary"
+                        @click=${() =>
+                          this.#emit('inspector-promote-sidecar', {
+                            kind: 'composition',
+                            value: sidecar.composition,
+                          })}
+                      >
+                        Promote composition: ${sidecar.composition}
+                      </en-button>
+                    `
+                  : nothing
+              }
+              ${
+                sidecar.timeOfDay
+                  ? html`
+                      <en-button
+                        size="small"
+                        variant="secondary"
+                        @click=${() =>
+                          this.#emit('inspector-promote-sidecar', {
+                            kind: 'time_of_day',
+                            value: sidecar.timeOfDay,
+                          })}
+                      >
+                        Promote time: ${sidecar.timeOfDay}
+                      </en-button>
+                    `
+                  : nothing
+              }
+              ${
+                sidecar.season
+                  ? html`
+                      <en-button
+                        size="small"
+                        variant="secondary"
+                        @click=${() =>
+                          this.#emit('inspector-promote-sidecar', {
+                            kind: 'season',
+                            value: sidecar.season,
+                          })}
+                      >
+                        Promote season: ${sidecar.season}
+                      </en-button>
+                    `
+                  : nothing
+              }
             </div>
           `
           : nothing

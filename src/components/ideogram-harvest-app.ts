@@ -29,7 +29,9 @@ import {
 import {
   promoteHarvestBackgroundToLibrary,
   promoteHarvestElementToLibrary,
+  promoteHarvestEntityToLibrary,
   promoteHarvestPaletteToLibrary,
+  promoteHarvestSidecarSeedToLibrary,
   promoteHarvestStyleToLibrary,
 } from '../harvest/harvest-promotion.js';
 import type {
@@ -374,6 +376,7 @@ export class IdeogramHarvestApp extends LitElement {
       const initialProjectId =
         params.get('projectId') ?? this.bootstrap?.initialProjectId ?? undefined;
       const initialItemId = params.get('itemId') ?? this.bootstrap?.initialItemId ?? undefined;
+      const initialEntityId = params.get('entityId') ?? undefined;
       if (initialItemId) {
         this.#pendingFocusItemId = initialItemId;
       }
@@ -384,6 +387,9 @@ export class IdeogramHarvestApp extends LitElement {
           initialItemId,
         })
         .then(() => {
+          if (initialEntityId) {
+            this._triageOpen = true;
+          }
           if (this.#pendingFocusItemId) {
             const target = this.#pendingFocusItemId;
             this.#pendingFocusItemId = null;
@@ -1127,6 +1133,25 @@ export class IdeogramHarvestApp extends LitElement {
           @inspector-import-generation=${(e: CustomEvent<{ generationId: string }>) => {
             void this.#store.importGenerationSnapshotToActiveCollection(e.detail.generationId);
           }}
+          @inspector-promote-sidecar=${(
+            e: CustomEvent<{
+              kind: 'location' | 'composition' | 'time_of_day' | 'season';
+              value: string;
+            }>,
+          ) => {
+            if (!selectedCard) return;
+            void promoteHarvestSidecarSeedToLibrary({
+              card: selectedCard,
+              obsRec: selectedObsRec,
+              kind: e.detail.kind,
+              value: e.detail.value,
+            }).then((item) => {
+              this.#store.pushAlert(
+                'neutral',
+                `Promoted ${item.kind} "${item.name}" to /elements.`,
+              );
+            });
+          }}
         ></ideogram-harvest-inspector>
       </main>
 
@@ -1181,6 +1206,15 @@ export class IdeogramHarvestApp extends LitElement {
         }}
         @triage-undo-merge=${(e: CustomEvent<{ sourceEntityId: string }>) => {
           void this.#store.undoEntityMerge(e.detail.sourceEntityId);
+        }}
+        @triage-promote-entity=${(e: CustomEvent<{ entityId: string }>) => {
+          const entity = snap.entities.find((ent) => ent.entityId === e.detail.entityId);
+          if (!entity) return;
+          const cardsById = new Map(snap.cards.map((c) => [c.itemId, c]));
+          const obsByHash = this.#store.observationsByHash.get();
+          void promoteHarvestEntityToLibrary({ entity, cardsById, obsByHash }).then((item) => {
+            this.#store.pushAlert('neutral', `Promoted ${item.kind} "${item.name}" to /elements.`);
+          });
         }}
       ></ideogram-harvest-triage-drawer>
 

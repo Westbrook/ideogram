@@ -7,7 +7,16 @@
  * Never reads `window`, `document`, `indexedDB`, or `localStorage` at module evaluation time.
  */
 
-import type { HarvestCropRecipe, HarvestPromotionProvenance } from '../schema/harvest-types.js';
+import {
+  extractPinnedContentHashes,
+  isSharedPaletteKind,
+  type SharedPaletteKind,
+} from '../schema/elements-registry.js';
+import type {
+  AssetVisualRef,
+  HarvestCropRecipe,
+  HarvestPromotionProvenance,
+} from '../schema/harvest-types.js';
 import type {
   ElementFormDraft,
   IdeogramFormDraft,
@@ -18,6 +27,8 @@ import type { StudioAppearancePreference } from '../theme/studio-theme.js';
 import type { AbstractFrameMeta, TabletopSectionRecord } from './abstract-scene-model.js';
 import { updateUiPrefsCookieInBrowser } from './ui-prefs-cookie.js';
 
+export type { SharedPaletteKind } from '../schema/elements-registry.js';
+
 export type StudioSurface = 'form' | 'canvas' | 'boards';
 export type SharedPaletteOriginSurface = StudioSurface | 'harvest';
 
@@ -26,10 +37,14 @@ export interface IdeogramGenerationsInitialBootstrap {
   readonly initialSection?:
     | 'generations'
     | 'boards'
+    | 'subjects'
+    | 'scene'
+    | 'look'
     | 'elements'
     | 'colors'
     | 'styles'
     | 'backgrounds';
+  readonly initialKind?: SharedPaletteKind | null;
   readonly initialQuery?: string;
   /** In-page entity to scroll to and highlight (`generation:<id>`, `board:<canvasId>~<artboardId>`, `asset:<id>`). */
   readonly initialFocus?: string;
@@ -57,8 +72,6 @@ export interface SavePromptInput {
   readonly compactChars: number;
   readonly estimatedTokens: number;
 }
-
-export type SharedPaletteKind = 'element' | 'color-palette' | 'style' | 'background';
 
 export interface SharedPaletteOrigin {
   readonly surface: SharedPaletteOriginSurface;
@@ -88,6 +101,48 @@ export interface ElementPaletteItem extends SharedPaletteItemBase {
   readonly element: ElementFormDraft;
   /** Versioned crop recipe pointing to `ideogram-harvest-v1` `crops` (metadata-only, no base64 bloat). */
   readonly cropRecipe?: HarvestCropRecipe;
+  /** Bounded metadata-only visual references (`<= 3`, ranked by crop quality). */
+  readonly visualRefs?: readonly AssetVisualRef[];
+}
+
+export interface CharacterPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'character';
+  readonly element: ElementFormDraft;
+  readonly descriptor: string;
+  readonly aliases: readonly string[];
+  readonly visualRefs?: readonly AssetVisualRef[];
+}
+
+export interface CostumePaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'costume';
+  readonly element: ElementFormDraft;
+  readonly descriptor: string;
+  readonly aliases: readonly string[];
+  readonly visualRefs?: readonly AssetVisualRef[];
+}
+
+export interface LocationPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'location';
+  readonly descriptor: string;
+  readonly aliases: readonly string[];
+  readonly palette?: readonly string[];
+  readonly visualRefs?: readonly AssetVisualRef[];
+}
+
+export interface CompositionPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'composition';
+  readonly descriptor: string;
+  readonly visualRefs?: readonly AssetVisualRef[];
+}
+
+export interface TimeOfDayPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'time_of_day';
+  readonly descriptor: string;
+}
+
+export interface SeasonPaletteAssetItem extends SharedPaletteItemBase {
+  readonly kind: 'season';
+  readonly descriptor: string;
 }
 
 export interface ColorPaletteAssetItem extends SharedPaletteItemBase {
@@ -113,6 +168,12 @@ export interface BackgroundPaletteAssetItem extends SharedPaletteItemBase {
 
 export type SharedPaletteItem =
   | ElementPaletteItem
+  | CharacterPaletteAssetItem
+  | CostumePaletteAssetItem
+  | LocationPaletteAssetItem
+  | CompositionPaletteAssetItem
+  | TimeOfDayPaletteAssetItem
+  | SeasonPaletteAssetItem
   | ColorPaletteAssetItem
   | StylePaletteAssetItem
   | BackgroundPaletteAssetItem;
@@ -409,6 +470,16 @@ export function subscribeWorkspaceStorageChanges(
     window.removeEventListener('storage', onStorage);
     channel?.close();
   };
+}
+
+function idbGet<T>(db: IDBDatabase, storeName: string, id: string): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const store = tx.objectStore(storeName);
+    const req = store.get(id);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB read failed'));
+  });
 }
 
 function idbGetAll<T>(db: IDBDatabase, storeName: string): Promise<T[]> {
@@ -908,27 +979,57 @@ function createAssetId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
 }
 
+function isValidSharedPaletteRecord(raw: unknown): raw is SharedPaletteItem {
+  if (!raw || typeof raw !== 'object') return false;
+  const candidate = raw as { id?: unknown; kind?: unknown; updatedAt?: unknown };
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.length > 0 &&
+    isSharedPaletteKind(candidate.kind) &&
+    typeof candidate.updatedAt === 'string'
+  );
+}
+
 export async function listSharedPaletteItems(): Promise<readonly SharedPaletteItem[]> {
   const db = await openWorkspaceDb();
-  let records: SharedPaletteItem[];
+  let records: unknown[];
   if (db) {
     try {
-      records = await idbGetAll<SharedPaletteItem>(db, STORE_ASSET_PALETTE);
+      records = await idbGetAll<unknown>(db, STORE_ASSET_PALETTE);
     } catch {
-      records = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+      records = readLsArray<unknown>(LS_PALETTE_KEY);
     }
   } else {
-    records = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+    records = readLsArray<unknown>(LS_PALETTE_KEY);
   }
-  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  // Non-destructively omit unrecognized or malformed records in memory (IndexedDB is untouched).
+  return records
+    .filter(isValidSharedPaletteRecord)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function saveSharedPaletteItem(
   item: SharedPaletteItemInput,
 ): Promise<SharedPaletteItem> {
   const now = new Date().toISOString();
-  const existing = await listSharedPaletteItems();
-  const prior = item.id ? existing.find((rec) => rec.id === item.id) : undefined;
+  const db = await openWorkspaceDb();
+  let prior: SharedPaletteItem | undefined;
+  let lsRecords: SharedPaletteItem[] | null = null;
+
+  if (item.id) {
+    if (db) {
+      try {
+        prior = await idbGet<SharedPaletteItem>(db, STORE_ASSET_PALETTE, item.id);
+      } catch {
+        lsRecords = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+        prior = lsRecords.find((rec) => rec.id === item.id);
+      }
+    } else {
+      lsRecords = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+      prior = lsRecords.find((rec) => rec.id === item.id);
+    }
+  }
+
   const record = {
     ...structuredClone(item),
     id: prior?.id ?? item.id ?? createAssetId('pal'),
@@ -937,34 +1038,80 @@ export async function saveSharedPaletteItem(
     useCount: item.useCount ?? prior?.useCount ?? 0,
   } as SharedPaletteItem;
 
-  const db = await openWorkspaceDb();
-  if (db) {
-    try {
-      await idbPut(db, STORE_ASSET_PALETTE, record);
-    } catch {
-      const next = [record, ...existing.filter((r) => r.id !== record.id)];
+  const prevHashes = prior ? extractPinnedContentHashes(prior) : [];
+  const nextHashes = extractPinnedContentHashes(record);
+  const prevSet = new Set(prevHashes);
+  const nextSet = new Set(nextHashes);
+  const addedHashes = nextHashes.filter((h) => !prevSet.has(h));
+  const removedHashes = prevHashes.filter((h) => !nextSet.has(h));
+
+  // Pin newly referenced hashes BEFORE persisting the workspace record so crashes never
+  // create dangling visual references. Non-harvest items have empty deltas (zero import cost).
+  let harvestStorage: typeof import('./harvest-storage.js') | null = null;
+  if (addedHashes.length > 0 || removedHashes.length > 0) {
+    harvestStorage = await import('./harvest-storage.js');
+  }
+  if (addedHashes.length > 0 && harvestStorage) {
+    await harvestStorage.pinBlobsForPaletteItem(addedHashes, record.id);
+  }
+
+  let writeFailed = false;
+  try {
+    if (db) {
+      try {
+        await idbPut(db, STORE_ASSET_PALETTE, record);
+      } catch {
+        const currentLs = lsRecords ?? readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+        const next = [record, ...currentLs.filter((r) => r.id !== record.id)];
+        writeLsArray(LS_PALETTE_KEY, next);
+      }
+    } else {
+      const currentLs = lsRecords ?? readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+      const next = [record, ...currentLs.filter((r) => r.id !== record.id)];
       writeLsArray(LS_PALETTE_KEY, next);
     }
-  } else {
-    const next = [record, ...existing.filter((r) => r.id !== record.id)];
-    writeLsArray(LS_PALETTE_KEY, next);
+  } catch (err) {
+    writeFailed = true;
+    if (addedHashes.length > 0 && harvestStorage) {
+      await harvestStorage.unpinBlobsForPaletteItem(addedHashes, record.id).catch(() => undefined);
+    }
+    throw err;
   }
+
+  if (!writeFailed && removedHashes.length > 0 && harvestStorage) {
+    await harvestStorage.unpinBlobsForPaletteItem(removedHashes, record.id).catch(() => undefined);
+  }
+
   broadcastWorkspaceChange('palette');
   return record;
 }
 
 export async function deleteSharedPaletteItem(id: string): Promise<void> {
   const db = await openWorkspaceDb();
+  let prior: SharedPaletteItem | undefined;
   if (db) {
     try {
+      prior = await idbGet<SharedPaletteItem>(db, STORE_ASSET_PALETTE, id);
       await idbDelete(db, STORE_ASSET_PALETTE, id);
     } catch {
       // Fall through to localStorage cleanup
     }
   }
   if (hasLocalStorage()) {
-    const remaining = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY).filter((r) => r.id !== id);
+    const lsItems = readLsArray<SharedPaletteItem>(LS_PALETTE_KEY);
+    if (!prior) {
+      prior = lsItems.find((r) => r.id === id);
+    }
+    const remaining = lsItems.filter((r) => r.id !== id);
     writeLsArray(LS_PALETTE_KEY, remaining);
+  }
+  // Unpin AFTER deleting from workspace so no surface can leave a dangling ref or leak a pin.
+  if (prior) {
+    const hashes = extractPinnedContentHashes(prior);
+    if (hashes.length > 0) {
+      const harvestStorage = await import('./harvest-storage.js');
+      await harvestStorage.unpinBlobsForPaletteItem(hashes, id).catch(() => undefined);
+    }
   }
   broadcastWorkspaceChange('palette');
 }
