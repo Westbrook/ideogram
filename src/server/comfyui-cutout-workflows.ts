@@ -71,8 +71,19 @@ function getRequiredInputs(nodeInfo: ComfyNodeInfo): Record<string, unknown> {
 function extractInputOptions(nodeInfo: ComfyNodeInfo, field: string): string[] {
   const all = getRequiredInputs(nodeInfo);
   const spec = all[field];
-  if (!Array.isArray(spec) || !Array.isArray(spec[0])) return [];
-  return spec[0].filter((item): item is string => typeof item === 'string');
+  if (!Array.isArray(spec)) return [];
+  // Legacy V1 schema: [["model-a.safetensors", "model-b.safetensors"], { ... }]
+  if (Array.isArray(spec[0])) {
+    return spec[0].filter((item): item is string => typeof item === 'string');
+  }
+  // ComfyUI V3 IO.Combo schema: ["COMBO", { options: ["model-a.safetensors", ...], ... }]
+  if (spec[0] === 'COMBO' && spec[1] && typeof spec[1] === 'object') {
+    const opts = (spec[1] as { readonly options?: unknown }).options;
+    if (Array.isArray(opts)) {
+      return opts.filter((item): item is string => typeof item === 'string');
+    }
+  }
+  return [];
 }
 
 function getOutputTypes(nodeInfo: ComfyNodeInfo): string[] {

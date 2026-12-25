@@ -237,6 +237,42 @@ describe('Harvest Phase 4A — BiRefNet discovery & GPU lease partitioning', () 
     expect(coreOverrideProbe.nodeClass).toBe('RemoveBackground');
     expect(coreOverrideProbe.modelName).toBe('birefnet_v2_dis5k_bf16.safetensors');
 
+    // ComfyUI V3 IO.Combo schema: ["COMBO", { options: [...] }]
+    const coreV3Probe = await probeBiRefNetCapability(async (cls) => {
+      if (cls === 'RemoveBackground') {
+        return {
+          input: {
+            required: {
+              bg_removal_model: ['BACKGROUND_REMOVAL'],
+              image: ['IMAGE'],
+            },
+          },
+          output: ['MASK'],
+        };
+      }
+      if (cls === 'LoadBackgroundRemovalModel') {
+        return {
+          input: {
+            required: {
+              bg_removal_name: [
+                'COMBO',
+                {
+                  options: ['birefnet.safetensors', 'other_model.safetensors'],
+                  tooltip: 'The model used to remove backgrounds from images',
+                },
+              ],
+            },
+          },
+          output: ['BACKGROUND_REMOVAL'],
+        };
+      }
+      return null;
+    });
+    expect(coreV3Probe.hasBiRefNetNode).toBe(true);
+    expect(coreV3Probe.adapterId).toBe('comfy-core');
+    expect(coreV3Probe.nodeClass).toBe('RemoveBackground');
+    expect(coreV3Probe.modelName).toBe('birefnet.safetensors');
+
     const rmbgProbe = await probeBiRefNetCapability(
       async (cls) =>
         cls === 'RMBG'
