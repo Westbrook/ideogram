@@ -9,7 +9,8 @@
  *   Wave 3 (ComfyUI)  — BiRefNet `cutout` plates (or marked `skipped` if BiRefNet absent)
  *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
  *   Wave 4 (ComfyUI)  — `rerender-edit` & `rerender-qwen4-ref` (`stage: 'render-only'`) plates
- *                       → locked `operation: 'remix'` shootout renders + `no-ref` control
+ *                       → locked `operation: 'edit'` (`instruction_caption`, `snapback: false`)
+ *                         shootout renders + `no-ref` T2I control
  *                       → incremental `POST /api/evals/runs/:runId/artifacts`
  *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
  *   Wave 5 (CPU + d1) — `POST /api/evals/reference-probe` + `identityLiftVsNoRef`
@@ -31,6 +32,7 @@ import {
   summarizeEvalTrials,
 } from './eval-metrics.js';
 import {
+  buildReferenceConditionedInstructionPrompt,
   REFERENCE_FIDELITY_ARMS,
   REFERENCE_FIDELITY_SUITE_ID,
   type ReferenceFidelityArmId,
@@ -300,6 +302,10 @@ export async function runReferenceFidelitySuite(
       readonly imageUrl: string;
       readonly diskImagePath?: string;
       readonly renderMs: number;
+      readonly workflowKind?: 'ReferenceMultiLatent' | 'T2I';
+      readonly referenceImageCount?: number;
+      readonly promptUsed?: string;
+      readonly promptSchemaKind?: 't2i-caption' | 'instruction-caption';
       readonly error?: string;
     }
   >();
@@ -552,8 +558,16 @@ export async function runReferenceFidelitySuite(
       );
 
       const renderStart = Date.now();
+      const isNoRef = item.armId === 'no-ref';
+      const requestPrompt = isNoRef
+        ? item.manifestCase.targetPrompt
+        : buildReferenceConditionedInstructionPrompt(item.manifestCase);
+      const promptSchemaKind: 't2i-caption' | 'instruction-caption' = isNoRef
+        ? 't2i-caption'
+        : 'instruction-caption';
+
       const formData = new FormData();
-      formData.set('operation', item.armId === 'no-ref' ? 'generate' : 'remix');
+      formData.set('operation', isNoRef ? 'generate' : 'edit');
       formData.set('model', modelLabel);
       formData.set('width', String(item.manifestCase.width ?? 1024));
       formData.set('height', String(item.manifestCase.height ?? 1024));
@@ -563,23 +577,56 @@ export async function runReferenceFidelitySuite(
       formData.set('magic_prompt_present', '1');
       formData.set('snapback_present', '1');
       formData.set('eval_run_id', params.runId);
-      formData.set('prompt_json', item.manifestCase.targetPrompt);
+      formData.set('prompt_json', requestPrompt);
 
+      let attachedRefCount = 0;
       if (derived?.artifactUrl) {
         try {
           const refFetch = await fetchImpl(derived.artifactUrl, { cache: 'no-store' });
-          if (refFetch.ok) {
-            const refBlob = await refFetch.blob();
-            if (refBlob.size > 0) {
-              formData.append(
-                'reference_images',
-                new File([refBlob], `${item.armId}.png`, { type: refBlob.type || 'image/png' }),
-              );
-            }
+          if (!refFetch.ok) {
+            throw new Error(
+              `Failed to fetch derived reference plate (${derived.artifactUrl}): HTTP ${refFetch.status}.`,
+            );
           }
-        } catch {
-          // Will surface as missing ref error if server rejects
+          const refBlob = await refFetch.blob();
+          if (refBlob.size === 0) {
+            throw new Error(
+              `Derived reference plate (${derived.artifactUrl}) was empty (0 bytes).`,
+            );
+          }
+          formData.append(
+            'reference_images',
+            new File([refBlob], `${item.armId}.png`, { type: refBlob.type || 'image/png' }),
+          );
+          attachedRefCount = 1;
+        } catch (err) {
+          renderResultByTrialId.set(item.trialId, {
+            fileName: item.renderFileName,
+            imageUrl: '',
+            renderMs: Date.now() - renderStart,
+            promptUsed: requestPrompt,
+            promptSchemaKind,
+            error:
+              err instanceof Error
+                ? err.message
+                : `Failed to attach derived reference plate for arm "${item.armId}".`,
+          });
+          renderedCount += 1;
+          continue;
         }
+      }
+
+      if (!isNoRef && attachedRefCount === 0) {
+        renderResultByTrialId.set(item.trialId, {
+          fileName: item.renderFileName,
+          imageUrl: '',
+          renderMs: Date.now() - renderStart,
+          promptUsed: requestPrompt,
+          promptSchemaKind,
+          error: `Refusing silent T2I fallback: no reference image attached for arm "${item.armId}".`,
+        });
+        renderedCount += 1;
+        continue;
       }
 
       try {
@@ -591,8 +638,14 @@ export async function runReferenceFidelitySuite(
         const genData = (await genRes.json()) as {
           readonly jobId?: string;
           readonly error?: string;
+          readonly workflowKind?: 'ReferenceMultiLatent' | 'T2I';
+          readonly referenceImageCount?: number;
           readonly errors?: readonly { readonly path?: string; readonly message?: string }[];
         };
+        const reportedWorkflowKind =
+          genData.workflowKind ?? (attachedRefCount > 0 ? 'ReferenceMultiLatent' : 'T2I');
+        const reportedRefCount = genData.referenceImageCount ?? attachedRefCount;
+
         if (!genRes.ok || !genData.jobId) {
           const validationSummary =
             Array.isArray(genData.errors) && genData.errors.length > 0
@@ -605,11 +658,27 @@ export async function runReferenceFidelitySuite(
             fileName: item.renderFileName,
             imageUrl: '',
             renderMs: Date.now() - renderStart,
+            promptUsed: requestPrompt,
+            promptSchemaKind,
             error:
               genData.error ??
               (validationSummary
                 ? `POST /api/generate validation failed (${validationSummary}).`
                 : `POST /api/generate returned HTTP ${genRes.status}.`),
+          });
+        } else if (
+          !isNoRef &&
+          (reportedWorkflowKind !== 'ReferenceMultiLatent' || reportedRefCount < 1)
+        ) {
+          renderResultByTrialId.set(item.trialId, {
+            fileName: item.renderFileName,
+            imageUrl: '',
+            renderMs: Date.now() - renderStart,
+            promptUsed: requestPrompt,
+            promptSchemaKind,
+            workflowKind: reportedWorkflowKind,
+            referenceImageCount: reportedRefCount,
+            error: `Expected ReferenceMultiLatent with >=1 reference image for arm "${item.armId}", got ${reportedWorkflowKind} (${reportedRefCount} ref).`,
           });
         } else {
           const polled = await pollComfyRenderToPng(
@@ -622,6 +691,10 @@ export async function runReferenceFidelitySuite(
               fileName: item.renderFileName,
               imageUrl: '',
               renderMs: Date.now() - renderStart,
+              promptUsed: requestPrompt,
+              promptSchemaKind,
+              workflowKind: reportedWorkflowKind,
+              referenceImageCount: reportedRefCount,
               error: polled.error ?? 'Render failed.',
             });
           } else {
@@ -643,6 +716,10 @@ export async function runReferenceFidelitySuite(
                   : (polled.imageUrl ?? offlineUrl),
               diskImagePath: persisted.data?.diskImagePath,
               renderMs: Date.now() - renderStart,
+              workflowKind: reportedWorkflowKind,
+              referenceImageCount: reportedRefCount,
+              promptUsed: requestPrompt,
+              promptSchemaKind,
             });
           }
         }
@@ -651,6 +728,8 @@ export async function runReferenceFidelitySuite(
           fileName: item.renderFileName,
           imageUrl: '',
           renderMs: Date.now() - renderStart,
+          promptUsed: requestPrompt,
+          promptSchemaKind,
           error: err instanceof Error ? err.message : 'Generation request failed.',
         });
       }
@@ -671,6 +750,10 @@ export async function runReferenceFidelitySuite(
       item.armId === 'no-ref' ? undefined : derivedPlateByCaseArm.get(`${mc.id}::${item.armId}`);
     const skippedReason =
       item.armId === 'cutout' ? cutoutSkippedReasonByCase.get(mc.id) : undefined;
+    const defaultPrompt =
+      item.armId === 'no-ref' ? mc.targetPrompt : buildReferenceConditionedInstructionPrompt(mc);
+    const defaultSchemaKind: 't2i-caption' | 'instruction-caption' =
+      item.armId === 'no-ref' ? 't2i-caption' : 'instruction-caption';
 
     if (skippedReason) {
       const skippedAudit: ReferenceFidelityAuditMetrics = {
@@ -685,6 +768,7 @@ export async function runReferenceFidelitySuite(
         targetBBox: mc.targetBBox,
         targetSettingSummary: mc.targetSettingSummary,
         sourceSettingSummary: mc.sourceSettingSummary,
+        promptSchemaKind: defaultSchemaKind,
         skippedReason,
       };
       finalTrials.push({
@@ -699,12 +783,12 @@ export async function runReferenceFidelitySuite(
         status: 'skipped',
         schemaValid: true,
         coherencyConflictCount: 0,
-        compactChars: mc.targetPrompt.length,
-        estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+        compactChars: defaultPrompt.length,
+        estimatedTokens: Math.round(defaultPrompt.length / 3.4),
         durationMs: 0,
         cacheHit: false,
         compositeScore: 0,
-        compiledPrompt: mc.targetPrompt,
+        compiledPrompt: defaultPrompt,
         error: skippedReason,
         referenceFidelityAudit: skippedAudit,
         completedAt: new Date().toISOString(),
@@ -714,6 +798,8 @@ export async function runReferenceFidelitySuite(
     }
 
     const renderRes = renderResultByTrialId.get(item.trialId);
+    const promptUsed = renderRes?.promptUsed ?? defaultPrompt;
+    const schemaKind = renderRes?.promptSchemaKind ?? defaultSchemaKind;
     if (!renderRes || renderRes.error || !rawCrop) {
       finalTrials.push({
         id: item.trialId,
@@ -727,12 +813,12 @@ export async function runReferenceFidelitySuite(
         status: params.callbacks.isCancelled?.() ? 'cancelled' : 'infra_error',
         schemaValid: true,
         coherencyConflictCount: 0,
-        compactChars: mc.targetPrompt.length,
-        estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+        compactChars: promptUsed.length,
+        estimatedTokens: Math.round(promptUsed.length / 3.4),
         durationMs: renderRes?.renderMs ?? 0,
         cacheHit: false,
         compositeScore: 0,
-        compiledPrompt: mc.targetPrompt,
+        compiledPrompt: promptUsed,
         error:
           renderRes?.error ??
           derivationErrorByCaseArm.get(`${mc.id}::raw-bbox`) ??
@@ -752,6 +838,11 @@ export async function runReferenceFidelitySuite(
           targetBBox: mc.targetBBox,
           targetSettingSummary: mc.targetSettingSummary,
           sourceSettingSummary: mc.sourceSettingSummary,
+          ...(renderRes?.workflowKind ? { workflowKind: renderRes.workflowKind } : {}),
+          ...(renderRes?.referenceImageCount !== undefined
+            ? { referenceImageCount: renderRes.referenceImageCount }
+            : {}),
+          promptSchemaKind: schemaKind,
         },
         completedAt: new Date().toISOString(),
       });
@@ -822,6 +913,9 @@ export async function runReferenceFidelitySuite(
       resolvedBiRefNetNode: derived?.resolvedBiRefNetNode ?? null,
       resolvedBiRefNetModel: derived?.resolvedBiRefNetModel ?? null,
       qwen4StandalonePrompt: qwenPromptByCase.get(mc.id),
+      workflowKind: renderRes.workflowKind,
+      referenceImageCount: renderRes.referenceImageCount,
+      promptSchemaKind: schemaKind,
       phaseDurationsMs: {
         deriveMs: derived?.durationMs ?? 0,
         renderMs: renderRes.renderMs,
@@ -842,14 +936,14 @@ export async function runReferenceFidelitySuite(
       status: probe.available ? (scored.passed ? 'passed' : 'failed') : 'passed',
       schemaValid: true,
       coherencyConflictCount: 0,
-      compactChars: mc.targetPrompt.length,
-      estimatedTokens: Math.round(mc.targetPrompt.length / 3.4),
+      compactChars: promptUsed.length,
+      estimatedTokens: Math.round(promptUsed.length / 3.4),
       durationMs: (derived?.durationMs ?? 0) + renderRes.renderMs + probeDurationMs,
       renderDurationMs: renderRes.renderMs,
       cacheHit: Boolean(derived?.cacheHit),
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.scoreBreakdown,
-      compiledPrompt: mc.targetPrompt,
+      compiledPrompt: promptUsed,
       imageUrl: renderRes.imageUrl,
       ...(renderRes.diskImagePath ? { diskImagePath: renderRes.diskImagePath } : {}),
       ...(derived?.artifactUrl ? { derivedRefUrl: derived.artifactUrl } : {}),

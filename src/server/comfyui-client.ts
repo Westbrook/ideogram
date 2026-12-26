@@ -565,6 +565,8 @@ export class ComfyUiClient {
     readonly jobId: string;
     readonly model: string;
     readonly seed: number;
+    readonly workflowKind: 'ReferenceMultiLatent' | 'T2I';
+    readonly referenceImageCount: number;
     readonly workflow: ComfyWorkflowGraph;
   }> {
     const models = await this.resolveInstalledModelPair(params.model);
@@ -572,7 +574,9 @@ export class ComfyUiClient {
     const refs = params.referenceImages ?? [];
 
     let workflow: ComfyWorkflowGraph;
+    let workflowKind: 'ReferenceMultiLatent' | 'T2I' = 'T2I';
     if (refs.length > 0) {
+      workflowKind = 'ReferenceMultiLatent';
       const uploadedRefs: string[] = [];
       for (const ref of refs) {
         const up = await this.uploadImage(ref);
@@ -629,7 +633,14 @@ export class ComfyUiClient {
 
     const jobId = await this.#queueWorkflow(workflow);
     this.#jobSeedMap.set(jobId, seed);
-    return { jobId, model: models.diffusionModel, seed, workflow };
+    return {
+      jobId,
+      model: models.diffusionModel,
+      seed,
+      workflowKind,
+      referenceImageCount: refs.length,
+      workflow,
+    };
   }
 
   async getQueueStatus(timeoutMs = 800): Promise<{

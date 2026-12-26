@@ -598,6 +598,8 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       stage: 'prompt-only',
     });
     expect(promptOnly.extractedPrompt).toBeTruthy();
+    expect(promptOnly.extractedPrompt).toContain('instruction_caption');
+    expect(promptOnly.extractedPrompt?.toLowerCase()).toContain('image 1');
 
     const renderOnly = await deriver.derive({
       fixtureId: 'fx-1',
@@ -879,14 +881,36 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       if (url.endsWith('/api/generate')) {
         const fd = init?.body as FormData;
         expect(fd).toBeInstanceOf(FormData);
-        expect(fd.get('prompt_json')).toBeTruthy();
+        const op = String(fd.get('operation'));
+        const promptJson = String(fd.get('prompt_json') ?? '');
+        expect(promptJson).toBeTruthy();
         expect(fd.get('prompt')).toBeNull();
         expect(fd.get('wait')).toBe('false');
         expect(fd.get('magic_prompt_present')).toBe('1');
         expect(fd.get('snapback_present')).toBe('1');
+        expect(fd.get('snapback_enabled')).toBeNull();
         expect(fd.get('eval_run_id')).toBe('run_wave_test');
-        callLog.push('generate');
-        return new Response(JSON.stringify({ jobId: 'j1' }), { status: 202 });
+        if (op === 'generate') {
+          expect(fd.getAll('reference_images')).toHaveLength(0);
+          callLog.push('generate:t2i');
+          return new Response(
+            JSON.stringify({ jobId: 'j1', workflowKind: 'T2I', referenceImageCount: 0 }),
+            { status: 202 },
+          );
+        }
+        expect(op).toBe('edit');
+        expect(promptJson).toContain('instruction_caption');
+        expect(promptJson.toLowerCase()).toContain('image 1');
+        expect(fd.getAll('reference_images')).toHaveLength(1);
+        callLog.push('generate:edit');
+        return new Response(
+          JSON.stringify({
+            jobId: 'j1',
+            workflowKind: 'ReferenceMultiLatent',
+            referenceImageCount: 1,
+          }),
+          { status: 202 },
+        );
       }
       if (url.includes('/api/jobs/')) {
         return new Response(
@@ -982,6 +1006,18 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
 
     expect(run.trackKind).toBe('reference-fidelity');
     expect(run.trials[0]?.trialIndex).toBe(0);
+    expect(callLog.filter((c) => c === 'generate:t2i')).toHaveLength(1);
+    expect(callLog.filter((c) => c === 'generate:edit')).toHaveLength(3);
+
+    const noRefTrial = run.trials.find((t) => t.strategyId === 'no-ref');
+    expect(noRefTrial?.referenceFidelityAudit?.workflowKind).toBe('T2I');
+    expect(noRefTrial?.referenceFidelityAudit?.referenceImageCount).toBe(0);
+    expect(noRefTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('t2i-caption');
+
+    const rawTrial = run.trials.find((t) => t.strategyId === 'raw-bbox');
+    expect(rawTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
+    expect(rawTrial?.referenceFidelityAudit?.referenceImageCount).toBe(1);
+    expect(rawTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('instruction-caption');
 
     // Cutout skipped due to 501
     expect(run.trials.find((t) => t.strategyId === 'cutout')?.status).toBe('skipped');
@@ -989,21 +1025,111 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     expect(run.summaries.find((s) => s.strategyId === 'cutout')?.trialsN).toBe(0);
 
     // Standalone Wave 5 re-score does not invoke /api/generate
-    const genCallsBefore = callLog.filter((c) => c === 'generate').length;
+    const genCallsBefore = callLog.filter((c) => c.startsWith('generate')).length;
     const rescored = await rescoreReferenceFidelityRun({
       run,
       allSuites: [suite],
       baselines: {},
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
-    expect(callLog.filter((c) => c === 'generate').length).toBe(genCallsBefore);
+    expect(callLog.filter((c) => c.startsWith('generate')).length).toBe(genCallsBefore);
     expect(rescored.trials.length).toBe(run.trials.length);
+
+    // Refuse silent T2I fallback when a non-control derived plate cannot be fetched
+    let fallbackGenCalled = false;
+    const brokenRefFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/harvest/derive-reference')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string };
+        return new Response(
+          JSON.stringify({
+            cacheKey: 'dddd00001111222233334444',
+            mode: body.mode,
+            cropKey: 'k:v2',
+            artifactUrl: '/api/evals/derived-cache/dddd00001111222233334444/rgb.png',
+            width: 2,
+            height: 2,
+            backdropHex: '#808080',
+            cacheHit: false,
+            durationMs: 1,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/evals/derived-cache/')) {
+        return new Response('missing', { status: 404 });
+      }
+      if (url.endsWith('/api/generate')) {
+        const fd = init?.body as FormData;
+        if (String(fd.get('operation')) !== 'generate') {
+          fallbackGenCalled = true;
+        }
+        return new Response(
+          JSON.stringify({ jobId: 'j_ctrl', workflowKind: 'T2I', referenceImageCount: 0 }),
+          { status: 202 },
+        );
+      }
+      if (url.includes('/api/jobs/')) {
+        return new Response(
+          JSON.stringify({ jobId: 'j_ctrl', status: 'done', imageUrl: '/api/images/i1/file' }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/images/')) {
+        return new Response(new Uint8Array(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/artifacts')) {
+        return new Response(JSON.stringify({ persistedToDisk: true }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          available: false,
+          sourceSwatches: [],
+          targetSwatches: [],
+          imagesSentToJudge: { identity: 0, wearerFaceBleed: 0, bleed: 0 },
+          durationMs: 1,
+        }),
+        { status: 200 },
+      );
+    });
+
+    const brokenRun = await runReferenceFidelitySuite({
+      runId: 'run_broken_ref',
+      suites: [suite],
+      allSuites: [suite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: brokenRefFetch as unknown as typeof fetch,
+      callbacks: {
+        onRunUpdated: () => undefined,
+        onProgress: () => undefined,
+      },
+    });
+    expect(fallbackGenCalled).toBe(false);
+    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox')?.status).toBe('infra_error');
+    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox')?.error).toContain('HTTP 404');
   });
 
-  it('validates every targetPrompt in harvest-phase4a-reference-manifest.json for /api/generate', async () => {
+  it('validates every targetPrompt and instruction_caption in harvest-phase4a-reference-manifest.json', async () => {
     const { readFile } = await import('node:fs/promises');
     const { parseIdeogramFormData } = await import('../../src/form/ideogram-form-codec.js');
     const { compileAndValidateFormDraft } = await import('../../src/schema/ideogram-validator.js');
+    const { buildReferenceConditionedInstructionPrompt } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const { buildStudioIsolationPrompt } = await import('../../src/server/reference-deriver.js');
     const raw = await readFile(
       'evals-fixtures/manifests/harvest-phase4a-reference-manifest.json',
       'utf8',
@@ -1011,30 +1137,92 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     const manifest = JSON.parse(raw) as {
       readonly cases: readonly {
         readonly id: string;
+        readonly title: string;
+        readonly fixtureId: string;
+        readonly contentHash: string;
+        readonly entityKind: 'character' | 'costume';
+        readonly entityLabel: string;
+        readonly stratum: 'clean' | 'occluded' | 'multi-subject' | 'garment';
+        readonly bbox: [number, number, number, number];
+        readonly sourceSettingSummary: string;
+        readonly targetSettingSummary: string;
         readonly targetPrompt: string;
+        readonly targetBBox: [number, number, number, number];
         readonly width?: number;
         readonly height?: number;
       }[];
     };
     expect(manifest.cases.length).toBeGreaterThan(0);
+
+    for (const kind of ['character', 'costume'] as const) {
+      const isoPrompt = buildStudioIsolationPrompt(kind, `test ${kind}`, '#808080');
+      const fd = new FormData();
+      fd.set('operation', 'edit');
+      fd.set('model', 'ideogram_4.6_int8_convrot.safetensors');
+      fd.set('width', '1024');
+      fd.set('height', '1024');
+      fd.set('steps', '12');
+      fd.set('seed', '1104');
+      fd.set('wait', 'false');
+      fd.set('magic_prompt_present', '1');
+      fd.set('snapback_present', '1');
+      fd.set('prompt_json', isoPrompt);
+      fd.append(
+        'reference_images',
+        new File([new Uint8Array([137, 80, 78, 71])], 'ref.png', { type: 'image/png' }),
+      );
+      const parsed = parseIdeogramFormData(fd);
+      const val = compileAndValidateFormDraft(parsed.draft);
+      expect(parsed.draft.operation).toBe('edit');
+      expect(parsed.draft.generation.snapback?.enabled).toBe(false);
+      expect(val.errors, `isolation ${kind} errors`).toEqual([]);
+      expect(val.warnings, `isolation ${kind} warnings`).toEqual([]);
+      expect(val.compactPrompt.toLowerCase()).toContain('image 1');
+    }
+
     for (const c of manifest.cases) {
-      for (const operation of ['generate', 'remix'] as const) {
-        const fd = new FormData();
-        fd.set('operation', operation);
-        fd.set('model', 'ideogram_4.6_int8_convrot.safetensors');
-        fd.set('width', String(c.width ?? 1024));
-        fd.set('height', String(c.height ?? 1024));
-        fd.set('steps', '12');
-        fd.set('seed', '1104');
-        fd.set('wait', 'false');
-        fd.set('magic_prompt_present', '1');
-        fd.set('snapback_present', '1');
-        fd.set('prompt_json', c.targetPrompt);
-        const submission = parseIdeogramFormData(fd);
-        const validation = compileAndValidateFormDraft(submission.draft);
-        expect(validation.errors, `${c.id} (${operation}) errors`).toEqual([]);
-        expect(validation.valid, `${c.id} (${operation}) valid`).toBe(true);
-      }
+      // T2I control path
+      const fdCtrl = new FormData();
+      fdCtrl.set('operation', 'generate');
+      fdCtrl.set('model', 'ideogram_4.6_int8_convrot.safetensors');
+      fdCtrl.set('width', String(c.width ?? 1024));
+      fdCtrl.set('height', String(c.height ?? 1024));
+      fdCtrl.set('steps', '12');
+      fdCtrl.set('seed', '1104');
+      fdCtrl.set('wait', 'false');
+      fdCtrl.set('magic_prompt_present', '1');
+      fdCtrl.set('snapback_present', '1');
+      fdCtrl.set('prompt_json', c.targetPrompt);
+      const ctrlSub = parseIdeogramFormData(fdCtrl);
+      const ctrlVal = compileAndValidateFormDraft(ctrlSub.draft);
+      expect(ctrlVal.errors, `${c.id} (generate) errors`).toEqual([]);
+      expect(ctrlVal.valid, `${c.id} (generate) valid`).toBe(true);
+
+      // Reference-conditioned instruction_caption path
+      const icPrompt = buildReferenceConditionedInstructionPrompt(c);
+      const fdRef = new FormData();
+      fdRef.set('operation', 'edit');
+      fdRef.set('model', 'ideogram_4.6_int8_convrot.safetensors');
+      fdRef.set('width', String(c.width ?? 1024));
+      fdRef.set('height', String(c.height ?? 1024));
+      fdRef.set('steps', '12');
+      fdRef.set('seed', '1104');
+      fdRef.set('wait', 'false');
+      fdRef.set('magic_prompt_present', '1');
+      fdRef.set('snapback_present', '1');
+      fdRef.set('prompt_json', icPrompt);
+      fdRef.append(
+        'reference_images',
+        new File([new Uint8Array([137, 80, 78, 71])], 'ref.png', { type: 'image/png' }),
+      );
+      const refSub = parseIdeogramFormData(fdRef);
+      const refVal = compileAndValidateFormDraft(refSub.draft);
+      expect(refSub.draft.operation).toBe('edit');
+      expect(refSub.draft.generation.snapback?.enabled).toBe(false);
+      expect(refVal.errors, `${c.id} (edit instruction_caption) errors`).toEqual([]);
+      expect(refVal.warnings, `${c.id} (edit instruction_caption) warnings`).toEqual([]);
+      expect(refVal.compactPrompt.toLowerCase()).toContain('image 1');
+      expect(refVal.compactPrompt).not.toContain('"bbox"');
     }
   });
 });

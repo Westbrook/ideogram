@@ -1176,6 +1176,9 @@ export interface ReferenceFidelityAuditMetrics {
   readonly resolvedBiRefNetNode?: string | null;
   readonly resolvedBiRefNetModel?: string | null;
   readonly qwen4StandalonePrompt?: string;
+  readonly workflowKind?: 'ReferenceMultiLatent' | 'T2I';
+  readonly referenceImageCount?: number;
+  readonly promptSchemaKind?: 't2i-caption' | 'instruction-caption';
   readonly identityNoul?: number | null;
   readonly garmentFidelityNoul?: number | null;
   readonly wearerFaceBleedNoul?: number | null;

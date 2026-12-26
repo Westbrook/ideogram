@@ -48,7 +48,8 @@ export const REFERENCE_FIDELITY_ARMS: readonly {
   {
     id: 'rerender-edit',
     label: 'Rerender (Edit Pass)',
-    description: 'Single-step Ideogram 4.6 remix isolation plate on flat #808080 studio backdrop.',
+    description:
+      'Single-step Ideogram 4.6 instruction_caption isolation plate on flat #808080 studio backdrop.',
     usesReferenceMultiLatent: true,
   },
   {
@@ -59,6 +60,137 @@ export const REFERENCE_FIDELITY_ARMS: readonly {
     usesReferenceMultiLatent: true,
   },
 ]);
+
+/**
+ * Converts a target T2I JSON caption manifest case into an Ideogram 4.6 native
+ * `instruction_caption` envelope that explicitly binds positional `"image 1"`
+ * for `ReferenceMultiLatent` conditioning (no bounding boxes).
+ */
+export function buildReferenceConditionedInstructionPrompt(
+  manifestCase: ReferenceFidelityManifestCase,
+): string {
+  const cleanLabel = manifestCase.entityLabel.trim() || manifestCase.entityKind;
+  const targetSetting = manifestCase.targetSettingSummary.trim() || 'the target scene';
+
+  let targetHld = targetSetting;
+  let targetBg = targetSetting;
+  let targetElementDesc = '';
+  const styleParts: string[] = [];
+
+  try {
+    const parsed = JSON.parse(manifestCase.targetPrompt) as Record<string, unknown>;
+    if (typeof parsed.high_level_description === 'string' && parsed.high_level_description.trim()) {
+      targetHld = parsed.high_level_description.trim();
+    }
+    const cd = parsed.compositional_deconstruction as Record<string, unknown> | undefined;
+    if (cd && typeof cd === 'object') {
+      if (typeof cd.background === 'string' && cd.background.trim()) {
+        targetBg = cd.background.trim();
+      }
+      if (Array.isArray(cd.elements)) {
+        const first = cd.elements[0] as Record<string, unknown> | undefined;
+        if (first && typeof first.desc === 'string' && first.desc.trim()) {
+          targetElementDesc = first.desc.trim();
+        }
+      }
+    }
+    const sd = parsed.style_description as Record<string, unknown> | undefined;
+    if (sd && typeof sd === 'object') {
+      if (typeof sd.aesthetics === 'string' && sd.aesthetics.trim()) {
+        styleParts.push(sd.aesthetics.trim());
+      }
+      if (typeof sd.lighting === 'string' && sd.lighting.trim()) {
+        styleParts.push(sd.lighting.trim());
+      }
+      if (typeof sd.photo === 'string' && sd.photo.trim()) {
+        styleParts.push(sd.photo.trim());
+      } else if (typeof sd.art_style === 'string' && sd.art_style.trim()) {
+        styleParts.push(sd.art_style.trim());
+      }
+      if (Array.isArray(sd.color_palette) && sd.color_palette.length > 0) {
+        const hexes = sd.color_palette
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .join(', ');
+        if (hexes) {
+          styleParts.push(`Color palette: ${hexes}`);
+        }
+      }
+    }
+  } catch {
+    // Fallback cleanly to manifest summaries when targetPrompt is not T2I JSON
+  }
+
+  const styleChangeDesc =
+    styleParts.length > 0
+      ? `Replace the source lighting, camera look, and color grade from image 1 with: ${styleParts.join('; ')}.`
+      : `Replace the source lighting and color grade from image 1 to match ${targetSetting}.`;
+
+  if (manifestCase.entityKind === 'costume') {
+    const garmentPlacement = targetElementDesc
+      ? `Put the exact ${cleanLabel} from image 1 onto the new subject: ${targetElementDesc} Do not keep the original wearer's face, head, hair, hands, or body from image 1.`
+      : `Dress a new subject in the exact ${cleanLabel} from image 1 inside ${targetSetting}. Do not keep the original wearer's face, head, hair, hands, or body from image 1.`;
+    return JSON.stringify({
+      instruction_caption: {
+        high_level_instruction: `Use the exact ${cleanLabel} from image 1 worn by a new subject in a new scene: ${targetHld}`,
+        content_change_instructions: [
+          {
+            type: 'object_reference:object_modify',
+            desc: garmentPlacement,
+          },
+          {
+            type: 'background_variation',
+            desc: `Replace the entire original background and setting from image 1 with: ${targetBg}`,
+          },
+        ],
+        content_that_stay_the_same: [
+          {
+            type: 'object_reference:object_same',
+            desc: `Preserve the exact fabric, weave, cut, seam construction, collar, closures, colors, patterns, and surface details of the ${cleanLabel} from image 1.`,
+          },
+        ],
+        style_change_instructions: [
+          {
+            type: 'style_change',
+            desc: styleChangeDesc,
+          },
+        ],
+        style_that_stay_the_same: [],
+      },
+    });
+  }
+
+  const characterPlacement = targetElementDesc
+    ? `Place the person from image 1 into the new scene, pose, and wardrobe: ${targetElementDesc}`
+    : `Place ${cleanLabel} from image 1 into ${targetSetting}.`;
+  return JSON.stringify({
+    instruction_caption: {
+      high_level_instruction: `Place the character (${cleanLabel}) from image 1 into a new scene: ${targetHld}`,
+      content_change_instructions: [
+        {
+          type: 'character_reference:character_modify',
+          desc: characterPlacement,
+        },
+        {
+          type: 'background_variation',
+          desc: `Replace the entire original background, props, and framing from image 1 with: ${targetBg}`,
+        },
+      ],
+      content_that_stay_the_same: [
+        {
+          type: 'character_reference:character_same',
+          desc: `Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of ${cleanLabel} from image 1.`,
+        },
+      ],
+      style_change_instructions: [
+        {
+          type: 'style_change',
+          desc: styleChangeDesc,
+        },
+      ],
+      style_that_stay_the_same: [],
+    },
+  });
+}
 
 function armToStrategy(arm: (typeof REFERENCE_FIDELITY_ARMS)[number]): EvalStrategySpec {
   return {
@@ -107,7 +239,7 @@ export function buildReferenceFidelitySuiteSpec(
     category: 'harvest',
     trackKind: 'reference-fidelity',
     summary:
-      '5-wave VRAM-batched shootout comparing 4 pixel-preserving derivation modes (raw-bbox, BiRefNet cutout on #808080, rerender-edit, rerender-qwen4-ref) against a no-ref T2I control for character and garment-only costume references using native 2-image d1-omni:2b probes and alpha-masked OKLab drift diagnostics.',
+      '5-wave VRAM-batched shootout comparing 4 pixel-preserving derivation modes (raw-bbox, BiRefNet cutout on #808080, rerender-edit, rerender-qwen4-ref) conditioned via native instruction_caption ("image 1") against a no-ref T2I control for character and garment-only costume references.',
     cases: buildReferenceFidelityCasesFromManifest(manifestCases),
   };
 }

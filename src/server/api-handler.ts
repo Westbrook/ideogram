@@ -2381,6 +2381,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         let jobId: string;
         let model: string;
         let snapbackUsed = false;
+        let workflowKind: 'ReferenceMultiLatent' | 'T2I' = 'T2I';
+        let referenceImageCount = 0;
 
         if (activeBackend === 'comfyui') {
           const isNetNewGenerate = submission.draft.operation === 'generate';
@@ -2393,6 +2395,17 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               ]
             : [];
           const refAttachments = await filesToComfyAttachments(orderedRefFiles);
+          if (evalRunIdForGenerate && !isNetNewGenerate && refAttachments.length === 0) {
+            return jsonResponse(
+              {
+                status: 'error',
+                code: 'missing_reference_image',
+                error:
+                  'Reference image is required for non-generate eval submissions (refusing silent T2I fallback).',
+              },
+              400,
+            );
+          }
           const maskAttachment = files?.maskImage
             ? ((await filesToComfyAttachments([files.maskImage]))[0] ?? null)
             : null;
@@ -2420,6 +2433,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           });
           jobId = submitted.jobId;
           model = submitted.model;
+          workflowKind = submitted.workflowKind;
+          referenceImageCount = submitted.referenceImageCount;
         } else {
           const submitted = await client.submitGenerateJob({
             model: validation.generation.model,
@@ -2445,6 +2460,9 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               jobId,
               model,
               provider: activeBackend,
+              operation: submission.draft.operation,
+              workflowKind,
+              referenceImageCount,
               snapbackUsed,
               width: validation.generation.width,
               height: validation.generation.height,

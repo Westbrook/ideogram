@@ -336,52 +336,80 @@ export function buildStudioIsolationPrompt(
   entityKind: ReferenceEntityKind,
   entityLabel: string,
   backdropHex: string,
+  extractedDetails?: {
+    readonly summary?: string;
+    readonly elementDesc?: string;
+    readonly colorPalette?: readonly string[];
+  },
 ): string {
   const cleanLabel = entityLabel.trim() || entityKind;
+  const detailSuffix = extractedDetails?.elementDesc?.trim()
+    ? ` Specific details to preserve: ${extractedDetails.elementDesc.trim()}`
+    : extractedDetails?.summary?.trim()
+      ? ` Specific details to preserve: ${extractedDetails.summary.trim()}`
+      : '';
+  const paletteSuffix =
+    extractedDetails?.colorPalette && extractedDetails.colorPalette.length > 0
+      ? ` Preserve garment/subject colors (${extractedDetails.colorPalette.join(', ')}).`
+      : '';
+
   if (entityKind === 'costume') {
     return JSON.stringify({
-      high_level_description: `Clean studio product photograph isolating only the ${cleanLabel} garment from the reference image on a flat neutral ${backdropHex} studio backdrop, mounted neatly on a headless neutral matte form with no human face, neck, hair, or hands.`,
-      style_description: {
-        aesthetics:
-          'Clean commercial garment catalog plate, true fabric texture, accurate seam detail',
-        lighting:
-          'Even soft diffused studio lighting with gentle natural folds and zero dramatic color cast',
-        photo:
-          '50mm studio product lens, crisp focus across entire garment, flat uniform background',
-        color_palette: [backdropHex, '#D0D0D0', '#4A4A4A'],
-      },
-      compositional_deconstruction: {
-        background: `Uniform seamless flat matte ${backdropHex} studio background with no props, floor horizon, or environmental clutter.`,
-        elements: [
+      instruction_caption: {
+        high_level_instruction: `Isolate only the ${cleanLabel} from image 1 onto a headless neutral matte form centered against a flat seamless ${backdropHex} studio backdrop, removing the human wearer and original background.`,
+        content_change_instructions: [
           {
-            type: 'obj',
-            bbox: [90, 200, 910, 800],
-            desc: `Isolated ${cleanLabel} matching exact fabric weave, color, pattern, hardware, trim, and cut from the reference image, presented cleanly on a headless neutral studio form with no wearer face or skin visible.`,
+            type: 'object_reference:object_modify',
+            desc: `Present only the ${cleanLabel} from image 1 cleanly mounted on a headless neutral matte studio form. Remove all human face, head, neck, hair, skin, hands, and body parts from image 1.${detailSuffix}`,
+          },
+          {
+            type: 'background_variation',
+            desc: `Replace the entire original background, props, floor, and walls from image 1 with a uniform flat seamless matte ${backdropHex} studio background.`,
           },
         ],
+        content_that_stay_the_same: [
+          {
+            type: 'object_reference:object_same',
+            desc: `Preserve the exact fabric weave, cut, seam construction, collar, closures, colors, patterns, hardware, and trim of the ${cleanLabel} from image 1.${paletteSuffix}`,
+          },
+        ],
+        style_change_instructions: [
+          {
+            type: 'style_change',
+            desc: `Replace dramatic source lighting casts with even soft diffused neutral studio lighting, clean 50mm studio product photography focus, and zero color spill onto the flat ${backdropHex} backdrop.`,
+          },
+        ],
+        style_that_stay_the_same: [],
       },
     });
   }
 
   return JSON.stringify({
-    high_level_description: `Clean studio reference portrait isolating ${cleanLabel} from the reference image against a flat neutral ${backdropHex} studio backdrop, unoccluded three-quarter framing preserving exact facial likeness, hair, expression cues, and outfit details.`,
-    style_description: {
-      aesthetics:
-        'Neutral character turnaround reference plate, authentic skin and fabric textures',
-      lighting:
-        'Even soft diffused neutral studio key light with minimal cast shadow and zero ambient color bleed',
-      photo: '85mm studio portrait lens, crisp edge separation and sharp focus on subject',
-      color_palette: [backdropHex, '#D8D8D8', '#444444'],
-    },
-    compositional_deconstruction: {
-      background: `Uniform seamless flat matte ${backdropHex} studio background with no scenery, props, or source room elements.`,
-      elements: [
+    instruction_caption: {
+      high_level_instruction: `Isolate only the character (${cleanLabel}) from image 1 in a clean unoccluded three-quarter studio portrait against a flat seamless ${backdropHex} studio backdrop, removing the original background, occlusions, and other people.`,
+      content_change_instructions: [
         {
-          type: 'obj',
-          bbox: [60, 180, 940, 820],
-          desc: `Unoccluded ${cleanLabel} preserving exact facial features, hairstyle, proportions, and primary clothing colors from the reference image.`,
+          type: 'character_reference:character_modify',
+          desc: `Reframe ${cleanLabel} from image 1 cleanly and unoccluded in centered three-quarter framing, removing any foreground railings, obstructions, or secondary people from image 1.${detailSuffix}`,
+        },
+        {
+          type: 'background_variation',
+          desc: `Replace the entire original room, scenery, props, and walls from image 1 with a uniform flat seamless matte ${backdropHex} studio background.`,
         },
       ],
+      content_that_stay_the_same: [
+        {
+          type: 'character_reference:character_same',
+          desc: `Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, expression cues, proportions, and primary clothing colors of ${cleanLabel} from image 1.${paletteSuffix}`,
+        },
+      ],
+      style_change_instructions: [
+        {
+          type: 'style_change',
+          desc: `Replace dramatic source lighting casts with even soft diffused neutral studio key lighting, crisp 85mm studio portrait focus, and minimal shadow onto the flat ${backdropHex} backdrop.`,
+        },
+      ],
+      style_that_stay_the_same: [],
     },
   });
 }
@@ -390,24 +418,107 @@ function buildStandaloneExtractionSystemPrompt(
   entityKind: ReferenceEntityKind,
   backdropHex: string,
 ): string {
+  const common = [
+    'You are an expert Ideogram 4.6 Dev image-editing prompt writer.',
+    'Output ONLY a valid compact JSON object wrapped in a single top-level key "instruction_caption" with exact sequential keys:',
+    'high_level_instruction, content_change_instructions, content_that_stay_the_same, style_change_instructions, style_that_stay_the_same.',
+    'Each list contains objects with exact keys "type" and "desc".',
+    'Always refer to the cropped source input image explicitly as "image 1".',
+    'Do NOT include bounding boxes (bbox), model, width, height, steps, seed, or aspect_ratio keys.',
+  ];
   if (entityKind === 'costume') {
     return [
-      'You are an expert Ideogram 4.6 Dev JSON prompt writer creating a clean studio garment isolation reference prompt.',
-      `Output ONLY a valid compact JSON object with exact sequential keys: high_level_description, style_description (aesthetics, lighting, photo, color_palette), compositional_deconstruction (background, elements).`,
-      `Isolate ONLY the specified costume/garment on a headless neutral studio form against a flat seamless ${backdropHex} background.`,
-      'Explicitly exclude any human face, head, hair, skin, hands, props, or original room background.',
-      'Preserve exact fabric textures, colors (#RRGGBB hexes), cuts, seams, closures, and patterns described in the source.',
-      'Do not include model, width, height, steps, seed, or aspect_ratio keys.',
+      ...common,
+      `Goal: isolate ONLY the specified costume/garment from image 1 on a headless neutral matte studio form against a flat seamless ${backdropHex} background.`,
+      'Use "object_reference:object_modify" and "background_variation" in content_change_instructions to remove any human face, head, hair, skin, hands, props, and original room background from image 1.',
+      'Use "object_reference:object_same" in content_that_stay_the_same to preserve exact fabric textures, colors (#RRGGBB hexes), cuts, seams, closures, and patterns described in source_prompt.',
     ].join(' ');
   }
   return [
-    'You are an expert Ideogram 4.6 Dev JSON prompt writer creating a clean studio character isolation reference prompt.',
-    `Output ONLY a valid compact JSON object with exact sequential keys: high_level_description, style_description (aesthetics, lighting, photo, color_palette), compositional_deconstruction (background, elements).`,
-    `Isolate ONLY the specified character in clean unoccluded framing against a flat seamless ${backdropHex} studio background.`,
-    'Strip all original room background, props, secondary characters, and dramatic ambient lighting casts.',
-    'Preserve exact facial structure, hair, age, clothing, and #RRGGBB palette swatches described in the source.',
-    'Do not include model, width, height, steps, seed, or aspect_ratio keys.',
+    ...common,
+    `Goal: isolate ONLY the specified character from image 1 in clean unoccluded framing against a flat seamless ${backdropHex} background.`,
+    'Use "character_reference:character_modify" and "background_variation" in content_change_instructions to strip original room background, props, occlusions, secondary characters, and dramatic ambient lighting casts from image 1.',
+    'Use "character_reference:character_same" in content_that_stay_the_same to preserve exact facial structure, hair, age, clothing, and #RRGGBB palette swatches described in source_prompt.',
   ].join(' ');
+}
+
+function ensureIsolationInstructionCaption(
+  rawCleaned: string,
+  entityKind: ReferenceEntityKind,
+  entityLabel: string,
+  backdropHex: string,
+): string {
+  try {
+    const parsed = JSON.parse(rawCleaned) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      if ('instruction_caption' in record && record.instruction_caption) {
+        const validation = validateCaptionPayload(record);
+        if (validation.valid && validation.compactPrompt) {
+          const ic = record.instruction_caption as Record<string, unknown>;
+          const combined = [
+            typeof ic.high_level_instruction === 'string' ? ic.high_level_instruction : '',
+            ...(Array.isArray(ic.content_change_instructions)
+              ? ic.content_change_instructions.map((e) =>
+                  typeof (e as { desc?: unknown })?.desc === 'string'
+                    ? String((e as { desc: string }).desc)
+                    : '',
+                )
+              : []),
+            ...(Array.isArray(ic.content_that_stay_the_same)
+              ? ic.content_that_stay_the_same.map((e) =>
+                  typeof (e as { desc?: unknown })?.desc === 'string'
+                    ? String((e as { desc: string }).desc)
+                    : '',
+                )
+              : []),
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (combined.includes('image 1')) {
+            return validation.compactPrompt;
+          }
+          const patched = {
+            instruction_caption: {
+              ...ic,
+              high_level_instruction: `Using image 1 as the source reference, ${String(ic.high_level_instruction ?? '').trim()}`,
+            },
+          };
+          const recheck = validateCaptionPayload(patched);
+          if (recheck.valid && recheck.compactPrompt) {
+            return recheck.compactPrompt;
+          }
+        }
+      }
+
+      // Normalize legacy T2I JSON caption response into native instruction_caption bound to "image 1"
+      if ('high_level_description' in record) {
+        const cd = record.compositional_deconstruction as Record<string, unknown> | undefined;
+        const sd = record.style_description as Record<string, unknown> | undefined;
+        const firstEl =
+          cd && Array.isArray(cd.elements)
+            ? (cd.elements[0] as Record<string, unknown> | undefined)
+            : undefined;
+        const palette =
+          sd && Array.isArray(sd.color_palette)
+            ? sd.color_palette.filter(
+                (c): c is string => typeof c === 'string' && c.trim().length > 0,
+              )
+            : undefined;
+        return buildStudioIsolationPrompt(entityKind, entityLabel, backdropHex, {
+          summary:
+            typeof record.high_level_description === 'string'
+              ? record.high_level_description
+              : undefined,
+          elementDesc: typeof firstEl?.desc === 'string' ? firstEl.desc : undefined,
+          colorPalette: palette,
+        });
+      }
+    }
+  } catch {
+    // Fall through to deterministic studio isolation instruction_caption
+  }
+  return buildStudioIsolationPrompt(entityKind, entityLabel, backdropHex);
 }
 
 function stripJsonCodeFence(raw: string): string {
@@ -513,16 +624,12 @@ export class ReferenceDeriver {
 
     const rawText = await this.#readChatContent(response);
     const cleaned = stripJsonCodeFence(rawText);
-    try {
-      const parsed = JSON.parse(cleaned) as unknown;
-      const validation = validateCaptionPayload(parsed);
-      if (validation.valid && validation.compactPrompt) {
-        return validation.compactPrompt;
-      }
-    } catch {
-      // Fall through to deterministic studio isolation prompt if model returned malformed JSON
-    }
-    return buildStudioIsolationPrompt(request.entityKind, request.entityLabel, backdropHex);
+    return ensureIsolationInstructionCaption(
+      cleaned,
+      request.entityKind,
+      request.entityLabel,
+      backdropHex,
+    );
   }
 
   async #readChatContent(response: Response): Promise<string> {
@@ -633,7 +740,7 @@ export class ReferenceDeriver {
 
     const promptTextForKey =
       request.mode === 'rerender-qwen4-ref'
-        ? (request.extractedPrompt ?? request.sourcePromptJson ?? '')
+        ? `ic-v1:${request.extractedPrompt ?? request.sourcePromptJson ?? ''}`
         : request.mode === 'rerender-edit'
           ? buildStudioIsolationPrompt(request.entityKind, request.entityLabel, backdropHex)
           : '';
@@ -841,7 +948,7 @@ export class ReferenceDeriver {
       height: DEFAULT_DERIVATION_SIZE,
       steps: 12,
       seed: derivationSeed,
-      operation: 'remix',
+      operation: 'edit',
       referenceImages: [
         {
           bytes: croppedRgbBytes,
@@ -851,6 +958,13 @@ export class ReferenceDeriver {
       ],
       snapback: { enabled: false },
     });
+    if (submitted.workflowKind !== 'ReferenceMultiLatent' || submitted.referenceImageCount < 1) {
+      throw new ReferenceDerivationError(
+        `Isolation rerender expected ReferenceMultiLatent with >=1 reference, got ${submitted.workflowKind} (${submitted.referenceImageCount}).`,
+        500,
+        'missing_reference_conditioning',
+      );
+    }
 
     const renderedBytes = await this.#waitForComfyImage(submitted.jobId, signal);
     const decodedRender = decodePngToRgba(renderedBytes);

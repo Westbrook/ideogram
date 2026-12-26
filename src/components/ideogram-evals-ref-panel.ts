@@ -266,6 +266,12 @@ function renderMatrixCell(trial: EvalTrialRecord | undefined): TemplateResult {
       <details style="font-size:0.71rem;opacity:0.8;">
         <summary style="cursor:pointer;">Lineage</summary>
         <div style="display:flex;flex-direction:column;gap:0.2rem;margin-block-start:0.25rem;word-break:break-word;">
+          ${
+            audit.workflowKind
+              ? html`<div>Graph: ${audit.workflowKind} (${audit.referenceImageCount ?? 0} ref)</div>`
+              : nothing
+          }
+          ${audit.promptSchemaKind ? html`<div>Prompt: ${audit.promptSchemaKind}</div>` : nothing}
           ${audit.resolvedBiRefNetNode ? html`<div>Node: ${audit.resolvedBiRefNetNode}</div>` : nothing}
           ${audit.resolvedBiRefNetModel ? html`<div>Model: ${audit.resolvedBiRefNetModel}</div>` : nothing}
           ${
@@ -299,7 +305,7 @@ export function renderReferenceFidelityMatrix(
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
         <h3 style="margin:0;font-size:1rem;">5-Column ReferenceMultiLatent Comparison Matrix</h3>
         <span style="font-size:0.78rem;opacity:0.78;">
-          Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render
+          Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render (instruction_caption "image 1" vs T2I Control)
         </span>
       </div>
       <div style="overflow-x:auto;">
