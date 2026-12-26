@@ -53,6 +53,21 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await page.keyboard.press('Escape');
     await expect(evalsApp.locator('#evals-config-guide-drawer')).not.toHaveAttribute('open', '');
 
+    // 2c. Verify opt-in Keep screen awake switch defaults off, toggles, and persists
+    const wakeSwitch = evalsApp.locator('#evals-wake-lock-switch');
+    await expect(wakeSwitch).toBeVisible();
+    await expect(wakeSwitch).not.toHaveAttribute('checked', '');
+    await wakeSwitch.click();
+    await expect(wakeSwitch).toHaveAttribute('checked', '');
+    expect(
+      await page.evaluate(() => window.localStorage.getItem('ideogram:evals-wake-lock:v1')),
+    ).toBe('1');
+    await wakeSwitch.click();
+    await expect(wakeSwitch).not.toHaveAttribute('checked', '');
+    expect(
+      await page.evaluate(() => window.localStorage.getItem('ideogram:evals-wake-lock:v1')),
+    ).toBe('0');
+
     // 3. Intercept disk write so E2E does not dirty repo evals-results/
     await page.route('**/api/evals/runs', async (route) => {
       if (route.request().method() === 'POST') {

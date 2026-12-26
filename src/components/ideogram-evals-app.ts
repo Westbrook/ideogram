@@ -174,6 +174,9 @@ export class IdeogramEvalsApp extends LitElement {
     jsonPrettyPrint: { state: true },
     jsonEscape: { state: true },
     copiedJsonKey: { state: true },
+    keepScreenAwake: { state: true },
+    wakeLockActive: { state: true },
+    wakeLockNote: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
@@ -188,12 +191,33 @@ export class IdeogramEvalsApp extends LitElement {
   declare jsonPrettyPrint: boolean;
   declare jsonEscape: boolean;
   declare copiedJsonKey: string | null;
+  declare keepScreenAwake: boolean;
+  declare wakeLockActive: boolean;
+  declare wakeLockNote: string | null;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
   #bootstrapApplied = false;
   #remoteRefreshStarted = false;
   #copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  #wakeLockSentinel: {
+    readonly released?: boolean;
+    release: () => Promise<void>;
+    addEventListener: (type: 'release', listener: () => void) => void;
+    removeEventListener?: (type: 'release', listener: () => void) => void;
+  } | null = null;
+  #wakeLockRequestInFlight = false;
+  #wakeLockEpoch = 0;
+  readonly #onVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    if (document.visibilityState === 'visible') {
+      void this.#syncWakeLock();
+    }
+  };
+  readonly #onWakeLockRelease = (): void => {
+    this.#wakeLockSentinel = null;
+    this.wakeLockActive = false;
+  };
 
   constructor() {
     super();
@@ -208,6 +232,9 @@ export class IdeogramEvalsApp extends LitElement {
     this.jsonPrettyPrint = true;
     this.jsonEscape = false;
     this.copiedJsonKey = null;
+    this.keepScreenAwake = false;
+    this.wakeLockActive = false;
+    this.wakeLockNote = null;
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
@@ -218,6 +245,10 @@ export class IdeogramEvalsApp extends LitElement {
       clearTimeout(this.#copyResetTimer);
       this.#copyResetTimer = null;
     }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.#onVisibilityChange);
+    }
+    void this.#releaseWakeLock();
   }
 
   static override styles = css`
@@ -667,8 +698,119 @@ export class IdeogramEvalsApp extends LitElement {
   protected override firstUpdated(): void {
     if (typeof window !== 'undefined' && !this.#remoteRefreshStarted) {
       this.#remoteRefreshStarted = true;
+      try {
+        this.keepScreenAwake = window.localStorage.getItem('ideogram:evals-wake-lock:v1') === '1';
+      } catch {
+        // Ignore unavailable localStorage
+      }
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', this.#onVisibilityChange);
+      }
       void this.#refreshBackendAndDiskState();
+      void this.#syncWakeLock();
     }
+  }
+
+  protected override updated(): void {
+    void this.#syncWakeLock();
+  }
+
+  #setKeepScreenAwake(enabled: boolean): void {
+    this.keepScreenAwake = enabled;
+    this.wakeLockNote = null;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('ideogram:evals-wake-lock:v1', enabled ? '1' : '0');
+      } catch {
+        // Ignore unavailable localStorage
+      }
+    }
+    if (!enabled) {
+      void this.#releaseWakeLock();
+      return;
+    }
+    const nav =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & {
+            readonly wakeLock?: {
+              readonly request?: (type: 'screen') => Promise<{
+                readonly released?: boolean;
+                release: () => Promise<void>;
+                addEventListener: (type: 'release', listener: () => void) => void;
+                removeEventListener?: (type: 'release', listener: () => void) => void;
+              }>;
+            };
+          })
+        : null;
+    if (!nav?.wakeLock || typeof nav.wakeLock.request !== 'function') {
+      this.wakeLockNote = 'Wake Lock API unavailable in this browser.';
+      return;
+    }
+    void this.#syncWakeLock();
+  }
+
+  async #syncWakeLock(): Promise<void> {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const isRunning = this.#store.snapshot.get().runnerProgress.phase === 'running';
+    const shouldHold = this.keepScreenAwake && isRunning && document.visibilityState === 'visible';
+    if (!shouldHold) {
+      if (this.#wakeLockSentinel || this.wakeLockActive) {
+        await this.#releaseWakeLock();
+      }
+      return;
+    }
+    if (this.#wakeLockSentinel || this.#wakeLockRequestInFlight) return;
+    const nav = navigator as Navigator & {
+      readonly wakeLock?: {
+        readonly request?: (type: 'screen') => Promise<{
+          readonly released?: boolean;
+          release: () => Promise<void>;
+          addEventListener: (type: 'release', listener: () => void) => void;
+          removeEventListener?: (type: 'release', listener: () => void) => void;
+        }>;
+      };
+    };
+    if (!nav.wakeLock || typeof nav.wakeLock.request !== 'function') {
+      this.wakeLockNote = 'Wake Lock API unavailable in this browser.';
+      return;
+    }
+    const requestEpoch = this.#wakeLockEpoch;
+    this.#wakeLockRequestInFlight = true;
+    try {
+      const sentinel = await nav.wakeLock.request('screen');
+      const stillNeeded =
+        requestEpoch === this.#wakeLockEpoch &&
+        this.keepScreenAwake &&
+        this.#store.snapshot.get().runnerProgress.phase === 'running' &&
+        document.visibilityState === 'visible' &&
+        this.isConnected;
+      if (!stillNeeded) {
+        await sentinel.release().catch(() => undefined);
+        return;
+      }
+      sentinel.addEventListener('release', this.#onWakeLockRelease);
+      this.#wakeLockSentinel = sentinel;
+      this.wakeLockActive = true;
+      this.wakeLockNote = null;
+    } catch (error) {
+      this.wakeLockActive = false;
+      this.wakeLockNote =
+        error instanceof Error && error.message
+          ? `Wake Lock rejected: ${error.message}`
+          : 'Wake Lock request was denied by the browser.';
+    } finally {
+      this.#wakeLockRequestInFlight = false;
+    }
+  }
+
+  async #releaseWakeLock(): Promise<void> {
+    this.#wakeLockEpoch += 1;
+    const sentinel = this.#wakeLockSentinel;
+    this.#wakeLockSentinel = null;
+    this.wakeLockActive = false;
+    if (!sentinel) return;
+    sentinel.removeEventListener?.('release', this.#onWakeLockRelease);
+    await sentinel.release().catch(() => undefined);
   }
 
   async #refreshBackendAndDiskState(): Promise<void> {
@@ -1462,6 +1604,38 @@ export class IdeogramEvalsApp extends LitElement {
                 @en-input=${(event: Event) =>
                   observeLiveDraftInput(event, (val) => this.#store.setSearchQuery(val))}
               ></en-text-field>
+            </div>
+          </div>
+
+          <div
+            style="margin-block-start:0.75rem;padding-block-start:0.65rem;border-block-start:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.14));display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.6rem;"
+          >
+            <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+              <en-switch
+                id="evals-wake-lock-switch"
+                size="small"
+                label="Keep screen awake while running"
+                ?checked=${this.keepScreenAwake}
+                @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
+                  if (
+                    e.composedPath()[0] === e.currentTarget &&
+                    !e.defaultPrevented &&
+                    typeof e.detail?.proposed === 'boolean'
+                  ) {
+                    this.#setKeepScreenAwake(e.detail.proposed);
+                  }
+                }}
+              ></en-switch>
+              ${
+                this.wakeLockActive
+                  ? html`<en-badge id="evals-wake-lock-badge" variant="success" size="small">Screen lock active</en-badge>`
+                  : nothing
+              }
+              ${
+                this.wakeLockNote
+                  ? html`<span id="evals-wake-lock-note" class="muted" role="status">${this.wakeLockNote}</span>`
+                  : nothing
+              }
             </div>
           </div>
 
