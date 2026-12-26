@@ -120,7 +120,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
                       ?disabled=${running}
                       @click=${() => onRetryFailed()}
                     >
-                      Retry ${failedCount} failed
+                      Retry ${failedCount} error${failedCount === 1 ? '' : 's'}
                     </en-button>
                   `
                 : nothing
@@ -413,6 +413,245 @@ export function renderReferenceFidelityMatrix(
           </table>
         </en-table>
       </div>
+    </section>
+  `;
+}
+
+function renderSwatchChips(hexes: readonly string[] | undefined): TemplateResult | typeof nothing {
+  if (!hexes || hexes.length === 0) return nothing;
+  return html`
+    <div style="display:flex;align-items:center;gap:0.25rem;flex-wrap:wrap;">
+      ${hexes.map(
+        (hex) => html`
+          <span
+            title=${hex}
+            style=${`display:inline-flex;align-items:center;gap:0.2rem;padding:0.08rem 0.35rem;border-radius:4px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));font-size:0.68rem;font-family:monospace;`}
+          >
+            <span
+              aria-hidden="true"
+              style=${`inline-size:0.65rem;block-size:0.65rem;border-radius:2px;background:${hex};border:1px solid oklch(0.5 0 0 / 0.25);`}
+            ></span>
+            ${hex}
+          </span>
+        `,
+      )}
+    </div>
+  `;
+}
+
+/**
+ * Rich Inspector drawer section for Phase 4A (`reference-fidelity-v1`) trials,
+ * mirroring the 5-column Comparison Matrix assets, probe metrics, OKLab swatches,
+ * System 1 image counts, and graph/BiRefNet/Qwen4 lineage.
+ */
+export function renderReferenceFidelityTrialInspectSection(
+  trial: EvalTrialRecord,
+): TemplateResult | typeof nothing {
+  const audit = trial.referenceFidelityAudit;
+  if (!audit) return nothing;
+
+  const primaryScore =
+    audit.entityKind === 'costume' ? audit.garmentFidelityNoul : audit.identityNoul;
+  const primaryLabel = audit.entityKind === 'costume' ? 'Garment Fidelity' : 'Visual Identity';
+  const hasImages = Boolean(audit.sourceCropUrl || audit.derivedRefUrl || trial.imageUrl);
+
+  return html`
+    <section
+      data-testid="evals-ref-inspect-section"
+      aria-label="Reference Fidelity Comparison Details"
+      style="display:flex;flex-direction:column;gap:0.65rem;padding:0.65rem;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));border-radius:var(--en-radius-control, 6px);background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));"
+    >
+      <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+        <en-badge variant=${audit.entityKind === 'costume' ? 'accent' : 'neutral'} size="small">
+          ${audit.entityKind}
+        </en-badge>
+        <en-badge variant="neutral" size="small">${audit.armId}</en-badge>
+        ${
+          audit.workflowKind
+            ? html`
+                <en-badge
+                  variant=${audit.workflowKind === 'ReferenceMultiLatent' ? 'success' : 'neutral'}
+                  size="small"
+                >
+                  ${audit.workflowKind} (${audit.referenceImageCount ?? 0} ref)
+                </en-badge>
+              `
+            : nothing
+        }
+        ${
+          audit.promptSchemaKind
+            ? html`<en-badge variant="neutral" size="small">${audit.promptSchemaKind}</en-badge>`
+            : nothing
+        }
+        ${
+          audit.backdropHex
+            ? html`<en-badge variant="neutral" size="small">matte ${audit.backdropHex}</en-badge>`
+            : nothing
+        }
+      </div>
+
+      <div style="display:grid;gap:0.2rem;font-size:0.78rem;line-height:1.35;">
+        <div><strong>Entity:</strong> ${audit.entityLabel} <span class="muted">(${audit.fixtureId})</span></div>
+        <div><strong>Source setting:</strong> <span class="muted">${audit.sourceSettingSummary}</span></div>
+        <div><strong>Target setting:</strong> <span class="muted">${audit.targetSettingSummary}</span></div>
+        <div>
+          <strong>Target BBox:</strong>
+          <code style="font-size:0.73rem;">[${audit.targetBBox.join(', ')}]</code>
+        </div>
+      </div>
+
+      ${
+        hasImages
+          ? html`
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:0.5rem;">
+                ${
+                  audit.sourceCropUrl
+                    ? html`
+                        <div class="compare-pane">
+                          <span class="compare-label">Source Crop</span>
+                          <ideogram-expandable-image
+                            class="compare-img"
+                            src=${audit.sourceCropUrl}
+                            alt=${`Source crop for ${audit.entityLabel}`}
+                            caption=${`Source Crop · ${audit.entityLabel}`}
+                          ></ideogram-expandable-image>
+                        </div>
+                      `
+                    : nothing
+                }
+                ${
+                  audit.derivedRefUrl
+                    ? html`
+                        <div class="compare-pane">
+                          <span class="compare-label">Derived Plate (${audit.armId})</span>
+                          <ideogram-expandable-image
+                            class="compare-img"
+                            src=${audit.derivedRefUrl}
+                            alt=${`Derived ${audit.armId} plate for ${audit.entityLabel}`}
+                            caption=${`Derived Plate (${audit.armId}) · ${audit.entityLabel}`}
+                          ></ideogram-expandable-image>
+                        </div>
+                      `
+                    : nothing
+                }
+                ${
+                  trial.imageUrl
+                    ? html`
+                        <div class="compare-pane">
+                          <span class="compare-label">Target Render</span>
+                          <ideogram-expandable-image
+                            class="compare-img"
+                            src=${trial.imageUrl}
+                            alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
+                            caption=${`Target Render (${audit.armId}) · Seed ${trial.seed}`}
+                          ></ideogram-expandable-image>
+                        </div>
+                      `
+                    : nothing
+                }
+              </div>
+            `
+          : nothing
+      }
+
+      <div
+        style="display:grid;grid-template-columns:repeat(auto-fit, minmax(125px, 1fr));gap:0.35rem 0.65rem;font-size:0.76rem;font-variant-numeric:tabular-nums;"
+      >
+        <div><strong>${primaryLabel}:</strong> ${formatNoul(primaryScore)}</div>
+        ${
+          audit.armId !== 'no-ref' && typeof audit.identityLiftVsNoRef === 'number'
+            ? html`<div><strong>Lift vs no-ref:</strong> ${formatLift(audit.identityLiftVsNoRef)}</div>`
+            : nothing
+        }
+        ${
+          audit.entityKind === 'costume' && audit.wearerCacheKey
+            ? html`<div><strong>Wearer face bleed:</strong> ${formatNoul(audit.wearerFaceBleedNoul)}</div>`
+            : nothing
+        }
+        <div><strong>BG bleed:</strong> ${formatNoul(audit.backgroundBleedNoul)}</div>
+        <div><strong>Frame bleed:</strong> ${formatNoul(audit.framingBleedNoul)}</div>
+        <div>
+          <strong>OKLab Δc / ΔE:</strong>
+          ${typeof audit.oklabChromaDrift === 'number' ? audit.oklabChromaDrift.toFixed(3) : '—'}
+          /
+          ${typeof audit.oklabFullDeltaE === 'number' ? audit.oklabFullDeltaE.toFixed(3) : '—'}
+        </div>
+      </div>
+
+      ${
+        audit.sourceSwatches?.length || audit.targetSwatches?.length
+          ? html`
+              <div style="display:grid;gap:0.3rem;font-size:0.73rem;">
+                ${
+                  audit.sourceSwatches?.length
+                    ? html`<div><strong>Source palette:</strong> ${renderSwatchChips(audit.sourceSwatches)}</div>`
+                    : nothing
+                }
+                ${
+                  audit.targetSwatches?.length
+                    ? html`<div><strong>Target palette:</strong> ${renderSwatchChips(audit.targetSwatches)}</div>`
+                    : nothing
+                }
+              </div>
+            `
+          : nothing
+      }
+
+      <div style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.73rem;opacity:0.86;word-break:break-word;">
+        ${
+          audit.imagesSentToJudge
+            ? html`
+                <div>
+                  <strong>System 1 images sent:</strong>
+                  identity=${audit.imagesSentToJudge.identity} (source crop + target crop) ·
+                  wearerFaceBleed=${audit.imagesSentToJudge.wearerFaceBleed} ·
+                  bleed=${audit.imagesSentToJudge.bleed} (full render only, no source image)
+                </div>
+              `
+            : nothing
+        }
+        ${
+          audit.phaseDurationsMs
+            ? html`
+                <div>
+                  <strong>Timing:</strong>
+                  derive ${audit.phaseDurationsMs.deriveMs ?? 0}ms ·
+                  render ${audit.phaseDurationsMs.renderMs ?? 0}ms ·
+                  probe ${audit.phaseDurationsMs.probeMs ?? 0}ms
+                </div>
+              `
+            : nothing
+        }
+        ${
+          audit.resolvedBiRefNetNode || audit.resolvedBiRefNetModel
+            ? html`
+                <div>
+                  <strong>BiRefNet:</strong>
+                  ${audit.resolvedBiRefNetNode ?? '—'}
+                  ${audit.resolvedBiRefNetModel ? ` (${audit.resolvedBiRefNetModel})` : ''}
+                </div>
+              `
+            : nothing
+        }
+        ${
+          audit.skippedReason
+            ? html`<div><strong>Skipped reason:</strong> ${audit.skippedReason}</div>`
+            : nothing
+        }
+      </div>
+
+      ${
+        audit.qwen4StandalonePrompt
+          ? html`
+              <details style="font-size:0.72rem;">
+                <summary style="cursor:pointer;font-weight:600;">Qwen4 Standalone Isolation Prompt</summary>
+                <pre
+                  style="margin:0.35rem 0 0;padding:0.45rem;max-height:8rem;overflow:auto;font-family:monospace;font-size:0.69rem;white-space:pre-wrap;word-break:break-word;background:var(--en-color-surface, Canvas);border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));border-radius:4px;"
+                >${audit.qwen4StandalonePrompt}</pre>
+              </details>
+            `
+          : nothing
+      }
     </section>
   `;
 }

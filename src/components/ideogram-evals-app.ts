@@ -48,6 +48,7 @@ import {
 import {
   renderReferenceFidelityMatrix,
   renderReferenceFidelityPreflightBanner,
+  renderReferenceFidelityTrialInspectSection,
 } from './ideogram-evals-ref-panel.js';
 import './ideogram-expandable-image.js';
 
@@ -2247,6 +2248,7 @@ export class IdeogramEvalsApp extends LitElement {
                           ? this.#store.getFixturePreview(t.harvestAudit.fixtureId)
                           : undefined,
                       )}
+                      ${renderReferenceFidelityTrialInspectSection(t)}
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`
@@ -2293,7 +2295,9 @@ export class IdeogramEvalsApp extends LitElement {
                           : nothing
                       }
                       ${
-                        !isHarvestTrial && (t.beforeImageUrl || t.imageUrl)
+                        !isHarvestTrial &&
+                        !t.referenceFidelityAudit &&
+                        (t.beforeImageUrl || t.imageUrl)
                           ? html`
                             <div class="compare-grid">
                               ${
