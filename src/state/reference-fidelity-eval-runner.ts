@@ -263,14 +263,13 @@ export async function runReferenceFidelitySuite(
         const armId = arm.id as ReferenceFidelityArmId;
         if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === armId)) continue;
         seeds.forEach((seed, trialIdx) => {
-          const trialIndex = trialIdx + 1;
           workItems.push({
-            trialId: `${params.runId}_${c.id}_${armId}_t${trialIndex}`,
+            trialId: `${params.runId}_${c.id}_${armId}_t${trialIdx}`,
             manifestCase,
             armId,
-            trialIndex,
+            trialIndex: trialIdx,
             seed,
-            renderFileName: buildRenderFileName(c.id, armId, trialIndex, seed),
+            renderFileName: buildRenderFileName(c.id, armId, trialIdx, seed),
           });
         });
       }
@@ -292,6 +291,7 @@ export async function runReferenceFidelitySuite(
   const wearerCropByCase = new Map<string, ReferenceDerivationResponse>();
   const qwenPromptByCase = new Map<string, string>();
   const derivedPlateByCaseArm = new Map<string, ReferenceDerivationResponse>();
+  const derivationErrorByCaseArm = new Map<string, string>();
   const cutoutSkippedReasonByCase = new Map<string, string>();
   const renderResultByTrialId = new Map<
     string,
@@ -308,6 +308,7 @@ export async function runReferenceFidelitySuite(
     runId: params.runId,
     startedAt,
     status: 'running',
+    trackKind: 'reference-fidelity',
     suiteIds: [REFERENCE_FIDELITY_SUITE_ID],
     config: params.config,
     modelLabel,
@@ -345,6 +346,11 @@ export async function runReferenceFidelitySuite(
     if (rawRes.ok && rawRes.data) {
       rawCropByCase.set(mc.id, rawRes.data);
       derivedPlateByCaseArm.set(`${mc.id}::raw-bbox`, rawRes.data);
+    } else {
+      derivationErrorByCaseArm.set(
+        `${mc.id}::raw-bbox`,
+        rawRes.error ?? 'Failed to slice raw-bbox source crop.',
+      );
     }
 
     if (mc.entityKind === 'costume' && mc.wearerBBox) {
@@ -390,6 +396,11 @@ export async function runReferenceFidelitySuite(
       );
       if (promptRes.ok && promptRes.data?.extractedPrompt) {
         qwenPromptByCase.set(mc.id, promptRes.data.extractedPrompt);
+      } else {
+        derivationErrorByCaseArm.set(
+          `${mc.id}::rerender-qwen4-ref`,
+          promptRes.error ?? 'Failed to extract standalone isolation prompt.',
+        );
       }
     }
     await vramHandoff(fetchImpl, 'ollama-unload', params.runId);
@@ -430,6 +441,11 @@ export async function runReferenceFidelitySuite(
             mc.id,
             cutRes.error ?? 'BiRefNet node unavailable on ComfyUI.',
           );
+        } else {
+          derivationErrorByCaseArm.set(
+            `${mc.id}::cutout`,
+            cutRes.error ?? 'Failed to derive cutout plate.',
+          );
         }
       }
       await vramHandoff(fetchImpl, 'comfy-free', params.runId);
@@ -459,6 +475,11 @@ export async function runReferenceFidelitySuite(
         );
         if (editRes.ok && editRes.data) {
           derivedPlateByCaseArm.set(`${mc.id}::rerender-edit`, editRes.data);
+        } else {
+          derivationErrorByCaseArm.set(
+            `${mc.id}::rerender-edit`,
+            editRes.error ?? 'Failed to derive rerender-edit plate.',
+          );
         }
       }
 
@@ -489,6 +510,11 @@ export async function runReferenceFidelitySuite(
           );
           if (qwenRenderRes.ok && qwenRenderRes.data) {
             derivedPlateByCaseArm.set(`${mc.id}::rerender-qwen4-ref`, qwenRenderRes.data);
+          } else {
+            derivationErrorByCaseArm.set(
+              `${mc.id}::rerender-qwen4-ref`,
+              qwenRenderRes.error ?? 'Failed to render rerender-qwen4-ref plate.',
+            );
           }
         }
       }
@@ -508,11 +534,12 @@ export async function runReferenceFidelitySuite(
           ? null
           : (derivedPlateByCaseArm.get(`${item.manifestCase.id}::${item.armId}`) ?? null);
       if (item.armId !== 'no-ref' && !derived?.artifactUrl) {
+        const deriveErr = derivationErrorByCaseArm.get(`${item.manifestCase.id}::${item.armId}`);
         renderResultByTrialId.set(item.trialId, {
           fileName: item.renderFileName,
           imageUrl: '',
           renderMs: 0,
-          error: `Derived plate unavailable for arm "${item.armId}".`,
+          error: deriveErr ?? `Derived plate unavailable for arm "${item.armId}".`,
         });
         renderedCount += 1;
         continue;
@@ -532,16 +559,23 @@ export async function runReferenceFidelitySuite(
       formData.set('height', String(item.manifestCase.height ?? 1024));
       formData.set('steps', '12');
       formData.set('seed', String(item.seed));
-      formData.set('magic_prompt', 'false');
-      formData.set('prompt', item.manifestCase.targetPrompt);
-      formData.set('snapback_enabled', 'false');
+      formData.set('wait', 'false');
+      formData.set('magic_prompt_present', '1');
+      formData.set('snapback_present', '1');
+      formData.set('eval_run_id', params.runId);
+      formData.set('prompt_json', item.manifestCase.targetPrompt);
 
       if (derived?.artifactUrl) {
         try {
           const refFetch = await fetchImpl(derived.artifactUrl, { cache: 'no-store' });
           if (refFetch.ok) {
             const refBlob = await refFetch.blob();
-            formData.append('reference_images', refBlob, `${item.armId}.png`);
+            if (refBlob.size > 0) {
+              formData.append(
+                'reference_images',
+                new File([refBlob], `${item.armId}.png`, { type: refBlob.type || 'image/png' }),
+              );
+            }
           }
         } catch {
           // Will surface as missing ref error if server rejects
@@ -557,13 +591,25 @@ export async function runReferenceFidelitySuite(
         const genData = (await genRes.json()) as {
           readonly jobId?: string;
           readonly error?: string;
+          readonly errors?: readonly { readonly path?: string; readonly message?: string }[];
         };
         if (!genRes.ok || !genData.jobId) {
+          const validationSummary =
+            Array.isArray(genData.errors) && genData.errors.length > 0
+              ? genData.errors
+                  .map((e) => (e.path ? `${e.path}: ${e.message ?? 'invalid'}` : (e.message ?? '')))
+                  .filter(Boolean)
+                  .join('; ')
+              : '';
           renderResultByTrialId.set(item.trialId, {
             fileName: item.renderFileName,
             imageUrl: '',
             renderMs: Date.now() - renderStart,
-            error: genData.error ?? `POST /api/generate returned HTTP ${genRes.status}.`,
+            error:
+              genData.error ??
+              (validationSummary
+                ? `POST /api/generate validation failed (${validationSummary}).`
+                : `POST /api/generate returned HTTP ${genRes.status}.`),
           });
         } else {
           const polled = await pollComfyRenderToPng(
@@ -687,7 +733,10 @@ export async function runReferenceFidelitySuite(
         cacheHit: false,
         compositeScore: 0,
         compiledPrompt: mc.targetPrompt,
-        error: renderRes?.error ?? 'Source crop missing.',
+        error:
+          renderRes?.error ??
+          derivationErrorByCaseArm.get(`${mc.id}::raw-bbox`) ??
+          'Source crop missing.',
         referenceFidelityAudit: {
           caseId: mc.id,
           fixtureId: mc.fixtureId,

@@ -877,6 +877,14 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
         return new Response(JSON.stringify({ ok: true, skipped: false }), { status: 200 });
       }
       if (url.endsWith('/api/generate')) {
+        const fd = init?.body as FormData;
+        expect(fd).toBeInstanceOf(FormData);
+        expect(fd.get('prompt_json')).toBeTruthy();
+        expect(fd.get('prompt')).toBeNull();
+        expect(fd.get('wait')).toBe('false');
+        expect(fd.get('magic_prompt_present')).toBe('1');
+        expect(fd.get('snapback_present')).toBe('1');
+        expect(fd.get('eval_run_id')).toBe('run_wave_test');
         callLog.push('generate');
         return new Response(JSON.stringify({ jobId: 'j1' }), { status: 202 });
       }
@@ -972,6 +980,9 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     expect(iEdit).toBeGreaterThan(iCutout);
     expect(iProbe).toBeGreaterThan(iEdit);
 
+    expect(run.trackKind).toBe('reference-fidelity');
+    expect(run.trials[0]?.trialIndex).toBe(0);
+
     // Cutout skipped due to 501
     expect(run.trials.find((t) => t.strategyId === 'cutout')?.status).toBe('skipped');
     // Excluded from trialsN denominator
@@ -987,5 +998,43 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     });
     expect(callLog.filter((c) => c === 'generate').length).toBe(genCallsBefore);
     expect(rescored.trials.length).toBe(run.trials.length);
+  });
+
+  it('validates every targetPrompt in harvest-phase4a-reference-manifest.json for /api/generate', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { parseIdeogramFormData } = await import('../../src/form/ideogram-form-codec.js');
+    const { compileAndValidateFormDraft } = await import('../../src/schema/ideogram-validator.js');
+    const raw = await readFile(
+      'evals-fixtures/manifests/harvest-phase4a-reference-manifest.json',
+      'utf8',
+    );
+    const manifest = JSON.parse(raw) as {
+      readonly cases: readonly {
+        readonly id: string;
+        readonly targetPrompt: string;
+        readonly width?: number;
+        readonly height?: number;
+      }[];
+    };
+    expect(manifest.cases.length).toBeGreaterThan(0);
+    for (const c of manifest.cases) {
+      for (const operation of ['generate', 'remix'] as const) {
+        const fd = new FormData();
+        fd.set('operation', operation);
+        fd.set('model', 'ideogram_4.6_int8_convrot.safetensors');
+        fd.set('width', String(c.width ?? 1024));
+        fd.set('height', String(c.height ?? 1024));
+        fd.set('steps', '12');
+        fd.set('seed', '1104');
+        fd.set('wait', 'false');
+        fd.set('magic_prompt_present', '1');
+        fd.set('snapback_present', '1');
+        fd.set('prompt_json', c.targetPrompt);
+        const submission = parseIdeogramFormData(fd);
+        const validation = compileAndValidateFormDraft(submission.draft);
+        expect(validation.errors, `${c.id} (${operation}) errors`).toEqual([]);
+        expect(validation.valid, `${c.id} (${operation}) valid`).toBe(true);
+      }
+    }
   });
 });

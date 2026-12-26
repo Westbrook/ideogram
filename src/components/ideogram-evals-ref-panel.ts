@@ -326,7 +326,7 @@ export function renderReferenceFidelityMatrix(
                         <span style="font-size:0.78rem;opacity:0.88;">${group.entityLabel}</span>
                         <span style="font-size:0.73rem;opacity:0.7;">→ ${group.targetSettingSummary}</span>
                         <span style="font-size:0.71rem;opacity:0.65;font-variant-numeric:tabular-nums;">
-                          Trial #${group.trialIndex} · Seed ${group.seed}
+                          Trial #${group.trialIndex + 1} · Seed ${group.seed}
                         </span>
                       </div>
                     </th>

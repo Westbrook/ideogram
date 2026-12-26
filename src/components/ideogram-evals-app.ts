@@ -704,7 +704,10 @@ export class IdeogramEvalsApp extends LitElement {
       if (fixturesRes?.ok) {
         this.#store.setFixturesResponse((await fixturesRes.json()) as HarvestFixturesApiResponse);
       }
-      await this.#store.reattachActiveHarvestRun();
+      await Promise.all([
+        this.#store.refreshReferenceManifest(),
+        this.#store.reattachActiveHarvestRun(),
+      ]);
     } catch {
       // Non-fatal
     }

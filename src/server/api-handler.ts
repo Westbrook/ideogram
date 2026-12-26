@@ -2373,7 +2373,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         );
       }
 
-      const releaseGenerateLease = acquireInteractiveLease('/api/generate');
+      const evalRunIdForGenerate = String(formData.get('eval_run_id') ?? '').trim();
+      const releaseGenerateLease = evalRunIdForGenerate
+        ? acquireEvalLease('/api/generate', evalRunIdForGenerate)
+        : acquireInteractiveLease('/api/generate');
       try {
         let jobId: string;
         let model: string;
@@ -2434,6 +2437,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           extendInteractiveGraceWindow(
             '/api/generate',
             HARVEST_PHASE2_DEFAULTS.interactiveGraceWindowMs,
+            evalRunIdForGenerate ? { kind: 'eval', runId: evalRunIdForGenerate } : 'interactive',
           );
           return jsonResponse(
             {
