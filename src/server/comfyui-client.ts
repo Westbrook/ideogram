@@ -8,6 +8,7 @@
  *   - Queue & history polling (`GET /queue`, `GET /history/{promptId}`)
  *   - Output image proxying (`GET /view?filename=...&subfolder=...&type=...`)
  */
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { hasValidRasterImageMagicBytes } from '../schema/harvest-types.js';
@@ -459,7 +460,8 @@ export class ComfyUiClient {
     copy.set(attachment.bytes);
     const blob = new Blob([copy], { type: attachment.mimeType || 'image/png' });
     const safeName = (attachment.fileName || 'ref.png').replace(/[^a-zA-Z0-9._-]/g, '_');
-    const uniqueName = `studio_${Date.now().toString(36)}_${safeName}`;
+    const contentHash = createHash('sha256').update(attachment.bytes).digest('hex').slice(0, 12);
+    const uniqueName = `studio_${contentHash}_${safeName}`;
     form.append('image', blob, uniqueName);
     form.append('subfolder', 'ideogram-studio');
     form.append('overwrite', 'true');

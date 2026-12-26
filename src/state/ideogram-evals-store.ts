@@ -70,6 +70,7 @@ import {
   createLedgerFromDraft,
 } from './prompt-coherency.js';
 import {
+  attachLiftAcrossTrials,
   rescoreReferenceFidelityRun,
   runReferenceFidelitySuite,
 } from './reference-fidelity-eval-runner.js';
@@ -887,6 +888,153 @@ export class IdeogramEvalsStore {
   }
 
   /**
+   * Manually re-runs a single Phase 4A ReferenceMultiLatent trial in-place inside the active run
+   * using its original seed and trialIndex, recomputes lift & summaries, and persists to disk.
+   */
+  async retryReferenceFidelityTrial(trialId: string): Promise<EvalTrialRecord | null> {
+    const active = this.activeRun.get();
+    if (
+      !active ||
+      !active.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID) ||
+      this.#retryingTrialId.get() ||
+      this.#runnerProgress.get().phase === 'running'
+    ) {
+      return null;
+    }
+    const trialIdx = active.trials.findIndex((t) => t.id === trialId);
+    const trial = trialIdx >= 0 ? active.trials[trialIdx] : undefined;
+    if (!trial) return null;
+
+    const suite = this.#suites.get().find((s) => s.id === trial.suiteId);
+    const evalCase = suite?.cases.find((c) => c.id === trial.caseId);
+    const baseStrategy = evalCase?.strategies.find((st) => st.id === trial.strategyId);
+    if (!suite || !evalCase || !baseStrategy) {
+      this.#statusMessage.set(
+        `Cannot retry Trial #${trial.trialIndex + 1} (${trial.strategyId}): suite/case/arm definition not found.`,
+      );
+      return null;
+    }
+
+    const singleSuite: EvalSuiteSpec = {
+      ...suite,
+      cases: [{ ...evalCase, strategies: [baseStrategy] }],
+    };
+
+    this.#retryingTrialId.set(trialId);
+    this.#statusMessage.set(
+      `Retrying ${trial.caseId} · ${trial.strategyId} (Trial #${trial.trialIndex + 1}, Seed ${trial.seed})…`,
+    );
+
+    try {
+      const manifestCases =
+        this.#referenceManifestCases.get().length > 0
+          ? this.#referenceManifestCases.get()
+          : await this.refreshReferenceManifest();
+      const retryRun = await runReferenceFidelitySuite({
+        runId: active.runId,
+        startedAtOverride: active.startedAt,
+        explicitSeeds: [trial.seed],
+        explicitTrialIndex: trial.trialIndex,
+        suites: [singleSuite],
+        allSuites: this.#suites.get(),
+        config: { ...active.config, trialsN: 1, targetK: 1, batchMode: 'vram-two-phase' },
+        baselines: this.#baselines.get(),
+        manifestCases,
+        modelsStatus: this.#modelsStatus.get(),
+        existingRuns: this.#runs.get(),
+        callbacks: {
+          isCancelled: () => this.#cancelRequested,
+          onRunUpdated: () => {},
+          onProgress: (info) => {
+            this.#statusMessage.set(
+              `Retrying ${trial.caseId} · ${trial.strategyId}: ${info.stageLabel}`,
+            );
+          },
+        },
+      });
+
+      const fresh = retryRun.trials[0];
+      if (!fresh) {
+        this.#statusMessage.set(
+          `Retry produced no result for ${trial.caseId} · ${trial.strategyId}.`,
+        );
+        return null;
+      }
+
+      const replacement: EvalTrialRecord = {
+        ...fresh,
+        id: trial.id,
+        runId: trial.runId,
+        trialIndex: trial.trialIndex,
+        seed: trial.seed,
+        attempt: (trial.attempt ?? 1) + 1,
+        retriedFrom: {
+          status: trial.status,
+          compositeScore: trial.compositeScore,
+          error: trial.error ?? null,
+          completedAt: trial.completedAt,
+        },
+      };
+      const updatedTrials = attachLiftAcrossTrials(
+        active.trials.map((t, idx) => (idx === trialIdx ? replacement : t)),
+      );
+      const updatedSummaries = summarizeEvalTrials(
+        updatedTrials,
+        active.config.targetK,
+        this.#suites.get(),
+        this.#baselines.get(),
+      );
+      const nextRun: EvalRunRecord = {
+        ...active,
+        completedAt: new Date().toISOString(),
+        trials: updatedTrials,
+        summaries: updatedSummaries,
+      };
+      this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
+      await this.#persistRunToServer(nextRun);
+      this.#statusMessage.set(
+        `Retried ${trial.caseId} · ${trial.strategyId} (${replacement.status} · ${replacement.compositeScore.toFixed(1)}/100).`,
+      );
+      return replacement;
+    } catch (err) {
+      this.#statusMessage.set(
+        `Retry failed for ${trial.caseId} · ${trial.strategyId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    } finally {
+      this.#retryingTrialId.set(null);
+    }
+  }
+
+  /**
+   * Sequentially retries every `infra_error` / `cancelled` trial in the active Phase 4A run.
+   */
+  async retryFailedReferenceFidelityTrials(): Promise<number> {
+    const active = this.activeRun.get();
+    if (
+      !active ||
+      !active.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID) ||
+      this.#retryingTrialId.get() ||
+      this.#runnerProgress.get().phase === 'running'
+    ) {
+      return 0;
+    }
+    const targetIds = active.trials
+      .filter((t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error')
+      .map((t) => t.id);
+    if (targetIds.length === 0) return 0;
+
+    let retried = 0;
+    this.#cancelRequested = false;
+    for (const id of targetIds) {
+      if (this.#cancelRequested) break;
+      const res = await this.retryReferenceFidelityTrial(id);
+      if (res) retried += 1;
+    }
+    return retried;
+  }
+
+  /**
    * Runs the batched text-only System 1 (`d1-omni:2b`) sidecar tag equivalence pass across all
    * trials in the currently selected harvest run — works on both new and previously saved runs.
    */
@@ -1214,6 +1362,7 @@ export class IdeogramEvalsStore {
         baselines: this.#baselines.get(),
         manifestCases,
         modelsStatus: this.#modelsStatus.get(),
+        existingRuns: this.#runs.get(),
         callbacks: {
           isCancelled: () => this.#cancelRequested,
           onRunUpdated: (run) => {
@@ -1230,6 +1379,7 @@ export class IdeogramEvalsStore {
               phase: 'running',
               completedTrials: info.completedTrials,
               totalTrials: info.totalTrials,
+              ...(info.cacheHits !== undefined ? { cacheHits: info.cacheHits } : {}),
               currentLabel: info.currentLabel,
               stageLabel: info.stageLabel,
             });

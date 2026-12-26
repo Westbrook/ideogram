@@ -28,11 +28,21 @@ export function renderReferenceFidelityPreflightBanner(params: {
   readonly manifestCases: readonly ReferenceFidelityManifestCase[];
   readonly activeRun: EvalRunRecord | null;
   readonly running: boolean;
+  readonly retryingTrialId?: string | null;
   readonly onRescoreRun: () => void;
   readonly onRefreshManifest: () => void;
+  readonly onRetryFailed?: () => void;
 }): TemplateResult {
-  const { comfyCapabilities, manifestCases, activeRun, running, onRescoreRun, onRefreshManifest } =
-    params;
+  const {
+    comfyCapabilities,
+    manifestCases,
+    activeRun,
+    running,
+    retryingTrialId = null,
+    onRescoreRun,
+    onRefreshManifest,
+    onRetryFailed,
+  } = params;
 
   const hasBiRefNet = Boolean(comfyCapabilities?.hasBiRefNetNode);
   const biRefNetLabel = hasBiRefNet
@@ -45,9 +55,15 @@ export function renderReferenceFidelityPreflightBanner(params: {
   const availableCount = manifestCases.filter((c) => c.availableOnDisk).length;
   const charCount = manifestCases.filter((c) => c.entityKind === 'character').length;
   const costumeCount = manifestCases.filter((c) => c.entityKind === 'costume').length;
+  const failedCount = activeRun?.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID)
+    ? activeRun.trials.filter(
+        (t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error',
+      ).length
+    : 0;
+  const isBusy = running || Boolean(retryingTrialId);
   const canRescore = Boolean(
     activeRun &&
-      !running &&
+      !isBusy &&
       activeRun.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID) &&
       activeRun.trials.some(
         (t) =>
@@ -88,11 +104,27 @@ export function renderReferenceFidelityPreflightBanner(params: {
               id="evals-ref-refresh-manifest-btn"
               size="small"
               variant="secondary"
-              ?disabled=${running}
+              ?disabled=${isBusy}
               @click=${() => onRefreshManifest()}
             >
               Refresh Manifest
             </en-button>
+            ${
+              failedCount > 0 && onRetryFailed
+                ? html`
+                    <en-button
+                      id="evals-ref-retry-failed-btn"
+                      size="small"
+                      variant="secondary"
+                      ?loading=${Boolean(retryingTrialId)}
+                      ?disabled=${running}
+                      @click=${() => onRetryFailed()}
+                    >
+                      Retry ${failedCount} failed
+                    </en-button>
+                  `
+                : nothing
+            }
             <en-button
               id="evals-ref-rescore-btn"
               size="small"
@@ -157,7 +189,16 @@ function groupTrialsForMatrix(trials: readonly EvalTrialRecord[]): RefMatrixRowG
   return Array.from(groups.entries()).map(([key, value]) => ({ key, ...value }));
 }
 
-function renderMatrixCell(trial: EvalTrialRecord | undefined): TemplateResult {
+interface MatrixCellRetryOptions {
+  readonly running?: boolean;
+  readonly retryingTrialId?: string | null;
+  readonly onRetryTrial?: (trialId: string) => void;
+}
+
+function renderMatrixCell(
+  trial: EvalTrialRecord | undefined,
+  options?: MatrixCellRetryOptions,
+): TemplateResult {
   if (!trial || !trial.referenceFidelityAudit) {
     return html`<div style="font-size:0.78rem;opacity:0.6;">—</div>`;
   }
@@ -174,13 +215,34 @@ function renderMatrixCell(trial: EvalTrialRecord | undefined): TemplateResult {
     `;
   }
 
-  if (trial.status === 'infra_error' || trial.status === 'cancelled') {
+  if (trial.status === 'infra_error' || trial.status === 'cancelled' || trial.status === 'error') {
+    const isRetryingThis = options?.retryingTrialId === trial.id;
+    const isDisabled =
+      Boolean(options?.running) || (Boolean(options?.retryingTrialId) && !isRetryingThis);
     return html`
-      <div style="display:flex;flex-direction:column;gap:0.35rem;padding:0.4rem 0;">
+      <div style="display:flex;flex-direction:column;gap:0.4rem;padding:0.4rem 0;min-width:140px;">
         <en-badge variant="danger" size="small">${trial.status === 'cancelled' ? 'Cancelled' : 'Infra Error'}</en-badge>
-        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;">
+        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;word-break:break-word;">
           ${trial.error ?? 'Render or derivation failed.'}
         </div>
+        ${
+          options?.onRetryTrial
+            ? html`
+                <div>
+                  <en-button
+                    data-testid="evals-ref-retry-cell-btn"
+                    size="small"
+                    variant="secondary"
+                    ?loading=${isRetryingThis}
+                    ?disabled=${isDisabled}
+                    @click=${() => options.onRetryTrial?.(trial.id)}
+                  >
+                    Retry
+                  </en-button>
+                </div>
+              `
+            : nothing
+        }
       </div>
     `;
   }
@@ -292,6 +354,7 @@ function renderMatrixCell(trial: EvalTrialRecord | undefined): TemplateResult {
 
 export function renderReferenceFidelityMatrix(
   trials: readonly EvalTrialRecord[],
+  options?: MatrixCellRetryOptions,
 ): TemplateResult | typeof nothing {
   const groups = groupTrialsForMatrix(trials);
   if (groups.length === 0) return nothing;
@@ -339,7 +402,7 @@ export function renderReferenceFidelityMatrix(
                     ${REFERENCE_FIDELITY_ARMS.map(
                       (arm) => html`
                         <td style="vertical-align:top;">
-                          ${renderMatrixCell(group.byArm.get(arm.id))}
+                          ${renderMatrixCell(group.byArm.get(arm.id), options)}
                         </td>
                       `,
                     )}

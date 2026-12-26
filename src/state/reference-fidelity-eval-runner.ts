@@ -39,12 +39,15 @@ import {
   scoreReferenceFidelityTrial,
 } from './reference-fidelity-eval-suite.js';
 
+export const DEFAULT_REFERENCE_DERIVATION_SEED = 1104;
+
 export interface ReferenceFidelityRunnerCallbacks {
   readonly isCancelled?: () => boolean;
   readonly onRunUpdated: (run: EvalRunRecord) => void;
   readonly onProgress: (info: {
     readonly completedTrials: number;
     readonly totalTrials: number;
+    readonly cacheHits?: number;
     readonly currentLabel: string;
     readonly stageLabel: string;
   }) => void;
@@ -58,11 +61,18 @@ export interface RunReferenceFidelitySuiteParams {
   readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
   readonly manifestCases: readonly ReferenceFidelityManifestCase[];
   readonly modelsStatus: DiffusionBearModelsStatus | null;
+  readonly existingRuns?: readonly EvalRunRecord[];
+  readonly startedAtOverride?: string;
+  readonly explicitSeeds?: readonly number[];
+  readonly explicitTrialIndex?: number;
   readonly callbacks: ReferenceFidelityRunnerCallbacks;
   readonly fetchImpl?: typeof fetch;
 }
 
-function getSeedsForConfig(config: EvalRunConfig): number[] {
+function getSeedsForConfig(config: EvalRunConfig, explicitSeeds?: readonly number[]): number[] {
+  if (explicitSeeds && explicitSeeds.length > 0) {
+    return [...explicitSeeds];
+  }
   const n = Math.max(1, config.trialsN);
   const seeds: number[] = [];
   for (let i = 0; i < n; i += 1) {
@@ -204,7 +214,7 @@ interface WorkItem {
   readonly renderFileName: string;
 }
 
-function attachLiftAcrossTrials(trials: EvalTrialRecord[]): EvalTrialRecord[] {
+export function attachLiftAcrossTrials(trials: EvalTrialRecord[]): EvalTrialRecord[] {
   const noRefScores = new Map<string, number>();
   for (const trial of trials) {
     const audit = trial.referenceFidelityAudit;
@@ -252,8 +262,8 @@ export async function runReferenceFidelitySuite(
   params: RunReferenceFidelitySuiteParams,
 ): Promise<EvalRunRecord> {
   const fetchImpl = params.fetchImpl ?? globalThis.fetch;
-  const startedAt = new Date().toISOString();
-  const seeds = getSeedsForConfig(params.config);
+  const startedAt = params.startedAtOverride ?? new Date().toISOString();
+  const seeds = getSeedsForConfig(params.config, params.explicitSeeds);
   const caseById = new Map(params.manifestCases.map((c) => [c.id, c]));
 
   const workItems: WorkItem[] = [];
@@ -264,7 +274,9 @@ export async function runReferenceFidelitySuite(
       for (const arm of c.strategies) {
         const armId = arm.id as ReferenceFidelityArmId;
         if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === armId)) continue;
-        seeds.forEach((seed, trialIdx) => {
+        seeds.forEach((seed, idx) => {
+          const trialIdx =
+            params.explicitTrialIndex !== undefined ? params.explicitTrialIndex : idx;
           workItems.push({
             trialId: `${params.runId}_${c.id}_${armId}_t${trialIdx}`,
             manifestCase,
@@ -302,6 +314,7 @@ export async function runReferenceFidelitySuite(
       readonly imageUrl: string;
       readonly diskImagePath?: string;
       readonly renderMs: number;
+      readonly renderCacheHit?: boolean;
       readonly workflowKind?: 'ReferenceMultiLatent' | 'T2I';
       readonly referenceImageCount?: number;
       readonly promptUsed?: string;
@@ -310,6 +323,90 @@ export async function runReferenceFidelitySuite(
     }
   >();
 
+  const buildRenderCacheKey = (keyParams: {
+    readonly model: string;
+    readonly operation: 'generate' | 'edit';
+    readonly prompt: string;
+    readonly width: number;
+    readonly height: number;
+    readonly steps: number;
+    readonly seed: number;
+    readonly refCacheKey: string | null;
+  }): string =>
+    JSON.stringify([
+      keyParams.model,
+      keyParams.operation,
+      keyParams.prompt,
+      keyParams.width,
+      keyParams.height,
+      keyParams.steps,
+      keyParams.seed,
+      keyParams.refCacheKey ?? '',
+    ]);
+
+  const inRunRenderCache = new Map<
+    string,
+    {
+      readonly pngBytes: Uint8Array;
+      readonly workflowKind: 'ReferenceMultiLatent' | 'T2I';
+      readonly referenceImageCount: number;
+    }
+  >();
+
+  const priorRenderCache = new Map<
+    string,
+    {
+      readonly imageUrl: string;
+      readonly workflowKind: 'ReferenceMultiLatent' | 'T2I';
+      readonly referenceImageCount: number;
+    }
+  >();
+  if (params.config.batchMode === 'cache-resume' && params.existingRuns?.length) {
+    const manifestById = new Map(params.manifestCases.map((c) => [c.id, c]));
+    for (const run of params.existingRuns) {
+      if (run.runId === params.runId) continue;
+      if (!run.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID)) continue;
+      for (const trial of run.trials) {
+        const audit = trial.referenceFidelityAudit;
+        if (!audit || !trial.imageUrl || !trial.compiledPrompt) continue;
+        if (
+          trial.status === 'skipped' ||
+          trial.status === 'infra_error' ||
+          trial.status === 'cancelled'
+        ) {
+          continue;
+        }
+        const mc = manifestById.get(trial.caseId);
+        const isNoRefTrial = audit.armId === 'no-ref';
+        const op: 'generate' | 'edit' = isNoRefTrial ? 'generate' : 'edit';
+        const expectedWf: 'ReferenceMultiLatent' | 'T2I' =
+          audit.workflowKind ?? (isNoRefTrial ? 'T2I' : 'ReferenceMultiLatent');
+        const expectedRefCount = audit.referenceImageCount ?? (isNoRefTrial ? 0 : 1);
+        if (!isNoRefTrial && (!audit.derivedCacheKey || expectedWf !== 'ReferenceMultiLatent')) {
+          continue;
+        }
+        const key = buildRenderCacheKey({
+          model: run.modelLabel,
+          operation: op,
+          prompt: trial.compiledPrompt,
+          width: mc?.width ?? 1024,
+          height: mc?.height ?? 1024,
+          steps: 12,
+          seed: trial.seed,
+          refCacheKey: isNoRefTrial ? null : (audit.derivedCacheKey ?? null),
+        });
+        if (!priorRenderCache.has(key)) {
+          priorRenderCache.set(key, {
+            imageUrl: trial.imageUrl,
+            workflowKind: expectedWf,
+            referenceImageCount: expectedRefCount,
+          });
+        }
+      }
+    }
+  }
+
+  let cacheHitsCount = 0;
   let currentRun: EvalRunRecord = {
     runId: params.runId,
     startedAt,
@@ -327,6 +424,7 @@ export async function runReferenceFidelitySuite(
     params.callbacks.onProgress({
       completedTrials: completed,
       totalTrials: totalWork,
+      cacheHits: cacheHitsCount,
       currentLabel: label,
       stageLabel,
     });
@@ -475,7 +573,7 @@ export async function runReferenceFidelitySuite(
             entityLabel: mc.entityLabel,
             mode: 'rerender-edit',
             backdropHex: '#808080',
-            seed: seeds[0] ?? 1104,
+            seed: DEFAULT_REFERENCE_DERIVATION_SEED,
             evalRunId: params.runId,
           },
         );
@@ -510,7 +608,7 @@ export async function runReferenceFidelitySuite(
               stage: 'render-only',
               extractedPrompt,
               backdropHex: '#808080',
-              seed: seeds[0] ?? 1104,
+              seed: DEFAULT_REFERENCE_DERIVATION_SEED,
               evalRunId: params.runId,
             },
           );
@@ -559,6 +657,10 @@ export async function runReferenceFidelitySuite(
 
       const renderStart = Date.now();
       const isNoRef = item.armId === 'no-ref';
+      const operation: 'generate' | 'edit' = isNoRef ? 'generate' : 'edit';
+      const targetWidth = item.manifestCase.width ?? 1024;
+      const targetHeight = item.manifestCase.height ?? 1024;
+      const targetSteps = 12;
       const requestPrompt = isNoRef
         ? item.manifestCase.targetPrompt
         : buildReferenceConditionedInstructionPrompt(item.manifestCase);
@@ -566,12 +668,101 @@ export async function runReferenceFidelitySuite(
         ? 't2i-caption'
         : 'instruction-caption';
 
+      const renderCacheKey = buildRenderCacheKey({
+        model: modelLabel,
+        operation,
+        prompt: requestPrompt,
+        width: targetWidth,
+        height: targetHeight,
+        steps: targetSteps,
+        seed: item.seed,
+        refCacheKey: isNoRef ? null : (derived?.cacheKey ?? null),
+      });
+
+      const persistBytesToRun = async (
+        bytes: Uint8Array,
+        fallbackUrl?: string,
+      ): Promise<{ readonly imageUrl: string; readonly diskImagePath?: string }> => {
+        const pngBase64 = await blobOrBytesToBase64(bytes);
+        const persisted = await postJson<{
+          readonly persistedToDisk: boolean;
+          readonly diskImagePath?: string;
+        }>(fetchImpl, `/api/evals/runs/${encodeURIComponent(params.runId)}/artifacts`, {
+          fileName: item.renderFileName,
+          pngBase64,
+          startedAt,
+        });
+        const offlineUrl = `/api/evals/runs/${encodeURIComponent(params.runId)}/files/${encodeURIComponent(item.renderFileName)}`;
+        return {
+          imageUrl:
+            persisted.ok && persisted.data?.persistedToDisk
+              ? offlineUrl
+              : (fallbackUrl ?? offlineUrl),
+          diskImagePath: persisted.data?.diskImagePath,
+        };
+      };
+
+      // 1) In-run deduplication (e.g. canonical seed wrap-around at n > 10 or shared no-ref target)
+      const inRunHit = inRunRenderCache.get(renderCacheKey);
+      if (inRunHit) {
+        const saved = await persistBytesToRun(inRunHit.pngBytes);
+        cacheHitsCount += 1;
+        renderResultByTrialId.set(item.trialId, {
+          fileName: item.renderFileName,
+          imageUrl: saved.imageUrl,
+          diskImagePath: saved.diskImagePath,
+          renderMs: Date.now() - renderStart,
+          renderCacheHit: true,
+          workflowKind: inRunHit.workflowKind,
+          referenceImageCount: inRunHit.referenceImageCount,
+          promptUsed: requestPrompt,
+          promptSchemaKind,
+        });
+        renderedCount += 1;
+        continue;
+      }
+
+      // 2) Cross-run cache-resume reuse (copies prior PNG into the new run directory)
+      const priorHit = priorRenderCache.get(renderCacheKey);
+      if (priorHit) {
+        try {
+          const priorRes = await fetchImpl(priorHit.imageUrl, { cache: 'no-store' });
+          if (priorRes.ok) {
+            const priorBytes = new Uint8Array(await priorRes.arrayBuffer());
+            if (priorBytes.byteLength > 0) {
+              inRunRenderCache.set(renderCacheKey, {
+                pngBytes: priorBytes,
+                workflowKind: priorHit.workflowKind,
+                referenceImageCount: priorHit.referenceImageCount,
+              });
+              const saved = await persistBytesToRun(priorBytes, priorHit.imageUrl);
+              cacheHitsCount += 1;
+              renderResultByTrialId.set(item.trialId, {
+                fileName: item.renderFileName,
+                imageUrl: saved.imageUrl,
+                diskImagePath: saved.diskImagePath,
+                renderMs: Date.now() - renderStart,
+                renderCacheHit: true,
+                workflowKind: priorHit.workflowKind,
+                referenceImageCount: priorHit.referenceImageCount,
+                promptUsed: requestPrompt,
+                promptSchemaKind,
+              });
+              renderedCount += 1;
+              continue;
+            }
+          }
+        } catch {
+          // Fall through cleanly to a fresh ComfyUI render if prior artifact cannot be read
+        }
+      }
+
       const formData = new FormData();
-      formData.set('operation', isNoRef ? 'generate' : 'edit');
+      formData.set('operation', operation);
       formData.set('model', modelLabel);
-      formData.set('width', String(item.manifestCase.width ?? 1024));
-      formData.set('height', String(item.manifestCase.height ?? 1024));
-      formData.set('steps', '12');
+      formData.set('width', String(targetWidth));
+      formData.set('height', String(targetHeight));
+      formData.set('steps', String(targetSteps));
       formData.set('seed', String(item.seed));
       formData.set('wait', 'false');
       formData.set('magic_prompt_present', '1');
@@ -698,24 +889,18 @@ export async function runReferenceFidelitySuite(
               error: polled.error ?? 'Render failed.',
             });
           } else {
-            const pngBase64 = await blobOrBytesToBase64(polled.bytes);
-            const persisted = await postJson<{
-              readonly persistedToDisk: boolean;
-              readonly diskImagePath?: string;
-            }>(fetchImpl, `/api/evals/runs/${encodeURIComponent(params.runId)}/artifacts`, {
-              fileName: item.renderFileName,
-              pngBase64,
-              startedAt,
+            inRunRenderCache.set(renderCacheKey, {
+              pngBytes: polled.bytes,
+              workflowKind: reportedWorkflowKind,
+              referenceImageCount: reportedRefCount,
             });
-            const offlineUrl = `/api/evals/runs/${encodeURIComponent(params.runId)}/files/${encodeURIComponent(item.renderFileName)}`;
+            const saved = await persistBytesToRun(polled.bytes, polled.imageUrl);
             renderResultByTrialId.set(item.trialId, {
               fileName: item.renderFileName,
-              imageUrl:
-                persisted.ok && persisted.data?.persistedToDisk
-                  ? offlineUrl
-                  : (polled.imageUrl ?? offlineUrl),
-              diskImagePath: persisted.data?.diskImagePath,
+              imageUrl: saved.imageUrl,
+              diskImagePath: saved.diskImagePath,
               renderMs: Date.now() - renderStart,
+              renderCacheHit: false,
               workflowKind: reportedWorkflowKind,
               referenceImageCount: reportedRefCount,
               promptUsed: requestPrompt,
@@ -940,7 +1125,7 @@ export async function runReferenceFidelitySuite(
       estimatedTokens: Math.round(promptUsed.length / 3.4),
       durationMs: (derived?.durationMs ?? 0) + renderRes.renderMs + probeDurationMs,
       renderDurationMs: renderRes.renderMs,
-      cacheHit: Boolean(derived?.cacheHit),
+      cacheHit: Boolean(derived?.cacheHit) || Boolean(renderRes.renderCacheHit),
       compositeScore: scored.compositeScore,
       scoreBreakdown: scored.scoreBreakdown,
       compiledPrompt: promptUsed,

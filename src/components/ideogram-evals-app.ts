@@ -1672,8 +1672,10 @@ export class IdeogramEvalsApp extends LitElement {
                 manifestCases: referenceManifestCases,
                 activeRun,
                 running: runnerProgress.phase === 'running',
+                retryingTrialId,
                 onRescoreRun: () => void this.#store.rescoreSelectedReferenceRun(),
                 onRefreshManifest: () => void this.#store.refreshReferenceManifest(),
+                onRetryFailed: () => void this.#store.retryFailedReferenceFidelityTrials(),
               })
             : trackFilter !== 'generation'
               ? html`
@@ -2024,7 +2026,15 @@ export class IdeogramEvalsApp extends LitElement {
             }
           </div>
           ${activeRun ? renderHarvestRollupTable(activeRun.trials) : nothing}
-          ${activeRun ? renderReferenceFidelityMatrix(activeRun.trials) : nothing}
+          ${
+            activeRun
+              ? renderReferenceFidelityMatrix(activeRun.trials, {
+                  running: runnerProgress.phase === 'running',
+                  retryingTrialId,
+                  onRetryTrial: (trialId) => void this.#store.retryReferenceFidelityTrial(trialId),
+                })
+              : nothing
+          }
         </section>
       </main>
 
@@ -2444,11 +2454,17 @@ export class IdeogramEvalsApp extends LitElement {
                             : nothing
                         }
                         ${
-                          activeRun?.trackKind === 'harvest-extraction' &&
                           (
-                            t.status === 'error' ||
-                              t.status === 'failed' ||
-                              t.status === 'cancelled'
+                            activeRun?.trackKind === 'harvest-extraction' &&
+                              (t.status === 'error' ||
+                                t.status === 'failed' ||
+                                t.status === 'cancelled')
+                          ) ||
+                          (
+                            activeRun?.suiteIds.includes('reference-fidelity-v1') &&
+                              (t.status === 'infra_error' ||
+                                t.status === 'error' ||
+                                t.status === 'cancelled')
                           )
                             ? html`
                               <en-button
@@ -2457,8 +2473,13 @@ export class IdeogramEvalsApp extends LitElement {
                                 size="small"
                                 ?loading=${retryingTrialId === t.id}
                                 ?disabled=${Boolean(retryingTrialId) && retryingTrialId !== t.id}
-                                title="Manually re-run this single harvest trial in-place and persist the updated run"
-                                @click=${() => void this.#store.retryHarvestTrial(t.id)}
+                                title="Manually re-run this single trial in-place and persist the updated run"
+                                @click=${() =>
+                                  void (
+                                    activeRun?.suiteIds.includes('reference-fidelity-v1')
+                                      ? this.#store.retryReferenceFidelityTrial(t.id)
+                                      : this.#store.retryHarvestTrial(t.id)
+                                  )}
                               >
                                 Retry Trial
                               </en-button>

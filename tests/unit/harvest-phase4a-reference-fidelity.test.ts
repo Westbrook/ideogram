@@ -855,12 +855,18 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
         if (body.mode === 'cutout') {
           return new Response(JSON.stringify({ error: 'no birefnet' }), { status: 501 });
         }
+        const modeKey =
+          body.mode === 'raw-bbox'
+            ? '111100001111222233334444'
+            : body.mode === 'rerender-edit'
+              ? '222200001111222233334444'
+              : '333300001111222233334444';
         return new Response(
           JSON.stringify({
-            cacheKey: 'cccc00001111222233334444',
+            cacheKey: modeKey,
             mode: body.mode,
             cropKey: 'k:v2',
-            artifactUrl: '/api/evals/derived-cache/cccc00001111222233334444/rgb.png',
+            artifactUrl: `/api/evals/derived-cache/${modeKey}/rgb.png`,
             width: 2,
             height: 2,
             backdropHex: '#808080',
@@ -1224,5 +1230,281 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       expect(refVal.compactPrompt.toLowerCase()).toContain('image 1');
       expect(refVal.compactPrompt).not.toContain('"bbox"');
     }
+  });
+
+  it('uses content-hash ComfyUI upload names, pins derivationSeed under random policy, and deduplicates Wave 4B renders across in-run & cache-resume', async () => {
+    const uploadedNames: string[] = [];
+    const pngA = makeSolidRgbaPng(4, 4, [10, 20, 30, 255]);
+    const pngB = makeSolidRgbaPng(4, 4, [40, 50, 60, 255]);
+    const uploadComfy = new ComfyUiClient({
+      baseUrl: 'http://127.0.0.1:8188',
+      fetchImpl: vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const fd = init?.body as FormData;
+        const file = fd.get('image') as File;
+        uploadedNames.push(file.name);
+        return new Response(
+          JSON.stringify({ name: file.name, subfolder: 'ideogram-studio', type: 'input' }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    await uploadComfy.uploadImage({ bytes: pngA, fileName: 'plate.png', mimeType: 'image/png' });
+    await uploadComfy.uploadImage({ bytes: pngA, fileName: 'plate.png', mimeType: 'image/png' });
+    await uploadComfy.uploadImage({ bytes: pngB, fileName: 'plate.png', mimeType: 'image/png' });
+    expect(uploadedNames[0]).toBe(uploadedNames[1]);
+    expect(uploadedNames[0]).not.toBe(uploadedNames[2]);
+
+    const { buildReferenceFidelitySuiteSpec } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const { DEFAULT_REFERENCE_DERIVATION_SEED, runReferenceFidelitySuite } = await import(
+      '../../src/state/reference-fidelity-eval-runner.js'
+    );
+
+    const derivationSeeds: number[] = [];
+    let generateCalls = 0;
+    let artifactWrites = 0;
+    const tinyPng = encodeRgbPng(2, 2, new Uint8Array(12).fill(90));
+    const manifestCases = [
+      {
+        id: 'rf-cache-1',
+        title: 'Cache Case',
+        fixtureId: 'fx-1',
+        contentHash: 'hash_c1',
+        entityKind: 'character' as const,
+        entityLabel: 'hero',
+        stratum: 'clean' as const,
+        bbox: [0, 0, 900, 900] as [number, number, number, number],
+        sourceSettingSummary: 'room',
+        targetSettingSummary: 'beach',
+        targetPrompt: '{}',
+        targetBBox: [100, 100, 900, 900] as [number, number, number, number],
+      },
+    ];
+    const baseSuite = buildReferenceFidelitySuiteSpec(manifestCases);
+    const twoArmSuite = {
+      ...baseSuite,
+      cases: baseSuite.cases.map((c) => ({
+        ...c,
+        strategies: c.strategies.filter((s) => s.id === 'no-ref' || s.id === 'rerender-edit'),
+      })),
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/harvest/derive-reference')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string; seed?: number };
+        if (body.mode === 'rerender-edit' && typeof body.seed === 'number') {
+          derivationSeeds.push(body.seed);
+        }
+        return new Response(
+          JSON.stringify({
+            cacheKey:
+              body.mode === 'raw-bbox' ? 'aaaa00001111222233334444' : 'bbbb00001111222233334444',
+            mode: body.mode,
+            cropKey: 'k:v2',
+            artifactUrl: `/api/evals/derived-cache/${body.mode === 'raw-bbox' ? 'aaaa00001111222233334444' : 'bbbb00001111222233334444'}/rgb.png`,
+            width: 2,
+            height: 2,
+            backdropHex: '#808080',
+            cacheHit: false,
+            durationMs: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/evals/vram-handoff')) {
+        return new Response(JSON.stringify({ ok: true, skipped: false }), { status: 200 });
+      }
+      if (url.endsWith('/api/generate')) {
+        generateCalls += 1;
+        const fd = init?.body as FormData;
+        const op = String(fd.get('operation'));
+        return new Response(
+          JSON.stringify({
+            jobId: `j_${generateCalls}`,
+            workflowKind: op === 'generate' ? 'T2I' : 'ReferenceMultiLatent',
+            referenceImageCount: op === 'generate' ? 0 : 1,
+          }),
+          { status: 202 },
+        );
+      }
+      if (url.includes('/api/jobs/')) {
+        return new Response(
+          JSON.stringify({ jobId: 'j_ok', status: 'done', imageUrl: '/api/images/i1/file' }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/artifacts')) {
+        artifactWrites += 1;
+        return new Response(JSON.stringify({ persistedToDisk: true }), { status: 200 });
+      }
+      if (
+        url.includes('/api/images/') ||
+        url.includes('/api/evals/derived-cache/') ||
+        url.includes('/api/evals/runs/')
+      ) {
+        return new Response(new Uint8Array(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/api/evals/reference-probe')) {
+        return new Response(
+          JSON.stringify({
+            available: true,
+            model: 'd1-omni:2b',
+            identityNoul: 0.85,
+            backgroundBleedNoul: 0.1,
+            framingBleedNoul: 0.1,
+            sourceSwatches: [],
+            targetSwatches: [],
+            imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+            durationMs: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    // Run 1: random seed policy still pins rerender-edit derivationSeed to 1104
+    const firstRun = await runReferenceFidelitySuite({
+      runId: 'run_seed_1',
+      suites: [twoArmSuite],
+      allSuites: [twoArmSuite],
+      config: {
+        presetId: 'deep',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'random',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+    expect(derivationSeeds).toEqual([DEFAULT_REFERENCE_DERIVATION_SEED]);
+    expect(generateCalls).toBe(2);
+
+    // Run 2: canonical seed + cache-resume populates baseline run for Run 3
+    const canonicalRun = await runReferenceFidelitySuite({
+      runId: 'run_canon_1',
+      suites: [twoArmSuite],
+      allSuites: [twoArmSuite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'cache-resume',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      existingRuns: [firstRun],
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+    expect(generateCalls).toBe(4);
+
+    // Run 3: cache-resume reuses both renders from Run 2 with 0 new /api/generate calls
+    const writesBeforeResume = artifactWrites;
+    let maxCacheHitsReported = 0;
+    const resumedRun = await runReferenceFidelitySuite({
+      runId: 'run_canon_2',
+      suites: [twoArmSuite],
+      allSuites: [twoArmSuite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'cache-resume',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      existingRuns: [canonicalRun],
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: {
+        onRunUpdated: () => undefined,
+        onProgress: (info) => {
+          maxCacheHitsReported = Math.max(maxCacheHitsReported, info.cacheHits ?? 0);
+        },
+      },
+    });
+    expect(generateCalls).toBe(4);
+    expect(artifactWrites).toBe(writesBeforeResume + 2);
+    expect(resumedRun.trials.every((t) => t.cacheHit)).toBe(true);
+    expect(maxCacheHitsReported).toBe(2);
+
+    // Run 4: in-run dedupe wraps canonical seed bank at n=11 (reuses seed 1104 for trial index 10)
+    const genBeforeWrap = generateCalls;
+    const wrapRun = await runReferenceFidelitySuite({
+      runId: 'run_wrap_11',
+      suites: [twoArmSuite],
+      allSuites: [twoArmSuite],
+      config: {
+        presetId: 'custom',
+        trialsN: 11,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+    // 10 unique seeds * 2 arms = 20 ComfyUI renders (2 trials deduplicated in-run)
+    expect(generateCalls - genBeforeWrap).toBe(20);
+    expect(wrapRun.trials.filter((t) => t.trialIndex === 10).every((t) => t.cacheHit)).toBe(true);
+
+    // Run 5: single-trial retry overrides preserve exact seed, trialIndex, and startedAt
+    const retriedRun = await runReferenceFidelitySuite({
+      runId: 'run_retry_target',
+      startedAtOverride: '2026-12-26T10:00:00.000Z',
+      explicitSeeds: [99999],
+      explicitTrialIndex: 2,
+      suites: [
+        {
+          ...twoArmSuite,
+          cases: twoArmSuite.cases.map((c) => ({
+            ...c,
+            strategies: c.strategies.filter((s) => s.id === 'rerender-edit'),
+          })),
+        },
+      ],
+      allSuites: [twoArmSuite],
+      config: {
+        presetId: 'deep',
+        trialsN: 5,
+        targetK: 3,
+        seedPolicy: 'random',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+    expect(retriedRun.startedAt).toBe('2026-12-26T10:00:00.000Z');
+    expect(retriedRun.trials).toHaveLength(1);
+    expect(retriedRun.trials[0]?.seed).toBe(99999);
+    expect(retriedRun.trials[0]?.trialIndex).toBe(2);
+    expect(retriedRun.trials[0]?.referenceFidelityAudit?.renderFileName).toContain(
+      'trial-2_seed-99999.png',
+    );
   });
 });
