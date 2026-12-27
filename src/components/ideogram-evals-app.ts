@@ -2037,6 +2037,12 @@ export class IdeogramEvalsApp extends LitElement {
                   running: runnerProgress.phase === 'running',
                   retryingTrialId,
                   onRetryTrial: (trialId) => void this.#store.retryReferenceFidelityTrial(trialId),
+                  onInspectTrial: (trial) => {
+                    this.inspectedTrialId = trial.id;
+                    this.#store.setInspectedKey(
+                      `${trial.suiteId}::${trial.caseId}::${trial.strategyId}::${trial.modelId ?? ''}`,
+                    );
+                  },
                 })
               : nothing
           }

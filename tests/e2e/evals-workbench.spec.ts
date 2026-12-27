@@ -704,6 +704,16 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(matrix).toContainText('Skipped');
     await expect(matrix).toContainText('0.840');
 
+    // Clicking Inspect inside any matrix cell opens the Trial Inspector drawer for that arm & trial
+    const inspectCellBtn = matrix.locator('[data-testid="evals-ref-inspect-cell-btn"]').first();
+    await expect(inspectCellBtn).toBeVisible();
+    await inspectCellBtn.click();
+    const drawer = evalsApp.locator('#evals-trial-drawer');
+    await expect(drawer).toHaveAttribute('open', '');
+    await expect(drawer).toContainText('0.840');
+    await page.keyboard.press('Escape');
+    await expect(drawer).not.toHaveAttribute('open', '');
+
     // Keyboard focus reaches Re-score run button cleanly (delegated into en-button shadow <button>)
     const rescoreBtn = evalsApp.locator('#evals-ref-rescore-btn');
     await expect(rescoreBtn).toBeEnabled();

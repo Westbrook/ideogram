@@ -210,6 +210,14 @@ export const referenceFidelityPanelStyles = css`
     font-size: 0.66rem;
   }
 
+  .ref-matrix__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    margin-block-start: auto;
+  }
+
   /* --- Trial Inspector Details --- */
   .ref-inspect {
     display: flex;
@@ -506,15 +514,35 @@ function groupTrialsForMatrix(trials: readonly EvalTrialRecord[]): RefMatrixRowG
   return Array.from(groups.entries()).map(([key, value]) => ({ key, ...value }));
 }
 
-interface MatrixCellRetryOptions {
+interface MatrixCellOptions {
   readonly running?: boolean;
   readonly retryingTrialId?: string | null;
   readonly onRetryTrial?: (trialId: string) => void;
+  readonly onInspectTrial?: (trial: EvalTrialRecord) => void;
+}
+
+function renderMatrixInspectButton(
+  trial: EvalTrialRecord,
+  onInspectTrial: ((trial: EvalTrialRecord) => void) | undefined,
+): TemplateResult | typeof nothing {
+  if (!onInspectTrial || !trial.referenceFidelityAudit) return nothing;
+  const audit = trial.referenceFidelityAudit;
+  return html`
+    <en-button
+      data-testid="evals-ref-inspect-cell-btn"
+      size="small"
+      variant="secondary"
+      aria-label=${`Inspect ${audit.entityLabel} · ${audit.armId} · Trial ${trial.trialIndex + 1}`}
+      @click=${() => onInspectTrial(trial)}
+    >
+      Inspect
+    </en-button>
+  `;
 }
 
 function renderMatrixCell(
   trial: EvalTrialRecord | undefined,
-  options?: MatrixCellRetryOptions,
+  options?: MatrixCellOptions,
 ): TemplateResult {
   if (!trial?.referenceFidelityAudit) {
     return html`<div class="ref-matrix__empty">—</div>`;
@@ -528,6 +556,11 @@ function renderMatrixCell(
         <div class="ref-matrix__status-text">
           ${audit.skippedReason ?? trial.error ?? 'Skipped due to missing capability.'}
         </div>
+        ${
+          options?.onInspectTrial
+            ? html`<div class="ref-matrix__actions">${renderMatrixInspectButton(trial, options.onInspectTrial)}</div>`
+            : nothing
+        }
       </div>
     `;
   }
@@ -543,19 +576,26 @@ function renderMatrixCell(
           ${trial.error ?? 'Render or derivation failed.'}
         </div>
         ${
-          options?.onRetryTrial
+          options?.onRetryTrial || options?.onInspectTrial
             ? html`
-                <div>
-                  <en-button
-                    data-testid="evals-ref-retry-cell-btn"
-                    size="small"
-                    variant="secondary"
-                    ?loading=${isRetryingThis}
-                    ?disabled=${isDisabled}
-                    @click=${() => options.onRetryTrial?.(trial.id)}
-                  >
-                    Retry
-                  </en-button>
+                <div class="ref-matrix__actions">
+                  ${renderMatrixInspectButton(trial, options?.onInspectTrial)}
+                  ${
+                    options?.onRetryTrial
+                      ? html`
+                          <en-button
+                            data-testid="evals-ref-retry-cell-btn"
+                            size="small"
+                            variant="secondary"
+                            ?loading=${isRetryingThis}
+                            ?disabled=${isDisabled}
+                            @click=${() => options.onRetryTrial?.(trial.id)}
+                          >
+                            Retry
+                          </en-button>
+                        `
+                      : nothing
+                  }
                 </div>
               `
             : nothing
@@ -661,13 +701,19 @@ function renderMatrixCell(
           }
         </div>
       </details>
+
+      ${
+        options?.onInspectTrial
+          ? html`<div class="ref-matrix__actions">${renderMatrixInspectButton(trial, options.onInspectTrial)}</div>`
+          : nothing
+      }
     </div>
   `;
 }
 
 export function renderReferenceFidelityMatrix(
   trials: readonly EvalTrialRecord[],
-  options?: MatrixCellRetryOptions,
+  options?: MatrixCellOptions,
 ): TemplateResult | typeof nothing {
   const groups = groupTrialsForMatrix(trials);
   if (groups.length === 0) return nothing;
