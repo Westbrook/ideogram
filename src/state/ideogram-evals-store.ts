@@ -656,20 +656,42 @@ export class IdeogramEvalsStore {
   }
 
   async deleteRun(runId: string): Promise<void> {
+    if (this.#runnerProgress.get().phase === 'running' || this.#retryingTrialId.get()) {
+      this.#cancelRequested = true;
+    }
     const remaining = this.#runs.get().filter((r) => r.runId !== runId);
     this.#runs.set(remaining);
     if (this.#selectedRunId.get() === runId) {
       this.#selectedRunId.set(remaining[0]?.runId ?? null);
     }
     this.#inspectedKey.set(null);
+    let purgedSummary = '';
     if (typeof fetch !== 'undefined') {
       try {
-        await fetch(`/api/evals/runs/${encodeURIComponent(runId)}`, { method: 'DELETE' });
+        const res = await fetch(`/api/evals/runs/${encodeURIComponent(runId)}`, {
+          method: 'DELETE',
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as {
+            readonly purgedComfyPending?: number;
+            readonly interruptedComfyRunning?: boolean;
+          };
+          const parts: string[] = [];
+          if (payload.purgedComfyPending && payload.purgedComfyPending > 0) {
+            parts.push(`purged ${payload.purgedComfyPending} queued ComfyUI job(s)`);
+          }
+          if (payload.interruptedComfyRunning) {
+            parts.push('interrupted running ComfyUI job');
+          }
+          if (parts.length > 0) {
+            purgedSummary = ` (${parts.join(', ')})`;
+          }
+        }
       } catch {
         // Non-fatal
       }
     }
-    this.#statusMessage.set(`Deleted evaluation run ${runId}.`);
+    this.#statusMessage.set(`Deleted evaluation run ${runId}${purgedSummary}.`);
   }
 
   applyPreset(presetId: Exclude<EvalRunPresetId, 'custom'>): void {

@@ -718,6 +718,49 @@ export class ComfyUiClient {
     }
   }
 
+  /**
+   * Best-effort batch cancellation for ComfyUI prompt IDs belonging to a deleted or cancelled
+   * eval run: removes matching pending entries from `/queue` and calls `/interrupt` if any
+   * matching ID is currently executing.
+   */
+  async cancelPrompts(promptIds: readonly string[]): Promise<{
+    readonly deletedPending: number;
+    readonly interruptedRunning: boolean;
+  }> {
+    const idSet = new Set(promptIds.filter((id) => id.trim().length > 0));
+    if (idSet.size === 0) {
+      return { deletedPending: 0, interruptedRunning: false };
+    }
+    let deletedPending = 0;
+    let interruptedRunning = false;
+    try {
+      const queue = await this.getQueueStatus(1500);
+      const pendingToDelete = queue.pendingPromptIds.filter((id) => idSet.has(id));
+      if (pendingToDelete.length > 0) {
+        const res = await this.#fetch(`${this.baseUrl}/queue`, {
+          method: 'POST',
+          headers: this.#authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ delete: pendingToDelete }),
+        });
+        if (res.ok) {
+          deletedPending = pendingToDelete.length;
+        }
+      }
+      if (queue.runningPromptIds.some((id) => idSet.has(id))) {
+        const res = await this.#fetch(`${this.baseUrl}/interrupt`, {
+          method: 'POST',
+          headers: this.#authHeaders({ 'Content-Type': 'application/json' }),
+        });
+        if (res.ok) {
+          interruptedRunning = true;
+        }
+      }
+    } catch {
+      // Best-effort purge; do not block run deletion if ComfyUI is offline.
+    }
+    return { deletedPending, interruptedRunning };
+  }
+
   async runMagicPrompt(params: {
     readonly shortPrompt: string;
     readonly width: number;

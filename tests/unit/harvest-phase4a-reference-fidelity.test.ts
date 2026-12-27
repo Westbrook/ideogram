@@ -2469,4 +2469,119 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     expect(batchRun.trials[1]?.seed).toBe(8888);
     expect(batchRun.trials[1]?.trialIndex).toBe(2);
   });
+
+  it('purges pending ComfyUI queue items and interrupts running job when DELETE /api/evals/runs/:runId is called', async () => {
+    const tmpDir = await mkdtemp(join(tmpdir(), 'ideogram-eval-purge-'));
+    try {
+      let submittedCount = 0;
+      const deletedPendingBatches: string[][] = [];
+      let interruptCount = 0;
+
+      const comfyFetch: typeof fetch = async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/prompt') && init?.method === 'POST') {
+          submittedCount += 1;
+          const promptId = submittedCount === 1 ? 'prompt_running_1' : 'prompt_pending_1';
+          return new Response(JSON.stringify({ prompt_id: promptId }), { status: 200 });
+        }
+        if (url.endsWith('/queue') && (!init?.method || init.method === 'GET')) {
+          return new Response(
+            JSON.stringify({
+              queue_running: [[0, 'prompt_running_1']],
+              queue_pending: [
+                [1, 'prompt_pending_1'],
+                [2, 'unrelated_other_run'],
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/queue') && init?.method === 'POST') {
+          const body = JSON.parse(String(init.body ?? '{}')) as { delete?: string[] };
+          if (Array.isArray(body.delete)) {
+            deletedPendingBatches.push(body.delete);
+          }
+          return new Response('{}', { status: 200 });
+        }
+        if (url.endsWith('/interrupt') && init?.method === 'POST') {
+          interruptCount += 1;
+          return new Response('{}', { status: 200 });
+        }
+        return new Response('{}', { status: 200 });
+      };
+
+      const handler = createIdeogramRequestHandler({
+        localBackend: 'comfyui',
+        evalsResultsDir: tmpDir,
+        comfyUi: {
+          baseUrl: 'http://127.0.0.1:8188',
+          fetchImpl: comfyFetch,
+        },
+      });
+
+      const validCaption = JSON.stringify({
+        high_level_description: 'A quiet studio table with a ceramic mug in morning light.',
+        style_description: {
+          aesthetics: 'natural documentary',
+          lighting: 'soft morning daylight',
+          photo: '35mm lens at f/4',
+          medium: 'photograph',
+          color_palette: ['#D9C5B2', '#4A3F35'],
+        },
+        compositional_deconstruction: {
+          background: 'Warm linen backdrop.',
+          elements: [
+            {
+              type: 'obj',
+              bbox: [200, 200, 700, 700],
+              desc: 'Ceramic mug on a wooden table.',
+            },
+          ],
+        },
+      });
+
+      for (const seed of [101, 102]) {
+        const form = new FormData();
+        form.set('operation', 'generate');
+        form.set('model', 'ideogram-4.6-dev');
+        form.set('seed', String(seed));
+        form.set('width', '1024');
+        form.set('height', '1024');
+        form.set('steps', '28');
+        form.set('wait', 'false');
+        form.set('magic_prompt_present', '1');
+        form.set('snapback_present', '1');
+        form.set('eval_run_id', 'run_purge_test');
+        form.set('prompt_json', validCaption);
+
+        const genRes = await handler(
+          new Request('http://localhost/api/generate', {
+            method: 'POST',
+            body: form,
+          }),
+        );
+        expect(genRes.status).toBe(202);
+      }
+
+      const delRes = await handler(
+        new Request('http://localhost/api/evals/runs/run_purge_test', {
+          method: 'DELETE',
+        }),
+      );
+      expect(delRes.status).toBe(200);
+      const delJson = (await delRes.json()) as {
+        deleted: boolean;
+        purgedComfyPending: number;
+        interruptedComfyRunning: boolean;
+      };
+      expect(delJson.deleted).toBe(true);
+      expect(delJson.purgedComfyPending).toBe(1);
+      expect(delJson.interruptedComfyRunning).toBe(true);
+      expect(deletedPendingBatches).toEqual([['prompt_pending_1']]);
+      expect(interruptCount).toBe(1);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

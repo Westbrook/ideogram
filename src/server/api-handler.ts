@@ -260,6 +260,27 @@ async function filesToComfyAttachments(files: readonly File[]): Promise<ComfyUiB
   return results;
 }
 
+function getEvalRunComfyJobsMap(): Map<string, Set<string>> {
+  const g = globalThis as { __ideogramEvalRunComfyJobs?: Map<string, Set<string>> };
+  if (!g.__ideogramEvalRunComfyJobs) {
+    g.__ideogramEvalRunComfyJobs = new Map();
+  }
+  return g.__ideogramEvalRunComfyJobs;
+}
+
+function trackEvalRunComfyJob(runId: string, promptId: string): void {
+  const normalizedRunId = runId.trim();
+  const normalizedPromptId = promptId.trim();
+  if (!normalizedRunId || !normalizedPromptId) return;
+  const map = getEvalRunComfyJobsMap();
+  let set = map.get(normalizedRunId);
+  if (!set) {
+    set = new Set();
+    map.set(normalizedRunId, set);
+  }
+  set.add(normalizedPromptId);
+}
+
 /**
  * Creates a standard Web Fetch `(request: Request) => Promise<Response>` handler
  * compatible with Netlify Functions v2, Vite dev/preview middleware, and Node HTTP.
@@ -640,8 +661,28 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     if (method === 'DELETE') {
       const runId = matchPathParam(pathname, '/api/evals/runs/');
       if (runId) {
+        const trackedJobs = getEvalRunComfyJobsMap().get(runId);
+        getEvalRunComfyJobsMap().delete(runId);
+        let purgedComfyPending = 0;
+        let interruptedComfyRunning = false;
+        if (trackedJobs && trackedJobs.size > 0) {
+          try {
+            const cancelResult = await comfyClient.cancelPrompts([...trackedJobs]);
+            purgedComfyPending = cancelResult.deletedPending;
+            interruptedComfyRunning = cancelResult.interruptedRunning;
+          } catch {
+            // Best-effort ComfyUI queue cleanup; proceed with deleting the run record.
+          }
+        }
         const result = await evalStorage.deleteRun(runId);
-        return jsonResponse(result, result.deleted ? 200 : 500);
+        return jsonResponse(
+          {
+            ...result,
+            purgedComfyPending,
+            interruptedComfyRunning,
+          },
+          result.deleted ? 200 : 500,
+        );
       }
     }
 
@@ -2502,6 +2543,9 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           model = submitted.model;
           workflowKind = submitted.workflowKind;
           referenceImageCount = submitted.referenceImageCount;
+          if (evalRunIdForGenerate) {
+            trackEvalRunComfyJob(evalRunIdForGenerate, jobId);
+          }
         } else {
           const submitted = await client.submitGenerateJob({
             model: validation.generation.model,
