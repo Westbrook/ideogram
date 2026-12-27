@@ -2272,4 +2272,201 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     });
     expect(qwenRemixRefGraphs).toHaveLength(3);
   });
+
+  it('batches explicitWorkItems retries in a single 5-wave VRAM pass with per-item job recovery', async () => {
+    const { buildReferenceFidelitySuiteSpec } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const { runReferenceFidelitySuite } = await import(
+      '../../src/state/reference-fidelity-eval-runner.js'
+    );
+
+    const tinyPng = encodeRgbPng(2, 2, new Uint8Array(12).fill(140));
+    const expandedT2i = JSON.stringify({
+      high_level_description: 'Hero from image 1 at the beach.',
+      style_description: {
+        aesthetics: 'natural',
+        lighting: 'daylight',
+        photo: '50mm f/2.8',
+        medium: 'photograph',
+        color_palette: ['#112233', '#DDEEFF'],
+      },
+      compositional_deconstruction: {
+        background: 'Beach shoreline.',
+        elements: [{ type: 'obj', bbox: [100, 100, 900, 900], desc: 'Hero from image 1.' }],
+      },
+    });
+
+    const events: string[] = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/ollama/expand-reference-prompt')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { referenceMode?: string };
+        events.push(`expand:${body.referenceMode}`);
+        return new Response(
+          JSON.stringify({
+            expandedPromptJson: expandedT2i,
+            compactChars: expandedT2i.length,
+            estimatedTokens: 60,
+            targetElementId: 'el-1',
+            targetElementIndex: 0,
+            model: 'qwen4:latest',
+            durationMs: 5,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/harvest/derive-reference')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string };
+        events.push(`derive:${body.mode}`);
+        return new Response(
+          JSON.stringify({
+            cacheKey:
+              body.mode === 'raw-bbox' ? 'aaaa00001111222233334444' : 'bbbb00001111222233334444',
+            mode: body.mode,
+            cropKey: 'k:v2',
+            artifactUrl: `/api/evals/derived-cache/${body.mode}/rgb.png`,
+            width: 2,
+            height: 2,
+            backdropHex: '#808080',
+            cacheHit: true,
+            durationMs: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/evals/vram-handoff')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { target?: string };
+        events.push(`handoff:${body.target}`);
+        return new Response(JSON.stringify({ ok: true, skipped: false }), { status: 200 });
+      }
+      if (url.includes('/api/jobs/job_recovered_1/image.png')) {
+        return new Response(new Uint8Array(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.includes('/api/jobs/job_recovered_1')) {
+        events.push('recover:job_recovered_1');
+        return new Response(
+          JSON.stringify({ status: 'done', imageUrl: '/api/jobs/job_recovered_1/image.png' }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/generate')) {
+        events.push('generate');
+        return new Response(
+          JSON.stringify({
+            jobId: 'job_fresh_2',
+            workflowKind: 'ReferenceMultiLatent',
+            referenceImageCount: 1,
+          }),
+          { status: 202 },
+        );
+      }
+      if (url.includes('/api/jobs/job_fresh_2')) {
+        return new Response(JSON.stringify({ status: 'done', imageUrl: '/api/images/i2/file' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/api/images/') || url.includes('/api/evals/derived-cache/')) {
+        return new Response(new Uint8Array(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/artifacts')) {
+        return new Response(JSON.stringify({ persistedToDisk: true }), { status: 200 });
+      }
+      if (url.endsWith('/api/evals/reference-probe')) {
+        events.push('probe');
+        return new Response(
+          JSON.stringify({
+            available: true,
+            model: 'd1-omni:2b',
+            identityNoul: 0.9,
+            backgroundBleedNoul: 0.05,
+            framingBleedNoul: 0.05,
+            sourceSwatches: [],
+            targetSwatches: [],
+            imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+            durationMs: 4,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const manifestCases = [
+      {
+        id: 'rf-batch-1',
+        title: 'Batch Retry Case',
+        fixtureId: 'fx-1',
+        contentHash: 'hash_b1',
+        entityKind: 'character' as const,
+        entityLabel: 'hero',
+        stratum: 'clean' as const,
+        bbox: [0, 0, 900, 900] as [number, number, number, number],
+        sourceSettingSummary: 'room',
+        targetSettingSummary: 'beach',
+        targetPrompt: '{}',
+        targetBBox: [100, 100, 900, 900] as [number, number, number, number],
+      },
+    ];
+    const suite = buildReferenceFidelitySuiteSpec(manifestCases);
+
+    const batchRun = await runReferenceFidelitySuite({
+      runId: 'run_batch_retry',
+      explicitWorkItems: [
+        {
+          trialId: 'orig_trial_1',
+          caseId: 'rf-batch-1',
+          armId: 'raw-bbox-qwen',
+          trialIndex: 1,
+          seed: 7777,
+          recoverRenderJobId: 'job_recovered_1',
+        },
+        {
+          trialId: 'orig_trial_2',
+          caseId: 'rf-batch-1',
+          armId: 'rerender-isolate-qwen',
+          trialIndex: 2,
+          seed: 8888,
+        },
+      ],
+      suites: [suite],
+      allSuites: [suite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+
+    // Single 5-wave pass: 1 ollama-unload, 1 comfy-free, both Qwen expansions before any render, both probes after comfy-free
+    expect(events.filter((e) => e === 'handoff:ollama-unload')).toHaveLength(1);
+    expect(events.filter((e) => e === 'handoff:comfy-free')).toHaveLength(1);
+    expect(events.filter((e) => e === 'recover:job_recovered_1')).toHaveLength(1);
+    expect(events.filter((e) => e === 'generate')).toHaveLength(1);
+    expect(events.filter((e) => e === 'probe')).toHaveLength(2);
+    expect(events.indexOf('handoff:ollama-unload')).toBeLessThan(events.indexOf('generate'));
+    expect(events.indexOf('handoff:comfy-free')).toBeLessThan(events.indexOf('probe'));
+
+    expect(batchRun.trials).toHaveLength(2);
+    expect(batchRun.trials[0]?.id).toBe('orig_trial_1');
+    expect(batchRun.trials[0]?.seed).toBe(7777);
+    expect(batchRun.trials[0]?.trialIndex).toBe(1);
+    expect(batchRun.trials[1]?.id).toBe('orig_trial_2');
+    expect(batchRun.trials[1]?.seed).toBe(8888);
+    expect(batchRun.trials[1]?.trialIndex).toBe(2);
+  });
 });

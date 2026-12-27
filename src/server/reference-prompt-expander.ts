@@ -283,7 +283,7 @@ export async function expandReferencePromptWithQwen(
     },
   };
 
-  const timeoutSignal = AbortSignal.timeout(60_000);
+  const timeoutSignal = AbortSignal.timeout(120_000);
   const signal = externalSignal ? AbortSignal.any([externalSignal, timeoutSignal]) : timeoutSignal;
 
   let response: Response;
@@ -318,7 +318,7 @@ export async function expandReferencePromptWithQwen(
     }
     if (timeoutSignal.aborted) {
       throw new ReferencePromptExpandError(
-        'Qwen reference prompt expansion timed out after 60s.',
+        'Qwen reference prompt expansion timed out after 120s.',
         503,
         'ollama_timeout',
       );
@@ -341,7 +341,32 @@ export async function expandReferencePromptWithQwen(
     );
   }
 
-  const streamResult = await readOllamaChatStream(response);
+  let streamResult: { readonly content: string; readonly model: string };
+  try {
+    streamResult = await readOllamaChatStream(response);
+  } catch (error) {
+    if (externalSignal?.aborted) {
+      throw new ReferencePromptExpandError(
+        'Reference prompt expansion cancelled by client while streaming.',
+        503,
+        'client_aborted',
+      );
+    }
+    if (timeoutSignal.aborted) {
+      throw new ReferencePromptExpandError(
+        'Qwen reference prompt expansion timed out after 120s while streaming.',
+        503,
+        'ollama_timeout',
+      );
+    }
+    throw new ReferencePromptExpandError(
+      error instanceof Error
+        ? `Failed to read Ollama stream: ${error.message}`
+        : 'Failed to read Ollama stream.',
+      502,
+      'invalid_stream_chunk',
+    );
+  }
   let patch: {
     highLevelDescription?: unknown;
     elementPatches?: unknown;

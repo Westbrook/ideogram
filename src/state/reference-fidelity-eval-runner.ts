@@ -58,6 +58,15 @@ export interface ReferenceFidelityRunnerCallbacks {
   }) => void;
 }
 
+export interface ExplicitReferenceWorkItem {
+  readonly trialId: string;
+  readonly caseId: string;
+  readonly armId: ReferenceFidelityArmId;
+  readonly trialIndex: number;
+  readonly seed: number;
+  readonly recoverRenderJobId?: string;
+}
+
 export interface RunReferenceFidelitySuiteParams {
   readonly runId: string;
   readonly suites: readonly EvalSuiteSpec[];
@@ -71,6 +80,7 @@ export interface RunReferenceFidelitySuiteParams {
   readonly explicitSeeds?: readonly number[];
   readonly explicitTrialIndex?: number;
   readonly recoverRenderJobId?: string;
+  readonly explicitWorkItems?: readonly ExplicitReferenceWorkItem[];
   readonly callbacks: ReferenceFidelityRunnerCallbacks;
   readonly fetchImpl?: typeof fetch;
 }
@@ -286,6 +296,7 @@ interface WorkItem {
   readonly trialIndex: number;
   readonly seed: number;
   readonly renderFileName: string;
+  readonly recoverRenderJobId?: string;
 }
 
 export function attachLiftAcrossTrials(trials: EvalTrialRecord[]): EvalTrialRecord[] {
@@ -341,25 +352,47 @@ export async function runReferenceFidelitySuite(
   const caseById = new Map(params.manifestCases.map((c) => [c.id, c]));
 
   const workItems: WorkItem[] = [];
-  for (const suite of params.suites) {
-    for (const c of suite.cases) {
-      const manifestCase = caseById.get(c.id);
+  if (params.explicitWorkItems && params.explicitWorkItems.length > 0) {
+    for (const explicit of params.explicitWorkItems) {
+      const manifestCase = caseById.get(explicit.caseId);
       if (!manifestCase) continue;
-      for (const arm of c.strategies) {
-        const armId = arm.id as ReferenceFidelityArmId;
-        if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === armId)) continue;
-        seeds.forEach((seed, idx) => {
-          const trialIdx =
-            params.explicitTrialIndex !== undefined ? params.explicitTrialIndex : idx;
-          workItems.push({
-            trialId: `${params.runId}_${c.id}_${armId}_t${trialIdx}`,
-            manifestCase,
-            armId,
-            trialIndex: trialIdx,
-            seed,
-            renderFileName: buildRenderFileName(c.id, armId, trialIdx, seed),
+      if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === explicit.armId)) continue;
+      workItems.push({
+        trialId: explicit.trialId,
+        manifestCase,
+        armId: explicit.armId,
+        trialIndex: explicit.trialIndex,
+        seed: explicit.seed,
+        renderFileName: buildRenderFileName(
+          explicit.caseId,
+          explicit.armId,
+          explicit.trialIndex,
+          explicit.seed,
+        ),
+        ...(explicit.recoverRenderJobId ? { recoverRenderJobId: explicit.recoverRenderJobId } : {}),
+      });
+    }
+  } else {
+    for (const suite of params.suites) {
+      for (const c of suite.cases) {
+        const manifestCase = caseById.get(c.id);
+        if (!manifestCase) continue;
+        for (const arm of c.strategies) {
+          const armId = arm.id as ReferenceFidelityArmId;
+          if (!REFERENCE_FIDELITY_ARMS.some((a) => a.id === armId)) continue;
+          seeds.forEach((seed, idx) => {
+            const trialIdx =
+              params.explicitTrialIndex !== undefined ? params.explicitTrialIndex : idx;
+            workItems.push({
+              trialId: `${params.runId}_${c.id}_${armId}_t${trialIdx}`,
+              manifestCase,
+              armId,
+              trialIndex: trialIdx,
+              seed,
+              renderFileName: buildRenderFileName(c.id, armId, trialIdx, seed),
+            });
           });
-        });
+        }
       }
     }
   }
@@ -813,16 +846,18 @@ export async function runReferenceFidelitySuite(
         };
       };
 
-      // 0) Recover a previously timed-out render job on single-trial Retry before re-rendering
-      if (params.recoverRenderJobId && workItems.length === 1) {
+      // 0) Recover a previously timed-out render job on Retry before re-rendering
+      const recoverJobId =
+        item.recoverRenderJobId ?? (workItems.length === 1 ? params.recoverRenderJobId : undefined);
+      if (recoverJobId) {
         emitProgress(
           renderedCount,
           `${item.manifestCase.title} · ${item.armId}`,
-          `Wave 4/5: Checking prior render job ${params.recoverRenderJobId}`,
+          `Wave 4/5: Checking prior render job ${recoverJobId}`,
         );
         const recovered = await tryRecoverCompletedJobPng(
           fetchImpl,
-          params.recoverRenderJobId,
+          recoverJobId,
           params.callbacks.isCancelled,
         );
         if (recovered.ok) {

@@ -2625,7 +2625,7 @@ export class OllamaClient {
     readonly error?: string;
   }> {
     const model = (params.model ?? this.systemOneModel).trim() || this.systemOneModel;
-    const timeoutSignal = AbortSignal.timeout(params.timeoutMs ?? 25_000);
+    const timeoutSignal = AbortSignal.timeout(params.timeoutMs ?? 60_000);
     const signal = externalSignal
       ? AbortSignal.any([externalSignal, timeoutSignal])
       : timeoutSignal;

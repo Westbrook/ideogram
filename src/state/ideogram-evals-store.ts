@@ -71,6 +71,7 @@ import {
 } from './prompt-coherency.js';
 import {
   attachLiftAcrossTrials,
+  type ExplicitReferenceWorkItem,
   extractTimedOutRenderJobId,
   rescoreReferenceFidelityRun,
   runReferenceFidelitySuite,
@@ -78,6 +79,7 @@ import {
 import {
   buildReferenceFidelitySuiteSpec,
   REFERENCE_FIDELITY_SUITE_ID,
+  type ReferenceFidelityArmId,
 } from './reference-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
@@ -1010,7 +1012,9 @@ export class IdeogramEvalsStore {
   }
 
   /**
-   * Sequentially retries every `infra_error` / `cancelled` trial in the active Phase 4A run.
+   * Batches every `infra_error` / `cancelled` / `error` trial in the active Phase 4A run
+   * into a single 5-wave VRAM-ordered pass (Qwen4 -> unload -> BiRefNet -> free -> Ideogram -> free -> d1-omni)
+   * so models load at most once across all retried trials instead of thrashing VRAM per trial.
    */
   async retryFailedReferenceFidelityTrials(): Promise<number> {
     const active = this.activeRun.get();
@@ -1022,19 +1026,113 @@ export class IdeogramEvalsStore {
     ) {
       return 0;
     }
-    const targetIds = active.trials
-      .filter((t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error')
-      .map((t) => t.id);
-    if (targetIds.length === 0) return 0;
-
-    let retried = 0;
-    this.#cancelRequested = false;
-    for (const id of targetIds) {
-      if (this.#cancelRequested) break;
-      const res = await this.retryReferenceFidelityTrial(id);
-      if (res) retried += 1;
+    const failedTrials = active.trials.filter(
+      (t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error',
+    );
+    if (failedTrials.length === 0) return 0;
+    if (failedTrials.length === 1 && failedTrials[0]) {
+      const res = await this.retryReferenceFidelityTrial(failedTrials[0].id);
+      return res ? 1 : 0;
     }
-    return retried;
+
+    const suite = this.#suites.get().find((s) => s.id === REFERENCE_FIDELITY_SUITE_ID);
+    if (!suite) return 0;
+
+    const explicitWorkItems: ExplicitReferenceWorkItem[] = failedTrials.map((t) => {
+      const recoverRenderJobId = extractTimedOutRenderJobId(t.error) ?? undefined;
+      return {
+        trialId: t.id,
+        caseId: t.caseId,
+        armId: t.strategyId as ReferenceFidelityArmId,
+        trialIndex: t.trialIndex,
+        seed: t.seed,
+        ...(recoverRenderJobId ? { recoverRenderJobId } : {}),
+      };
+    });
+
+    this.#cancelRequested = false;
+    this.#retryingTrialId.set('__batch__');
+    this.#statusMessage.set(
+      `Retrying ${failedTrials.length} error(s) in a single 5-wave VRAM-batched pass…`,
+    );
+
+    try {
+      const manifestCases =
+        this.#referenceManifestCases.get().length > 0
+          ? this.#referenceManifestCases.get()
+          : await this.refreshReferenceManifest();
+      const batchRun = await runReferenceFidelitySuite({
+        runId: active.runId,
+        startedAtOverride: active.startedAt,
+        explicitWorkItems,
+        suites: [suite],
+        allSuites: this.#suites.get(),
+        config: { ...active.config, batchMode: 'vram-two-phase' },
+        baselines: this.#baselines.get(),
+        manifestCases,
+        modelsStatus: this.#modelsStatus.get(),
+        existingRuns: this.#runs.get(),
+        callbacks: {
+          isCancelled: () => this.#cancelRequested,
+          onRunUpdated: () => {},
+          onProgress: (info) => {
+            this.#statusMessage.set(`Batch retry (${failedTrials.length}): ${info.stageLabel}`);
+          },
+        },
+      });
+
+      const freshById = new Map(batchRun.trials.map((t) => [t.id, t]));
+      let replacedCount = 0;
+      const updatedTrials = attachLiftAcrossTrials(
+        active.trials.map((orig) => {
+          const fresh = freshById.get(orig.id);
+          if (!fresh) return orig;
+          replacedCount += 1;
+          return {
+            ...fresh,
+            id: orig.id,
+            runId: orig.runId,
+            trialIndex: orig.trialIndex,
+            seed: orig.seed,
+            attempt: (orig.attempt ?? 1) + 1,
+            retriedFrom: {
+              status: orig.status,
+              compositeScore: orig.compositeScore,
+              error: orig.error ?? null,
+              completedAt: orig.completedAt,
+            },
+          };
+        }),
+      );
+      const updatedSummaries = summarizeEvalTrials(
+        updatedTrials,
+        active.config.targetK,
+        this.#suites.get(),
+        this.#baselines.get(),
+      );
+      const nextRun: EvalRunRecord = {
+        ...active,
+        completedAt: new Date().toISOString(),
+        trials: updatedTrials,
+        summaries: updatedSummaries,
+      };
+      this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
+      await this.#persistRunToServer(nextRun);
+      const remainingErrors = updatedTrials.filter(
+        (t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error',
+      ).length;
+      this.#statusMessage.set(
+        `Batch-retried ${replacedCount} trial(s) in 5-wave order (${remainingErrors} error(s) remaining).`,
+      );
+      return replacedCount;
+    } catch (err) {
+      this.#statusMessage.set(
+        `Batch retry failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return 0;
+    } finally {
+      this.#retryingTrialId.set(null);
+    }
   }
 
   /**
