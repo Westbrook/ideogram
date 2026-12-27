@@ -30,6 +30,7 @@ import {
   TYPOGRAPHY_SPACING_OPTIONS,
   TYPOGRAPHY_TREATMENT_OPTIONS,
 } from '../state/typography-helpers.js';
+import { readNdjsonResponseLines } from './ndjson-stream.js';
 import {
   applyAndValidateSeedMergePatch,
   buildSeedMergeJsonSchema,
@@ -2210,9 +2211,7 @@ export class OllamaClient {
     let completionTokens = 0;
 
     try {
-      const decoder = new TextDecoder();
-      let buffer = '';
-      const processLine = (line: string): void => {
+      await readNdjsonResponseLines(response, (line) => {
         const trimmed = line.trim();
         if (!trimmed) return;
         const chunk = JSON.parse(trimmed) as {
@@ -2229,49 +2228,7 @@ export class OllamaClient {
         if (typeof chunk.eval_duration === 'number') evalDurationNs = chunk.eval_duration;
         if (typeof chunk.prompt_eval_count === 'number') promptTokens = chunk.prompt_eval_count;
         if (typeof chunk.eval_count === 'number') completionTokens = chunk.eval_count;
-      };
-      const pushChunk = (value: unknown): void => {
-        if (typeof value === 'string') {
-          buffer += value;
-        } else if (value instanceof Uint8Array) {
-          buffer += decoder.decode(value, { stream: true });
-        } else if (ArrayBuffer.isView(value)) {
-          buffer += decoder.decode(
-            new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-            { stream: true },
-          );
-        } else if (value !== null && value !== undefined) {
-          buffer += String(value);
-        }
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          processLine(line);
-        }
-      };
-
-      const body = response.body as unknown;
-      if (body && typeof (body as { getReader?: unknown }).getReader === 'function') {
-        const reader = (body as ReadableStream<Uint8Array>).getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          pushChunk(value);
-        }
-      } else if (
-        body &&
-        typeof (body as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
-      ) {
-        for await (const chunk of body as AsyncIterable<unknown>) {
-          pushChunk(chunk);
-        }
-      } else {
-        pushChunk(await response.text());
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        processLine(buffer);
-      }
+      });
     } catch (error) {
       if (externalSignal?.aborted) {
         throw new SeedMergeError(503, 'client_aborted', 'Seed merge cancelled by client.');

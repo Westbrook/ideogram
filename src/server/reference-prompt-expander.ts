@@ -20,6 +20,7 @@ import type {
 } from '../schema/harvest-types.js';
 import type { ElementFormDraft, IdeogramFormDraft } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft } from '../schema/ideogram-validator.js';
+import { readNdjsonResponseLines } from './ndjson-stream.js';
 
 export class ReferencePromptExpandError extends Error {
   readonly statusCode: number;
@@ -175,33 +176,10 @@ async function readOllamaChatStream(response: Response): Promise<{
   readonly content: string;
   readonly model: string;
 }> {
-  const bodyText = response.body ? null : await response.text();
-  if (bodyText !== null) {
-    let content = '';
-    let model = '';
-    const trimmed = bodyText.trim();
-    if (!trimmed) return { content: '', model: '' };
-    // Support both single JSON response and NDJSON lines (for test mocks or proxies)
-    for (const line of trimmed.split('\n')) {
-      const l = line.trim();
-      if (!l) continue;
-      const chunk = JSON.parse(l) as {
-        model?: string;
-        message?: { content?: string };
-      };
-      if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
-      if (typeof chunk.message?.content === 'string') content += chunk.message.content;
-    }
-    return { content, model };
-  }
-
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
   let content = '';
   let model = '';
 
-  const processLine = (line: string): void => {
+  await readNdjsonResponseLines(response, (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
     const chunk = JSON.parse(trimmed) as {
@@ -210,21 +188,8 @@ async function readOllamaChatStream(response: Response): Promise<{
     };
     if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
     if (typeof chunk.message?.content === 'string') content += chunk.message.content;
-  };
+  });
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nl = buffer.indexOf('\n');
-    while (nl !== -1) {
-      processLine(buffer.slice(0, nl));
-      buffer = buffer.slice(nl + 1);
-      nl = buffer.indexOf('\n');
-    }
-  }
-  buffer += decoder.decode();
-  if (buffer.trim()) processLine(buffer);
   return { content, model };
 }
 

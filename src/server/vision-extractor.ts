@@ -44,6 +44,7 @@ import type {
 } from '../schema/ideogram-types.js';
 import { validateCaptionPayload } from '../schema/ideogram-validator.js';
 import type { ComfyUiClient } from './comfyui-client.js';
+import { readNdjsonResponseLines } from './ndjson-stream.js';
 
 export const DEFAULT_OLLAMA_VISION_MODELS = 'qwen4:latest,qwen3.8:27b,inkling-2-mini';
 export const DEFAULT_SYSTEM_ONE_MODEL = 'd1-omni:2b';
@@ -886,8 +887,6 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         );
       }
 
-      const decoder = new TextDecoder();
-      let buffer = '';
       let rawText = '';
       let tokensGenerated = 0;
       let loadDurationMs: number | null = null;
@@ -924,54 +923,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
         }
       };
 
-      const pushChunk = (value: unknown): void => {
-        if (typeof value === 'string') {
-          buffer += value;
-        } else if (value instanceof Uint8Array) {
-          buffer += decoder.decode(value, { stream: true });
-        } else if (ArrayBuffer.isView(value)) {
-          buffer += decoder.decode(
-            new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-            { stream: true },
-          );
-        }
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          processLine(line);
-        }
-      };
-
-      const body = response.body as unknown;
-      if (body && typeof (body as { getReader?: unknown }).getReader === 'function') {
-        const reader = (body as ReadableStream<Uint8Array>).getReader();
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          pushChunk(value);
-        }
-      } else if (
-        body &&
-        typeof (body as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
-      ) {
-        for await (const chunk of body as AsyncIterable<unknown>) {
-          pushChunk(chunk);
-        }
-      } else if (typeof response.text === 'function') {
-        pushChunk(await response.text());
-      } else {
-        throw new VisionExtractionError(
-          'malformed_json',
-          `Ollama /api/chat (${params.modelId}) returned unreadable stream body.`,
-          'ollama-chat',
-          params.modelId,
-        );
-      }
-
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        processLine(buffer);
-      }
+      await readNdjsonResponseLines(response, processLine);
 
       const wallMs = Date.now() - startedAt;
       return {

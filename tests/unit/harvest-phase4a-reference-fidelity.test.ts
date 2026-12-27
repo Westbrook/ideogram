@@ -1833,5 +1833,53 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
         },
       ),
     ).rejects.toMatchObject({ statusCode: 422, code: 'missing_image_1_hld' });
+
+    // Reads NDJSON from a Node-style async-iterable body that lacks .getReader()
+    const asyncIterableOllama = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const req = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: { role: string; content: string }[];
+      };
+      const userObj = JSON.parse(req.messages[1]?.content ?? '{}') as {
+        targetElementId: string;
+      };
+      const line1 = `${JSON.stringify({
+        model: 'qwen4:latest',
+        message: {
+          content: JSON.stringify({
+            highLevelDescription: 'Ceramicist from image 1 in a courtyard.',
+            elementPatches: [
+              { elementId: userObj.targetElementId, desc: 'Ceramicist matching image 1.' },
+            ],
+          }),
+        },
+      })}\n`;
+      const bytes = new TextEncoder().encode(line1);
+      const fakeResponse = {
+        ok: true,
+        status: 200,
+        body: {
+          async *[Symbol.asyncIterator]() {
+            yield bytes.slice(0, 20);
+            yield bytes.slice(20);
+          },
+        },
+      };
+      return fakeResponse as unknown as Response;
+    });
+
+    const asyncExpanded = await expandReferencePromptWithQwen(
+      {
+        inputPromptJson,
+        referenceMode: 'rerender-edit',
+        entityKind: 'character',
+        entityLabel: 'ceramicist',
+      },
+      {
+        baseUrl: 'http://127.0.0.1:11434',
+        normalizeModel: 'qwen4:latest',
+        fetchImpl: asyncIterableOllama as unknown as typeof fetch,
+      },
+    );
+    expect(asyncExpanded.expandedPromptJson.toLowerCase()).toContain('image 1');
   });
 });
