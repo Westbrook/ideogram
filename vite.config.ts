@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import type { Plugin } from 'vite';
+import { createLogger, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import {
   incomingMessageToWebRequest,
@@ -96,7 +96,22 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
   };
 }
 
+const baseLogger = createLogger();
+const customLogger = {
+  ...baseLogger,
+  warnOnce(msg: string, options?: Parameters<typeof baseLogger.warnOnce>[1]) {
+    if (
+      msg.includes('points to missing source files') &&
+      (msg.includes('node_modules/@en-reve/') || msg.includes('node_modules\\@en-reve\\'))
+    ) {
+      return;
+    }
+    baseLogger.warnOnce(msg, options);
+  },
+};
+
 export default defineConfig({
+  customLogger,
   plugins: [ideogramNetlifyEmulationPlugin()],
   build: {
     outDir: 'dist/client',
