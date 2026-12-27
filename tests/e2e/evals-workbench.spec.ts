@@ -726,6 +726,11 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await expect(matrix).toContainText('Skipped');
     await expect(matrix).toContainText('0.840');
 
+    // Element bbox SVG overlays render over Target Renders in the matrix
+    await expect(
+      matrix.locator('[data-testid="evals-ref-target-bbox-overlay"] rect').first(),
+    ).toBeVisible();
+
     // Clicking Inspect inside any matrix cell opens the Trial Inspector drawer for that arm & trial
     const inspectCellBtn = matrix.locator('[data-testid="evals-ref-inspect-cell-btn"]').first();
     await expect(inspectCellBtn).toBeVisible();
@@ -733,6 +738,9 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     const drawer = evalsApp.locator('#evals-trial-drawer');
     await expect(drawer).toHaveAttribute('open', '');
     await expect(drawer).toContainText('0.840');
+    await expect(
+      drawer.locator('[data-testid="evals-ref-target-bbox-overlay"] rect').first(),
+    ).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(drawer).not.toHaveAttribute('open', '');
 

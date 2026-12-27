@@ -4,9 +4,9 @@
  *
  * Mirrors `ideogram-evals-harvest-panel.ts` so no `define-evals.ts` edit is required.
  */
-import { css, html, nothing, type TemplateResult } from 'lit';
+import { css, html, nothing, svg, type TemplateResult } from 'lit';
 import type { ReferenceFidelityManifestCase } from '../schema/harvest-types.js';
-import type { ComfyUiCapabilityStatus } from '../schema/ideogram-types.js';
+import type { ComfyUiCapabilityStatus, IdeogramBBox } from '../schema/ideogram-types.js';
 import type { EvalRunRecord, EvalTrialRecord } from '../state/eval-metrics.js';
 import {
   REFERENCE_FIDELITY_ARMS,
@@ -161,10 +161,42 @@ export const referenceFidelityPanelStyles = css`
     overflow: hidden;
   }
 
-  .ref-matrix__media-item > ideogram-expandable-image {
+  .ref-matrix__media-item > ideogram-expandable-image,
+  .ref-target-stage > ideogram-expandable-image {
+    display: block;
+    inline-size: 100%;
     block-size: auto;
     min-block-size: 0;
     --ideogram-expandable-fit: contain;
+  }
+
+  .ref-target-stage {
+    position: relative;
+    inline-size: 100%;
+    min-inline-size: 0;
+    overflow: hidden;
+    border-radius: var(--en-radius-control, 6px);
+  }
+
+  .ref-target-stage__overlay {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .ref-target-stage__box {
+    fill: oklch(0.78 0.17 195 / 0.12);
+    stroke: oklch(0.78 0.17 195);
+    stroke-width: 2;
+  }
+
+  .ref-target-stage__box--target {
+    fill: oklch(0.82 0.16 85 / 0.12);
+    stroke: oklch(0.82 0.16 85);
+    stroke-dasharray: 5 3;
   }
 
   .ref-matrix__media-label {
@@ -346,6 +378,83 @@ function formatNoul(value: number | null | undefined): string {
 function formatLift(value: number | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   return `${value >= 0 ? '+' : ''}${value.toFixed(3)}`;
+}
+
+interface TargetRenderBBoxItem {
+  readonly bbox: IdeogramBBox;
+  readonly source: 'element' | 'target-fallback';
+}
+
+function isValidBBoxTuple(raw: unknown): raw is IdeogramBBox {
+  if (!Array.isArray(raw) || raw.length !== 4) return false;
+  const [yMin, xMin, yMax, xMax] = raw;
+  return (
+    typeof yMin === 'number' &&
+    typeof xMin === 'number' &&
+    typeof yMax === 'number' &&
+    typeof xMax === 'number' &&
+    Number.isFinite(yMin) &&
+    Number.isFinite(xMin) &&
+    Number.isFinite(yMax) &&
+    Number.isFinite(xMax) &&
+    yMax > yMin &&
+    xMax > xMin
+  );
+}
+
+function extractTargetRenderBBoxes(trial: EvalTrialRecord): readonly TargetRenderBBoxItem[] {
+  const boxes: TargetRenderBBoxItem[] = [];
+  if (trial.compiledPrompt) {
+    try {
+      const parsed = JSON.parse(trial.compiledPrompt) as {
+        readonly compositional_deconstruction?: {
+          readonly elements?: readonly { readonly bbox?: unknown }[];
+        };
+      };
+      const elements = parsed?.compositional_deconstruction?.elements;
+      if (Array.isArray(elements)) {
+        for (const el of elements) {
+          if (isValidBBoxTuple(el?.bbox)) {
+            boxes.push({ bbox: el.bbox, source: 'element' });
+          }
+        }
+      }
+    } catch {
+      // Ignore non-JSON prompts and fall back to audit.targetBBox
+    }
+  }
+  if (boxes.length === 0 && isValidBBoxTuple(trial.referenceFidelityAudit?.targetBBox)) {
+    boxes.push({ bbox: trial.referenceFidelityAudit.targetBBox, source: 'target-fallback' });
+  }
+  return boxes;
+}
+
+function renderTargetBBoxOverlay(trial: EvalTrialRecord): TemplateResult | typeof nothing {
+  const boxes = extractTargetRenderBBoxes(trial);
+  if (boxes.length === 0) return nothing;
+  return html`
+    <svg
+      class="ref-target-stage__overlay"
+      data-testid="evals-ref-target-bbox-overlay"
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      ${boxes.map(({ bbox, source }) => {
+        const [yMin, xMin, yMax, xMax] = bbox;
+        return svg`
+          <rect
+            class=${source === 'target-fallback' ? 'ref-target-stage__box ref-target-stage__box--target' : 'ref-target-stage__box'}
+            x=${xMin}
+            y=${yMin}
+            width=${Math.max(1, xMax - xMin)}
+            height=${Math.max(1, yMax - yMin)}
+            vector-effect="non-scaling-stroke"
+          ></rect>
+        `;
+      })}
+    </svg>
+  `;
 }
 
 export function renderReferenceFidelityPreflightBanner(params: {
@@ -656,10 +765,13 @@ function renderMatrixCell(
             ? html`
                 <div class="ref-matrix__media-item">
                   <div class="ref-matrix__media-label">Target Render</div>
-                  <ideogram-expandable-image
-                    src=${trial.imageUrl}
-                    alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
-                  ></ideogram-expandable-image>
+                  <div class="ref-target-stage">
+                    <ideogram-expandable-image
+                      src=${trial.imageUrl}
+                      alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
+                    ></ideogram-expandable-image>
+                    ${renderTargetBBoxOverlay(trial)}
+                  </div>
                 </div>
               `
             : nothing
@@ -904,12 +1016,15 @@ export function renderReferenceFidelityTrialInspectSection(
                     ? html`
                         <div class="compare-pane ref-inspect__media-pane">
                           <span class="compare-label">Target Render</span>
-                          <ideogram-expandable-image
-                            class="compare-img"
-                            src=${trial.imageUrl}
-                            alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
-                            caption=${`Target Render (${audit.armId}) · Seed ${trial.seed}`}
-                          ></ideogram-expandable-image>
+                          <div class="ref-target-stage">
+                            <ideogram-expandable-image
+                              class="compare-img"
+                              src=${trial.imageUrl}
+                              alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
+                              caption=${`Target Render (${audit.armId}) · Seed ${trial.seed}`}
+                            ></ideogram-expandable-image>
+                            ${renderTargetBBoxOverlay(trial)}
+                          </div>
                         </div>
                       `
                     : nothing

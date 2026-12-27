@@ -362,14 +362,22 @@ export async function expandReferencePromptWithQwen(
   const rawHld =
     typeof patch.highLevelDescription === 'string' ? patch.highLevelDescription.trim() : '';
   const patches = Array.isArray(patch.elementPatches) ? patch.elementPatches : [];
-  const matchingPatch = patches.find(
+  const exactMatch = patches.find(
     (entry): entry is { elementId: string; desc: string } =>
       Boolean(entry) &&
       typeof entry === 'object' &&
       (entry as { elementId?: unknown }).elementId === target.element.id &&
       typeof (entry as { desc?: unknown }).desc === 'string',
   );
-  const rawElDesc = matchingPatch ? matchingPatch.desc.trim() : '';
+  const soleFallback =
+    !exactMatch &&
+    patches.length === 1 &&
+    patches[0] &&
+    typeof patches[0] === 'object' &&
+    typeof (patches[0] as { desc?: unknown }).desc === 'string'
+      ? (patches[0] as { desc: string })
+      : undefined;
+  const rawElDesc = (exactMatch ?? soleFallback)?.desc.trim() ?? '';
 
   if (!rawHld || !rawHld.toLowerCase().includes('image 1')) {
     throw new ReferencePromptExpandError(

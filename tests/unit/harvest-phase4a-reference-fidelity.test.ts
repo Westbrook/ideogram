@@ -1882,4 +1882,394 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     );
     expect(asyncExpanded.expandedPromptJson.toLowerCase()).toContain('image 1');
   });
+
+  it('runs the full 7-arm pipeline through real createIdeogramRequestHandler with ReferenceMultiLatent graphs for all 6 ref arms', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    const { parseIdeogramFormData } = await import('../../src/form/ideogram-form-codec.js');
+    const { compileAndValidateFormDraft } = await import('../../src/schema/ideogram-validator.js');
+    const { buildReferenceFidelitySuiteSpec } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const { runReferenceFidelitySuite } = await import(
+      '../../src/state/reference-fidelity-eval-runner.js'
+    );
+
+    const fixturesDir = join(tempRoot, 'fixtures');
+    await mkdir(join(fixturesDir, 'images'), { recursive: true });
+    await mkdir(join(fixturesDir, 'manifests'), { recursive: true });
+    const samplePng = makeSolidRgbaPng(64, 64, [180, 90, 70, 255]);
+    const fixtureFileName = 'fx-e2e-01.png';
+    await writeFile(join(fixturesDir, 'images', fixtureFileName), samplePng);
+    const { createHash } = await import('node:crypto');
+    const contentHash = createHash('sha256').update(samplePng).digest('hex');
+    await writeFile(
+      join(fixturesDir, 'manifests', 'e2e.json'),
+      JSON.stringify({
+        manifestVersion: 1,
+        fixtures: [
+          {
+            fixtureId: 'fx-e2e-01',
+            filename: fixtureFileName,
+            contentHash,
+            isPlaceholderHash: false,
+            normalizedWidth: 64,
+            normalizedHeight: 64,
+            licenseNote: 'Synthetic test fixture',
+            exhaustive: false,
+            mustMentionStatus: 'reviewed',
+            groundTruthBoxes: [{ type: 'obj', bbox: [4, 2, 1000, 735], desc: 'Bearded older man' }],
+            expectedPalette: ['#B45A46'],
+            groundTruthSidecar: {
+              characters: ['bearded older man'],
+              costumes: [],
+              locations: ['interior hallway'],
+              timeOfDay: 'dusk',
+              season: 'autumn',
+              composition: 'close-up',
+            },
+            entities: [],
+          },
+        ],
+      }),
+    );
+
+    const inputPromptJson = JSON.stringify({
+      high_level_description:
+        'Eye-level 35mm documentary photograph of the bearded older man seated at a sunlit cafe terrace.',
+      style_description: {
+        aesthetics: 'Crisp natural travel photography',
+        lighting: 'Warm direct midday sunlight',
+        photo: '35mm lens at f/4',
+        medium: 'photograph',
+        color_palette: ['#F2ECE1', '#6B8058', '#2A2622'],
+      },
+      compositional_deconstruction: {
+        background: 'Whitewashed stucco cafe facade and olive branches.',
+        elements: [
+          {
+            type: 'obj',
+            bbox: [120, 240, 940, 760],
+            desc: 'Bearded older man wearing a crisp linen shirt seated beside a marble table.',
+          },
+        ],
+      },
+    });
+
+    // Verify parseIdeogramFormData preserves operation="remix" when prompt_json is T2I JSON
+    const remixFd = new FormData();
+    remixFd.set('operation', 'remix');
+    remixFd.set('model', 'ideogram_4.6_int8_convrot.safetensors');
+    remixFd.set('width', '1024');
+    remixFd.set('height', '1024');
+    remixFd.set('steps', '12');
+    remixFd.set('seed', '1104');
+    remixFd.set('wait', 'false');
+    remixFd.set('magic_prompt_present', '1');
+    remixFd.set('snapback_present', '1');
+    remixFd.set('prompt_json', inputPromptJson);
+    remixFd.append(
+      'reference_images',
+      new File([new Uint8Array(samplePng)], 'raw-bbox-qwen.png', { type: 'image/png' }),
+    );
+    const parsedRemix = parseIdeogramFormData(remixFd);
+    expect(parsedRemix.draft.operation).toBe('remix');
+    expect(parsedRemix.files.referenceImages).toHaveLength(1);
+    const validatedRemix = compileAndValidateFormDraft(parsedRemix.draft);
+    expect(validatedRemix.valid).toBe(true);
+    expect(validatedRemix.errors).toEqual([]);
+
+    type CapturedGraph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+    const submittedGraphs: CapturedGraph[] = [];
+    let comfyJobCounter = 0;
+
+    const comfyFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/object_info/UNETLoader')) {
+        return new Response(
+          JSON.stringify({
+            UNETLoader: {
+              input: { required: { unet_name: [['ideogram_4.6_int8_convrot.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/CLIPLoader')) {
+        return new Response(
+          JSON.stringify({
+            CLIPLoader: {
+              input: { required: { clip_name: [['qwen_3_vl_8b_fp8mixed.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/VAELoader')) {
+        return new Response(
+          JSON.stringify({
+            VAELoader: { input: { required: { vae_name: [['flux2-vae.safetensors']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/LoraLoader')) {
+        return new Response(
+          JSON.stringify({
+            LoraLoader: {
+              input: { required: { lora_name: [['ideogram_4.6_magic_prompt_lora.safetensors']] } },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/RMBG')) {
+        return new Response(
+          JSON.stringify({
+            RMBG: { input: { required: { image: ['IMAGE'], model: [['BiRefNet-general']] } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/object_info/ReferenceMultiLatent')) {
+        return new Response(JSON.stringify({ ReferenceMultiLatent: { input: {} } }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/object_info/')) {
+        return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/upload/image')) {
+        return new Response(
+          JSON.stringify({ name: 'uploaded_ref.png', subfolder: '', type: 'input' }),
+          {
+            status: 200,
+          },
+        );
+      }
+      if (url.endsWith('/prompt')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { prompt: CapturedGraph };
+        submittedGraphs.push(body.prompt);
+        comfyJobCounter += 1;
+        return new Response(JSON.stringify({ prompt_id: `comfy_job_${comfyJobCounter}` }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/history/')) {
+        const id = url.split('/history/')[1]?.split('?')[0] ?? 'comfy_job_1';
+        return new Response(
+          JSON.stringify({
+            [id]: {
+              status: { status_str: 'success', completed: true },
+              outputs: {
+                '18': {
+                  images: [{ filename: `${id}.png`, subfolder: '', type: 'output' }],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/view?')) {
+        return new Response(new Uint8Array(samplePng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.endsWith('/free')) {
+        return new Response('{}', { status: 200 });
+      }
+      if (url.endsWith('/queue')) {
+        return new Response(JSON.stringify({ queue_running: [], queue_pending: [] }), {
+          status: 200,
+        });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const ollamaFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/tags')) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: 'qwen4:latest' }, { name: 'd1-omni:2b' }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/api/chat')) {
+        const req = JSON.parse(String(init?.body ?? '{}')) as {
+          keep_alive?: number;
+          messages?: { role: string; content: string }[];
+        };
+        if (req.keep_alive === 0) {
+          return new Response(JSON.stringify({ done: true }), { status: 200 });
+        }
+        const userObj = JSON.parse(req.messages?.[1]?.content ?? '{}') as {
+          targetElementId?: string;
+          referenceMode?: string;
+        };
+        const patchLine = `${JSON.stringify({
+          model: 'qwen4:latest',
+          message: {
+            content: JSON.stringify({
+              highLevelDescription: `Eye-level 35mm documentary photograph of the bearded older man from image 1 (${userObj.referenceMode ?? 'ref'}) seated at a sunlit cafe terrace.`,
+              elementPatches: [
+                {
+                  elementId: userObj.targetElementId ?? 'el-1',
+                  desc: `Bearded older man matching image 1 (${userObj.referenceMode ?? 'ref'}) wearing a crisp linen shirt seated beside a marble table.`,
+                },
+              ],
+            }),
+          },
+        })}\n`;
+        const bytes = new TextEncoder().encode(patchLine);
+        return {
+          ok: true,
+          status: 200,
+          body: {
+            async *[Symbol.asyncIterator]() {
+              yield bytes;
+            },
+          },
+        } as unknown as Response;
+      }
+      if (url.endsWith('/v1/systemone')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          questions: Record<string, unknown>;
+        };
+        const answers: Record<string, { noul: number }> = {};
+        for (const qk of Object.keys(body.questions)) {
+          answers[qk] = { noul: qk.includes('bleed') ? 0.08 : 0.88 };
+        }
+        return new Response(JSON.stringify({ model: 'd1-omni:2b', answers }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const handler = createIdeogramRequestHandler({
+      localBackend: 'comfyui',
+      evalsResultsDir: resultsDir,
+      derivedCacheDir: derivedDir,
+      harvestFixturesDir: fixturesDir,
+      comfyUi: {
+        baseUrl: 'http://127.0.0.1:8188',
+        pollIntervalMs: 5,
+        fetchImpl: comfyFetch as unknown as typeof fetch,
+      },
+      ollama: {
+        baseUrl: 'http://127.0.0.1:11434',
+        normalizeModel: 'qwen4:latest',
+        systemOneModel: 'd1-omni:2b',
+        fetchImpl: ollamaFetch as unknown as typeof fetch,
+      },
+      enableAsyncVisionQueue: false,
+    });
+
+    const handlerFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const fullUrl = rawUrl.startsWith('http') ? rawUrl : `http://127.0.0.1:4321${rawUrl}`;
+      return handler(new Request(fullUrl, init));
+    }) as unknown as typeof fetch;
+
+    const manifestCases = [
+      {
+        id: 'rf-e2e-char',
+        title: 'E2E 7-Arm Character',
+        fixtureId: 'fx-e2e-01',
+        contentHash,
+        entityKind: 'character' as const,
+        entityLabel: 'bearded older man',
+        stratum: 'clean' as const,
+        bbox: [4, 2, 1000, 735] as [number, number, number, number],
+        sourceSettingSummary: 'dim interior hallway',
+        targetSettingSummary: 'sunlit cafe terrace',
+        targetPrompt: inputPromptJson,
+        targetBBox: [120, 240, 940, 760] as [number, number, number, number],
+        width: 1024,
+        height: 1024,
+      },
+    ];
+    const suite = buildReferenceFidelitySuiteSpec(manifestCases);
+
+    const run = await runReferenceFidelitySuite({
+      runId: 'run_full_7arm_e2e',
+      suites: [suite],
+      allSuites: [suite],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: handlerFetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+
+    // Every single one of the 7 arms must pass with zero infra_errors
+    expect(run.trials).toHaveLength(7);
+    for (const trial of run.trials) {
+      expect(trial.status, `${trial.strategyId} failed: ${trial.error ?? ''}`).toBe('passed');
+      expect(trial.compositeScore).toBeGreaterThan(75);
+      expect(trial.imageUrl).toContain('/api/evals/runs/run_full_7arm_e2e/files/');
+    }
+
+    // Verify per-arm workflowKind, refCount, and promptSchemaKind
+    for (const armId of ['raw-bbox-qwen', 'cutout-qwen', 'rerender-isolate-qwen'] as const) {
+      const t = run.trials.find((tr) => tr.strategyId === armId);
+      expect(t?.referenceFidelityAudit?.workflowKind, armId).toBe('ReferenceMultiLatent');
+      expect(t?.referenceFidelityAudit?.referenceImageCount, armId).toBe(1);
+      expect(t?.referenceFidelityAudit?.promptSchemaKind, armId).toBe('t2i-caption');
+      expect(t?.referenceFidelityAudit?.promptMode, armId).toBe('qwen-json');
+      expect(t?.compiledPrompt).toContain('high_level_description');
+      expect(t?.compiledPrompt).not.toContain('instruction_caption');
+      expect(t?.compiledPrompt.toLowerCase()).toContain('image 1');
+    }
+    for (const armId of ['raw-bbox-edit', 'cutout-edit', 'rerender-isolate-edit'] as const) {
+      const t = run.trials.find((tr) => tr.strategyId === armId);
+      expect(t?.referenceFidelityAudit?.workflowKind, armId).toBe('ReferenceMultiLatent');
+      expect(t?.referenceFidelityAudit?.referenceImageCount, armId).toBe(1);
+      expect(t?.referenceFidelityAudit?.promptSchemaKind, armId).toBe('instruction-caption');
+      expect(t?.referenceFidelityAudit?.promptMode, armId).toBe('edit-instruction');
+      expect(t?.compiledPrompt).toContain('instruction_caption');
+      expect(t?.compiledPrompt.toLowerCase()).toContain('image 1');
+    }
+
+    // Verify actual ComfyUI graphs submitted:
+    // 1 BiRefNet cutout + 1 Isolate Pass rerender + 1 T2I control + 3 Qwen JSON ReferenceMultiLatent + 3 Edit ReferenceMultiLatent = 9 graphs
+    expect(submittedGraphs).toHaveLength(9);
+    const cutoutGraphs = submittedGraphs.filter((g) =>
+      Object.values(g).some((n) => n.class_type === 'RMBG'),
+    );
+    const t2iGraphs = submittedGraphs.filter(
+      (g) =>
+        Object.values(g).some((n) => n.class_type === 'CLIPTextEncode') &&
+        !Object.values(g).some((n) => n.class_type === 'ReferenceMultiLatent'),
+    );
+    const refGraphs = submittedGraphs.filter((g) =>
+      Object.values(g).some((n) => n.class_type === 'ReferenceMultiLatent'),
+    );
+    expect(cutoutGraphs).toHaveLength(1);
+    expect(t2iGraphs).toHaveLength(1);
+    // 1 isolate plate + 3 qwen-json + 3 edit-instruction = 7 ReferenceMultiLatent graphs
+    expect(refGraphs).toHaveLength(7);
+    for (const rg of refGraphs) {
+      expect(Object.values(rg).some((n) => n.class_type === 'Ideogram46Snapback')).toBe(false);
+      expect(Object.values(rg).some((n) => n.class_type === 'EmptyFlux2LatentImage')).toBe(true);
+      const refNode = Object.values(rg).find((n) => n.class_type === 'ReferenceMultiLatent');
+      expect(refNode?.inputs['images.image0']).toBeDefined();
+    }
+    const qwenRemixRefGraphs = refGraphs.filter((g) => {
+      const clipNode = Object.values(g).find((n) => n.class_type === 'CLIPTextEncode');
+      const txt = String(clipNode?.inputs.text ?? '');
+      return txt.includes('high_level_description') && txt.toLowerCase().includes('image 1');
+    });
+    expect(qwenRemixRefGraphs).toHaveLength(3);
+  });
 });

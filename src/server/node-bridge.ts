@@ -31,6 +31,7 @@ export function resolveMaxBodyBytes(pathname: string): number | undefined {
   }
   if (
     pathname === '/api/ollama/merge-seed' ||
+    pathname === '/api/ollama/expand-reference-prompt' ||
     pathname === '/api/evals/reference-probe' ||
     pathname === '/api/evals/vram-handoff'
   ) {

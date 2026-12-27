@@ -310,6 +310,7 @@ export function hydrateDraftFromRawCaptionJson(
   generation: IdeogramFormDraft['generation'],
   attachments: IdeogramFormDraft['attachments'],
   baseElements?: readonly ElementFormDraft[],
+  requestedOperation?: IdeogramOperation,
 ): IdeogramFormDraft | null {
   try {
     const parsed: unknown = JSON.parse(rawJson);
@@ -386,8 +387,11 @@ export function hydrateDraftFromRawCaptionJson(
     const styleBranch: StyleBranch = sd && 'art_style' in sd ? 'art_style' : 'photo';
     const rawElements = Array.isArray(cd.elements) ? cd.elements : [];
 
+    const resolvedOperation: IdeogramOperation =
+      requestedOperation && requestedOperation !== 'edit' ? requestedOperation : 'generate';
+
     return {
-      operation: 'generate',
+      operation: resolvedOperation,
       generation,
       caption: {
         highLevelDescription:
@@ -587,7 +591,13 @@ export function parseIdeogramFormData(formData: FormData): ParsedIdeogramFormSub
 
   const rawPromptJson = readString(formData, 'prompt_json', '').trim();
   if (rawPromptJson) {
-    const hydrated = hydrateDraftFromRawCaptionJson(rawPromptJson, generation, attachments);
+    const hydrated = hydrateDraftFromRawCaptionJson(
+      rawPromptJson,
+      generation,
+      attachments,
+      undefined,
+      operation,
+    );
     if (hydrated) {
       return {
         draft: hydrated,
