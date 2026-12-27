@@ -11,6 +11,7 @@ import {
   type ReferenceDerivationRequest,
   type ReferenceFidelityManifest,
   type ReferenceFidelityProbeRequest,
+  type ReferencePromptExpandRequest,
   type SidecarSemanticField,
   type SidecarSemanticPairRequest,
   VISION_QUEUE_LIMITS,
@@ -81,6 +82,10 @@ import {
   ReferenceDeriver,
 } from './reference-deriver.js';
 import { runReferenceFidelityProbe } from './reference-fidelity-probe.js';
+import {
+  expandReferencePromptWithQwen,
+  ReferencePromptExpandError,
+} from './reference-prompt-expander.js';
 import { isSeedMergeKind, SeedMergeError, validateSeedMergeRequest } from './seed-merge-engine.js';
 import {
   type RenderBoardsDocumentOptions,
@@ -857,6 +862,68 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             error: error instanceof Error ? error.message : 'Reference fidelity probe failed.',
           },
           400,
+        );
+      } finally {
+        release();
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/ollama/expand-reference-prompt') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      let body: ReferencePromptExpandRequest;
+      try {
+        body = (await request.json()) as ReferencePromptExpandRequest;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for expand-reference-prompt.' }, 400);
+      }
+      if (
+        !body ||
+        typeof body.inputPromptJson !== 'string' ||
+        (body.referenceMode !== 'raw-bbox' &&
+          body.referenceMode !== 'cutout' &&
+          body.referenceMode !== 'rerender-edit') ||
+        (body.entityKind !== 'character' && body.entityKind !== 'costume') ||
+        typeof body.entityLabel !== 'string'
+      ) {
+        return jsonResponse(
+          {
+            error: 'Expected { inputPromptJson, referenceMode, entityKind, entityLabel }.',
+          },
+          400,
+        );
+      }
+      const evalRunId =
+        typeof body.evalRunId === 'string' && body.evalRunId.trim() ? body.evalRunId.trim() : null;
+      const release = evalRunId
+        ? acquireEvalLease(pathname, evalRunId)
+        : acquireInteractiveLease(pathname);
+      try {
+        const result = await expandReferencePromptWithQwen(
+          body,
+          {
+            baseUrl: ollamaClient.baseUrl,
+            normalizeModel: ollamaClient.normalizeModel,
+            apiKey: options?.ollama?.apiKey ?? process.env.OLLAMA_API_KEY,
+            fetchImpl: options?.ollama?.fetchImpl,
+          },
+          request.signal,
+        );
+        return jsonResponse(result, 200);
+      } catch (error) {
+        if (error instanceof ReferencePromptExpandError) {
+          return jsonResponse({ code: error.code, error: error.message }, error.statusCode);
+        }
+        return jsonResponse(
+          {
+            code: 'expand_failed',
+            error: error instanceof Error ? error.message : 'Reference prompt expansion failed.',
+          },
+          500,
         );
       } finally {
         release();

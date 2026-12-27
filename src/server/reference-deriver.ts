@@ -17,7 +17,6 @@ import type {
   ReferenceDerivationResponse,
   ReferenceEntityKind,
 } from '../schema/harvest-types.js';
-import { validateCaptionPayload } from '../schema/ideogram-validator.js';
 import { ComfyUiApiError, type ComfyUiClient } from './comfyui-client.js';
 import {
   compositeRgbaOnMatte,
@@ -414,124 +413,6 @@ export function buildStudioIsolationPrompt(
   });
 }
 
-function buildStandaloneExtractionSystemPrompt(
-  entityKind: ReferenceEntityKind,
-  backdropHex: string,
-): string {
-  const common = [
-    'You are an expert Ideogram 4.6 Dev image-editing prompt writer.',
-    'Output ONLY a valid compact JSON object wrapped in a single top-level key "instruction_caption" with exact sequential keys:',
-    'high_level_instruction, content_change_instructions, content_that_stay_the_same, style_change_instructions, style_that_stay_the_same.',
-    'Each list contains objects with exact keys "type" and "desc".',
-    'Always refer to the cropped source input image explicitly as "image 1".',
-    'Do NOT include bounding boxes (bbox), model, width, height, steps, seed, or aspect_ratio keys.',
-  ];
-  if (entityKind === 'costume') {
-    return [
-      ...common,
-      `Goal: isolate ONLY the specified costume/garment from image 1 on a headless neutral matte studio form against a flat seamless ${backdropHex} background.`,
-      'Use "object_reference:object_modify" and "background_variation" in content_change_instructions to remove any human face, head, hair, skin, hands, props, and original room background from image 1.',
-      'Use "object_reference:object_same" in content_that_stay_the_same to preserve exact fabric textures, colors (#RRGGBB hexes), cuts, seams, closures, and patterns described in source_prompt.',
-    ].join(' ');
-  }
-  return [
-    ...common,
-    `Goal: isolate ONLY the specified character from image 1 in clean unoccluded framing against a flat seamless ${backdropHex} background.`,
-    'Use "character_reference:character_modify" and "background_variation" in content_change_instructions to strip original room background, props, occlusions, secondary characters, and dramatic ambient lighting casts from image 1.',
-    'Use "character_reference:character_same" in content_that_stay_the_same to preserve exact facial structure, hair, age, clothing, and #RRGGBB palette swatches described in source_prompt.',
-  ].join(' ');
-}
-
-function ensureIsolationInstructionCaption(
-  rawCleaned: string,
-  entityKind: ReferenceEntityKind,
-  entityLabel: string,
-  backdropHex: string,
-): string {
-  try {
-    const parsed = JSON.parse(rawCleaned) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const record = parsed as Record<string, unknown>;
-      if ('instruction_caption' in record && record.instruction_caption) {
-        const validation = validateCaptionPayload(record);
-        if (validation.valid && validation.compactPrompt) {
-          const ic = record.instruction_caption as Record<string, unknown>;
-          const combined = [
-            typeof ic.high_level_instruction === 'string' ? ic.high_level_instruction : '',
-            ...(Array.isArray(ic.content_change_instructions)
-              ? ic.content_change_instructions.map((e) =>
-                  typeof (e as { desc?: unknown })?.desc === 'string'
-                    ? String((e as { desc: string }).desc)
-                    : '',
-                )
-              : []),
-            ...(Array.isArray(ic.content_that_stay_the_same)
-              ? ic.content_that_stay_the_same.map((e) =>
-                  typeof (e as { desc?: unknown })?.desc === 'string'
-                    ? String((e as { desc: string }).desc)
-                    : '',
-                )
-              : []),
-          ]
-            .join(' ')
-            .toLowerCase();
-          if (combined.includes('image 1')) {
-            return validation.compactPrompt;
-          }
-          const patched = {
-            instruction_caption: {
-              ...ic,
-              high_level_instruction: `Using image 1 as the source reference, ${String(ic.high_level_instruction ?? '').trim()}`,
-            },
-          };
-          const recheck = validateCaptionPayload(patched);
-          if (recheck.valid && recheck.compactPrompt) {
-            return recheck.compactPrompt;
-          }
-        }
-      }
-
-      // Normalize legacy T2I JSON caption response into native instruction_caption bound to "image 1"
-      if ('high_level_description' in record) {
-        const cd = record.compositional_deconstruction as Record<string, unknown> | undefined;
-        const sd = record.style_description as Record<string, unknown> | undefined;
-        const firstEl =
-          cd && Array.isArray(cd.elements)
-            ? (cd.elements[0] as Record<string, unknown> | undefined)
-            : undefined;
-        const palette =
-          sd && Array.isArray(sd.color_palette)
-            ? sd.color_palette.filter(
-                (c): c is string => typeof c === 'string' && c.trim().length > 0,
-              )
-            : undefined;
-        return buildStudioIsolationPrompt(entityKind, entityLabel, backdropHex, {
-          summary:
-            typeof record.high_level_description === 'string'
-              ? record.high_level_description
-              : undefined,
-          elementDesc: typeof firstEl?.desc === 'string' ? firstEl.desc : undefined,
-          colorPalette: palette,
-        });
-      }
-    }
-  } catch {
-    // Fall through to deterministic studio isolation instruction_caption
-  }
-  return buildStudioIsolationPrompt(entityKind, entityLabel, backdropHex);
-}
-
-function stripJsonCodeFence(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith('```')) {
-    return trimmed
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/, '')
-      .trim();
-  }
-  return trimmed;
-}
-
 /**
  * Shared stateless reference derivation engine.
  */
@@ -539,14 +420,12 @@ export class ReferenceDeriver {
   readonly #sourceResolver: SourceImageResolver;
   readonly #artifactStore: ReferenceArtifactStore;
   readonly #comfyClient: ComfyUiClient;
-  readonly #ollama: ReferenceDeriverOllamaConfig;
   readonly #returnInlineBytes: boolean;
 
   constructor(deps: ReferenceDeriverDeps) {
     this.#sourceResolver = deps.sourceResolver;
     this.#artifactStore = deps.artifactStore;
     this.#comfyClient = deps.comfyClient;
-    this.#ollama = deps.ollama;
     this.#returnInlineBytes = deps.returnInlineBytes ?? false;
   }
 
@@ -555,119 +434,6 @@ export class ReferenceDeriver {
     fileName: string,
   ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string } | null> {
     return this.#artifactStore.readFile(cacheKey, fileName);
-  }
-
-  async #extractStandalonePrompt(
-    request: ReferenceDerivationRequest,
-    backdropHex: string,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const fetchImpl = this.#ollama.fetchImpl ?? globalThis.fetch;
-    const baseUrl = this.#ollama.baseUrl.replace(/\/+$/, '');
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    };
-    if (this.#ollama.apiKey?.trim()) {
-      headers.Authorization = `Bearer ${this.#ollama.apiKey.trim()}`;
-    }
-
-    const userContent = JSON.stringify({
-      entity_kind: request.entityKind,
-      entity_label: request.entityLabel,
-      backdrop_hex: backdropHex,
-      source_prompt: request.sourcePromptJson ?? '',
-    });
-
-    const timeoutSignal = AbortSignal.timeout(90_000);
-    const mergedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-
-    let response: Response;
-    try {
-      response = await fetchImpl(`${baseUrl}/api/chat`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: this.#ollama.normalizeModel,
-          think: false,
-          stream: true,
-          format: 'json',
-          options: { num_ctx: 8192, temperature: 0.2 },
-          messages: [
-            {
-              role: 'system',
-              content: buildStandaloneExtractionSystemPrompt(request.entityKind, backdropHex),
-            },
-            { role: 'user', content: userContent },
-          ],
-        }),
-        signal: mergedSignal,
-      });
-    } catch (error) {
-      throw new ReferenceDerivationError(
-        error instanceof Error
-          ? `Ollama prompt extraction failed: ${error.message}`
-          : 'Ollama prompt extraction unreachable.',
-        503,
-        'ollama_unavailable',
-      );
-    }
-
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      throw new ReferenceDerivationError(
-        `Ollama /api/chat returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 160)}` : ''}`,
-        502,
-        'ollama_error',
-      );
-    }
-
-    const rawText = await this.#readChatContent(response);
-    const cleaned = stripJsonCodeFence(rawText);
-    return ensureIsolationInstructionCaption(
-      cleaned,
-      request.entityKind,
-      request.entityLabel,
-      backdropHex,
-    );
-  }
-
-  async #readChatContent(response: Response): Promise<string> {
-    const bodyText = await response.text();
-    const trimmed = bodyText.trim();
-    if (!trimmed) return '';
-
-    // Handle NDJSON streaming lines from Ollama `/api/chat`
-    if (trimmed.includes('\n')) {
-      let combined = '';
-      for (const line of trimmed.split('\n')) {
-        const cleanLine = line.trim();
-        if (!cleanLine) continue;
-        try {
-          const chunk = JSON.parse(cleanLine) as {
-            readonly message?: { readonly content?: string };
-          };
-          if (typeof chunk.message?.content === 'string') {
-            combined += chunk.message.content;
-          }
-        } catch {
-          // ignore malformed partial line
-        }
-      }
-      if (combined) return combined;
-    }
-
-    try {
-      const parsed = JSON.parse(trimmed) as {
-        readonly message?: { readonly content?: string };
-      };
-      if (typeof parsed.message?.content === 'string') {
-        return parsed.message.content;
-      }
-    } catch {
-      // return raw text fallback
-    }
-    return trimmed;
   }
 
   async #waitForComfyImage(
@@ -706,7 +472,6 @@ export class ReferenceDeriver {
     signal?: AbortSignal,
   ): Promise<ReferenceDerivationResponse> {
     const startedAt = Date.now();
-    const stage = request.stage ?? 'full';
     const paddingPct =
       typeof request.paddingPct === 'number' && Number.isFinite(request.paddingPct)
         ? Math.max(0, Math.min(0.35, request.paddingPct))
@@ -716,18 +481,6 @@ export class ReferenceDeriver {
       typeof request.seed === 'number' && Number.isFinite(request.seed)
         ? Math.max(0, Math.floor(request.seed))
         : 0;
-
-    if (
-      request.mode === 'rerender-qwen4-ref' &&
-      stage === 'render-only' &&
-      !request.extractedPrompt?.trim()
-    ) {
-      throw new ReferenceDerivationError(
-        'rerender-qwen4-ref with stage="render-only" requires extractedPrompt so Wave 4 never wakes Ollama.',
-        400,
-        'missing_extracted_prompt',
-      );
-    }
 
     const source = await this.#sourceResolver.resolve(request);
     if (!isPngMagicBytes(source.bytes)) {
@@ -739,11 +492,9 @@ export class ReferenceDeriver {
     }
 
     const promptTextForKey =
-      request.mode === 'rerender-qwen4-ref'
-        ? `ic-v1:${request.extractedPrompt ?? request.sourcePromptJson ?? ''}`
-        : request.mode === 'rerender-edit'
-          ? buildStudioIsolationPrompt(request.entityKind, request.entityLabel, backdropHex)
-          : '';
+      request.mode === 'rerender-edit'
+        ? buildStudioIsolationPrompt(request.entityKind, request.entityLabel, backdropHex)
+        : '';
 
     const cacheKey = computeReferenceCacheKey({
       sourceHash: source.sourceHash,
@@ -765,71 +516,26 @@ export class ReferenceDeriver {
     );
     const cropKey = computeCropKey(recipe);
 
-    // Check cache first (skip prompt-only miss if rgb is needed)
+    // Check cache first
     const cached = await this.#artifactStore.get(cacheKey);
-    if (cached) {
-      const wantsPromptOnly = request.mode === 'rerender-qwen4-ref' && stage === 'prompt-only';
-      if (wantsPromptOnly && cached.meta.extractedPrompt) {
-        return {
-          cacheKey,
-          mode: request.mode,
-          cropKey: cached.meta.cropKey,
-          width: cached.meta.width,
-          height: cached.meta.height,
-          backdropHex: cached.meta.backdropHex,
-          extractedPrompt: cached.meta.extractedPrompt,
-          cacheHit: true,
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      if (!wantsPromptOnly && cached.rgbBytes) {
-        return {
-          cacheKey,
-          mode: request.mode,
-          cropKey: cached.meta.cropKey,
-          artifactUrl: this.#artifactStore.toUrl(cacheKey, 'rgb.png'),
-          ...(cached.meta.hasRgba
-            ? { rgbaArtifactUrl: this.#artifactStore.toUrl(cacheKey, 'rgba.png') }
-            : {}),
-          ...(this.#returnInlineBytes
-            ? { rgbBase64: Buffer.from(cached.rgbBytes).toString('base64') }
-            : {}),
-          width: cached.meta.width,
-          height: cached.meta.height,
-          backdropHex: cached.meta.backdropHex,
-          ...(cached.meta.extractedPrompt ? { extractedPrompt: cached.meta.extractedPrompt } : {}),
-          resolvedBiRefNetNode: cached.meta.resolvedBiRefNetNode ?? null,
-          resolvedBiRefNetModel: cached.meta.resolvedBiRefNetModel ?? null,
-          cacheHit: true,
-          durationMs: Date.now() - startedAt,
-        };
-      }
-    }
-
-    // Wave 2 prompt-only stage for rerender-qwen4-ref (never touches ComfyUI or decodes pixels unnecessarily)
-    if (request.mode === 'rerender-qwen4-ref' && stage === 'prompt-only') {
-      const extractedPrompt = await this.#extractStandalonePrompt(request, backdropHex, signal);
-      const meta: StoredReferenceMeta = {
-        cacheKey,
-        mode: request.mode,
-        cropKey,
-        width: 0,
-        height: 0,
-        backdropHex,
-        extractedPrompt,
-        hasRgba: false,
-        createdAt: new Date().toISOString(),
-      };
-      await this.#artifactStore.put(cacheKey, { meta });
+    if (cached?.rgbBytes) {
       return {
         cacheKey,
         mode: request.mode,
-        cropKey,
-        width: 0,
-        height: 0,
-        backdropHex,
-        extractedPrompt,
-        cacheHit: false,
+        cropKey: cached.meta.cropKey,
+        artifactUrl: this.#artifactStore.toUrl(cacheKey, 'rgb.png'),
+        ...(cached.meta.hasRgba
+          ? { rgbaArtifactUrl: this.#artifactStore.toUrl(cacheKey, 'rgba.png') }
+          : {}),
+        ...(this.#returnInlineBytes
+          ? { rgbBase64: Buffer.from(cached.rgbBytes).toString('base64') }
+          : {}),
+        width: cached.meta.width,
+        height: cached.meta.height,
+        backdropHex: cached.meta.backdropHex,
+        resolvedBiRefNetNode: cached.meta.resolvedBiRefNetNode ?? null,
+        resolvedBiRefNetModel: cached.meta.resolvedBiRefNetModel ?? null,
+        cacheHit: true,
         durationMs: Date.now() - startedAt,
       };
     }
@@ -934,12 +640,12 @@ export class ReferenceDeriver {
       };
     }
 
-    // rerender-edit or rerender-qwen4-ref (stage === 'render-only' or 'full')
-    const isolatedPrompt =
-      request.mode === 'rerender-edit'
-        ? buildStudioIsolationPrompt(request.entityKind, request.entityLabel, backdropHex)
-        : request.extractedPrompt?.trim() ||
-          (await this.#extractStandalonePrompt(request, backdropHex, signal));
+    // rerender-edit (Isolate Pass)
+    const isolatedPrompt = buildStudioIsolationPrompt(
+      request.entityKind,
+      request.entityLabel,
+      backdropHex,
+    );
 
     const submitted = await this.#comfyClient.submitGenerateJob({
       model: 'ideogram-4.6-dev-fp8',
@@ -980,7 +686,6 @@ export class ReferenceDeriver {
       width: decodedRender.width,
       height: decodedRender.height,
       backdropHex,
-      ...(request.mode === 'rerender-qwen4-ref' ? { extractedPrompt: isolatedPrompt } : {}),
       hasRgba: false,
       createdAt: new Date().toISOString(),
     };
@@ -995,7 +700,6 @@ export class ReferenceDeriver {
       width: decodedRender.width,
       height: decodedRender.height,
       backdropHex,
-      ...(request.mode === 'rerender-qwen4-ref' ? { extractedPrompt: isolatedPrompt } : {}),
       cacheHit: false,
       durationMs: Date.now() - startedAt,
     };

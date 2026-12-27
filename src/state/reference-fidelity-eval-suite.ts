@@ -1,13 +1,15 @@
 /**
  * SSR-safe suite specification and scoring formulas for Harvest Phase 4A
- * (`reference-fidelity-v1` — 5-arm `ReferenceMultiLatent` shootout).
+ * (`reference-fidelity-v1` — 7-arm `ReferenceMultiLatent` shootout).
  */
 import type {
   ReferenceDerivationMode,
   ReferenceEntityKind,
+  ReferenceFidelityArmId,
   ReferenceFidelityAuditMetrics,
   ReferenceFidelityManifestCase,
   ReferenceFidelityProbeResult,
+  ReferenceFidelityPromptMode,
 } from '../schema/harvest-types.js';
 import type {
   EvalCaseSpec,
@@ -16,61 +18,116 @@ import type {
   EvalSuiteSpec,
 } from './eval-metrics.js';
 
+export type { ReferenceFidelityArmId };
+
 export const REFERENCE_FIDELITY_SUITE_ID = 'reference-fidelity-v1';
 export const REFERENCE_FIDELITY_PASS_THRESHOLD = 75;
 
-export type ReferenceFidelityArmId = 'no-ref' | ReferenceDerivationMode;
-
-export const REFERENCE_FIDELITY_ARMS: readonly {
+export interface ReferenceFidelityArmSpec {
   readonly id: ReferenceFidelityArmId;
   readonly label: string;
   readonly description: string;
   readonly usesReferenceMultiLatent: boolean;
-}[] = Object.freeze([
+  readonly referenceMode: ReferenceDerivationMode | null;
+  readonly promptMode: ReferenceFidelityPromptMode;
+}
+
+export const REFERENCE_FIDELITY_ARMS: readonly ReferenceFidelityArmSpec[] = Object.freeze([
   {
     id: 'no-ref',
     label: 'No Ref (T2I Control)',
-    description: 'Pure text-to-image target render without ReferenceMultiLatent conditioning.',
+    description:
+      'Pure text-to-image render of the input JSON prompt without ReferenceMultiLatent conditioning.',
     usesReferenceMultiLatent: false,
+    referenceMode: null,
+    promptMode: 'control',
   },
   {
-    id: 'raw-bbox',
-    label: 'Raw BBox Crop',
-    description: 'Padded raw pixel crop (+4%) passed directly to ReferenceMultiLatent.',
-    usesReferenceMultiLatent: true,
-  },
-  {
-    id: 'cutout',
-    label: 'BiRefNet Cutout (#808080)',
-    description: 'ComfyUI BiRefNet cutout alpha-composited onto neutral #808080 RGB matte.',
-    usesReferenceMultiLatent: true,
-  },
-  {
-    id: 'rerender-edit',
-    label: 'Rerender (Edit Pass)',
+    id: 'raw-bbox-qwen',
+    label: 'Raw BBox Crop (Qwen JSON)',
     description:
-      'Single-step Ideogram 4.6 instruction_caption isolation plate on flat #808080 studio backdrop.',
+      'Crops element (+4%) from source, expands input JSON prompt via Qwen4 to bind "image 1", and renders as structured JSON (not edit prompt).',
     usesReferenceMultiLatent: true,
+    referenceMode: 'raw-bbox',
+    promptMode: 'qwen-json',
   },
   {
-    id: 'rerender-qwen4-ref',
-    label: 'Rerender (Qwen4 + Ref)',
+    id: 'raw-bbox-edit',
+    label: 'Raw BBox Crop (Edit Prompt)',
     description:
-      'Two-step Qwen4 standalone prompt extraction + pixel-conditioned Ideogram 4.6 isolation plate.',
+      'Crops element (+4%) from source and edits input prompt into an instruction_caption referencing "image 1".',
     usesReferenceMultiLatent: true,
+    referenceMode: 'raw-bbox',
+    promptMode: 'edit-instruction',
+  },
+  {
+    id: 'cutout-qwen',
+    label: 'BiRefNet Cutout (#808080) (Qwen JSON)',
+    description:
+      'ComfyUI BiRefNet cutout on #808080 matte, expands input JSON prompt via Qwen4 to bind "image 1", and renders as structured JSON (not edit prompt).',
+    usesReferenceMultiLatent: true,
+    referenceMode: 'cutout',
+    promptMode: 'qwen-json',
+  },
+  {
+    id: 'cutout-edit',
+    label: 'BiRefNet Cutout (#808080) (Edit Prompt)',
+    description:
+      'ComfyUI BiRefNet cutout on #808080 matte and edits input prompt into an instruction_caption referencing "image 1".',
+    usesReferenceMultiLatent: true,
+    referenceMode: 'cutout',
+    promptMode: 'edit-instruction',
+  },
+  {
+    id: 'rerender-isolate-qwen',
+    label: 'Rerender (Isolate Pass) (Qwen JSON)',
+    description:
+      'Image Edit isolates element onto flat #808080 backdrop, expands input JSON prompt via Qwen4 to bind "image 1", and renders as structured JSON (not edit prompt).',
+    usesReferenceMultiLatent: true,
+    referenceMode: 'rerender-edit',
+    promptMode: 'qwen-json',
+  },
+  {
+    id: 'rerender-isolate-edit',
+    label: 'Rerender (Isolate Pass) (Edit Prompt)',
+    description:
+      'Image Edit isolates element onto flat #808080 backdrop and edits input prompt into an instruction_caption referencing "image 1".',
+    usesReferenceMultiLatent: true,
+    referenceMode: 'rerender-edit',
+    promptMode: 'edit-instruction',
   },
 ]);
 
+export function getReferenceFidelityArmSpec(
+  armId: ReferenceFidelityArmId,
+): ReferenceFidelityArmSpec | undefined {
+  return REFERENCE_FIDELITY_ARMS.find((arm) => arm.id === armId);
+}
+
 /**
- * Converts a target T2I JSON caption manifest case into an Ideogram 4.6 native
+ * Converts a target T2I JSON caption ("input prompt") into an Ideogram 4.6 native
  * `instruction_caption` envelope that explicitly binds positional `"image 1"`
- * for `ReferenceMultiLatent` conditioning (no bounding boxes).
+ * for `ReferenceMultiLatent` edit-mode conditioning (no bounding boxes).
  */
 export function buildReferenceConditionedInstructionPrompt(
   manifestCase: ReferenceFidelityManifestCase,
+  referenceMode: ReferenceDerivationMode = 'raw-bbox',
 ): string {
   const cleanLabel = manifestCase.entityLabel.trim() || manifestCase.entityKind;
   const targetSetting = manifestCase.targetSettingSummary.trim() || 'the target scene';
+
+  const plateSourceNote =
+    referenceMode === 'cutout'
+      ? 'image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte)'
+      : referenceMode === 'rerender-edit'
+        ? 'image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop)'
+        : 'image 1 (raw cropped source photo; discard all original background and surrounding clutter)';
+  const discardBackgroundDesc =
+    referenceMode === 'cutout'
+      ? `Discard the flat neutral #808080 cutout matte from image 1 and place the subject into:`
+      : referenceMode === 'rerender-edit'
+        ? `Discard the flat neutral #808080 studio backdrop from image 1 and place the subject into:`
+        : `Replace the entire original background, props, and framing from image 1 with:`;
 
   let targetHld = targetSetting;
   let targetBg = targetSetting;
@@ -127,11 +184,11 @@ export function buildReferenceConditionedInstructionPrompt(
 
   if (manifestCase.entityKind === 'costume') {
     const garmentPlacement = targetElementDesc
-      ? `Put the exact ${cleanLabel} from image 1 onto the new subject: ${targetElementDesc} Do not keep the original wearer's face, head, hair, hands, or body from image 1.`
-      : `Dress a new subject in the exact ${cleanLabel} from image 1 inside ${targetSetting}. Do not keep the original wearer's face, head, hair, hands, or body from image 1.`;
+      ? `Put the exact ${cleanLabel} from ${plateSourceNote} onto the new subject: ${targetElementDesc} Do not keep the original wearer's face, head, hair, hands, or body from image 1.`
+      : `Dress a new subject in the exact ${cleanLabel} from ${plateSourceNote} inside ${targetSetting}. Do not keep the original wearer's face, head, hair, hands, or body from image 1.`;
     return JSON.stringify({
       instruction_caption: {
-        high_level_instruction: `Use the exact ${cleanLabel} from image 1 worn by a new subject in a new scene: ${targetHld}`,
+        high_level_instruction: `Use the exact ${cleanLabel} from ${plateSourceNote} worn by a new subject in a new scene: ${targetHld}`,
         content_change_instructions: [
           {
             type: 'object_reference:object_modify',
@@ -139,7 +196,7 @@ export function buildReferenceConditionedInstructionPrompt(
           },
           {
             type: 'background_variation',
-            desc: `Replace the entire original background and setting from image 1 with: ${targetBg}`,
+            desc: `${discardBackgroundDesc} ${targetBg}`,
           },
         ],
         content_that_stay_the_same: [
@@ -160,11 +217,11 @@ export function buildReferenceConditionedInstructionPrompt(
   }
 
   const characterPlacement = targetElementDesc
-    ? `Place the person from image 1 into the new scene, pose, and wardrobe: ${targetElementDesc}`
-    : `Place ${cleanLabel} from image 1 into ${targetSetting}.`;
+    ? `Place the person from ${plateSourceNote} into the new scene, pose, and wardrobe: ${targetElementDesc}`
+    : `Place ${cleanLabel} from ${plateSourceNote} into ${targetSetting}.`;
   return JSON.stringify({
     instruction_caption: {
-      high_level_instruction: `Place the character (${cleanLabel}) from image 1 into a new scene: ${targetHld}`,
+      high_level_instruction: `Place the character (${cleanLabel}) from ${plateSourceNote} into a new scene: ${targetHld}`,
       content_change_instructions: [
         {
           type: 'character_reference:character_modify',
@@ -172,7 +229,7 @@ export function buildReferenceConditionedInstructionPrompt(
         },
         {
           type: 'background_variation',
-          desc: `Replace the entire original background, props, and framing from image 1 with: ${targetBg}`,
+          desc: `${discardBackgroundDesc} ${targetBg}`,
         },
       ],
       content_that_stay_the_same: [
@@ -239,7 +296,7 @@ export function buildReferenceFidelitySuiteSpec(
     category: 'harvest',
     trackKind: 'reference-fidelity',
     summary:
-      '5-wave VRAM-batched shootout comparing 4 pixel-preserving derivation modes (raw-bbox, BiRefNet cutout on #808080, rerender-edit, rerender-qwen4-ref) conditioned via native instruction_caption ("image 1") against a no-ref T2I control for character and garment-only costume references.',
+      '5-wave VRAM-batched shootout comparing 7 approaches: No Ref (T2I Control) plus paired Qwen-expanded structured JSON ("remix" + ReferenceMultiLatent) and Image Edit instruction_caption ("edit" + ReferenceMultiLatent) runs for Raw BBox Crop, BiRefNet Cutout (#808080), and Rerender (Isolate Pass).',
     cases: buildReferenceFidelityCasesFromManifest(manifestCases),
   };
 }

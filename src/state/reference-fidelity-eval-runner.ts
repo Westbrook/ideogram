@@ -1,25 +1,29 @@
 /**
- * 5-wave VRAM-batched Phase 4A `ReferenceMultiLatent` shootout runner (SSR-safe;
+ * 5-wave VRAM-batched Phase 4A `ReferenceMultiLatent` 7-arm shootout runner (SSR-safe;
  * zero Harvest client-store or WebGPU imports).
  *
  * Wave execution order (each model loads at most once per run):
  *   Wave 1 (CPU)      — `raw-bbox` source crops (+ `wearerBBox` crops for `costume`)
- *   Wave 2 (Ollama)   — `qwen4:latest` standalone prompt extractions (`stage: 'prompt-only'`)
+ *   Wave 2 (Ollama)   — `qwen4:latest` structured JSON prompt expansions (`POST /api/ollama/expand-reference-prompt`)
+ *                       for `raw-bbox-qwen`, `cutout-qwen`, and `rerender-isolate-qwen`
  *                       + `POST /api/evals/vram-handoff` (`ollama-unload`)
- *   Wave 3 (ComfyUI)  — BiRefNet `cutout` plates (or marked `skipped` if BiRefNet absent)
+ *   Wave 3 (ComfyUI)  — BiRefNet `cutout` plates (or marked `skipped` for cutout arms if BiRefNet absent)
  *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
- *   Wave 4 (ComfyUI)  — `rerender-edit` & `rerender-qwen4-ref` (`stage: 'render-only'`) plates
- *                       → locked `operation: 'edit'` (`instruction_caption`, `snapback: false`)
- *                         shootout renders + `no-ref` T2I control
+ *   Wave 4 (ComfyUI)  — `rerender-edit` (Isolate Pass) plates
+ *                       → `no-ref` (`operation: 'generate'`, input JSON prompt)
+ *                       → Qwen JSON arms (`operation: 'remix'`, expanded T2I JSON, `ReferenceMultiLatent`, snapback off)
+ *                       → Edit Prompt arms (`operation: 'edit'`, `instruction_caption`, `ReferenceMultiLatent`, snapback off)
  *                       → incremental `POST /api/evals/runs/:runId/artifacts`
  *                       + `POST /api/evals/vram-handoff` (`comfy-free`)
  *   Wave 5 (CPU + d1) — `POST /api/evals/reference-probe` + `identityLiftVsNoRef`
  */
 import type {
+  ReferenceDerivationMode,
   ReferenceDerivationResponse,
   ReferenceFidelityAuditMetrics,
   ReferenceFidelityManifestCase,
   ReferenceFidelityProbeResult,
+  ReferencePromptExpandResponse,
 } from '../schema/harvest-types.js';
 import type { DiffusionBearModelsStatus } from '../schema/ideogram-types.js';
 import {
@@ -33,6 +37,7 @@ import {
 } from './eval-metrics.js';
 import {
   buildReferenceConditionedInstructionPrompt,
+  getReferenceFidelityArmSpec,
   REFERENCE_FIDELITY_ARMS,
   REFERENCE_FIDELITY_SUITE_ID,
   type ReferenceFidelityArmId,
@@ -369,12 +374,13 @@ export async function runReferenceFidelitySuite(
     new Map(workItems.map((w) => [w.manifestCase.id, w.manifestCase])).values(),
   );
 
-  // Per-case cached derivations
+  // Per-case cached derivations (keyed by `${caseId}::${mode}`)
   const rawCropByCase = new Map<string, ReferenceDerivationResponse>();
   const wearerCropByCase = new Map<string, ReferenceDerivationResponse>();
-  const qwenPromptByCase = new Map<string, string>();
-  const derivedPlateByCaseArm = new Map<string, ReferenceDerivationResponse>();
-  const derivationErrorByCaseArm = new Map<string, string>();
+  const qwenExpandedByCaseArm = new Map<string, ReferencePromptExpandResponse>();
+  const qwenExpandErrorByCaseArm = new Map<string, string>();
+  const derivedPlateByCaseMode = new Map<string, ReferenceDerivationResponse>();
+  const derivationErrorByCaseMode = new Map<string, string>();
   const cutoutSkippedReasonByCase = new Map<string, string>();
   const renderResultByTrialId = new Map<
     string,
@@ -394,7 +400,7 @@ export async function runReferenceFidelitySuite(
 
   const buildRenderCacheKey = (keyParams: {
     readonly model: string;
-    readonly operation: 'generate' | 'edit';
+    readonly operation: 'generate' | 'remix' | 'edit';
     readonly prompt: string;
     readonly width: number;
     readonly height: number;
@@ -447,7 +453,11 @@ export async function runReferenceFidelitySuite(
         }
         const mc = manifestById.get(trial.caseId);
         const isNoRefTrial = audit.armId === 'no-ref';
-        const op: 'generate' | 'edit' = isNoRefTrial ? 'generate' : 'edit';
+        const op: 'generate' | 'remix' | 'edit' = isNoRefTrial
+          ? 'generate'
+          : audit.promptMode === 'qwen-json'
+            ? 'remix'
+            : 'edit';
         const expectedWf: 'ReferenceMultiLatent' | 'T2I' =
           audit.workflowKind ?? (isNoRefTrial ? 'T2I' : 'ReferenceMultiLatent');
         const expectedRefCount = audit.referenceImageCount ?? (isNoRefTrial ? 0 : 1);
@@ -518,9 +528,9 @@ export async function runReferenceFidelitySuite(
     );
     if (rawRes.ok && rawRes.data) {
       rawCropByCase.set(mc.id, rawRes.data);
-      derivedPlateByCaseArm.set(`${mc.id}::raw-bbox`, rawRes.data);
+      derivedPlateByCaseMode.set(`${mc.id}::raw-bbox`, rawRes.data);
     } else {
-      derivationErrorByCaseArm.set(
+      derivationErrorByCaseMode.set(
         `${mc.id}::raw-bbox`,
         rawRes.error ?? 'Failed to slice raw-bbox source crop.',
       );
@@ -546,41 +556,66 @@ export async function runReferenceFidelitySuite(
     }
   }
 
-  // --- WAVE 2 (Ollama qwen4:latest): standalone prompt extraction ---
-  const needsQwenPrompt = workItems.some((w) => w.armId === 'rerender-qwen4-ref');
-  if (needsQwenPrompt && !params.callbacks.isCancelled?.()) {
-    for (const mc of uniqueCases) {
+  // --- WAVE 2 (Ollama qwen4:latest): expand input prompt for Qwen JSON arms ---
+  const uniqueQwenCaseArms = new Map<
+    string,
+    {
+      readonly mc: ReferenceFidelityManifestCase;
+      readonly armId: ReferenceFidelityArmId;
+      readonly referenceMode: ReferenceDerivationMode;
+    }
+  >();
+  for (const w of workItems) {
+    const spec = getReferenceFidelityArmSpec(w.armId);
+    if (spec?.promptMode !== 'qwen-json' || !spec.referenceMode) continue;
+    const key = `${w.manifestCase.id}::${w.armId}`;
+    if (!uniqueQwenCaseArms.has(key)) {
+      uniqueQwenCaseArms.set(key, {
+        mc: w.manifestCase,
+        armId: w.armId,
+        referenceMode: spec.referenceMode,
+      });
+    }
+  }
+
+  if (uniqueQwenCaseArms.size > 0 && !params.callbacks.isCancelled?.()) {
+    for (const [key, entry] of uniqueQwenCaseArms) {
       if (params.callbacks.isCancelled?.()) break;
-      emitProgress(0, mc.title, 'Wave 2/5 (Ollama qwen4): Extracting standalone isolation prompt');
-      const promptRes = await postJson<ReferenceDerivationResponse>(
+      emitProgress(
+        0,
+        `${entry.mc.title} · ${entry.armId}`,
+        `Wave 2/5 (Ollama qwen4): Expanding input JSON prompt for ${entry.armId}`,
+      );
+      const expandRes = await postJson<ReferencePromptExpandResponse>(
         fetchImpl,
-        '/api/harvest/derive-reference',
+        '/api/ollama/expand-reference-prompt',
         {
-          fixtureId: mc.fixtureId,
-          bbox: mc.bbox,
-          paddingPct: mc.paddingPct ?? 0.04,
-          entityKind: mc.entityKind,
-          entityLabel: mc.entityLabel,
-          sourcePromptJson: mc.sourcePromptJson ?? mc.sourceSettingSummary,
-          mode: 'rerender-qwen4-ref',
-          stage: 'prompt-only',
+          inputPromptJson: entry.mc.targetPrompt,
+          referenceMode: entry.referenceMode,
+          entityKind: entry.mc.entityKind,
+          entityLabel: entry.mc.entityLabel,
+          sourceSettingSummary: entry.mc.sourceSettingSummary,
+          targetSettingSummary: entry.mc.targetSettingSummary,
+          backdropHex: '#808080',
           evalRunId: params.runId,
         },
       );
-      if (promptRes.ok && promptRes.data?.extractedPrompt) {
-        qwenPromptByCase.set(mc.id, promptRes.data.extractedPrompt);
+      if (expandRes.ok && expandRes.data?.expandedPromptJson) {
+        qwenExpandedByCaseArm.set(key, expandRes.data);
       } else {
-        derivationErrorByCaseArm.set(
-          `${mc.id}::rerender-qwen4-ref`,
-          promptRes.error ?? 'Failed to extract standalone isolation prompt.',
+        qwenExpandErrorByCaseArm.set(
+          key,
+          expandRes.error ?? `Failed to expand input prompt with Qwen for "${entry.armId}".`,
         );
       }
     }
     await vramHandoff(fetchImpl, 'ollama-unload', params.runId);
   }
 
-  // --- WAVE 3 (ComfyUI BiRefNet): cutouts ---
-  const needsCutout = workItems.some((w) => w.armId === 'cutout');
+  // --- WAVE 3 (ComfyUI BiRefNet): cutouts (shared by cutout-qwen & cutout-edit) ---
+  const needsCutout = workItems.some(
+    (w) => getReferenceFidelityArmSpec(w.armId)?.referenceMode === 'cutout',
+  );
   if (needsCutout && !params.callbacks.isCancelled?.()) {
     if (!biRefNetAvailable) {
       const diag =
@@ -608,14 +643,14 @@ export async function runReferenceFidelitySuite(
           },
         );
         if (cutRes.ok && cutRes.data) {
-          derivedPlateByCaseArm.set(`${mc.id}::cutout`, cutRes.data);
+          derivedPlateByCaseMode.set(`${mc.id}::cutout`, cutRes.data);
         } else if (cutRes.status === 501) {
           cutoutSkippedReasonByCase.set(
             mc.id,
             cutRes.error ?? 'BiRefNet node unavailable on ComfyUI.',
           );
         } else {
-          derivationErrorByCaseArm.set(
+          derivationErrorByCaseMode.set(
             `${mc.id}::cutout`,
             cutRes.error ?? 'Failed to derive cutout plate.',
           );
@@ -625,12 +660,28 @@ export async function runReferenceFidelitySuite(
     }
   }
 
-  // --- WAVE 4 (ComfyUI Ideogram 4.6): rerender derivations + shootout renders ---
+  // --- WAVE 4 (ComfyUI Ideogram 4.6): isolate-pass plates + 7-arm shootout renders ---
   if (!params.callbacks.isCancelled?.()) {
-    for (const mc of uniqueCases) {
-      if (params.callbacks.isCancelled?.()) break;
-      if (workItems.some((w) => w.manifestCase.id === mc.id && w.armId === 'rerender-edit')) {
-        emitProgress(0, mc.title, 'Wave 4/5 (ComfyUI Ideogram): Deriving rerender-edit plate');
+    const needsIsolatePlate = workItems.some(
+      (w) => getReferenceFidelityArmSpec(w.armId)?.referenceMode === 'rerender-edit',
+    );
+    if (needsIsolatePlate) {
+      for (const mc of uniqueCases) {
+        if (params.callbacks.isCancelled?.()) break;
+        if (
+          !workItems.some(
+            (w) =>
+              w.manifestCase.id === mc.id &&
+              getReferenceFidelityArmSpec(w.armId)?.referenceMode === 'rerender-edit',
+          )
+        ) {
+          continue;
+        }
+        emitProgress(
+          0,
+          mc.title,
+          'Wave 4/5 (ComfyUI Ideogram): Deriving Rerender (Isolate Pass) plate',
+        );
         const editRes = await postJson<ReferenceDerivationResponse>(
           fetchImpl,
           '/api/harvest/derive-reference',
@@ -647,48 +698,12 @@ export async function runReferenceFidelitySuite(
           },
         );
         if (editRes.ok && editRes.data) {
-          derivedPlateByCaseArm.set(`${mc.id}::rerender-edit`, editRes.data);
+          derivedPlateByCaseMode.set(`${mc.id}::rerender-edit`, editRes.data);
         } else {
-          derivationErrorByCaseArm.set(
+          derivationErrorByCaseMode.set(
             `${mc.id}::rerender-edit`,
-            editRes.error ?? 'Failed to derive rerender-edit plate.',
+            editRes.error ?? 'Failed to derive Rerender (Isolate Pass) plate.',
           );
-        }
-      }
-
-      if (workItems.some((w) => w.manifestCase.id === mc.id && w.armId === 'rerender-qwen4-ref')) {
-        const extractedPrompt = qwenPromptByCase.get(mc.id);
-        if (extractedPrompt) {
-          emitProgress(
-            0,
-            mc.title,
-            'Wave 4/5 (ComfyUI Ideogram): Deriving rerender-qwen4-ref plate',
-          );
-          const qwenRenderRes = await postJson<ReferenceDerivationResponse>(
-            fetchImpl,
-            '/api/harvest/derive-reference',
-            {
-              fixtureId: mc.fixtureId,
-              bbox: mc.bbox,
-              paddingPct: mc.paddingPct ?? 0.04,
-              entityKind: mc.entityKind,
-              entityLabel: mc.entityLabel,
-              mode: 'rerender-qwen4-ref',
-              stage: 'render-only',
-              extractedPrompt,
-              backdropHex: '#808080',
-              seed: DEFAULT_REFERENCE_DERIVATION_SEED,
-              evalRunId: params.runId,
-            },
-          );
-          if (qwenRenderRes.ok && qwenRenderRes.data) {
-            derivedPlateByCaseArm.set(`${mc.id}::rerender-qwen4-ref`, qwenRenderRes.data);
-          } else {
-            derivationErrorByCaseArm.set(
-              `${mc.id}::rerender-qwen4-ref`,
-              qwenRenderRes.error ?? 'Failed to render rerender-qwen4-ref plate.',
-            );
-          }
         }
       }
     }
@@ -697,22 +712,45 @@ export async function runReferenceFidelitySuite(
     let renderedCount = 0;
     for (const item of workItems) {
       if (params.callbacks.isCancelled?.()) break;
-      if (item.armId === 'cutout' && cutoutSkippedReasonByCase.has(item.manifestCase.id)) {
+      const armSpec = getReferenceFidelityArmSpec(item.armId);
+      const refMode = armSpec?.referenceMode ?? null;
+      const promptMode = armSpec?.promptMode ?? 'control';
+
+      if (refMode === 'cutout' && cutoutSkippedReasonByCase.has(item.manifestCase.id)) {
         renderedCount += 1;
         continue;
       }
 
       const derived =
-        item.armId === 'no-ref'
+        refMode === null
           ? null
-          : (derivedPlateByCaseArm.get(`${item.manifestCase.id}::${item.armId}`) ?? null);
-      if (item.armId !== 'no-ref' && !derived?.artifactUrl) {
-        const deriveErr = derivationErrorByCaseArm.get(`${item.manifestCase.id}::${item.armId}`);
+          : (derivedPlateByCaseMode.get(`${item.manifestCase.id}::${refMode}`) ?? null);
+      if (refMode !== null && !derived?.artifactUrl) {
+        const deriveErr = derivationErrorByCaseMode.get(`${item.manifestCase.id}::${refMode}`);
         renderResultByTrialId.set(item.trialId, {
           fileName: item.renderFileName,
           imageUrl: '',
           renderMs: 0,
-          error: deriveErr ?? `Derived plate unavailable for arm "${item.armId}".`,
+          error: deriveErr ?? `Derived plate unavailable for mode "${refMode}".`,
+        });
+        renderedCount += 1;
+        continue;
+      }
+
+      const isNoRef = refMode === null;
+      const isQwenJson = promptMode === 'qwen-json';
+      const qwenKey = `${item.manifestCase.id}::${item.armId}`;
+      const qwenExpanded = isQwenJson ? qwenExpandedByCaseArm.get(qwenKey) : undefined;
+      if (isQwenJson && !qwenExpanded?.expandedPromptJson) {
+        const expandErr = qwenExpandErrorByCaseArm.get(qwenKey);
+        renderResultByTrialId.set(item.trialId, {
+          fileName: item.renderFileName,
+          imageUrl: '',
+          renderMs: 0,
+          promptSchemaKind: 't2i-caption',
+          error:
+            expandErr ??
+            `Qwen JSON expansion unavailable for arm "${item.armId}" (refusing fallback to edit/control prompt).`,
         });
         renderedCount += 1;
         continue;
@@ -725,17 +763,21 @@ export async function runReferenceFidelitySuite(
       );
 
       const renderStart = Date.now();
-      const isNoRef = item.armId === 'no-ref';
-      const operation: 'generate' | 'edit' = isNoRef ? 'generate' : 'edit';
+      const operation: 'generate' | 'remix' | 'edit' = isNoRef
+        ? 'generate'
+        : isQwenJson
+          ? 'remix'
+          : 'edit';
       const targetWidth = item.manifestCase.width ?? 1024;
       const targetHeight = item.manifestCase.height ?? 1024;
       const targetSteps = 12;
       const requestPrompt = isNoRef
         ? item.manifestCase.targetPrompt
-        : buildReferenceConditionedInstructionPrompt(item.manifestCase);
-      const promptSchemaKind: 't2i-caption' | 'instruction-caption' = isNoRef
-        ? 't2i-caption'
-        : 'instruction-caption';
+        : isQwenJson
+          ? (qwenExpanded?.expandedPromptJson ?? '')
+          : buildReferenceConditionedInstructionPrompt(item.manifestCase, refMode);
+      const promptSchemaKind: 't2i-caption' | 'instruction-caption' =
+        isNoRef || isQwenJson ? 't2i-caption' : 'instruction-caption';
 
       const renderCacheKey = buildRenderCacheKey({
         model: modelLabel,
@@ -1037,16 +1079,24 @@ export async function runReferenceFidelitySuite(
 
   for (const item of workItems) {
     const mc = item.manifestCase;
+    const armSpec = getReferenceFidelityArmSpec(item.armId);
+    const refMode = armSpec?.referenceMode ?? null;
+    const promptMode = armSpec?.promptMode ?? 'control';
     const rawCrop = rawCropByCase.get(mc.id);
     const wearerCrop = wearerCropByCase.get(mc.id);
     const derived =
-      item.armId === 'no-ref' ? undefined : derivedPlateByCaseArm.get(`${mc.id}::${item.armId}`);
-    const skippedReason =
-      item.armId === 'cutout' ? cutoutSkippedReasonByCase.get(mc.id) : undefined;
+      refMode === null ? undefined : derivedPlateByCaseMode.get(`${mc.id}::${refMode}`);
+    const qwenExpanded =
+      promptMode === 'qwen-json' ? qwenExpandedByCaseArm.get(`${mc.id}::${item.armId}`) : undefined;
+    const skippedReason = refMode === 'cutout' ? cutoutSkippedReasonByCase.get(mc.id) : undefined;
     const defaultPrompt =
-      item.armId === 'no-ref' ? mc.targetPrompt : buildReferenceConditionedInstructionPrompt(mc);
+      refMode === null
+        ? mc.targetPrompt
+        : promptMode === 'qwen-json'
+          ? (qwenExpanded?.expandedPromptJson ?? mc.targetPrompt)
+          : buildReferenceConditionedInstructionPrompt(mc, refMode);
     const defaultSchemaKind: 't2i-caption' | 'instruction-caption' =
-      item.armId === 'no-ref' ? 't2i-caption' : 'instruction-caption';
+      refMode === null || promptMode === 'qwen-json' ? 't2i-caption' : 'instruction-caption';
 
     if (skippedReason) {
       const skippedAudit: ReferenceFidelityAuditMetrics = {
@@ -1056,6 +1106,7 @@ export async function runReferenceFidelitySuite(
         entityLabel: mc.entityLabel,
         armId: item.armId,
         mode: 'cutout',
+        promptMode,
         sourceCacheKey: rawCrop?.cacheKey ?? '',
         sourceCropUrl: rawCrop?.artifactUrl,
         targetBBox: mc.targetBBox,
@@ -1114,7 +1165,7 @@ export async function runReferenceFidelitySuite(
         compiledPrompt: promptUsed,
         error:
           renderRes?.error ??
-          derivationErrorByCaseArm.get(`${mc.id}::raw-bbox`) ??
+          derivationErrorByCaseMode.get(`${mc.id}::raw-bbox`) ??
           'Source crop missing.',
         referenceFidelityAudit: {
           caseId: mc.id,
@@ -1122,7 +1173,8 @@ export async function runReferenceFidelitySuite(
           entityKind: mc.entityKind,
           entityLabel: mc.entityLabel,
           armId: item.armId,
-          ...(item.armId !== 'no-ref' ? { mode: item.armId } : {}),
+          ...(refMode !== null ? { mode: refMode } : {}),
+          promptMode,
           sourceCacheKey: rawCrop?.cacheKey ?? '',
           derivedCacheKey: derived?.cacheKey,
           derivedRefUrl: derived?.artifactUrl,
@@ -1131,6 +1183,9 @@ export async function runReferenceFidelitySuite(
           targetBBox: mc.targetBBox,
           targetSettingSummary: mc.targetSettingSummary,
           sourceSettingSummary: mc.sourceSettingSummary,
+          ...(qwenExpanded?.expandedPromptJson
+            ? { qwenExpandedPrompt: qwenExpanded.expandedPromptJson }
+            : {}),
           ...(renderRes?.workflowKind ? { workflowKind: renderRes.workflowKind } : {}),
           ...(renderRes?.referenceImageCount !== undefined
             ? { referenceImageCount: renderRes.referenceImageCount }
@@ -1192,7 +1247,8 @@ export async function runReferenceFidelitySuite(
       entityKind: mc.entityKind,
       entityLabel: mc.entityLabel,
       armId: item.armId,
-      ...(item.armId !== 'no-ref' ? { mode: item.armId } : {}),
+      ...(refMode !== null ? { mode: refMode } : {}),
+      promptMode,
       sourceCacheKey: rawCrop.cacheKey,
       derivedCacheKey: derived?.cacheKey,
       wearerCacheKey: wearerCrop?.cacheKey,
@@ -1205,12 +1261,15 @@ export async function runReferenceFidelitySuite(
       backdropHex: derived?.backdropHex ?? '#808080',
       resolvedBiRefNetNode: derived?.resolvedBiRefNetNode ?? null,
       resolvedBiRefNetModel: derived?.resolvedBiRefNetModel ?? null,
-      qwen4StandalonePrompt: qwenPromptByCase.get(mc.id),
+      ...(qwenExpanded?.expandedPromptJson
+        ? { qwenExpandedPrompt: qwenExpanded.expandedPromptJson }
+        : {}),
       workflowKind: renderRes.workflowKind,
       referenceImageCount: renderRes.referenceImageCount,
       promptSchemaKind: schemaKind,
       phaseDurationsMs: {
         deriveMs: derived?.durationMs ?? 0,
+        expandMs: qwenExpanded?.durationMs ?? 0,
         renderMs: renderRes.renderMs,
         probeMs: probeDurationMs,
       },
@@ -1231,7 +1290,11 @@ export async function runReferenceFidelitySuite(
       coherencyConflictCount: 0,
       compactChars: promptUsed.length,
       estimatedTokens: Math.round(promptUsed.length / 3.4),
-      durationMs: (derived?.durationMs ?? 0) + renderRes.renderMs + probeDurationMs,
+      durationMs:
+        (derived?.durationMs ?? 0) +
+        (qwenExpanded?.durationMs ?? 0) +
+        renderRes.renderMs +
+        probeDurationMs,
       renderDurationMs: renderRes.renderMs,
       cacheHit: Boolean(derived?.cacheHit) || Boolean(renderRes.renderCacheHit),
       compositeScore: scored.compositeScore,

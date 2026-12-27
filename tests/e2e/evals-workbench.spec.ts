@@ -558,8 +558,44 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
       });
     });
 
+    await page.route('**/api/ollama/expand-reference-prompt', async (route) => {
+      const expanded = JSON.stringify({
+        high_level_description: 'Hero from image 1 in the target scene.',
+        style_description: {
+          aesthetics: 'natural',
+          lighting: 'daylight',
+          photo: '50mm f/2.8',
+          medium: 'photograph',
+          color_palette: ['#112233', '#DDEEFF'],
+        },
+        compositional_deconstruction: {
+          background: 'Target scene backdrop.',
+          elements: [
+            {
+              type: 'obj',
+              bbox: [100, 100, 900, 900],
+              desc: 'Hero matching image 1.',
+            },
+          ],
+        },
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          expandedPromptJson: expanded,
+          compactChars: expanded.length,
+          estimatedTokens: Math.round(expanded.length / 3.4),
+          targetElementId: 'el_0',
+          targetElementIndex: 0,
+          model: 'qwen4:latest',
+          durationMs: 12,
+        }),
+      });
+    });
+
     await page.route('**/api/harvest/derive-reference', async (route) => {
-      const reqBody = route.request().postDataJSON() as { mode?: string; stage?: string };
+      const reqBody = route.request().postDataJSON() as { mode?: string };
       if (reqBody.mode === 'cutout') {
         await route.fulfill({
           status: 501,
@@ -567,23 +603,6 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
           body: JSON.stringify({
             code: 'birefnet_unavailable',
             error: 'No supported BiRefNet node installed in ComfyUI.',
-          }),
-        });
-        return;
-      }
-      if (reqBody.mode === 'rerender-qwen4-ref' && reqBody.stage === 'prompt-only') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            cacheKey: 'aaaa00001111222233334444',
-            mode: 'rerender-qwen4-ref',
-            cropKey: 'mock:v2',
-            width: 0,
-            height: 0,
-            extractedPrompt: '{"high_level_description":"Isolated hero"}',
-            cacheHit: false,
-            durationMs: 12,
           }),
         });
         return;
@@ -696,11 +715,14 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
     await evalsApp.locator('#evals-run-suite-btn').click();
     const matrix = evalsApp.locator('#evals-ref-fidelity-matrix');
     await expect(matrix).toBeVisible({ timeout: 20000 });
+    await expect(matrix).toContainText('7-Column ReferenceMultiLatent Comparison Matrix');
     await expect(matrix).toContainText('No Ref (T2I Control)');
-    await expect(matrix).toContainText('Raw BBox Crop');
-    await expect(matrix).toContainText('BiRefNet Cutout (#808080)');
-    await expect(matrix).toContainText('Rerender (Edit Pass)');
-    await expect(matrix).toContainText('Rerender (Qwen4 + Ref)');
+    await expect(matrix).toContainText('Raw BBox Crop (Qwen JSON)');
+    await expect(matrix).toContainText('Raw BBox Crop (Edit Prompt)');
+    await expect(matrix).toContainText('BiRefNet Cutout (#808080) (Qwen JSON)');
+    await expect(matrix).toContainText('BiRefNet Cutout (#808080) (Edit Prompt)');
+    await expect(matrix).toContainText('Rerender (Isolate Pass) (Qwen JSON)');
+    await expect(matrix).toContainText('Rerender (Isolate Pass) (Edit Prompt)');
     await expect(matrix).toContainText('Skipped');
     await expect(matrix).toContainText('0.840');
 

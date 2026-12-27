@@ -42,11 +42,18 @@ export interface VisionErrorPayload {
   readonly modelId: string;
 }
 
-export type ReferenceDerivationMode =
-  | 'raw-bbox'
-  | 'cutout'
-  | 'rerender-edit'
-  | 'rerender-qwen4-ref';
+export type ReferenceDerivationMode = 'raw-bbox' | 'cutout' | 'rerender-edit';
+
+export type ReferenceFidelityArmId =
+  | 'no-ref'
+  | 'raw-bbox-qwen'
+  | 'raw-bbox-edit'
+  | 'cutout-qwen'
+  | 'cutout-edit'
+  | 'rerender-isolate-qwen'
+  | 'rerender-isolate-edit';
+
+export type ReferenceFidelityPromptMode = 'control' | 'qwen-json' | 'edit-instruction';
 
 export interface HarvestCropRecipe {
   readonly sourceContentHash: string;
@@ -1161,8 +1168,9 @@ export interface ReferenceFidelityAuditMetrics {
   readonly fixtureId: string;
   readonly entityKind: ReferenceEntityKind;
   readonly entityLabel: string;
-  readonly armId: 'no-ref' | ReferenceDerivationMode;
+  readonly armId: ReferenceFidelityArmId;
   readonly mode?: ReferenceDerivationMode;
+  readonly promptMode?: ReferenceFidelityPromptMode;
   readonly sourceCacheKey: string;
   readonly derivedCacheKey?: string;
   readonly wearerCacheKey?: string;
@@ -1175,6 +1183,7 @@ export interface ReferenceFidelityAuditMetrics {
   readonly backdropHex?: string;
   readonly resolvedBiRefNetNode?: string | null;
   readonly resolvedBiRefNetModel?: string | null;
+  readonly qwenExpandedPrompt?: string;
   readonly qwen4StandalonePrompt?: string;
   readonly workflowKind?: 'ReferenceMultiLatent' | 'T2I';
   readonly referenceImageCount?: number;
@@ -1197,8 +1206,34 @@ export interface ReferenceFidelityAuditMetrics {
   };
   readonly phaseDurationsMs?: {
     readonly deriveMs?: number;
+    readonly expandMs?: number;
     readonly renderMs?: number;
     readonly probeMs?: number;
   };
   readonly skippedReason?: string;
+}
+
+export interface ReferencePromptExpandRequest {
+  readonly inputPromptJson: string;
+  readonly referenceMode: ReferenceDerivationMode;
+  readonly entityKind: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly sourceSettingSummary?: string;
+  readonly targetSettingSummary?: string;
+  readonly backdropHex?: string;
+  readonly evalRunId?: string;
+}
+
+export interface ReferencePromptExpandResponse {
+  readonly expandedPromptJson: string;
+  readonly compactChars: number;
+  readonly estimatedTokens: number;
+  readonly targetElementId: string;
+  readonly targetElementIndex: number;
+  readonly model: string;
+  readonly durationMs: number;
+  readonly patchSummary?: {
+    readonly highLevelDescriptionUpdated: boolean;
+    readonly elementPatched: boolean;
+  };
 }

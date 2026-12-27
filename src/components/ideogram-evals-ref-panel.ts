@@ -686,18 +686,21 @@ function renderMatrixCell(
               ? html`<div>Graph: ${audit.workflowKind} (${audit.referenceImageCount ?? 0} ref)</div>`
               : nothing
           }
+          ${audit.promptMode ? html`<div>Mode: ${audit.promptMode}</div>` : nothing}
           ${audit.promptSchemaKind ? html`<div>Prompt: ${audit.promptSchemaKind}</div>` : nothing}
           ${audit.resolvedBiRefNetNode ? html`<div>Node: ${audit.resolvedBiRefNetNode}</div>` : nothing}
           ${audit.resolvedBiRefNetModel ? html`<div>Model: ${audit.resolvedBiRefNetModel}</div>` : nothing}
           ${
             audit.phaseDurationsMs
-              ? html`<div>Timing: derive ${audit.phaseDurationsMs.deriveMs ?? 0}ms · render ${audit.phaseDurationsMs.renderMs ?? 0}ms · probe ${audit.phaseDurationsMs.probeMs ?? 0}ms</div>`
+              ? html`<div>Timing: derive ${audit.phaseDurationsMs.deriveMs ?? 0}ms${audit.phaseDurationsMs.expandMs ? ` · expand ${audit.phaseDurationsMs.expandMs}ms` : ''} · render ${audit.phaseDurationsMs.renderMs ?? 0}ms · probe ${audit.phaseDurationsMs.probeMs ?? 0}ms</div>`
               : nothing
           }
           ${
-            audit.qwen4StandalonePrompt
-              ? html`<div class="ref-matrix__lineage-prompt">${audit.qwen4StandalonePrompt}</div>`
-              : nothing
+            audit.qwenExpandedPrompt
+              ? html`<div class="ref-matrix__lineage-prompt">${audit.qwenExpandedPrompt}</div>`
+              : audit.qwen4StandalonePrompt
+                ? html`<div class="ref-matrix__lineage-prompt">${audit.qwen4StandalonePrompt}</div>`
+                : nothing
           }
         </div>
       </details>
@@ -722,12 +725,12 @@ export function renderReferenceFidelityMatrix(
     <section
       id="evals-ref-fidelity-matrix"
       class="ref-matrix"
-      aria-label="5-Column ReferenceMultiLatent Comparison Matrix"
+      aria-label="7-Column ReferenceMultiLatent Comparison Matrix"
     >
       <div class="ref-matrix__header">
-        <h3 class="ref-matrix__title">5-Column ReferenceMultiLatent Comparison Matrix</h3>
+        <h3 class="ref-matrix__title">7-Column ReferenceMultiLatent Comparison Matrix</h3>
         <span class="ref-matrix__subtitle">
-          Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render (instruction_caption "image 1" vs T2I Control)
+          Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render (Control T2I vs Qwen-expanded JSON remix vs Edit instruction_caption)
         </span>
       </div>
       <div class="ref-matrix__scroll">
@@ -833,6 +836,11 @@ export function renderReferenceFidelityTrialInspectSection(
                   ${audit.workflowKind} (${audit.referenceImageCount ?? 0} ref)
                 </en-badge>
               `
+            : nothing
+        }
+        ${
+          audit.promptMode
+            ? html`<en-badge variant="neutral" size="small">${audit.promptMode}</en-badge>`
             : nothing
         }
         ${
@@ -971,6 +979,7 @@ export function renderReferenceFidelityTrialInspectSection(
                 <div>
                   <strong>Timing:</strong>
                   derive ${audit.phaseDurationsMs.deriveMs ?? 0}ms ·
+                  ${audit.phaseDurationsMs.expandMs ? `expand ${audit.phaseDurationsMs.expandMs}ms · ` : nothing}
                   render ${audit.phaseDurationsMs.renderMs ?? 0}ms ·
                   probe ${audit.phaseDurationsMs.probeMs ?? 0}ms
                 </div>
@@ -996,14 +1005,21 @@ export function renderReferenceFidelityTrialInspectSection(
       </div>
 
       ${
-        audit.qwen4StandalonePrompt
+        audit.qwenExpandedPrompt
           ? html`
               <details class="ref-inspect__prompt-details">
-                <summary class="ref-inspect__prompt-summary">Qwen4 Standalone Isolation Prompt</summary>
-                <pre class="ref-inspect__prompt-pre">${audit.qwen4StandalonePrompt}</pre>
+                <summary class="ref-inspect__prompt-summary">Qwen4 Expanded Input JSON Prompt</summary>
+                <pre class="ref-inspect__prompt-pre">${audit.qwenExpandedPrompt}</pre>
               </details>
             `
-          : nothing
+          : audit.qwen4StandalonePrompt
+            ? html`
+                <details class="ref-inspect__prompt-details">
+                  <summary class="ref-inspect__prompt-summary">Qwen4 Standalone Isolation Prompt (legacy)</summary>
+                  <pre class="ref-inspect__prompt-pre">${audit.qwen4StandalonePrompt}</pre>
+                </details>
+              `
+            : nothing
       }
     </section>
   `;

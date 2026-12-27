@@ -523,18 +523,6 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       }),
     ).rejects.toMatchObject({ statusCode: 415 });
 
-    // Rejects render-only without extractedPrompt with 400
-    await expect(
-      deriver.derive({
-        fixtureId: 'fx-1',
-        bbox: [100, 100, 900, 900],
-        entityKind: 'character',
-        entityLabel: 'hero',
-        mode: 'rerender-qwen4-ref',
-        stage: 'render-only',
-      }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-
     // raw-bbox miss -> hit
     const raw1 = await deriver.derive({
       fixtureId: 'fx-1',
@@ -577,7 +565,7 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       }),
     ).rejects.toMatchObject({ statusCode: 501, code: 'birefnet_unavailable' });
 
-    // rerender-edit
+    // rerender-edit (Isolate Pass)
     const editRes = await deriver.derive({
       fixtureId: 'fx-1',
       bbox: [100, 100, 900, 900],
@@ -587,31 +575,6 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     });
     expect(editRes.mode).toBe('rerender-edit');
     expect(editRes.artifactUrl).toContain('/rgb.png');
-
-    // rerender-qwen4-ref two-stage (prompt-only -> render-only)
-    const promptOnly = await deriver.derive({
-      fixtureId: 'fx-1',
-      bbox: [100, 100, 900, 900],
-      entityKind: 'character',
-      entityLabel: 'hero',
-      mode: 'rerender-qwen4-ref',
-      stage: 'prompt-only',
-    });
-    expect(promptOnly.extractedPrompt).toBeTruthy();
-    expect(promptOnly.extractedPrompt).toContain('instruction_caption');
-    expect(promptOnly.extractedPrompt?.toLowerCase()).toContain('image 1');
-
-    const renderOnly = await deriver.derive({
-      fixtureId: 'fx-1',
-      bbox: [100, 100, 900, 900],
-      entityKind: 'character',
-      entityLabel: 'hero',
-      mode: 'rerender-qwen4-ref',
-      stage: 'render-only',
-      extractedPrompt: promptOnly.extractedPrompt,
-    });
-    expect(renderOnly.artifactUrl).toContain('/rgb.png');
-    expect(renderOnly.extractedPrompt).toBe(promptOnly.extractedPrompt);
   });
 
   it('sends native 2-image d1-omni:2b payloads and handles unified runDir + realpath + CORP headers', async () => {
@@ -847,8 +810,44 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
 
     const callLog: string[] = [];
     const tinyPng = encodeRgbPng(2, 2, new Uint8Array(12).fill(120));
+    const expandedT2i = JSON.stringify({
+      high_level_description: 'The hero from image 1 standing on a sunlit beach.',
+      style_description: {
+        aesthetics: 'natural',
+        lighting: 'daylight',
+        photo: '50mm f/2.8',
+        medium: 'photograph',
+        color_palette: ['#112233', '#DDEEFF'],
+      },
+      compositional_deconstruction: {
+        background: 'Sunlit beach shoreline.',
+        elements: [
+          {
+            type: 'obj',
+            bbox: [100, 100, 900, 900],
+            desc: 'The hero matching image 1 standing on the sand.',
+          },
+        ],
+      },
+    });
     const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith('/api/ollama/expand-reference-prompt')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { referenceMode?: string };
+        callLog.push(`expand:${body.referenceMode}`);
+        return new Response(
+          JSON.stringify({
+            expandedPromptJson: expandedT2i,
+            compactChars: expandedT2i.length,
+            estimatedTokens: Math.round(expandedT2i.length / 3.4),
+            targetElementId: 'el_0',
+            targetElementIndex: 0,
+            model: 'qwen4:latest',
+            durationMs: 8,
+          }),
+          { status: 200 },
+        );
+      }
       if (url.endsWith('/api/harvest/derive-reference')) {
         const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string; stage?: string };
         callLog.push(`derive:${body.mode}:${body.stage ?? 'full'}`);
@@ -856,11 +855,7 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
           return new Response(JSON.stringify({ error: 'no birefnet' }), { status: 501 });
         }
         const modeKey =
-          body.mode === 'raw-bbox'
-            ? '111100001111222233334444'
-            : body.mode === 'rerender-edit'
-              ? '222200001111222233334444'
-              : '333300001111222233334444';
+          body.mode === 'raw-bbox' ? '111100001111222233334444' : '222200001111222233334444';
         return new Response(
           JSON.stringify({
             cacheKey: modeKey,
@@ -870,9 +865,6 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
             width: 2,
             height: 2,
             backdropHex: '#808080',
-            ...(body.stage === 'prompt-only'
-              ? { extractedPrompt: '{"high_level_description":"x"}' }
-              : {}),
             cacheHit: false,
             durationMs: 5,
           }),
@@ -901,6 +893,21 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
           callLog.push('generate:t2i');
           return new Response(
             JSON.stringify({ jobId: 'j1', workflowKind: 'T2I', referenceImageCount: 0 }),
+            { status: 202 },
+          );
+        }
+        if (op === 'remix') {
+          expect(promptJson).toContain('high_level_description');
+          expect(promptJson).not.toContain('instruction_caption');
+          expect(promptJson.toLowerCase()).toContain('image 1');
+          expect(fd.getAll('reference_images')).toHaveLength(1);
+          callLog.push('generate:remix');
+          return new Response(
+            JSON.stringify({
+              jobId: 'j1',
+              workflowKind: 'ReferenceMultiLatent',
+              referenceImageCount: 1,
+            }),
             { status: 202 },
           );
         }
@@ -974,6 +981,8 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       },
     ];
     const suite = buildReferenceFidelitySuiteSpec(manifestCases);
+    expect(suite.cases[0]?.strategies).toHaveLength(7);
+
     const run = await runReferenceFidelitySuite({
       runId: 'run_wave_test',
       suites: [suite],
@@ -996,39 +1005,54 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       },
     });
 
-    // Verify wave ordering: raw-bbox -> prompt-only -> ollama-unload -> cutout -> comfy-free -> rerenders -> generates -> comfy-free -> probes
+    // Verify wave ordering: raw-bbox -> expand (3) -> ollama-unload -> cutout -> comfy-free -> rerender-edit -> generates -> comfy-free -> probes
     const iRaw = callLog.indexOf('derive:raw-bbox:full');
-    const iPrompt = callLog.indexOf('derive:rerender-qwen4-ref:prompt-only');
+    const iExpand = callLog.indexOf('expand:raw-bbox');
     const iOllamaUnload = callLog.indexOf('handoff:ollama-unload');
     const iCutout = callLog.indexOf('derive:cutout:full');
-    const iEdit = callLog.indexOf('derive:rerender-edit:full');
+    const iEditPlate = callLog.indexOf('derive:rerender-edit:full');
     const iProbe = callLog.indexOf('probe');
     expect(iRaw).toBeGreaterThanOrEqual(0);
-    expect(iPrompt).toBeGreaterThan(iRaw);
-    expect(iOllamaUnload).toBeGreaterThan(iPrompt);
+    expect(iExpand).toBeGreaterThan(iRaw);
+    expect(iOllamaUnload).toBeGreaterThan(iExpand);
     expect(iCutout).toBeGreaterThan(iOllamaUnload);
-    expect(iEdit).toBeGreaterThan(iCutout);
-    expect(iProbe).toBeGreaterThan(iEdit);
+    expect(iEditPlate).toBeGreaterThan(iCutout);
+    expect(iProbe).toBeGreaterThan(iEditPlate);
 
     expect(run.trackKind).toBe('reference-fidelity');
+    expect(run.trials).toHaveLength(7);
     expect(run.trials[0]?.trialIndex).toBe(0);
+    expect(callLog.filter((c) => c === 'expand:raw-bbox')).toHaveLength(1);
+    expect(callLog.filter((c) => c === 'expand:cutout')).toHaveLength(1);
+    expect(callLog.filter((c) => c === 'expand:rerender-edit')).toHaveLength(1);
     expect(callLog.filter((c) => c === 'generate:t2i')).toHaveLength(1);
-    expect(callLog.filter((c) => c === 'generate:edit')).toHaveLength(3);
+    expect(callLog.filter((c) => c === 'generate:remix')).toHaveLength(2);
+    expect(callLog.filter((c) => c === 'generate:edit')).toHaveLength(2);
 
     const noRefTrial = run.trials.find((t) => t.strategyId === 'no-ref');
     expect(noRefTrial?.referenceFidelityAudit?.workflowKind).toBe('T2I');
     expect(noRefTrial?.referenceFidelityAudit?.referenceImageCount).toBe(0);
     expect(noRefTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('t2i-caption');
+    expect(noRefTrial?.referenceFidelityAudit?.promptMode).toBe('control');
 
-    const rawTrial = run.trials.find((t) => t.strategyId === 'raw-bbox');
-    expect(rawTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
-    expect(rawTrial?.referenceFidelityAudit?.referenceImageCount).toBe(1);
-    expect(rawTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('instruction-caption');
+    const rawQwenTrial = run.trials.find((t) => t.strategyId === 'raw-bbox-qwen');
+    expect(rawQwenTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
+    expect(rawQwenTrial?.referenceFidelityAudit?.referenceImageCount).toBe(1);
+    expect(rawQwenTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('t2i-caption');
+    expect(rawQwenTrial?.referenceFidelityAudit?.promptMode).toBe('qwen-json');
+    expect(rawQwenTrial?.referenceFidelityAudit?.qwenExpandedPrompt).toContain('image 1');
 
-    // Cutout skipped due to 501
-    expect(run.trials.find((t) => t.strategyId === 'cutout')?.status).toBe('skipped');
-    // Excluded from trialsN denominator
-    expect(run.summaries.find((s) => s.strategyId === 'cutout')?.trialsN).toBe(0);
+    const rawEditTrial = run.trials.find((t) => t.strategyId === 'raw-bbox-edit');
+    expect(rawEditTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
+    expect(rawEditTrial?.referenceFidelityAudit?.referenceImageCount).toBe(1);
+    expect(rawEditTrial?.referenceFidelityAudit?.promptSchemaKind).toBe('instruction-caption');
+    expect(rawEditTrial?.referenceFidelityAudit?.promptMode).toBe('edit-instruction');
+
+    // Both cutout arms skipped due to 501
+    expect(run.trials.find((t) => t.strategyId === 'cutout-qwen')?.status).toBe('skipped');
+    expect(run.trials.find((t) => t.strategyId === 'cutout-edit')?.status).toBe('skipped');
+    expect(run.summaries.find((s) => s.strategyId === 'cutout-qwen')?.trialsN).toBe(0);
+    expect(run.summaries.find((s) => s.strategyId === 'cutout-edit')?.trialsN).toBe(0);
 
     // Standalone Wave 5 re-score does not invoke /api/generate
     const genCallsBefore = callLog.filter((c) => c.startsWith('generate')).length;
@@ -1045,6 +1069,20 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     let fallbackGenCalled = false;
     const brokenRefFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith('/api/ollama/expand-reference-prompt')) {
+        return new Response(
+          JSON.stringify({
+            expandedPromptJson: expandedT2i,
+            compactChars: expandedT2i.length,
+            estimatedTokens: 100,
+            targetElementId: 'el_0',
+            targetElementIndex: 0,
+            model: 'qwen4:latest',
+            durationMs: 2,
+          }),
+          { status: 200 },
+        );
+      }
       if (url.endsWith('/api/harvest/derive-reference')) {
         const body = JSON.parse(String(init?.body ?? '{}')) as { mode?: string };
         return new Response(
@@ -1124,8 +1162,15 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       },
     });
     expect(fallbackGenCalled).toBe(false);
-    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox')?.status).toBe('infra_error');
-    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox')?.error).toContain('HTTP 404');
+    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox-qwen')?.status).toBe(
+      'infra_error',
+    );
+    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox-edit')?.status).toBe(
+      'infra_error',
+    );
+    expect(brokenRun.trials.find((t) => t.strategyId === 'raw-bbox-edit')?.error).toContain(
+      'HTTP 404',
+    );
   });
 
   it('validates every targetPrompt and instruction_caption in harvest-phase4a-reference-manifest.json', async () => {
@@ -1287,7 +1332,9 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       ...baseSuite,
       cases: baseSuite.cases.map((c) => ({
         ...c,
-        strategies: c.strategies.filter((s) => s.id === 'no-ref' || s.id === 'rerender-edit'),
+        strategies: c.strategies.filter(
+          (s) => s.id === 'no-ref' || s.id === 'rerender-isolate-edit',
+        ),
       })),
     };
 
@@ -1480,7 +1527,7 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
           ...twoArmSuite,
           cases: twoArmSuite.cases.map((c) => ({
             ...c,
-            strategies: c.strategies.filter((s) => s.id === 'rerender-edit'),
+            strategies: c.strategies.filter((s) => s.id === 'rerender-isolate-edit'),
           })),
         },
       ],
@@ -1648,5 +1695,143 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     expect(recoveredRun.trials).toHaveLength(1);
     expect(recoveredRun.trials[0]?.status).toBe('passed');
     expect(recoveredRun.trials[0]?.imageUrl).toContain('/api/evals/runs/run_recover/files/');
+  });
+
+  it('expands input T2I JSON prompts with Qwen4 while preserving bboxes, style, and non-target elements', async () => {
+    const { expandReferencePromptWithQwen } = await import(
+      '../../src/server/reference-prompt-expander.js'
+    );
+    const inputPromptJson = JSON.stringify({
+      high_level_description: 'A ceramicist standing in a bright courtyard beside a kiln sign.',
+      style_description: {
+        aesthetics: 'natural documentary',
+        lighting: 'soft overcast daylight',
+        photo: '50mm f/2.0',
+        medium: 'photograph',
+        color_palette: ['#1E2226', '#D9CFC1', '#8A5A44'],
+      },
+      compositional_deconstruction: {
+        background: 'Sunlit stone courtyard with brick walls.',
+        elements: [
+          {
+            type: 'obj',
+            bbox: [150, 200, 920, 620],
+            desc: 'Ceramicist wearing a linen apron smiling calmly.',
+            color_palette: ['#8A5A44', '#D9CFC1'],
+          },
+          {
+            type: 'text',
+            bbox: [80, 650, 200, 940],
+            text: 'KILN 2',
+            desc: 'Painted wooden studio sign.',
+            color_palette: ['#1E2226'],
+          },
+        ],
+      },
+    });
+
+    const systemPromptsSeen: string[] = [];
+    const ollamaMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const req = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: { role: string; content: string }[];
+      };
+      systemPromptsSeen.push(req.messages[0]?.content ?? '');
+      const userObj = JSON.parse(req.messages[1]?.content ?? '{}') as {
+        targetElementId: string;
+      };
+      const patch = JSON.stringify({
+        highLevelDescription:
+          'The ceramicist from image 1 (ignoring the flat #808080 backdrop) standing in a bright courtyard beside a kiln sign.',
+        elementPatches: [
+          {
+            elementId: userObj.targetElementId,
+            desc: 'The ceramicist from image 1 wearing a linen apron, preserving exact facial identity and discarding the flat #808080 matte.',
+          },
+        ],
+      });
+      return new Response(
+        `${JSON.stringify({ model: 'qwen4:latest', message: { content: patch } })}\n`,
+        { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } },
+      );
+    });
+
+    const expanded = await expandReferencePromptWithQwen(
+      {
+        inputPromptJson,
+        referenceMode: 'cutout',
+        entityKind: 'character',
+        entityLabel: 'ceramicist',
+        backdropHex: '#808080',
+      },
+      {
+        baseUrl: 'http://127.0.0.1:11434',
+        normalizeModel: 'qwen4:latest',
+        fetchImpl: ollamaMock as unknown as typeof fetch,
+      },
+    );
+
+    expect(systemPromptsSeen[0]).toContain('#808080');
+    expect(systemPromptsSeen[0]).toContain('BiRefNet');
+    const parsed = JSON.parse(expanded.expandedPromptJson) as {
+      high_level_description: string;
+      style_description: { lighting: string; color_palette: string[] };
+      compositional_deconstruction: {
+        background: string;
+        elements: Array<{ type: string; bbox: number[]; text?: string; desc: string }>;
+      };
+    };
+    expect(Object.keys(parsed)).toEqual([
+      'high_level_description',
+      'style_description',
+      'compositional_deconstruction',
+    ]);
+    expect(parsed.high_level_description.toLowerCase()).toContain('image 1');
+    expect(parsed.style_description.lighting).toBe('soft overcast daylight');
+    expect(parsed.compositional_deconstruction.background).toBe(
+      'Sunlit stone courtyard with brick walls.',
+    );
+    expect(parsed.compositional_deconstruction.elements[0]?.bbox).toEqual([150, 200, 920, 620]);
+    expect(parsed.compositional_deconstruction.elements[0]?.desc.toLowerCase()).toContain(
+      'image 1',
+    );
+    expect(parsed.compositional_deconstruction.elements[1]?.text).toBe('KILN 2');
+
+    // Fails closed if Qwen omits "image 1"
+    const badOllama = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const req = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: { role: string; content: string }[];
+      };
+      const userObj = JSON.parse(req.messages[1]?.content ?? '{}') as {
+        targetElementId: string;
+      };
+      return new Response(
+        JSON.stringify({
+          model: 'qwen4:latest',
+          message: {
+            content: JSON.stringify({
+              highLevelDescription: 'A ceramicist standing in a courtyard.',
+              elementPatches: [{ elementId: userObj.targetElementId, desc: 'Ceramicist smiling.' }],
+            }),
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    await expect(
+      expandReferencePromptWithQwen(
+        {
+          inputPromptJson,
+          referenceMode: 'raw-bbox',
+          entityKind: 'character',
+          entityLabel: 'ceramicist',
+        },
+        {
+          baseUrl: 'http://127.0.0.1:11434',
+          normalizeModel: 'qwen4:latest',
+          fetchImpl: badOllama as unknown as typeof fetch,
+        },
+      ),
+    ).rejects.toMatchObject({ statusCode: 422, code: 'missing_image_1_hld' });
   });
 });
