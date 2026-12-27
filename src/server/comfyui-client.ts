@@ -1166,7 +1166,7 @@ export class ComfyUiClient {
     });
 
     const promptId = await this.#queueWorkflow(graph);
-    const deadline = Date.now() + (options?.timeoutMs ?? 120_000);
+    const deadline = Date.now() + (options?.timeoutMs ?? 240_000);
     while (Date.now() < deadline) {
       if (externalSignal?.aborted) {
         await this.#cancelPromptAndWait(promptId, 10_000);

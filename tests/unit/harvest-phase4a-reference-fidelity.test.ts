@@ -1507,4 +1507,146 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       'trial-2_seed-99999.png',
     );
   });
+
+  it('recovers completed timed-out render jobs on retry without re-submitting POST /api/generate', async () => {
+    const { extractTimedOutRenderJobId, runReferenceFidelitySuite } = await import(
+      '../../src/state/reference-fidelity-eval-runner.js'
+    );
+
+    expect(
+      extractTimedOutRenderJobId(
+        'Timed out waiting for render job 4b4d5a48-b2e1-404a-bb56-21ed9483a48c.',
+      ),
+    ).toBe('4b4d5a48-b2e1-404a-bb56-21ed9483a48c');
+    expect(extractTimedOutRenderJobId('Timed out waiting for render job abc-123')).toBe('abc-123');
+    expect(extractTimedOutRenderJobId('POST /api/generate returned HTTP 400.')).toBeNull();
+    expect(extractTimedOutRenderJobId(undefined)).toBeNull();
+
+    const tinyPng = makeSolidRgbaPng(4, 4, [120, 140, 200, 255]);
+    const jobId = '4b4d5a48-b2e1-404a-bb56-21ed9483a48c';
+    let generateCalls = 0;
+    let recoveredPollCalls = 0;
+    const mockFetch = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/harvest/derive-reference')) {
+        return new Response(
+          JSON.stringify({
+            cacheKey: 'ck-raw',
+            artifactUrl: '/api/evals/derived/ck-raw/rgb.png',
+            durationMs: 5,
+            cacheHit: true,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/evals/vram-handoff')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes(`/api/jobs/${jobId}/image.png`)) {
+        return new Response(Buffer.from(tinyPng), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      if (url.includes(`/api/jobs/${jobId}`)) {
+        recoveredPollCalls += 1;
+        return new Response(
+          JSON.stringify({ status: 'done', imageUrl: `/api/jobs/${jobId}/image.png` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/generate')) {
+        generateCalls += 1;
+        return new Response(JSON.stringify({ error: 'should not be called' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/artifacts')) {
+        return new Response(JSON.stringify({ persistedToDisk: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/evals/reference-probe')) {
+        return new Response(
+          JSON.stringify({
+            available: true,
+            model: 'd1-omni:2b',
+            sourceSwatches: [],
+            targetSwatches: [],
+            identityNoul: 0.9,
+            backgroundBleedNoul: 0.05,
+            framingBleedNoul: 0.05,
+            imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
+            durationMs: 10,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const { buildReferenceFidelitySuiteSpec } = await import(
+      '../../src/state/reference-fidelity-eval-suite.js'
+    );
+    const manifestCases = [
+      {
+        id: 'case-rec-1',
+        title: 'Recovery case',
+        fixtureId: 'fx-1',
+        contentHash: 'hash_rec1',
+        entityKind: 'character' as const,
+        entityLabel: 'hero',
+        stratum: 'clean' as const,
+        bbox: [100, 100, 900, 900] as [number, number, number, number],
+        targetBBox: [100, 200, 900, 800] as [number, number, number, number],
+        targetPrompt: '{"high_level_description":"hero"}',
+        sourceSettingSummary: 'dark alley',
+        targetSettingSummary: 'bright courtyard',
+      },
+    ];
+    const baseSuite = buildReferenceFidelitySuiteSpec(manifestCases);
+    const suite = {
+      ...baseSuite,
+      cases: baseSuite.cases.map((c) => ({
+        ...c,
+        strategies: c.strategies.filter((s) => s.id === 'no-ref'),
+      })),
+    };
+
+    const recoveredRun = await runReferenceFidelitySuite({
+      runId: 'run_recover',
+      explicitSeeds: [1104],
+      explicitTrialIndex: 0,
+      recoverRenderJobId: jobId,
+      suites: [suite],
+      allSuites: [suite],
+      config: {
+        presetId: 'deep',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'random',
+        batchMode: 'vram-two-phase',
+        megapixelTier: '1mp',
+      },
+      baselines: {},
+      manifestCases,
+      modelsStatus: null,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      callbacks: { onRunUpdated: () => undefined, onProgress: () => undefined },
+    });
+
+    expect(recoveredPollCalls).toBe(1);
+    expect(generateCalls).toBe(0);
+    expect(recoveredRun.trials).toHaveLength(1);
+    expect(recoveredRun.trials[0]?.status).toBe('passed');
+    expect(recoveredRun.trials[0]?.imageUrl).toContain('/api/evals/runs/run_recover/files/');
+  });
 });

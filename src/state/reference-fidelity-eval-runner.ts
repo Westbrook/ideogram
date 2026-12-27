@@ -65,6 +65,7 @@ export interface RunReferenceFidelitySuiteParams {
   readonly startedAtOverride?: string;
   readonly explicitSeeds?: readonly number[];
   readonly explicitTrialIndex?: number;
+  readonly recoverRenderJobId?: string;
   readonly callbacks: ReferenceFidelityRunnerCallbacks;
   readonly fetchImpl?: typeof fetch;
 }
@@ -163,7 +164,7 @@ async function pollComfyRenderToPng(
   readonly bytes?: Uint8Array;
   readonly error?: string;
 }> {
-  const deadline = Date.now() + 240_000;
+  const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
     if (isCancelled?.()) {
       return { ok: false, error: 'Cancelled by user.' };
@@ -195,6 +196,74 @@ async function pollComfyRenderToPng(
     await new Promise((resolve) => setTimeout(resolve, 600));
   }
   return { ok: false, error: `Timed out waiting for render job ${jobId}.` };
+}
+
+/**
+ * Extracts the ComfyUI/render job ID from a timeout error such as
+ * `"Timed out waiting for render job 4b4d5a48-b2e1-404a-bb56-21ed9483a48c."`.
+ */
+export function extractTimedOutRenderJobId(errorMessage: string | null | undefined): string | null {
+  if (!errorMessage) return null;
+  const prefix = 'Timed out waiting for render job ';
+  const idx = errorMessage.indexOf(prefix);
+  if (idx < 0) return null;
+  const raw = errorMessage.slice(idx + prefix.length).trim();
+  const id = raw.endsWith('.') ? raw.slice(0, -1).trim() : raw;
+  return id.length > 0 && !/\s/.test(id) ? id : null;
+}
+
+/**
+ * Checks whether a previously timed-out render job has already completed (or is still running)
+ * on the server so Retry can salvage its PNG instead of submitting a duplicate ComfyUI job.
+ */
+export async function tryRecoverCompletedJobPng(
+  fetchImpl: typeof fetch,
+  jobId: string,
+  isCancelled?: () => boolean,
+): Promise<
+  | { readonly ok: true; readonly imageUrl: string; readonly bytes: Uint8Array }
+  | { readonly ok: false; readonly status?: string; readonly error?: string }
+> {
+  try {
+    const res = await fetchImpl(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+    if (!res.ok) {
+      return { ok: false, error: `Job lookup returned HTTP ${res.status}.` };
+    }
+    const data = (await res.json()) as {
+      readonly status?: string;
+      readonly imageUrl?: string | null;
+      readonly error?: string | null;
+    };
+    if (data.status === 'done' && data.imageUrl) {
+      const imgRes = await fetchImpl(data.imageUrl, { cache: 'no-store' });
+      if (!imgRes.ok) {
+        return {
+          ok: false,
+          status: data.status,
+          error: `Image fetch returned HTTP ${imgRes.status}.`,
+        };
+      }
+      const bytes = new Uint8Array(await imgRes.arrayBuffer());
+      if (bytes.byteLength === 0) {
+        return { ok: false, status: data.status, error: 'Recovered image was empty (0 bytes).' };
+      }
+      return { ok: true, imageUrl: data.imageUrl, bytes };
+    }
+    if (data.status === 'queued' || data.status === 'running') {
+      const polled = await pollComfyRenderToPng(fetchImpl, jobId, isCancelled);
+      if (polled.ok && polled.bytes && polled.imageUrl) {
+        return { ok: true, imageUrl: polled.imageUrl, bytes: polled.bytes };
+      }
+      return { ok: false, status: data.status, error: polled.error };
+    }
+    return {
+      ok: false,
+      status: data.status,
+      error: data.error ?? `Prior job ended with status "${data.status ?? 'unknown'}".`,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Job recovery failed.' };
+  }
 }
 
 async function vramHandoff(
@@ -701,6 +770,45 @@ export async function runReferenceFidelitySuite(
           diskImagePath: persisted.data?.diskImagePath,
         };
       };
+
+      // 0) Recover a previously timed-out render job on single-trial Retry before re-rendering
+      if (params.recoverRenderJobId && workItems.length === 1) {
+        emitProgress(
+          renderedCount,
+          `${item.manifestCase.title} · ${item.armId}`,
+          `Wave 4/5: Checking prior render job ${params.recoverRenderJobId}`,
+        );
+        const recovered = await tryRecoverCompletedJobPng(
+          fetchImpl,
+          params.recoverRenderJobId,
+          params.callbacks.isCancelled,
+        );
+        if (recovered.ok) {
+          const recoveredWorkflowKind: 'ReferenceMultiLatent' | 'T2I' = isNoRef
+            ? 'T2I'
+            : 'ReferenceMultiLatent';
+          const recoveredRefCount = isNoRef ? 0 : 1;
+          inRunRenderCache.set(renderCacheKey, {
+            pngBytes: recovered.bytes,
+            workflowKind: recoveredWorkflowKind,
+            referenceImageCount: recoveredRefCount,
+          });
+          const saved = await persistBytesToRun(recovered.bytes, recovered.imageUrl);
+          renderResultByTrialId.set(item.trialId, {
+            fileName: item.renderFileName,
+            imageUrl: saved.imageUrl,
+            diskImagePath: saved.diskImagePath,
+            renderMs: Date.now() - renderStart,
+            renderCacheHit: false,
+            workflowKind: recoveredWorkflowKind,
+            referenceImageCount: recoveredRefCount,
+            promptUsed: requestPrompt,
+            promptSchemaKind,
+          });
+          renderedCount += 1;
+          continue;
+        }
+      }
 
       // 1) In-run deduplication (e.g. canonical seed wrap-around at n > 10 or shared no-ref target)
       const inRunHit = inRunRenderCache.get(renderCacheKey);

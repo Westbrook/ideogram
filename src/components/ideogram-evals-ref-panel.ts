@@ -1,10 +1,10 @@
 /**
- * Pure SSR-safe Lit `TemplateResult` helpers for the `/evals` Phase 4A
+ * Pure SSR-safe Lit `TemplateResult` helpers and stylesheet for the `/evals` Phase 4A
  * **Reference Fidelity** (`reference-fidelity-v1`) shootout panel.
  *
  * Mirrors `ideogram-evals-harvest-panel.ts` so no `define-evals.ts` edit is required.
  */
-import { html, nothing, type TemplateResult } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import type { ReferenceFidelityManifestCase } from '../schema/harvest-types.js';
 import type { ComfyUiCapabilityStatus } from '../schema/ideogram-types.js';
 import type { EvalRunRecord, EvalTrialRecord } from '../state/eval-metrics.js';
@@ -13,6 +13,323 @@ import {
   REFERENCE_FIDELITY_SUITE_ID,
   type ReferenceFidelityArmId,
 } from '../state/reference-fidelity-eval-suite.js';
+
+export const referenceFidelityPanelStyles = css`
+  /* --- Preflight Banner --- */
+  .ref-preflight {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .ref-preflight__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .ref-preflight__detail {
+    margin-block-start: 0.2rem;
+    font-size: 0.82rem;
+    opacity: 0.9;
+  }
+
+  .ref-preflight__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  /* --- 5-Column ReferenceMultiLatent Comparison Matrix --- */
+  .ref-matrix {
+    margin-block-start: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .ref-matrix__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .ref-matrix__title {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .ref-matrix__subtitle {
+    font-size: 0.78rem;
+    opacity: 0.78;
+  }
+
+  .ref-matrix__scroll {
+    overflow-x: auto;
+  }
+
+  .ref-matrix__row-header {
+    vertical-align: top;
+    min-inline-size: 170px;
+    text-align: left;
+    font-weight: 500;
+  }
+
+  .ref-matrix__row-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .ref-matrix__row-entity {
+    font-size: 0.78rem;
+    opacity: 0.88;
+  }
+
+  .ref-matrix__row-target {
+    font-size: 0.73rem;
+    opacity: 0.7;
+  }
+
+  .ref-matrix__row-seed {
+    font-size: 0.71rem;
+    opacity: 0.65;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ref-matrix__td {
+    vertical-align: top;
+  }
+
+  .ref-matrix__empty {
+    font-size: 0.78rem;
+    opacity: 0.6;
+  }
+
+  .ref-matrix__cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-inline-size: 155px;
+    max-inline-size: 210px;
+  }
+
+  .ref-matrix__cell--status {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.4rem 0;
+    min-inline-size: 140px;
+  }
+
+  .ref-matrix__status-text {
+    font-size: 0.75rem;
+    opacity: 0.85;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .ref-matrix__score-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+  }
+
+  .ref-matrix__lift {
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.88;
+  }
+
+  .ref-matrix__media-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .ref-matrix__media-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+
+  .ref-matrix__media-item > ideogram-expandable-image {
+    block-size: auto;
+    min-block-size: 0;
+    --ideogram-expandable-fit: contain;
+  }
+
+  .ref-matrix__media-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.65;
+  }
+
+  .ref-matrix__metrics {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.12rem 0.45rem;
+    font-size: 0.73rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ref-matrix__metric-label {
+    opacity: 0.7;
+  }
+
+  .ref-matrix__lineage {
+    font-size: 0.71rem;
+    opacity: 0.8;
+  }
+
+  .ref-matrix__lineage-summary {
+    cursor: pointer;
+  }
+
+  .ref-matrix__lineage-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin-block-start: 0.25rem;
+    word-break: break-word;
+  }
+
+  .ref-matrix__lineage-prompt {
+    max-block-size: 5rem;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.66rem;
+  }
+
+  /* --- Trial Inspector Details --- */
+  .ref-inspect {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.65rem;
+    border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+    border-radius: var(--en-radius-control, 6px);
+    background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
+  }
+
+  .ref-inspect__badges {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .ref-inspect__meta {
+    display: grid;
+    gap: 0.2rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .ref-inspect__code {
+    font-size: 0.73rem;
+  }
+
+  .ref-inspect__media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.5rem;
+  }
+
+  .ref-inspect__media-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+
+  .ref-inspect__media-pane > ideogram-expandable-image {
+    block-size: auto;
+    min-block-size: 0;
+    --ideogram-expandable-fit: contain;
+  }
+
+  .ref-inspect__metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 0.35rem 0.65rem;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ref-inspect__palettes {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.73rem;
+  }
+
+  .ref-inspect__swatch-list {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+  }
+
+  .ref-inspect__swatch-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.08rem 0.35rem;
+    border-radius: 4px;
+    border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));
+    font-size: 0.68rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .ref-inspect__swatch-dot {
+    inline-size: 0.65rem;
+    block-size: 0.65rem;
+    border-radius: 2px;
+    border: 1px solid oklch(0.5 0 0 / 0.25);
+    background: var(--swatch-bg, transparent);
+  }
+
+  .ref-inspect__lineage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.73rem;
+    opacity: 0.86;
+    word-break: break-word;
+  }
+
+  .ref-inspect__prompt-details {
+    font-size: 0.72rem;
+  }
+
+  .ref-inspect__prompt-summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .ref-inspect__prompt-pre {
+    margin: 0.35rem 0 0;
+    padding: 0.45rem;
+    max-block-size: 8rem;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.69rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--en-color-surface, Canvas);
+    border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));
+    border-radius: 4px;
+  }
+`;
 
 function formatNoul(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(3) : '—';
@@ -76,19 +393,19 @@ export function renderReferenceFidelityPreflightBanner(params: {
   return html`
     <section
       id="evals-ref-fidelity-preflight"
+      class="ref-preflight"
       aria-label="Reference Fidelity preflight status"
-      style="display:flex;flex-direction:column;gap:0.65rem;"
     >
       <en-alert
         id="evals-birefnet-status-alert"
         variant=${hasBiRefNet ? 'success' : 'warning'}
       >
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+        <div class="ref-preflight__body">
           <div>
             <strong>
               ${hasBiRefNet ? `BiRefNet Ready: ${biRefNetLabel}` : 'BiRefNet Unavailable — Cutout Arm Will Skip'}
             </strong>
-            <div style="margin-block-start:0.2rem;font-size:0.82rem;opacity:0.9;">
+            <div class="ref-preflight__detail">
               ${
                 hasBiRefNet
                   ? `5-wave VRAM-batched shootout ready (${manifestCases.length} manifest cases: ${charCount} character, ${costumeCount} garment-only costume; ${availableCount}/${manifestCases.length} source image(s) on disk).`
@@ -96,7 +413,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
               }
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <div class="ref-preflight__actions">
             <en-badge variant=${availableCount === manifestCases.length && manifestCases.length > 0 ? 'success' : 'neutral'} size="small">
               ${availableCount}/${manifestCases.length} fixtures on disk
             </en-badge>
@@ -199,16 +516,16 @@ function renderMatrixCell(
   trial: EvalTrialRecord | undefined,
   options?: MatrixCellRetryOptions,
 ): TemplateResult {
-  if (!trial || !trial.referenceFidelityAudit) {
-    return html`<div style="font-size:0.78rem;opacity:0.6;">—</div>`;
+  if (!trial?.referenceFidelityAudit) {
+    return html`<div class="ref-matrix__empty">—</div>`;
   }
   const audit = trial.referenceFidelityAudit;
 
   if (trial.status === 'skipped') {
     return html`
-      <div style="display:flex;flex-direction:column;gap:0.35rem;padding:0.4rem 0;">
+      <div class="ref-matrix__cell--status">
         <en-badge variant="warning" size="small">Skipped</en-badge>
-        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;">
+        <div class="ref-matrix__status-text">
           ${audit.skippedReason ?? trial.error ?? 'Skipped due to missing capability.'}
         </div>
       </div>
@@ -220,9 +537,9 @@ function renderMatrixCell(
     const isDisabled =
       Boolean(options?.running) || (Boolean(options?.retryingTrialId) && !isRetryingThis);
     return html`
-      <div style="display:flex;flex-direction:column;gap:0.4rem;padding:0.4rem 0;min-width:140px;">
+      <div class="ref-matrix__cell--status">
         <en-badge variant="danger" size="small">${trial.status === 'cancelled' ? 'Cancelled' : 'Infra Error'}</en-badge>
-        <div style="font-size:0.75rem;opacity:0.85;line-height:1.3;word-break:break-word;">
+        <div class="ref-matrix__status-text">
           ${trial.error ?? 'Render or derivation failed.'}
         </div>
         ${
@@ -252,8 +569,8 @@ function renderMatrixCell(
   const primaryLabel = audit.entityKind === 'costume' ? 'Garment' : 'Identity';
 
   return html`
-    <div style="display:flex;flex-direction:column;gap:0.45rem;min-width:155px;max-width:210px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;">
+    <div class="ref-matrix__cell">
+      <div class="ref-matrix__score-row">
         <en-badge
           variant=${trial.compositeScore >= 75 ? 'success' : trial.compositeScore >= 50 ? 'warning' : 'danger'}
           size="small"
@@ -262,21 +579,17 @@ function renderMatrixCell(
         </en-badge>
         ${
           audit.armId !== 'no-ref' && typeof audit.identityLiftVsNoRef === 'number'
-            ? html`
-                <span style="font-size:0.72rem;font-variant-numeric:tabular-nums;opacity:0.88;">
-                  Δ ${formatLift(audit.identityLiftVsNoRef)}
-                </span>
-              `
+            ? html`<span class="ref-matrix__lift">Δ ${formatLift(audit.identityLiftVsNoRef)}</span>`
             : nothing
         }
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr;gap:0.35rem;">
+      <div class="ref-matrix__media-stack">
         ${
           audit.sourceCropUrl
             ? html`
-                <div>
-                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Source Crop</div>
+                <div class="ref-matrix__media-item">
+                  <div class="ref-matrix__media-label">Source Crop</div>
                   <ideogram-expandable-image
                     src=${audit.sourceCropUrl}
                     alt=${`Source crop for ${audit.entityLabel}`}
@@ -288,8 +601,8 @@ function renderMatrixCell(
         ${
           audit.derivedRefUrl
             ? html`
-                <div>
-                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Derived Plate (${audit.armId})</div>
+                <div class="ref-matrix__media-item">
+                  <div class="ref-matrix__media-label">Derived Plate (${audit.armId})</div>
                   <ideogram-expandable-image
                     src=${audit.derivedRefUrl}
                     alt=${`Derived ${audit.armId} plate for ${audit.entityLabel}`}
@@ -301,8 +614,8 @@ function renderMatrixCell(
         ${
           trial.imageUrl
             ? html`
-                <div>
-                  <div style="font-size:0.68rem;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-block-end:0.15rem;">Target Render</div>
+                <div class="ref-matrix__media-item">
+                  <div class="ref-matrix__media-label">Target Render</div>
                   <ideogram-expandable-image
                     src=${trial.imageUrl}
                     alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
@@ -313,21 +626,21 @@ function renderMatrixCell(
         }
       </div>
 
-      <div style="display:grid;grid-template-columns:auto 1fr;gap:0.12rem 0.45rem;font-size:0.73rem;font-variant-numeric:tabular-nums;">
-        <span style="opacity:0.7;">${primaryLabel}</span><span>${formatNoul(primaryScore)}</span>
+      <div class="ref-matrix__metrics">
+        <span class="ref-matrix__metric-label">${primaryLabel}</span><span>${formatNoul(primaryScore)}</span>
         ${
           audit.entityKind === 'costume' && audit.wearerCacheKey
-            ? html`<span style="opacity:0.7;">Face bleed</span><span>${formatNoul(audit.wearerFaceBleedNoul)}</span>`
+            ? html`<span class="ref-matrix__metric-label">Face bleed</span><span>${formatNoul(audit.wearerFaceBleedNoul)}</span>`
             : nothing
         }
-        <span style="opacity:0.7;">BG bleed</span><span>${formatNoul(audit.backgroundBleedNoul)}</span>
-        <span style="opacity:0.7;">Frame bleed</span><span>${formatNoul(audit.framingBleedNoul)}</span>
-        <span style="opacity:0.7;">OKLab Δc</span><span>${audit.oklabChromaDrift !== null && audit.oklabChromaDrift !== undefined ? audit.oklabChromaDrift.toFixed(3) : '—'}</span>
+        <span class="ref-matrix__metric-label">BG bleed</span><span>${formatNoul(audit.backgroundBleedNoul)}</span>
+        <span class="ref-matrix__metric-label">Frame bleed</span><span>${formatNoul(audit.framingBleedNoul)}</span>
+        <span class="ref-matrix__metric-label">OKLab Δc</span><span>${audit.oklabChromaDrift !== null && audit.oklabChromaDrift !== undefined ? audit.oklabChromaDrift.toFixed(3) : '—'}</span>
       </div>
 
-      <details style="font-size:0.71rem;opacity:0.8;">
-        <summary style="cursor:pointer;">Lineage</summary>
-        <div style="display:flex;flex-direction:column;gap:0.2rem;margin-block-start:0.25rem;word-break:break-word;">
+      <details class="ref-matrix__lineage">
+        <summary class="ref-matrix__lineage-summary">Lineage</summary>
+        <div class="ref-matrix__lineage-body">
           ${
             audit.workflowKind
               ? html`<div>Graph: ${audit.workflowKind} (${audit.referenceImageCount ?? 0} ref)</div>`
@@ -343,7 +656,7 @@ function renderMatrixCell(
           }
           ${
             audit.qwen4StandalonePrompt
-              ? html`<div style="max-height:5rem;overflow:auto;font-family:monospace;font-size:0.66rem;">${audit.qwen4StandalonePrompt}</div>`
+              ? html`<div class="ref-matrix__lineage-prompt">${audit.qwen4StandalonePrompt}</div>`
               : nothing
           }
         </div>
@@ -362,16 +675,16 @@ export function renderReferenceFidelityMatrix(
   return html`
     <section
       id="evals-ref-fidelity-matrix"
+      class="ref-matrix"
       aria-label="5-Column ReferenceMultiLatent Comparison Matrix"
-      style="margin-block-start:1.25rem;display:flex;flex-direction:column;gap:0.65rem;"
     >
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-        <h3 style="margin:0;font-size:1rem;">5-Column ReferenceMultiLatent Comparison Matrix</h3>
-        <span style="font-size:0.78rem;opacity:0.78;">
+      <div class="ref-matrix__header">
+        <h3 class="ref-matrix__title">5-Column ReferenceMultiLatent Comparison Matrix</h3>
+        <span class="ref-matrix__subtitle">
           Stacked per cell: Source Crop · Derived RGB Plate (#808080 matte) · Target Render (instruction_caption "image 1" vs T2I Control)
         </span>
       </div>
-      <div style="overflow-x:auto;">
+      <div class="ref-matrix__scroll">
         <en-table>
           <table>
             <thead>
@@ -384,24 +697,24 @@ export function renderReferenceFidelityMatrix(
               ${groups.map(
                 (group) => html`
                   <tr data-ref-case-id=${group.caseId}>
-                    <th scope="row" style="vertical-align:top;min-width:170px;text-align:left;font-weight:500;">
-                      <div style="display:flex;flex-direction:column;gap:0.25rem;">
+                    <th scope="row" class="ref-matrix__row-header">
+                      <div class="ref-matrix__row-meta">
                         <strong>${group.caseId}</strong>
                         <div>
                           <en-badge variant=${group.entityKind === 'costume' ? 'accent' : 'neutral'} size="small">
                             ${group.entityKind}
                           </en-badge>
                         </div>
-                        <span style="font-size:0.78rem;opacity:0.88;">${group.entityLabel}</span>
-                        <span style="font-size:0.73rem;opacity:0.7;">→ ${group.targetSettingSummary}</span>
-                        <span style="font-size:0.71rem;opacity:0.65;font-variant-numeric:tabular-nums;">
+                        <span class="ref-matrix__row-entity">${group.entityLabel}</span>
+                        <span class="ref-matrix__row-target">→ ${group.targetSettingSummary}</span>
+                        <span class="ref-matrix__row-seed">
                           Trial #${group.trialIndex + 1} · Seed ${group.seed}
                         </span>
                       </div>
                     </th>
                     ${REFERENCE_FIDELITY_ARMS.map(
                       (arm) => html`
-                        <td style="vertical-align:top;">
+                        <td class="ref-matrix__td">
                           ${renderMatrixCell(group.byArm.get(arm.id), options)}
                         </td>
                       `,
@@ -420,16 +733,14 @@ export function renderReferenceFidelityMatrix(
 function renderSwatchChips(hexes: readonly string[] | undefined): TemplateResult | typeof nothing {
   if (!hexes || hexes.length === 0) return nothing;
   return html`
-    <div style="display:flex;align-items:center;gap:0.25rem;flex-wrap:wrap;">
+    <div class="ref-inspect__swatch-list">
       ${hexes.map(
         (hex) => html`
-          <span
-            title=${hex}
-            style=${`display:inline-flex;align-items:center;gap:0.2rem;padding:0.08rem 0.35rem;border-radius:4px;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));font-size:0.68rem;font-family:monospace;`}
-          >
+          <span class="ref-inspect__swatch-chip" title=${hex}>
             <span
+              class="ref-inspect__swatch-dot"
               aria-hidden="true"
-              style=${`inline-size:0.65rem;block-size:0.65rem;border-radius:2px;background:${hex};border:1px solid oklch(0.5 0 0 / 0.25);`}
+              style=${`--swatch-bg:${hex};`}
             ></span>
             ${hex}
           </span>
@@ -457,11 +768,11 @@ export function renderReferenceFidelityTrialInspectSection(
 
   return html`
     <section
+      class="ref-inspect"
       data-testid="evals-ref-inspect-section"
       aria-label="Reference Fidelity Comparison Details"
-      style="display:flex;flex-direction:column;gap:0.65rem;padding:0.65rem;border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.2));border-radius:var(--en-radius-control, 6px);background:var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));"
     >
-      <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+      <div class="ref-inspect__badges">
         <en-badge variant=${audit.entityKind === 'costume' ? 'accent' : 'neutral'} size="small">
           ${audit.entityKind}
         </en-badge>
@@ -490,24 +801,24 @@ export function renderReferenceFidelityTrialInspectSection(
         }
       </div>
 
-      <div style="display:grid;gap:0.2rem;font-size:0.78rem;line-height:1.35;">
+      <div class="ref-inspect__meta">
         <div><strong>Entity:</strong> ${audit.entityLabel} <span class="muted">(${audit.fixtureId})</span></div>
         <div><strong>Source setting:</strong> <span class="muted">${audit.sourceSettingSummary}</span></div>
         <div><strong>Target setting:</strong> <span class="muted">${audit.targetSettingSummary}</span></div>
         <div>
           <strong>Target BBox:</strong>
-          <code style="font-size:0.73rem;">[${audit.targetBBox.join(', ')}]</code>
+          <code class="ref-inspect__code">[${audit.targetBBox.join(', ')}]</code>
         </div>
       </div>
 
       ${
         hasImages
           ? html`
-              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:0.5rem;">
+              <div class="ref-inspect__media-grid">
                 ${
                   audit.sourceCropUrl
                     ? html`
-                        <div class="compare-pane">
+                        <div class="compare-pane ref-inspect__media-pane">
                           <span class="compare-label">Source Crop</span>
                           <ideogram-expandable-image
                             class="compare-img"
@@ -522,7 +833,7 @@ export function renderReferenceFidelityTrialInspectSection(
                 ${
                   audit.derivedRefUrl
                     ? html`
-                        <div class="compare-pane">
+                        <div class="compare-pane ref-inspect__media-pane">
                           <span class="compare-label">Derived Plate (${audit.armId})</span>
                           <ideogram-expandable-image
                             class="compare-img"
@@ -537,7 +848,7 @@ export function renderReferenceFidelityTrialInspectSection(
                 ${
                   trial.imageUrl
                     ? html`
-                        <div class="compare-pane">
+                        <div class="compare-pane ref-inspect__media-pane">
                           <span class="compare-label">Target Render</span>
                           <ideogram-expandable-image
                             class="compare-img"
@@ -554,9 +865,7 @@ export function renderReferenceFidelityTrialInspectSection(
           : nothing
       }
 
-      <div
-        style="display:grid;grid-template-columns:repeat(auto-fit, minmax(125px, 1fr));gap:0.35rem 0.65rem;font-size:0.76rem;font-variant-numeric:tabular-nums;"
-      >
+      <div class="ref-inspect__metrics">
         <div><strong>${primaryLabel}:</strong> ${formatNoul(primaryScore)}</div>
         ${
           audit.armId !== 'no-ref' && typeof audit.identityLiftVsNoRef === 'number'
@@ -581,7 +890,7 @@ export function renderReferenceFidelityTrialInspectSection(
       ${
         audit.sourceSwatches?.length || audit.targetSwatches?.length
           ? html`
-              <div style="display:grid;gap:0.3rem;font-size:0.73rem;">
+              <div class="ref-inspect__palettes">
                 ${
                   audit.sourceSwatches?.length
                     ? html`<div><strong>Source palette:</strong> ${renderSwatchChips(audit.sourceSwatches)}</div>`
@@ -597,7 +906,7 @@ export function renderReferenceFidelityTrialInspectSection(
           : nothing
       }
 
-      <div style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.73rem;opacity:0.86;word-break:break-word;">
+      <div class="ref-inspect__lineage">
         ${
           audit.imagesSentToJudge
             ? html`
@@ -643,11 +952,9 @@ export function renderReferenceFidelityTrialInspectSection(
       ${
         audit.qwen4StandalonePrompt
           ? html`
-              <details style="font-size:0.72rem;">
-                <summary style="cursor:pointer;font-weight:600;">Qwen4 Standalone Isolation Prompt</summary>
-                <pre
-                  style="margin:0.35rem 0 0;padding:0.45rem;max-height:8rem;overflow:auto;font-family:monospace;font-size:0.69rem;white-space:pre-wrap;word-break:break-word;background:var(--en-color-surface, Canvas);border:1px solid var(--en-color-line, oklch(0.5 0 0 / 0.16));border-radius:4px;"
-                >${audit.qwen4StandalonePrompt}</pre>
+              <details class="ref-inspect__prompt-details">
+                <summary class="ref-inspect__prompt-summary">Qwen4 Standalone Isolation Prompt</summary>
+                <pre class="ref-inspect__prompt-pre">${audit.qwen4StandalonePrompt}</pre>
               </details>
             `
           : nothing

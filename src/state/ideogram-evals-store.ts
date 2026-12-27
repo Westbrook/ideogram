@@ -71,6 +71,7 @@ import {
 } from './prompt-coherency.js';
 import {
   attachLiftAcrossTrials,
+  extractTimedOutRenderJobId,
   rescoreReferenceFidelityRun,
   runReferenceFidelitySuite,
 } from './reference-fidelity-eval-runner.js';
@@ -930,11 +931,13 @@ export class IdeogramEvalsStore {
         this.#referenceManifestCases.get().length > 0
           ? this.#referenceManifestCases.get()
           : await this.refreshReferenceManifest();
+      const recoverRenderJobId = extractTimedOutRenderJobId(trial.error) ?? undefined;
       const retryRun = await runReferenceFidelitySuite({
         runId: active.runId,
         startedAtOverride: active.startedAt,
         explicitSeeds: [trial.seed],
         explicitTrialIndex: trial.trialIndex,
+        ...(recoverRenderJobId ? { recoverRenderJobId } : {}),
         suites: [singleSuite],
         allSuites: this.#suites.get(),
         config: { ...active.config, trialsN: 1, targetK: 1, batchMode: 'vram-two-phase' },

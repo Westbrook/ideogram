@@ -46,6 +46,7 @@ import {
   renderVisionQueueStrip,
 } from './ideogram-evals-harvest-panel.js';
 import {
+  referenceFidelityPanelStyles,
   renderReferenceFidelityMatrix,
   renderReferenceFidelityPreflightBanner,
   renderReferenceFidelityTrialInspectSection,
@@ -252,7 +253,8 @@ export class IdeogramEvalsApp extends LitElement {
     void this.#releaseWakeLock();
   }
 
-  static override styles = css`
+  static override styles = [
+    css`
     :host {
       display: flex;
       flex-direction: column;
@@ -686,7 +688,9 @@ export class IdeogramEvalsApp extends LitElement {
       cursor: not-allowed;
       pointer-events: none;
     }
-  `;
+  `,
+    referenceFidelityPanelStyles,
+  ];
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     if (changed.has('bootstrap') && this.bootstrap && !this.#bootstrapApplied) {

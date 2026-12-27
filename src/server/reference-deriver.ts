@@ -673,7 +673,7 @@ export class ReferenceDeriver {
   async #waitForComfyImage(
     jobId: string,
     signal?: AbortSignal,
-    timeoutMs = 180_000,
+    timeoutMs = 600_000,
   ): Promise<Uint8Array> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
