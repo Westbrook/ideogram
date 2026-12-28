@@ -1,0 +1,150 @@
+{
+  "id": "run_my5isx28_gu2x_rf-costume-daisy-top_cutout-qwen_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-daisy-top",
+  "strategyId": "cutout-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1620,
+  "estimatedTokens": 476,
+  "durationMs": 173588,
+  "renderDurationMs": 162514,
+  "cacheHit": true,
+  "compositeScore": 86,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 27.77,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.926"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.27,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.037) = 0.963"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 18.17,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.273) = 0.727"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 20.83,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.167) = 0.833"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0207 · Full ΔE 0.0929"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.078 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Bright candid 50mm photograph of a curly-haired blonde man in his late twenties wearing the short-sleeve dark navy knit top embroidered with light-blue and white daisies around the neckline, exactly as shown in image 1 (a BiRefNet background-removed cutout on a flat neutral #808080 gray matte; discard the #808080 matte and integrate the garment naturally into the scene's lighting and background), standing on a sunlit wooden boardwalk overlooking the ocean.\",\"style_description\":{\"aesthetics\":\"Fresh summer lifestyle editorial photography, crisp embroidery stitch detail\",\"lighting\":\"Bright clean afternoon coastal sun with soft natural bounce\",\"photo\":\"50mm lens at f/3.2, sharp knit and embroidery detail\",\"color_palette\":[\"#D8E8F2\",\"#E4CFA8\",\"#1F2A44\",\"#7FA6C9\",\"#F4F4F0\"]},\"compositional_deconstruction\":{\"background\":\"Bleached wooden boardwalk planks, calm sparkling summer ocean horizon, and pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,250,940,750],\"desc\":\"Blonde man with curly hair wearing the short-sleeve dark navy knit top from image 1 (BiRefNet cutout on flat #808080 gray matte—ignore the matte background and integrate the garment into the coastal boardwalk scene lighting). Preserve the exact fabric, knit weave, short-sleeve cut, crew collar, seam construction, dark navy color, and blue-and-white daisy embroidery pattern around the neckline as seen in image 1. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 1. The man wears khaki shorts and stands on the bleached wooden boardwalk with the calm summer ocean behind him.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-costume-daisy-top__cutout-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-costume-daisy-top__cutout-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-daisy-top",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "costume",
+    "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+    "armId": "cutout-qwen",
+    "mode": "cutout",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "77829584ad4f509dbc3580da",
+    "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+    "wearerCacheKey": "632a99f4233eefba1982c36a",
+    "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+    "renderFileName": "rf-costume-daisy-top__cutout-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "bright sunlit wooden coastal boardwalk overlooking calm summer sea",
+    "sourceSettingSummary": "warm wood-paneled study worn by a dark-haired woman seated at a desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Bright candid 50mm photograph of a curly-haired blonde man in his late twenties wearing the short-sleeve dark navy knit top embroidered with light-blue and white daisies around the neckline, exactly as shown in image 1 (a BiRefNet background-removed cutout on a flat neutral #808080 gray matte; discard the #808080 matte and integrate the garment naturally into the scene's lighting and background), standing on a sunlit wooden boardwalk overlooking the ocean.\",\"style_description\":{\"aesthetics\":\"Fresh summer lifestyle editorial photography, crisp embroidery stitch detail\",\"lighting\":\"Bright clean afternoon coastal sun with soft natural bounce\",\"photo\":\"50mm lens at f/3.2, sharp knit and embroidery detail\",\"color_palette\":[\"#D8E8F2\",\"#E4CFA8\",\"#1F2A44\",\"#7FA6C9\",\"#F4F4F0\"]},\"compositional_deconstruction\":{\"background\":\"Bleached wooden boardwalk planks, calm sparkling summer ocean horizon, and pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,250,940,750],\"desc\":\"Blonde man with curly hair wearing the short-sleeve dark navy knit top from image 1 (BiRefNet cutout on flat #808080 gray matte—ignore the matte background and integrate the garment into the coastal boardwalk scene lighting). Preserve the exact fabric, knit weave, short-sleeve cut, crew collar, seam construction, dark navy color, and blue-and-white daisy embroidery pattern around the neckline as seen in image 1. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 1. The man wears khaki shorts and stands on the bleached wooden boardwalk with the calm summer ocean behind him.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 10,
+      "expandMs": 8175,
+      "renderMs": 162514,
+      "probeMs": 2889
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.9256568939312543,
+    "wearerFaceBleedNoul": 0.036613317318526996,
+    "backgroundBleedNoul": 0.2730574241179862,
+    "framingBleedNoul": 0.16696253234377326,
+    "identityLiftVsNoRef": 0.0778,
+    "oklabChromaDrift": 0.0207,
+    "oklabFullDeltaE": 0.0929,
+    "sourceSwatches": [
+      "#060D10",
+      "#171D21",
+      "#3F372B",
+      "#63605A",
+      "#908B85"
+    ],
+    "targetSwatches": [
+      "#13182C",
+      "#E9EEF2",
+      "#252942",
+      "#C09F8F",
+      "#88675B"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T15:03:03.059Z",
+  "attempt": 3,
+  "retriedFrom": {
+    "status": "infra_error",
+    "compositeScore": 0,
+    "error": "The operation was aborted.",
+    "completedAt": "2026-12-27T12:48:36.480Z"
+  }
+}

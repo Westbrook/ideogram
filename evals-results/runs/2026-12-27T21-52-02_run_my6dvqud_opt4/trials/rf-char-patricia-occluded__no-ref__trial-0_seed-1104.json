@@ -1,0 +1,119 @@
+{
+  "id": "run_my6dvqud_opt4_rf-char-patricia-occluded_no-ref_t0",
+  "runId": "run_my6dvqud_opt4",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-occluded",
+  "strategyId": "no-ref",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 965,
+  "estimatedTokens": 284,
+  "durationMs": 154616,
+  "renderDurationMs": 153141,
+  "cacheHit": false,
+  "compositeScore": 47.7,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 15.28,
+      "max": 45,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.340"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 25.07,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.164) = 0.836"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 7.39,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.704) = 0.296"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0182 · Full ΔE 0.1347"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the woman with straight shoulder-length dark brown hair walking freely through a bright Victorian glass botanical conservatory surrounded by lush green ferns and palms.\",\"style_description\":{\"aesthetics\":\"Luminous botanical editorial photography, vivid natural greens, airy glasshouse light\",\"lighting\":\"Abundant diffused daylight streaming through overhead arched glass panes\",\"photo\":\"50mm lens at f/2.8, sharp subject focus, soft layered foliage bokeh\",\"color_palette\":[\"#E8EFE8\",\"#7FA16B\",\"#3C6640\",\"#C8B99B\",\"#222D24\"]},\"compositional_deconstruction\":{\"background\":\"White cast-iron arched glasshouse beams, stone walkway, potted tropical palms, and hanging ferns with zero stairs or railings.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a cream cotton blouse and olive trousers, walking calmly toward the camera.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6dvqud_opt4/files/rf-char-patricia-occluded__no-ref__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T21-52-02_run_my6dvqud_opt4/trials/rf-char-patricia-occluded__no-ref__trial-0_seed-1104.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-occluded",
+    "fixtureId": "fx-harbor-05",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark hair",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+    "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+    "renderFileName": "rf-char-patricia-occluded__no-ref__trial-0_seed-1104.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "bright Victorian glass botanical conservatory filled with lush ferns and sunlit palms",
+    "sourceSettingSummary": "dim low-key staircase entryway behind white vertical balusters and dark wooden handrail",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 153141,
+      "probeMs": 1475
+    },
+    "identityNoul": 0.33959636670436405,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.16440872863327033,
+    "framingBleedNoul": 0.7043952674531702,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.0182,
+    "oklabFullDeltaE": 0.1347,
+    "sourceSwatches": [
+      "#070402",
+      "#181009",
+      "#271E14",
+      "#553525",
+      "#75665B"
+    ],
+    "targetSwatches": [
+      "#E0DDDA",
+      "#C5BFAE",
+      "#4A4F39",
+      "#84865C",
+      "#252923"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T00:50:40.853Z"
+}

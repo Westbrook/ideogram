@@ -1,0 +1,140 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-tom-profile_rerender-isolate-qwen_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-tom-profile",
+  "strategyId": "rerender-isolate-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1592,
+  "estimatedTokens": 468,
+  "durationMs": 199789,
+  "renderDurationMs": 191238,
+  "cacheHit": true,
+  "compositeScore": 73.5,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 41.57,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.924"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 21.7,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.277) = 0.723"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 10.22,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.591) = 0.409"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0509 · Full ΔE 0.0966"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.378 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble (exact person from image 1) standing solo by the deck railing of a sunny coastal passenger ferry with turquoise sea wake behind him. The subject's facial identity, structure, eyes, nose, mouth, dark wavy hair, light stubble, and age are taken directly from image 1; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with bright crisp coastal sunlight and blue sky fill to match the open ferry deck scene.\",\"style_description\":{\"aesthetics\":\"Crisp maritime documentary photograph, breezy daylight energy\",\"lighting\":\"Bright crisp coastal sunlight with natural blue sky fill\",\"photo\":\"50mm lens at f/4, sharp subject and clean ocean horizon\",\"color_palette\":[\"#D9EBF5\",\"#4088A8\",\"#E8ECEF\",\"#2E4352\",\"#1A2128\"]},\"compositional_deconstruction\":{\"background\":\"White painted steel ferry superstructure, foaming turquoise ocean wake, and clear sunlit coastal sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Solo short-haired man with dark wavy hair and light stubble — exact person from image 1, preserving all facial identity, facial structure, eyes, nose, mouth, dark wavy hair texture, light stubble, skin tone, and age. Discard the flat #808080 studio backdrop from image 1 entirely. Place the subject into the target scene wearing a navy crewneck sweater, smiling faintly toward the sea, lit by bright crisp coastal sunlight with natural blue sky fill. Relight naturally to match the open sunlit ferry deck environment.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-tom-profile__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-tom-profile__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/4bbd62018a07484586b81045/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-tom-profile",
+    "fixtureId": "fx-harbor-06",
+    "entityKind": "character",
+    "entityLabel": "short-haired man with dark wavy hair and light stubble",
+    "armId": "rerender-isolate-qwen",
+    "mode": "rerender-edit",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+    "derivedCacheKey": "4bbd62018a07484586b81045",
+    "derivedRefUrl": "/api/evals/derived-cache/4bbd62018a07484586b81045/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+    "renderFileName": "rf-char-tom-profile__rerender-isolate-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "open sunlit steel deck of a coastal passenger ferry with bright blue sea wake",
+    "sourceSettingSummary": "warm low-key tungsten wooden cabin interior with chandelier and table papers",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble (exact person from image 1) standing solo by the deck railing of a sunny coastal passenger ferry with turquoise sea wake behind him. The subject's facial identity, structure, eyes, nose, mouth, dark wavy hair, light stubble, and age are taken directly from image 1; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with bright crisp coastal sunlight and blue sky fill to match the open ferry deck scene.\",\"style_description\":{\"aesthetics\":\"Crisp maritime documentary photograph, breezy daylight energy\",\"lighting\":\"Bright crisp coastal sunlight with natural blue sky fill\",\"photo\":\"50mm lens at f/4, sharp subject and clean ocean horizon\",\"color_palette\":[\"#D9EBF5\",\"#4088A8\",\"#E8ECEF\",\"#2E4352\",\"#1A2128\"]},\"compositional_deconstruction\":{\"background\":\"White painted steel ferry superstructure, foaming turquoise ocean wake, and clear sunlit coastal sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Solo short-haired man with dark wavy hair and light stubble — exact person from image 1, preserving all facial identity, facial structure, eyes, nose, mouth, dark wavy hair texture, light stubble, skin tone, and age. Discard the flat #808080 studio backdrop from image 1 entirely. Place the subject into the target scene wearing a navy crewneck sweater, smiling faintly toward the sea, lit by bright crisp coastal sunlight with natural blue sky fill. Relight naturally to match the open sunlit ferry deck environment.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 18,
+      "expandMs": 6922,
+      "renderMs": 191238,
+      "probeMs": 1611
+    },
+    "identityNoul": 0.9237272045764638,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.2767399564593985,
+    "framingBleedNoul": 0.5913372770001102,
+    "identityLiftVsNoRef": 0.3777,
+    "oklabChromaDrift": 0.0509,
+    "oklabFullDeltaE": 0.0966,
+    "sourceSwatches": [
+      "#0F0C04",
+      "#2E1F0F",
+      "#513A25",
+      "#7D5B3C",
+      "#C08C51"
+    ],
+    "targetSwatches": [
+      "#11131C",
+      "#BCCCD9",
+      "#292B3B",
+      "#8D8B93",
+      "#504E5D"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T15:02:45.685Z",
+  "attempt": 3,
+  "retriedFrom": {
+    "status": "infra_error",
+    "compositeScore": 0,
+    "error": "Expected ReferenceMultiLatent with >=1 reference image for arm \"rerender-isolate-qwen\", got T2I (0 ref).",
+    "completedAt": "2026-12-27T12:44:38.479Z"
+  }
+}

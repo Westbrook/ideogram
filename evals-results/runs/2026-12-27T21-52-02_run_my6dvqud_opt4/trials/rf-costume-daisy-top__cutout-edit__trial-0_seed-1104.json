@@ -1,0 +1,142 @@
+{
+  "id": "run_my6dvqud_opt4_rf-costume-daisy-top_cutout-edit_t0",
+  "runId": "run_my6dvqud_opt4",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-daisy-top",
+  "strategyId": "cutout-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1945,
+  "estimatedTokens": 572,
+  "durationMs": 167783,
+  "renderDurationMs": 165311,
+  "cacheHit": true,
+  "compositeScore": 86,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 27.1,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.903"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.23,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.039) = 0.961"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 18.26,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.269) = 0.731"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 21.4,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.144) = 0.856"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0195 · Full ΔE 0.0929"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.056 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Use the exact short-sleeve dark navy knit top with blue and white daisy embroidery from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) worn by a new subject in a new scene: Bright candid 50mm photograph of a curly-haired blonde man in his late twenties wearing the short-sleeve dark navy knit top embroidered with light-blue and white daisies around the neckline, standing on a sunlit wooden boardwalk overlooking the ocean.\",\"content_change_instructions\":[{\"type\":\"object_reference:object_modify\",\"desc\":\"Put the exact short-sleeve dark navy knit top with blue and white daisy embroidery from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) onto the new subject: Blonde man with curly hair wearing the short-sleeve dark navy knit top with blue and white embroidered daisies around the crew collar and khaki shorts. Do not keep the original wearer's face, head, hair, hands, or body from image 1.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 cutout matte from image 1 and place the subject into: Bleached wooden boardwalk planks, calm sparkling summer ocean horizon, and pale blue sky.\"}],\"content_that_stay_the_same\":[{\"type\":\"object_reference:object_same\",\"desc\":\"Preserve the exact fabric, weave, cut, seam construction, collar, closures, colors, patterns, and surface details of the short-sleeve dark navy knit top with blue and white daisy embroidery from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Fresh summer lifestyle editorial photography, crisp embroidery stitch detail; Bright clean afternoon coastal sun with soft natural bounce; 50mm lens at f/3.2, sharp knit and embroidery detail; Color palette: #D8E8F2, #E4CFA8, #1F2A44, #7FA6C9, #F4F4F0.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6dvqud_opt4/files/rf-costume-daisy-top__cutout-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T21-52-02_run_my6dvqud_opt4/trials/rf-costume-daisy-top__cutout-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-daisy-top",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "costume",
+    "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+    "armId": "cutout-edit",
+    "mode": "cutout",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "77829584ad4f509dbc3580da",
+    "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+    "wearerCacheKey": "632a99f4233eefba1982c36a",
+    "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+    "renderFileName": "rf-costume-daisy-top__cutout-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "bright sunlit wooden coastal boardwalk overlooking calm summer sea",
+    "sourceSettingSummary": "warm wood-paneled study worn by a dark-haired woman seated at a desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 11,
+      "expandMs": 0,
+      "renderMs": 165311,
+      "probeMs": 2461
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.9033883341821722,
+    "wearerFaceBleedNoul": 0.03861929807789933,
+    "backgroundBleedNoul": 0.26940564165123293,
+    "framingBleedNoul": 0.143955274825781,
+    "identityLiftVsNoRef": 0.0555,
+    "oklabChromaDrift": 0.0195,
+    "oklabFullDeltaE": 0.0929,
+    "sourceSwatches": [
+      "#060D10",
+      "#171D21",
+      "#3F372B",
+      "#63605A",
+      "#908B85"
+    ],
+    "targetSwatches": [
+      "#13162C",
+      "#EAF0F4",
+      "#2C2D48",
+      "#BEA69C",
+      "#81615F"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T00:51:52.438Z"
+}

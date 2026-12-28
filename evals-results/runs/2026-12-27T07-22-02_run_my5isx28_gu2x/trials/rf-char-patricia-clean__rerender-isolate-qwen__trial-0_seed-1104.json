@@ -1,0 +1,140 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-patricia-clean_rerender-isolate-qwen_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-clean",
+  "strategyId": "rerender-isolate-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1563,
+  "estimatedTokens": 460,
+  "durationMs": 182145,
+  "renderDurationMs": 174021,
+  "cacheHit": true,
+  "compositeScore": 88.1,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 42.16,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.937"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 28.06,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.065) = 0.935"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 17.9,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.284) = 0.716"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0224 · Full ΔE 0.0805"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.027 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the woman with straight shoulder-length dark brown hair from image 1 standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight. The subject's facial identity, structure, and features are taken from image 1; the flat #808080 studio backdrop in image 1 is discarded entirely and the subject is relit with even cool overcast winter daylight bouncing softly off fresh white snow to match the target scene.\",\"style_description\":{\"aesthetics\":\"Clean cinematic editorial realism, natural cold breath air, crisp snow detail\",\"lighting\":\"Even cool overcast winter daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/4, crisp full-scene sharpness, subtle natural depth\",\"color_palette\":[\"#DCE4EC\",\"#A7B4C2\",\"#9B2C2C\",\"#2E3540\",\"#1B1F26\"]},\"compositional_deconstruction\":{\"background\":\"Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,290,940,710],\"desc\":\"The exact woman from image 1 — preserving her facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features — wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right on the snowy platform. The flat #808080 studio backdrop from image 1 is discarded; the subject is relit naturally with even cool overcast winter daylight bouncing off fresh white snow to integrate seamlessly into the alpine scene.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-patricia-clean__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-patricia-clean__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/95015165ea163326a25b2273/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-clean",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark brown hair",
+    "armId": "rerender-isolate-qwen",
+    "mode": "rerender-edit",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "632a99f4233eefba1982c36a",
+    "derivedCacheKey": "95015165ea163326a25b2273",
+    "derivedRefUrl": "/api/evals/derived-cache/95015165ea163326a25b2273/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "renderFileName": "rf-char-patricia-clean__rerender-isolate-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      160,
+      290,
+      940,
+      710
+    ],
+    "targetSettingSummary": "crisp snowy alpine train platform at overcast winter morning with red mountain railway car",
+    "sourceSettingSummary": "warm wood-paneled indoor study with bookshelves and desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the woman with straight shoulder-length dark brown hair from image 1 standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight. The subject's facial identity, structure, and features are taken from image 1; the flat #808080 studio backdrop in image 1 is discarded entirely and the subject is relit with even cool overcast winter daylight bouncing softly off fresh white snow to match the target scene.\",\"style_description\":{\"aesthetics\":\"Clean cinematic editorial realism, natural cold breath air, crisp snow detail\",\"lighting\":\"Even cool overcast winter daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/4, crisp full-scene sharpness, subtle natural depth\",\"color_palette\":[\"#DCE4EC\",\"#A7B4C2\",\"#9B2C2C\",\"#2E3540\",\"#1B1F26\"]},\"compositional_deconstruction\":{\"background\":\"Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,290,940,710],\"desc\":\"The exact woman from image 1 — preserving her facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features — wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right on the snowy platform. The flat #808080 studio backdrop from image 1 is discarded; the subject is relit naturally with even cool overcast winter daylight bouncing off fresh white snow to integrate seamlessly into the alpine scene.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 26,
+      "expandMs": 6018,
+      "renderMs": 174021,
+      "probeMs": 2080
+    },
+    "identityNoul": 0.9368685230975128,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.06479052055957213,
+    "framingBleedNoul": 0.28419627087103044,
+    "identityLiftVsNoRef": 0.0272,
+    "oklabChromaDrift": 0.0224,
+    "oklabFullDeltaE": 0.0805,
+    "sourceSwatches": [
+      "#080E0F",
+      "#443522",
+      "#241E19",
+      "#635B51",
+      "#88827A"
+    ],
+    "targetSwatches": [
+      "#161822",
+      "#2D2C38",
+      "#A29CA4",
+      "#71585C",
+      "#D6D7E0"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T15:02:26.518Z",
+  "attempt": 3,
+  "retriedFrom": {
+    "status": "infra_error",
+    "compositeScore": 0,
+    "error": "Expected ReferenceMultiLatent with >=1 reference image for arm \"rerender-isolate-qwen\", got T2I (0 ref).",
+    "completedAt": "2026-12-27T12:39:43.969Z"
+  }
+}

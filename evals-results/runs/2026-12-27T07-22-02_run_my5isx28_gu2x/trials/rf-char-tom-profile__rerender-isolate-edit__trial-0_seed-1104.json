@@ -1,0 +1,132 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-tom-profile_rerender-isolate-edit_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-tom-profile",
+  "strategyId": "rerender-isolate-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1727,
+  "estimatedTokens": 508,
+  "durationMs": 210314,
+  "renderDurationMs": 209036,
+  "cacheHit": true,
+  "compositeScore": 79,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 41.63,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.925"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 27.36,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.088) = 0.912"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 9.99,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.600) = 0.400"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0409 · Full ΔE 0.0815"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.379 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (short-haired man with dark wavy hair and light stubble) from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into a new scene: Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble standing solo by the deck railing of a sunny coastal passenger ferry with turquoise sea wake behind him.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into the new scene, pose, and wardrobe: Solo short-haired man with dark wavy hair and light stubble wearing a navy crewneck sweater, smiling faintly toward the sea.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 studio backdrop from image 1 and place the subject into: White painted steel ferry superstructure, foaming turquoise ocean wake, and clear sunlit coastal sky.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of short-haired man with dark wavy hair and light stubble from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Crisp maritime documentary photograph, breezy daylight energy; Bright crisp coastal sunlight with natural blue sky fill; 50mm lens at f/4, sharp subject and clean ocean horizon; Color palette: #D9EBF5, #4088A8, #E8ECEF, #2E4352, #1A2128.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-tom-profile__rerender-isolate-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-tom-profile__rerender-isolate-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/4bbd62018a07484586b81045/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-tom-profile",
+    "fixtureId": "fx-harbor-06",
+    "entityKind": "character",
+    "entityLabel": "short-haired man with dark wavy hair and light stubble",
+    "armId": "rerender-isolate-edit",
+    "mode": "rerender-edit",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+    "derivedCacheKey": "4bbd62018a07484586b81045",
+    "derivedRefUrl": "/api/evals/derived-cache/4bbd62018a07484586b81045/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+    "renderFileName": "rf-char-tom-profile__rerender-isolate-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "open sunlit steel deck of a coastal passenger ferry with bright blue sea wake",
+    "sourceSettingSummary": "warm low-key tungsten wooden cabin interior with chandelier and table papers",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 4,
+      "expandMs": 0,
+      "renderMs": 209036,
+      "probeMs": 1274
+    },
+    "identityNoul": 0.9250187056594005,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.08809946090250248,
+    "framingBleedNoul": 0.6002353914612737,
+    "identityLiftVsNoRef": 0.379,
+    "oklabChromaDrift": 0.0409,
+    "oklabFullDeltaE": 0.0815,
+    "sourceSwatches": [
+      "#0F0C04",
+      "#2E1F0F",
+      "#513A25",
+      "#7D5B3C",
+      "#C08C51"
+    ],
+    "targetSwatches": [
+      "#342F37",
+      "#BBBABF",
+      "#61575E",
+      "#8B8387",
+      "#0B090E"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T08:58:14.867Z"
+}

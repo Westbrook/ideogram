@@ -1,0 +1,140 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-wyck-closeup_rerender-isolate-qwen_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-closeup",
+  "strategyId": "rerender-isolate-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1553,
+  "estimatedTokens": 457,
+  "durationMs": 222216,
+  "renderDurationMs": 213485,
+  "cacheHit": true,
+  "compositeScore": 56,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 39.79,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.884"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 10.69,
+      "max": 30,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.644) = 0.356"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 5.54,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.778) = 0.222"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0282 · Full ΔE 0.0819"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.143 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man from image 1 seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun. The subject's facial identity, beard, and features are taken from image 1; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with warm direct midday sunlight filtered lightly through olive branches casting clean soft shadows.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The exact bearded older man from image 1 — preserve his facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age lines, and all distinctive features. He wears a crisp linen shirt, seated relaxed beside a round marble cafe table. Discard the flat #808080 studio backdrop from image 1 entirely and relight the subject with warm direct midday sunlight filtered through olive branches, casting clean soft shadows consistent with the Mediterranean terrace scene.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-wyck-closeup__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-wyck-closeup__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/3094d7554819cb5d7d37b9e9/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-closeup",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a thick grey beard",
+    "armId": "rerender-isolate-qwen",
+    "mode": "rerender-edit",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedCacheKey": "3094d7554819cb5d7d37b9e9",
+    "derivedRefUrl": "/api/evals/derived-cache/3094d7554819cb5d7d37b9e9/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "renderFileName": "rf-char-wyck-closeup__rerender-isolate-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "bright sunlit Mediterranean cafe terrace with whitewashed stucco walls and olive trees",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway with rain droplets and low-key dramatic shadows",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man from image 1 seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun. The subject's facial identity, beard, and features are taken from image 1; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with warm direct midday sunlight filtered lightly through olive branches casting clean soft shadows.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The exact bearded older man from image 1 — preserve his facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age lines, and all distinctive features. He wears a crisp linen shirt, seated relaxed beside a round marble cafe table. Discard the flat #808080 studio backdrop from image 1 entirely and relight the subject with warm direct midday sunlight filtered through olive branches, casting clean soft shadows consistent with the Mediterranean terrace scene.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 20,
+      "expandMs": 6085,
+      "renderMs": 213485,
+      "probeMs": 2626
+    },
+    "identityNoul": 0.8841397085955451,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.6436391002373855,
+    "framingBleedNoul": 0.7783863842768229,
+    "identityLiftVsNoRef": 0.1428,
+    "oklabChromaDrift": 0.0282,
+    "oklabFullDeltaE": 0.0819,
+    "sourceSwatches": [
+      "#101112",
+      "#212422",
+      "#353A32",
+      "#615138",
+      "#897045"
+    ],
+    "targetSwatches": [
+      "#755D57",
+      "#533C37",
+      "#A3897E",
+      "#2E2020",
+      "#D4BDB2"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T15:02:19.980Z",
+  "attempt": 4,
+  "retriedFrom": {
+    "status": "infra_error",
+    "compositeScore": 0,
+    "error": "The operation was aborted.",
+    "completedAt": "2026-12-27T13:29:45.048Z"
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "id": "run_my6dvqud_opt4_rf-char-wyck-closeup_no-ref_t0",
+  "runId": "run_my6dvqud_opt4",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-closeup",
+  "strategyId": "no-ref",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 916,
+  "estimatedTokens": 269,
+  "durationMs": 192782,
+  "renderDurationMs": 181877,
+  "cacheHit": false,
+  "compositeScore": 77.1,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 33.36,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.741"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 20.78,
+      "max": 30,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.307) = 0.693"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 22.96,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.082) = 0.918"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0170 · Full ΔE 0.0941"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard wearing a crisp linen shirt, seated relaxed beside a round marble cafe table.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6dvqud_opt4/files/rf-char-wyck-closeup__no-ref__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T21-52-02_run_my6dvqud_opt4/trials/rf-char-wyck-closeup__no-ref__trial-0_seed-1104.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-closeup",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a thick grey beard",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+    "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "renderFileName": "rf-char-wyck-closeup__no-ref__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "bright sunlit Mediterranean cafe terrace with whitewashed stucco walls and olive trees",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway with rain droplets and low-key dramatic shadows",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 181877,
+      "probeMs": 10905
+    },
+    "identityNoul": 0.7413629601666504,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.307274569739401,
+    "framingBleedNoul": 0.08164516877392458,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.017,
+    "oklabFullDeltaE": 0.0941,
+    "sourceSwatches": [
+      "#101112",
+      "#212422",
+      "#353A32",
+      "#615138",
+      "#897045"
+    ],
+    "targetSwatches": [
+      "#ECE2DB",
+      "#665040",
+      "#967F6E",
+      "#C1B0A5",
+      "#241F1F"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T00:50:09.565Z"
+}

@@ -1,0 +1,132 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-patricia-clean_raw-bbox-edit_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-clean",
+  "strategyId": "raw-bbox-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1754,
+  "estimatedTokens": 516,
+  "durationMs": 229711,
+  "renderDurationMs": 227966,
+  "cacheHit": true,
+  "compositeScore": 92.2,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 41.57,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.924"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 28.02,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.066) = 0.934"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 22.64,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.094) = 0.906"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0231 · Full ΔE 0.0600"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.014 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (woman with straight shoulder-length dark brown hair) from image 1 (raw cropped source photo; discard all original background and surrounding clutter) into a new scene: Wide 35mm photograph of the woman with straight shoulder-length dark brown hair standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (raw cropped source photo; discard all original background and surrounding clutter) into the new scene, pose, and wardrobe: Woman with straight shoulder-length dark brown hair wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right.\"},{\"type\":\"background_variation\",\"desc\":\"Replace the entire original background, props, and framing from image 1 with: Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of woman with straight shoulder-length dark brown hair from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Clean cinematic editorial realism, natural cold breath air, crisp snow detail; Even cool overcast winter daylight bouncing softly off fresh white snow; 35mm lens at f/4, crisp full-scene sharpness, subtle natural depth; Color palette: #DCE4EC, #A7B4C2, #9B2C2C, #2E3540, #1B1F26.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-patricia-clean__raw-bbox-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-patricia-clean__raw-bbox-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-clean",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark brown hair",
+    "armId": "raw-bbox-edit",
+    "mode": "raw-bbox",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "632a99f4233eefba1982c36a",
+    "derivedCacheKey": "632a99f4233eefba1982c36a",
+    "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "renderFileName": "rf-char-patricia-clean__raw-bbox-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      160,
+      290,
+      940,
+      710
+    ],
+    "targetSettingSummary": "crisp snowy alpine train platform at overcast winter morning with red mountain railway car",
+    "sourceSettingSummary": "warm wood-paneled indoor study with bookshelves and desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 10,
+      "expandMs": 0,
+      "renderMs": 227966,
+      "probeMs": 1735
+    },
+    "identityNoul": 0.9237272045764638,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.06591900120391736,
+    "framingBleedNoul": 0.09421989233560074,
+    "identityLiftVsNoRef": 0.0141,
+    "oklabChromaDrift": 0.0231,
+    "oklabFullDeltaE": 0.06,
+    "sourceSwatches": [
+      "#080E0F",
+      "#443522",
+      "#241E19",
+      "#635B51",
+      "#88827A"
+    ],
+    "targetSwatches": [
+      "#13151E",
+      "#262834",
+      "#594D55",
+      "#93797B",
+      "#B6B3BC"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T08:57:51.503Z"
+}

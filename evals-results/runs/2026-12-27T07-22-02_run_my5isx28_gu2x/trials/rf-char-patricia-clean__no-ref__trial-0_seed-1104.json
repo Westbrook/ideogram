@@ -1,0 +1,119 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-patricia-clean_no-ref_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-clean",
+  "strategyId": "no-ref",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 920,
+  "estimatedTokens": 271,
+  "durationMs": 166474,
+  "renderDurationMs": 164794,
+  "cacheHit": false,
+  "compositeScore": 92.1,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 40.93,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.910"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 28.17,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.061) = 0.939"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 23.03,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.079) = 0.921"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0198 · Full ΔE 0.0895"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the woman with straight shoulder-length dark brown hair standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight.\",\"style_description\":{\"aesthetics\":\"Clean cinematic editorial realism, natural cold breath air, crisp snow detail\",\"lighting\":\"Even cool overcast winter daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/4, crisp full-scene sharpness, subtle natural depth\",\"color_palette\":[\"#DCE4EC\",\"#A7B4C2\",\"#9B2C2C\",\"#2E3540\",\"#1B1F26\"]},\"compositional_deconstruction\":{\"background\":\"Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,290,940,710],\"desc\":\"Woman with straight shoulder-length dark brown hair wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-patricia-clean__no-ref__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-patricia-clean__no-ref__trial-0_seed-1104.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-clean",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark brown hair",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "632a99f4233eefba1982c36a",
+    "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "renderFileName": "rf-char-patricia-clean__no-ref__trial-0_seed-1104.png",
+    "targetBBox": [
+      160,
+      290,
+      940,
+      710
+    ],
+    "targetSettingSummary": "crisp snowy alpine train platform at overcast winter morning with red mountain railway car",
+    "sourceSettingSummary": "warm wood-paneled indoor study with bookshelves and desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 164794,
+      "probeMs": 1680
+    },
+    "identityNoul": 0.9096486350168433,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.06098101532862553,
+    "framingBleedNoul": 0.07891719285959947,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.0198,
+    "oklabFullDeltaE": 0.0895,
+    "sourceSwatches": [
+      "#080E0F",
+      "#443522",
+      "#241E19",
+      "#635B51",
+      "#88827A"
+    ],
+    "targetSwatches": [
+      "#1D202A",
+      "#3B3C47",
+      "#DCDFE7",
+      "#ADA6AC",
+      "#79676C"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T08:57:49.768Z"
+}

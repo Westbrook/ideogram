@@ -1,0 +1,140 @@
+{
+  "id": "run_my5isx28_gu2x_rf-char-wyck-closeup_cutout-qwen_t0",
+  "runId": "run_my5isx28_gu2x",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-closeup",
+  "strategyId": "cutout-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1464,
+  "estimatedTokens": 431,
+  "durationMs": 9708,
+  "renderDurationMs": 139,
+  "cacheHit": true,
+  "compositeScore": 87,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 41.51,
+      "max": 45,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.922"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 23.54,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.215) = 0.785"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 21.98,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.121) = 0.879"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0218 · Full ΔE 0.0974"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.181 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man from image 1 seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun. The subject from image 1 is a background-removed cutout on a flat #808080 gray matte; discard the matte entirely and integrate the man naturally into the scene's warm lighting and background.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The bearded older man from image 1 — a background-removed cutout on flat #808080 gray matte (ignore the matte completely) — preserving his exact facial identity, thick grey beard, wavy brown-grey hair, facial structure, eyes, nose, mouth, age lines, and distinctive features. He wears a crisp linen shirt, seated relaxed beside a round marble cafe table. Warm midday sunlight illuminates him from above-left, casting clean soft shadows consistent with the Mediterranean terrace setting.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my5isx28_gu2x/files/rf-char-wyck-closeup__cutout-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T07-22-02_run_my5isx28_gu2x/trials/rf-char-wyck-closeup__cutout-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-closeup",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a thick grey beard",
+    "armId": "cutout-qwen",
+    "mode": "cutout",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedCacheKey": "c5f4545c9cf2bc96a70ed19e",
+    "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "renderFileName": "rf-char-wyck-closeup__cutout-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "bright sunlit Mediterranean cafe terrace with whitewashed stucco walls and olive trees",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway with rain droplets and low-key dramatic shadows",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man from image 1 seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun. The subject from image 1 is a background-removed cutout on a flat #808080 gray matte; discard the matte entirely and integrate the man naturally into the scene's warm lighting and background.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The bearded older man from image 1 — a background-removed cutout on flat #808080 gray matte (ignore the matte completely) — preserving his exact facial identity, thick grey beard, wavy brown-grey hair, facial structure, eyes, nose, mouth, age lines, and distinctive features. He wears a crisp linen shirt, seated relaxed beside a round marble cafe table. Warm midday sunlight illuminates him from above-left, casting clean soft shadows consistent with the Mediterranean terrace setting.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 84,
+      "expandMs": 5704,
+      "renderMs": 139,
+      "probeMs": 3781
+    },
+    "identityNoul": 0.9224153240650307,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.2153053717178524,
+    "framingBleedNoul": 0.12067612703648661,
+    "identityLiftVsNoRef": 0.1811,
+    "oklabChromaDrift": 0.0218,
+    "oklabFullDeltaE": 0.0974,
+    "sourceSwatches": [
+      "#101112",
+      "#212422",
+      "#353A32",
+      "#615138",
+      "#897045"
+    ],
+    "targetSwatches": [
+      "#8A7466",
+      "#644E44",
+      "#B6ACA6",
+      "#3C2925",
+      "#E8DDD6"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-27T15:02:17.351Z",
+  "attempt": 4,
+  "retriedFrom": {
+    "status": "infra_error",
+    "compositeScore": 0,
+    "error": "Timed out waiting for render job a8d2df79-34a1-47ac-8866-2d03bb8081f4.",
+    "completedAt": "2026-12-27T13:28:44.766Z"
+  }
+}

@@ -1,7 +1,31 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T11:26:50.634Z",
+  "updatedAt": "2026-12-28T00:52:18.275Z",
   "runs": [
+    {
+      "runId": "run_my6dvqud_opt4",
+      "dirName": "2026-12-27T21-52-02_run_my6dvqud_opt4",
+      "startedAt": "2026-12-27T21:52:02.726Z",
+      "completedAt": "2026-12-28T00:52:18.241Z",
+      "status": "completed",
+      "suiteIds": [
+        "reference-fidelity-v1"
+      ],
+      "trialCount": 56,
+      "modelLabel": "ideogram_4.6_bf16.safetensors"
+    },
+    {
+      "runId": "run_my5isx28_gu2x",
+      "dirName": "2026-12-27T07-22-02_run_my5isx28_gu2x",
+      "startedAt": "2026-12-27T07:22:02.722Z",
+      "completedAt": "2026-12-27T15:03:16.758Z",
+      "status": "completed",
+      "suiteIds": [
+        "reference-fidelity-v1"
+      ],
+      "trialCount": 56,
+      "modelLabel": "ideogram_4.6_bf16.safetensors"
+    },
     {
       "runId": "run_my2whusi_eeh4",
       "dirName": "2026-12-25T11-22-02_run_my2whusi_eeh4",

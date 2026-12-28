@@ -1,0 +1,143 @@
+{
+  "id": "run_my6dvqud_opt4_rf-costume-rain-jacket_rerender-isolate-qwen_t0",
+  "runId": "run_my6dvqud_opt4",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-rain-jacket",
+  "strategyId": "rerender-isolate-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1807,
+  "estimatedTokens": 531,
+  "durationMs": 186685,
+  "renderDurationMs": 176130,
+  "cacheHit": true,
+  "compositeScore": 82.5,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 25.07,
+      "max": 30,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.836"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.45,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.028) = 0.972"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 15.77,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.369) = 0.631"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 22.24,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.110) = 0.890"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0122 · Full ΔE 0.0732"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.036 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Cinematic 35mm night photograph of a young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket beaded with fresh rain droplets as shown in image 1, standing beneath warm paper lanterns in a lively outdoor night market. The garment from image 1 is a cleanly isolated studio rerender against a flat neutral #808080 backdrop; discard that backdrop entirely and relight the jacket naturally to match the warm amber lantern and cool cyan neon reflections of the rain-slick night market scene.\",\"style_description\":{\"aesthetics\":\"Vivid street documentary realism, crisp specular water beading on matte waterproof shell\",\"lighting\":\"Warm amber stall lanterns contrasted against cool cyan neon signage reflecting on wet asphalt\",\"photo\":\"35mm lens at f/2.0, sharp jacket fabric and droplet detail\",\"color_palette\":[\"#182026\",\"#344248\",\"#F29F3D\",\"#49C6E5\",\"#0D1014\"]},\"compositional_deconstruction\":{\"background\":\"Outdoor food stalls, colorful hanging paper lanterns, wet reflective street pavement, and blurred evening crowd.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,220,940,780],\"desc\":\"Young South Asian woman with braided dark hair wearing the exact dark hooded waterproof rain jacket from image 1 — preserving its matte water-resistant shell fabric, seam-taped construction, stand collar, hood shape, front zipper closure, relaxed cut, and the beaded water droplets visible on the shoulders and hood. Image 1 is a studio rerender on a flat #808080 backdrop; ignore that backdrop and relight the jacket to match the warm amber lantern glow and cool cyan neon reflections of the bustling rain-slick outdoor night market. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 1 — only the garment itself is referenced.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6dvqud_opt4/files/rf-costume-rain-jacket__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-27T21-52-02_run_my6dvqud_opt4/trials/rf-costume-rain-jacket__rerender-isolate-qwen__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/adae305caf967a9bfec4140f/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-rain-jacket",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "costume",
+    "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+    "armId": "rerender-isolate-qwen",
+    "mode": "rerender-edit",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "a3181780a662969b593ce1fe",
+    "derivedCacheKey": "adae305caf967a9bfec4140f",
+    "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedRefUrl": "/api/evals/derived-cache/adae305caf967a9bfec4140f/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+    "renderFileName": "rf-costume-rain-jacket__rerender-isolate-qwen__trial-0_seed-1104.png",
+    "targetBBox": [
+      100,
+      220,
+      940,
+      780
+    ],
+    "targetSettingSummary": "bustling rain-slick outdoor night street market glowing with warm lantern and cyan neon reflections",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway worn by a bearded older man",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Cinematic 35mm night photograph of a young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket beaded with fresh rain droplets as shown in image 1, standing beneath warm paper lanterns in a lively outdoor night market. The garment from image 1 is a cleanly isolated studio rerender against a flat neutral #808080 backdrop; discard that backdrop entirely and relight the jacket naturally to match the warm amber lantern and cool cyan neon reflections of the rain-slick night market scene.\",\"style_description\":{\"aesthetics\":\"Vivid street documentary realism, crisp specular water beading on matte waterproof shell\",\"lighting\":\"Warm amber stall lanterns contrasted against cool cyan neon signage reflecting on wet asphalt\",\"photo\":\"35mm lens at f/2.0, sharp jacket fabric and droplet detail\",\"color_palette\":[\"#182026\",\"#344248\",\"#F29F3D\",\"#49C6E5\",\"#0D1014\"]},\"compositional_deconstruction\":{\"background\":\"Outdoor food stalls, colorful hanging paper lanterns, wet reflective street pavement, and blurred evening crowd.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,220,940,780],\"desc\":\"Young South Asian woman with braided dark hair wearing the exact dark hooded waterproof rain jacket from image 1 — preserving its matte water-resistant shell fabric, seam-taped construction, stand collar, hood shape, front zipper closure, relaxed cut, and the beaded water droplets visible on the shoulders and hood. Image 1 is a studio rerender on a flat #808080 backdrop; ignore that backdrop and relight the jacket to match the warm amber lantern glow and cool cyan neon reflections of the bustling rain-slick outdoor night market. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 1 — only the garment itself is referenced.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 9,
+      "expandMs": 7599,
+      "renderMs": 176130,
+      "probeMs": 2947
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.8355912713667296,
+    "wearerFaceBleedNoul": 0.027624977149279438,
+    "backgroundBleedNoul": 0.36917219841228655,
+    "framingBleedNoul": 0.11030254516921037,
+    "identityLiftVsNoRef": 0.0357,
+    "oklabChromaDrift": 0.0122,
+    "oklabFullDeltaE": 0.0732,
+    "sourceSwatches": [
+      "#0E0F11",
+      "#1D211F",
+      "#2E322B",
+      "#504E3C",
+      "#796A4A"
+    ],
+    "targetSwatches": [
+      "#0C0F17",
+      "#242C36",
+      "#434E58",
+      "#7A7E7F",
+      "#D6CDBD"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T00:52:15.203Z"
+}
