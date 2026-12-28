@@ -848,10 +848,20 @@ export type HarvestEntityKind =
 
 export const MAX_ASSET_VISUAL_REFS = 3;
 
+export interface AssetReferencePlate {
+  readonly mode: 'raw-bbox' | 'cutout';
+  /** Optional server-derived plate URL (e.g. BiRefNet cutout via `/api/evals/derived/:key.png`). */
+  readonly artifactUrl?: string;
+  readonly cacheKey?: string;
+  readonly updatedAt: string;
+}
+
 export interface AssetVisualRef {
   readonly contentHash: string;
   readonly cropRecipe?: HarvestCropRecipe;
   readonly role: 'primary' | 'supporting';
+  /** Phase 4A.1 ReferenceMultiLatent plate metadata (default `raw-bbox` for character/costume, opt-in for object/prop or BiRefNet cutout). */
+  readonly referencePlate?: AssetReferencePlate;
 }
 
 export type SnapshotFreshnessState = 'synced' | 'stale' | 'merged' | 'rejected' | 'missing-source';

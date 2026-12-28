@@ -530,6 +530,21 @@ export async function promoteHarvestEntityToLibrary(params: {
     useCount: 0,
   };
 
+  const withDefaultRefPlate = (
+    refs: readonly import('../schema/harvest-types.js').AssetVisualRef[],
+  ) =>
+    refs.map((ref, idx) =>
+      idx === 0 && !ref.referencePlate
+        ? {
+            ...ref,
+            referencePlate: {
+              mode: 'raw-bbox' as const,
+              updatedAt: now,
+            },
+          }
+        : ref,
+    );
+
   let item: SharedPaletteItem;
   switch (fields.paletteKind) {
     case 'character': {
@@ -539,7 +554,7 @@ export async function promoteHarvestEntityToLibrary(params: {
         element: { ...fields.elementDraft, id },
         descriptor: fields.descriptor,
         aliases: fields.aliases,
-        visualRefs: fields.visualRefs,
+        visualRefs: withDefaultRefPlate(fields.visualRefs),
       };
       item = charItem;
       break;
@@ -551,7 +566,7 @@ export async function promoteHarvestEntityToLibrary(params: {
         element: { ...fields.elementDraft, id },
         descriptor: fields.descriptor,
         aliases: fields.aliases,
-        visualRefs: fields.visualRefs,
+        visualRefs: withDefaultRefPlate(fields.visualRefs),
       };
       item = costumeItem;
       break;

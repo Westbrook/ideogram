@@ -242,6 +242,34 @@ export class IdeogramSeedMergeDialog extends LitElement {
                         : nothing
                   }
 
+                  ${
+                    target?.referencePlateItem
+                      ? html`
+                          <en-checkbox
+                            data-testid="seed-merge-attach-ref-checkbox"
+                            .checked=${this.preview.attachReferenceImage}
+                            @en-change=${(e: Event) => {
+                              observeAcceptedChange<HTMLElement & { checked: boolean }, boolean>(
+                                e,
+                                (host) => Boolean(host.checked),
+                                (checked) => {
+                                  this.dispatchEvent(
+                                    new CustomEvent('seed-merge-toggle-ref-image', {
+                                      detail: { attach: Boolean(checked) },
+                                      bubbles: true,
+                                      composed: true,
+                                    }),
+                                  );
+                                },
+                              );
+                            }}
+                          >
+                            Attach Reference Image (ReferenceMultiLatent · Remix)
+                          </en-checkbox>
+                        `
+                      : nothing
+                  }
+
                   <span class="telemetry">
                     Model: ${this.preview.telemetry.model} · ${this.preview.telemetry.ollamaEvalMs} ms ·
                     ${this.preview.telemetry.promptTokens} in / ${this.preview.telemetry.completionTokens} out tokens

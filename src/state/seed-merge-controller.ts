@@ -6,6 +6,7 @@
  * browser-only globals at module evaluation time.
  */
 import { Signal } from 'signal-polyfill';
+import { resolveReferencePlateInfo } from '../harvest/reference-plate-client.js';
 import type { IdeogramFormDraft } from '../schema/ideogram-types.js';
 import type {
   SeedMergeKind,
@@ -19,6 +20,7 @@ import {
   type PromptNormalizationFieldDiff,
   type SuggestedBboxAdjustment,
 } from './draft-field-diff.js';
+import type { SharedPaletteItem } from './workspace-storage.js';
 
 export type SeedMergePhase = 'idle' | 'proposing' | 'previewing' | 'applying' | 'error';
 
@@ -35,6 +37,8 @@ export interface SeedMergePendingTarget {
     readonly colorPalette?: readonly string[];
   };
   readonly targetElementId?: string;
+  /** Optional `/elements` item carrying a Phase 4A.1 ReferenceMultiLatent plate. */
+  readonly referencePlateItem?: SharedPaletteItem;
 }
 
 export interface SeedMergePreviewState {
@@ -45,6 +49,7 @@ export interface SeedMergePreviewState {
   readonly patch: SeedMergePatch;
   readonly suggestedBboxAdjustments: readonly SuggestedBboxAdjustment[];
   readonly includeBboxSuggestions: boolean;
+  readonly attachReferenceImage: boolean;
   readonly diffs: readonly PromptNormalizationFieldDiff[];
   readonly telemetry: SeedMergeTelemetry;
 }
@@ -196,6 +201,9 @@ export class SeedMergeController {
 
       const suggestions = response.suggestedBboxAdjustments ?? [];
       const diffs = computeDraftFieldDiffs(params.draft, response.mergedDraft, suggestions);
+      const plateInfo = params.target.referencePlateItem
+        ? resolveReferencePlateInfo(params.target.referencePlateItem)
+        : null;
       const previewState: SeedMergePreviewState = {
         target: params.target,
         baseDraft: structuredClone(params.draft),
@@ -204,6 +212,7 @@ export class SeedMergeController {
         patch: response.patch,
         suggestedBboxAdjustments: suggestions,
         includeBboxSuggestions: false,
+        attachReferenceImage: Boolean(plateInfo?.enabled),
         diffs,
         telemetry: response.telemetry,
       };
@@ -234,6 +243,15 @@ export class SeedMergeController {
     });
   }
 
+  setAttachReferenceImage(attach: boolean): void {
+    const current = this.#preview.get();
+    if (!current || current.attachReferenceImage === attach) return;
+    this.#preview.set({
+      ...current,
+      attachReferenceImage: attach,
+    });
+  }
+
   isStale(currentDraftRevision: number): boolean {
     const current = this.#preview.get();
     if (!current) return false;
@@ -246,9 +264,13 @@ export class SeedMergeController {
   } | null {
     const current = this.#preview.get();
     if (!current) return null;
-    const draft = current.includeBboxSuggestions
+    const base = current.includeBboxSuggestions
       ? applySuggestedBboxAdjustmentsToDraft(current.mergedDraft, current.suggestedBboxAdjustments)
       : current.mergedDraft;
+    const draft: IdeogramFormDraft =
+      current.attachReferenceImage && current.target.referencePlateItem
+        ? { ...base, operation: 'remix' }
+        : base;
     return { draft, preview: current };
   }
 

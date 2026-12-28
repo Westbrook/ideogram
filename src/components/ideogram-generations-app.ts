@@ -24,6 +24,11 @@ import {
   stageRefreshPromotedSnapshotFromHarvest,
 } from '../harvest/harvest-snapshot-sync.js';
 import {
+  deriveBiRefNetCutoutForItem,
+  resolveReferencePlateInfo,
+  updatePaletteItemReferencePlate,
+} from '../harvest/reference-plate-client.js';
+import {
   computeAssetContentDedupeKey,
   computeAssetDedupeKey,
   ELEMENT_KIND_REGISTRY,
@@ -204,6 +209,8 @@ export class IdeogramGenerationsApp extends LitElement {
     editPaletteText: { state: true },
     editError: { state: true },
     editSaving: { state: true },
+    refPlateBusy: { state: true },
+    refPlateStatus: { state: true },
     propOpen: { state: true },
     propPrevSeed: { state: true },
     propNextSeed: { state: true },
@@ -240,6 +247,8 @@ export class IdeogramGenerationsApp extends LitElement {
   declare editPaletteText: string;
   declare editError: string;
   declare editSaving: boolean;
+  declare refPlateBusy: boolean;
+  declare refPlateStatus: string | null;
   declare propOpen: boolean;
   declare propPrevSeed: SharedPaletteItem | null;
   declare propNextSeed: SharedPaletteItem | null;
@@ -283,6 +292,8 @@ export class IdeogramGenerationsApp extends LitElement {
     this.editPaletteText = '';
     this.editError = '';
     this.editSaving = false;
+    this.refPlateBusy = false;
+    this.refPlateStatus = null;
     this.propOpen = false;
     this.propPrevSeed = null;
     this.propNextSeed = null;
@@ -2042,6 +2053,124 @@ export class IdeogramGenerationsApp extends LitElement {
                         `
                       : nothing
                   }
+                  ${(() => {
+                    const plateInfo = resolveReferencePlateInfo(item);
+                    if (!plateInfo) return nothing;
+                    const modeLabel = !plateInfo.enabled
+                      ? 'Off (Text-only)'
+                      : plateInfo.mode === 'cutout'
+                        ? 'BiRefNet Cutout (#808080)'
+                        : 'Raw BBox Crop';
+                    return html`
+                      <div class="ref-plate-section" style="display:flex;flex-direction:column;gap:0.45rem;padding:0.65rem;border:1px solid var(--en-color-line);border-radius:var(--en-radius-s,6px);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+                          <strong style="font-size:0.8rem;">Reference Plate (ReferenceMultiLatent)</strong>
+                          <en-badge variant=${plateInfo.enabled ? 'accent' : 'neutral'} size="small">
+                            ${modeLabel}
+                          </en-badge>
+                        </div>
+                        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                          ${
+                            item.kind === 'element'
+                              ? html`
+                                  <en-button
+                                    size="small"
+                                    variant="secondary"
+                                    ?disabled=${this.refPlateBusy}
+                                    @click=${async () => {
+                                      this.refPlateBusy = true;
+                                      this.refPlateStatus = null;
+                                      try {
+                                        const updated = await updatePaletteItemReferencePlate(
+                                          item,
+                                          plateInfo.enabled
+                                            ? null
+                                            : {
+                                                mode: 'raw-bbox',
+                                                updatedAt: new Date().toISOString(),
+                                              },
+                                        );
+                                        this.editingSeed = updated;
+                                        this.paletteItems = this.paletteItems.map((p) =>
+                                          p.id === updated.id ? updated : p,
+                                        );
+                                        this.refPlateStatus = plateInfo.enabled
+                                          ? 'Disabled reference plate (text-only).'
+                                          : 'Enabled Raw BBox reference plate.';
+                                      } finally {
+                                        this.refPlateBusy = false;
+                                      }
+                                    }}
+                                  >
+                                    ${plateInfo.enabled ? 'Disable Ref Plate' : 'Enable Ref Plate (Raw BBox)'}
+                                  </en-button>
+                                `
+                              : nothing
+                          }
+                          ${
+                            plateInfo.enabled
+                              ? html`
+                                  <en-button
+                                    size="small"
+                                    variant="secondary"
+                                    ?disabled=${this.refPlateBusy}
+                                    @click=${async () => {
+                                      this.refPlateBusy = true;
+                                      this.refPlateStatus = null;
+                                      try {
+                                        if (plateInfo.mode === 'cutout') {
+                                          const updated = await updatePaletteItemReferencePlate(
+                                            item,
+                                            {
+                                              mode: 'raw-bbox',
+                                              updatedAt: new Date().toISOString(),
+                                            },
+                                          );
+                                          this.editingSeed = updated;
+                                          this.paletteItems = this.paletteItems.map((p) =>
+                                            p.id === updated.id ? updated : p,
+                                          );
+                                          this.refPlateStatus = 'Switched to Raw BBox Crop.';
+                                        } else {
+                                          const res = await deriveBiRefNetCutoutForItem(item);
+                                          if (res.ok && res.updatedItem) {
+                                            const updatedItem = res.updatedItem;
+                                            this.editingSeed = updatedItem;
+                                            this.paletteItems = this.paletteItems.map((p) =>
+                                              p.id === updatedItem.id ? updatedItem : p,
+                                            );
+                                            this.refPlateStatus =
+                                              'Derived BiRefNet Cutout (#808080) plate.';
+                                          } else {
+                                            this.refPlateStatus =
+                                              res.error ?? 'BiRefNet cutout failed.';
+                                          }
+                                        }
+                                      } finally {
+                                        this.refPlateBusy = false;
+                                      }
+                                    }}
+                                  >
+                                    ${
+                                      this.refPlateBusy
+                                        ? 'Working…'
+                                        : plateInfo.mode === 'cutout'
+                                          ? 'Switch to Raw BBox'
+                                          : 'Derive BiRefNet Cutout (#808080)'
+                                    }
+                                  </en-button>
+                                `
+                              : nothing
+                          }
+                        </div>
+                        ${
+                          this.refPlateStatus
+                            ? html`<span style="font-size:0.75rem;color:var(--en-color-text-muted);">${this.refPlateStatus}</span>`
+                            : nothing
+                        }
+                      </div>
+                    `;
+                  })()}
                 </div>
                 <div slot="footer" style="display:flex;justify-content:flex-end;gap:0.5rem;">
                   <en-button

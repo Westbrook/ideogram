@@ -6,6 +6,10 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import {
+  materializeReferencePlateFile,
+  resolveReferencePlateInfo,
+} from '../harvest/reference-plate-client.js';
 import { canApplySeedKind } from '../schema/elements-registry.js';
 import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
@@ -96,6 +100,7 @@ export class IdeogramCanvasProApp extends LitElement {
   #store: IdeogramCanvasProStore;
   #observer: SignalController<CanvasProSnapshot>;
   #seedMergeController: SeedMergeController;
+  #attachedRefPlateFiles: File[] = [];
   #boardLink: BoardPromptSyncController | null = null;
   #hydrated = false;
   #unsubscribeStorage: (() => void) | null = null;
@@ -373,6 +378,7 @@ export class IdeogramCanvasProApp extends LitElement {
             }
           : {}),
         ...(targetElementId ? { targetElementId } : {}),
+        ...(resolveReferencePlateInfo(item) ? { referencePlateItem: item } : {}),
       },
       draft: snap.draft,
       draftRevision: snap.draftRevision,
@@ -386,7 +392,7 @@ export class IdeogramCanvasProApp extends LitElement {
   #acceptSeedMerge(): void {
     const accepted = this.#seedMergeController.buildAcceptedDraft();
     if (!accepted) return;
-    const { target } = accepted.preview;
+    const { target, attachReferenceImage } = accepted.preview;
     this.#store.applySeedMergeResult(accepted.draft, {
       seedId: target.seedId,
       kind: target.kind,
@@ -398,10 +404,24 @@ export class IdeogramCanvasProApp extends LitElement {
       appliedUpdatedAt: new Date().toISOString(),
       syncState: 'synced',
     });
+    if (attachReferenceImage && target.referencePlateItem) {
+      const plateItem = target.referencePlateItem;
+      void materializeReferencePlateFile(plateItem).then((file) => {
+        if (!file) return;
+        this.#attachedRefPlateFiles = [
+          ...this.#attachedRefPlateFiles.filter((f) => f.name !== file.name),
+          file,
+        ];
+      });
+    }
     this.#persistSession();
     this.#seedMergeController.markApplied();
     this.#syncSeedMergeState();
-    this.#showToast(`Merged "${target.name}".`);
+    this.#showToast(
+      attachReferenceImage && target.referencePlateItem
+        ? `Merged "${target.name}" with ReferenceMultiLatent plate (Remix).`
+        : `Merged "${target.name}".`,
+    );
   }
 
   #discardSeedMerge(): void {
@@ -739,11 +759,12 @@ export class IdeogramCanvasProApp extends LitElement {
         }
       }
 
+      const allRefFiles = [...refFiles, ...this.#attachedRefPlateFiles];
       const formData = serializeDraftToFormData(draftToSubmit, {
-        ...(refFiles.length > 0
+        ...(allRefFiles.length > 0
           ? {
               files: {
-                referenceImages: refFiles,
+                referenceImages: allRefFiles,
                 maskImage: null,
                 styleReferenceImages: [],
                 characterReferenceImages: [],
@@ -1180,6 +1201,10 @@ export class IdeogramCanvasProApp extends LitElement {
         @seed-merge-discard=${() => this.#discardSeedMerge()}
         @seed-merge-bbox-toggle=${(e: CustomEvent<{ include: boolean }>) => {
           this.#seedMergeController.setIncludeBboxSuggestions(e.detail.include);
+          this.#syncSeedMergeState();
+        }}
+        @seed-merge-toggle-ref-image=${(e: CustomEvent<{ attach: boolean }>) => {
+          this.#seedMergeController.setAttachReferenceImage(Boolean(e.detail?.attach));
           this.#syncSeedMergeState();
         }}
       ></ideogram-seed-merge-dialog>
