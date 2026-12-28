@@ -793,6 +793,7 @@ function renderMatrixCell(
         }
         <span class="ref-matrix__metric-label">BG bleed</span><span>${formatNoul(audit.backgroundBleedNoul)}</span>
         <span class="ref-matrix__metric-label">Frame bleed</span><span>${formatNoul(audit.framingBleedNoul)}</span>
+        <span class="ref-matrix__metric-label">Layout leak</span><span>${formatNoul(audit.layoutLeakageNoul)}</span>
         <span class="ref-matrix__metric-label">OKLab Δc</span><span>${audit.oklabChromaDrift !== null && audit.oklabChromaDrift !== undefined ? audit.oklabChromaDrift.toFixed(3) : '—'}</span>
       </div>
 
@@ -1054,6 +1055,7 @@ export function renderReferenceFidelityTrialInspectSection(
         }
         <div><strong>BG bleed:</strong> ${formatNoul(audit.backgroundBleedNoul)}</div>
         <div><strong>Frame bleed:</strong> ${formatNoul(audit.framingBleedNoul)}</div>
+        <div><strong>Layout leak:</strong> ${formatNoul(audit.layoutLeakageNoul)}</div>
         <div>
           <strong>OKLab Δc / ΔE:</strong>
           ${typeof audit.oklabChromaDrift === 'number' ? audit.oklabChromaDrift.toFixed(3) : '—'}

@@ -799,14 +799,15 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
         garmentFidelityNoul: 0.8,
         backgroundBleedNoul: 0.2,
         framingBleedNoul: 0.1,
+        layoutLeakageNoul: 0.1,
         sourceSwatches: [],
         targetSwatches: [],
         imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 1 },
         durationMs: 10,
       },
     });
-    // Re-weighted 40/30/30: 0.8*40 + 0.8*30 + 0.9*30 = 32 + 24 + 27 = 83
-    expect(costumeNoWearer.compositeScore).toBe(83);
+    // Re-weighted 40/20/20/20: 0.8*40 + 0.8*20 + 0.9*20 + 0.9*20 = 32 + 16 + 18 + 18 = 84
+    expect(costumeNoWearer.compositeScore).toBe(84);
 
     const callLog: string[] = [];
     const tinyPng = encodeRgbPng(2, 2, new Uint8Array(12).fill(120));
@@ -2140,7 +2141,7 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
         };
         const answers: Record<string, { noul: number }> = {};
         for (const qk of Object.keys(body.questions)) {
-          answers[qk] = { noul: qk.includes('bleed') ? 0.08 : 0.88 };
+          answers[qk] = { noul: qk.includes('bleed') || qk.includes('leakage') ? 0.08 : 0.88 };
         }
         return new Response(JSON.stringify({ model: 'd1-omni:2b', answers }), { status: 200 });
       }

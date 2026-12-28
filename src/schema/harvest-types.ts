@@ -1150,6 +1150,7 @@ export interface ReferenceFidelityProbeResult {
   readonly wearerFaceBleedNoul?: number | null;
   readonly backgroundBleedNoul?: number | null;
   readonly framingBleedNoul?: number | null;
+  readonly layoutLeakageNoul?: number | null;
   readonly oklabChromaDrift?: number | null;
   readonly oklabFullDeltaE?: number | null;
   readonly sourceSwatches: readonly string[];
@@ -1193,6 +1194,7 @@ export interface ReferenceFidelityAuditMetrics {
   readonly wearerFaceBleedNoul?: number | null;
   readonly backgroundBleedNoul?: number | null;
   readonly framingBleedNoul?: number | null;
+  readonly layoutLeakageNoul?: number | null;
   readonly identityLiftVsNoRef?: number | null;
   readonly oklabChromaDrift?: number | null;
   readonly oklabFullDeltaE?: number | null;

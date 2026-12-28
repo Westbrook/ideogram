@@ -366,10 +366,11 @@ export function scoreReferenceFidelityTrial(params: {
 
   if (entityKind === 'costume') {
     const useWearer = hasWearerBBox && typeof probe.wearerFaceBleedNoul === 'number';
-    const wGarment = useWearer ? 30 : 40;
+    const wGarment = useWearer ? 35 : 40;
     const wWearer = useWearer ? 20 : 0;
-    const wBg = useWearer ? 25 : 30;
-    const wFrame = useWearer ? 25 : 30;
+    const wBg = useWearer ? 15 : 20;
+    const wFrame = useWearer ? 15 : 20;
+    const wLayout = useWearer ? 15 : 20;
 
     if (typeof probe.garmentFidelityNoul === 'number') {
       const earned = Number((clamp01(probe.garmentFidelityNoul) * wGarment).toFixed(2));
@@ -430,16 +431,31 @@ export function scoreReferenceFidelityTrial(params: {
         reason: `1 - noul(${probe.framingBleedNoul.toFixed(3)}) = ${noFramingBleed.toFixed(3)}`,
       });
     }
+    if (typeof probe.layoutLeakageNoul === 'number') {
+      const noLayoutLeak = clamp01(1 - probe.layoutLeakageNoul);
+      const earned = Number((noLayoutLeak * wLayout).toFixed(2));
+      totalEarned += earned;
+      totalMax += wLayout;
+      breakdown.push({
+        id: 'layout_leakage',
+        label: 'No Layout Leakage',
+        earned,
+        max: wLayout,
+        passed: noLayoutLeak >= 0.7,
+        kind: 'points',
+        reason: `1 - noul(${probe.layoutLeakageNoul.toFixed(3)}) = ${noLayoutLeak.toFixed(3)}`,
+      });
+    }
   } else {
     if (typeof probe.identityNoul === 'number') {
-      const earned = Number((clamp01(probe.identityNoul) * 45).toFixed(2));
+      const earned = Number((clamp01(probe.identityNoul) * 40).toFixed(2));
       totalEarned += earned;
-      totalMax += 45;
+      totalMax += 40;
       breakdown.push({
         id: 'visual_identity',
         label: 'Visual Identity',
         earned,
-        max: 45,
+        max: 40,
         passed: probe.identityNoul >= 0.65,
         kind: 'points',
         reason: `d1-omni:2b noul=${probe.identityNoul.toFixed(3)}`,
@@ -447,14 +463,14 @@ export function scoreReferenceFidelityTrial(params: {
     }
     if (typeof probe.backgroundBleedNoul === 'number') {
       const noBgBleed = clamp01(1 - probe.backgroundBleedNoul);
-      const earned = Number((noBgBleed * 30).toFixed(2));
+      const earned = Number((noBgBleed * 20).toFixed(2));
       totalEarned += earned;
-      totalMax += 30;
+      totalMax += 20;
       breakdown.push({
         id: 'background_bleed',
         label: 'No Background Bleed',
         earned,
-        max: 30,
+        max: 20,
         passed: noBgBleed >= 0.7,
         kind: 'points',
         reason: `1 - noul(${probe.backgroundBleedNoul.toFixed(3)}) = ${noBgBleed.toFixed(3)}`,
@@ -462,17 +478,32 @@ export function scoreReferenceFidelityTrial(params: {
     }
     if (typeof probe.framingBleedNoul === 'number') {
       const noFramingBleed = clamp01(1 - probe.framingBleedNoul);
-      const earned = Number((noFramingBleed * 25).toFixed(2));
+      const earned = Number((noFramingBleed * 20).toFixed(2));
       totalEarned += earned;
-      totalMax += 25;
+      totalMax += 20;
       breakdown.push({
         id: 'framing_bleed',
         label: 'No Framing Bleed',
         earned,
-        max: 25,
+        max: 20,
         passed: noFramingBleed >= 0.7,
         kind: 'points',
         reason: `1 - noul(${probe.framingBleedNoul.toFixed(3)}) = ${noFramingBleed.toFixed(3)}`,
+      });
+    }
+    if (typeof probe.layoutLeakageNoul === 'number') {
+      const noLayoutLeak = clamp01(1 - probe.layoutLeakageNoul);
+      const earned = Number((noLayoutLeak * 20).toFixed(2));
+      totalEarned += earned;
+      totalMax += 20;
+      breakdown.push({
+        id: 'layout_leakage',
+        label: 'No Layout Leakage',
+        earned,
+        max: 20,
+        passed: noLayoutLeak >= 0.7,
+        kind: 'points',
+        reason: `1 - noul(${probe.layoutLeakageNoul.toFixed(3)}) = ${noLayoutLeak.toFixed(3)}`,
       });
     }
   }
@@ -520,6 +551,7 @@ export function scoreReferenceFidelityTrial(params: {
       wearerFaceBleedNoul: probe.wearerFaceBleedNoul ?? null,
       backgroundBleedNoul: probe.backgroundBleedNoul ?? null,
       framingBleedNoul: probe.framingBleedNoul ?? null,
+      layoutLeakageNoul: probe.layoutLeakageNoul ?? null,
       identityLiftVsNoRef,
       oklabChromaDrift: probe.oklabChromaDrift ?? null,
       oklabFullDeltaE: probe.oklabFullDeltaE ?? null,

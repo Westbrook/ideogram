@@ -207,6 +207,15 @@ export async function runReferenceFidelityProbe(
             false: 'Subject integrates naturally into the full target scene composition.',
           },
         },
+        layout_leakage: {
+          type: 'noul',
+          instructions: `Does the full rendered image copy a rigid reference-plate layout (e.g., centered studio-portrait pose, flat front-facing presentation, or oversized isolated subject scale) instead of placing "${request.entityLabel.slice(0, 120)}" naturally into the target scene composition ("${request.targetSettingSummary.slice(0, 180)}")?`,
+          criteria: {
+            true: 'The target render inherits a rigid centered/isolated reference layout, pose, or scale that overrides the target scene composition.',
+            false:
+              'The subject is posed, scaled, and positioned naturally within the target scene layout.',
+          },
+        },
       },
     },
     externalSignal,
@@ -214,6 +223,7 @@ export async function runReferenceFidelityProbe(
 
   const backgroundBleedNoul = bleedRes.ok ? readNoul(bleedRes.answers, 'background_bleed') : null;
   const framingBleedNoul = bleedRes.ok ? readNoul(bleedRes.answers, 'framing_bleed') : null;
+  const layoutLeakageNoul = bleedRes.ok ? readNoul(bleedRes.answers, 'layout_leakage') : null;
 
   const errors = [
     !primaryRes.ok ? primaryRes.error : null,
@@ -228,6 +238,7 @@ export async function runReferenceFidelityProbe(
     wearerFaceBleedNoul,
     backgroundBleedNoul,
     framingBleedNoul,
+    layoutLeakageNoul,
     oklabChromaDrift: oklab.chromaDrift,
     oklabFullDeltaE: oklab.fullDeltaE,
     sourceSwatches: oklab.sourceSwatches,
