@@ -268,7 +268,7 @@ export class IdeogramExpandableImage extends LitElement {
     this.hasOverlay = (slot?.assignedElements({ flatten: true }).length ?? 0) > 0;
   }
 
-  #emitStep(direction: 'prev' | 'next'): void {
+  #emitStep(direction: 'prev' | 'next' | 'up' | 'down'): void {
     this.dispatchEvent(
       new CustomEvent('ideogram-image-step', {
         detail: { direction },
@@ -285,6 +285,12 @@ export class IdeogramExpandableImage extends LitElement {
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.#emitStep('prev');
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.#emitStep('up');
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.#emitStep('down');
     }
   }
 

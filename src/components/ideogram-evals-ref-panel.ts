@@ -429,23 +429,63 @@ function extractTargetRenderBBoxes(trial: EvalTrialRecord): readonly TargetRende
   return boxes;
 }
 
+type ExpandableImageHandle = HTMLElement & {
+  openModal?: () => void;
+  closeModal?: () => void;
+};
+
 function handleRefCaseImageStep(
-  event: CustomEvent<{ readonly direction?: 'prev' | 'next' }>,
+  event: CustomEvent<{ readonly direction?: 'prev' | 'next' | 'up' | 'down' }>,
 ): void {
   const direction = event.detail?.direction;
-  if (direction !== 'prev' && direction !== 'next') return;
+  if (direction !== 'prev' && direction !== 'next' && direction !== 'up' && direction !== 'down') {
+    return;
+  }
   const row = event.currentTarget as HTMLElement | null;
   if (!row) return;
   const source = event
     .composedPath()
     .find(
-      (node): node is HTMLElement & { openModal?: () => void; closeModal?: () => void } =>
+      (node): node is ExpandableImageHandle =>
         node instanceof HTMLElement && node.tagName.toLowerCase() === 'ideogram-expandable-image',
     );
   const phase = source?.dataset?.refPhase;
   if (!source || !phase) return;
+
+  if (direction === 'up' || direction === 'down') {
+    const activeArmId =
+      source.dataset.refArmId ||
+      row.dataset.lastRefArmId ||
+      row.querySelector<HTMLElement>('ideogram-expandable-image[data-ref-arm-id]')?.dataset
+        .refArmId;
+    if (!activeArmId) return;
+    row.dataset.lastRefArmId = activeArmId;
+
+    const sequence = [
+      row.querySelector<ExpandableImageHandle>(
+        'ideogram-expandable-image[data-ref-phase="source-crop"]',
+      ),
+      row.querySelector<ExpandableImageHandle>(
+        `ideogram-expandable-image[data-ref-phase="derived-plate"][data-ref-arm-id="${activeArmId}"]`,
+      ),
+      row.querySelector<ExpandableImageHandle>(
+        `ideogram-expandable-image[data-ref-phase="target-render"][data-ref-arm-id="${activeArmId}"]`,
+      ),
+    ].filter((el): el is ExpandableImageHandle => el !== null);
+
+    if (sequence.length < 2) return;
+    const idx = sequence.indexOf(source);
+    if (idx < 0) return;
+    const nextIdx = (idx + (direction === 'down' ? 1 : -1) + sequence.length) % sequence.length;
+    const target = sequence[nextIdx];
+    if (!target || target === source) return;
+    source.closeModal?.();
+    target.openModal?.();
+    return;
+  }
+
   const siblings = Array.from(
-    row.querySelectorAll<HTMLElement & { openModal?: () => void; closeModal?: () => void }>(
+    row.querySelectorAll<ExpandableImageHandle>(
       `ideogram-expandable-image[data-ref-phase="${phase}"]`,
     ),
   );
@@ -455,6 +495,9 @@ function handleRefCaseImageStep(
   const nextIdx = (idx + (direction === 'next' ? 1 : -1) + siblings.length) % siblings.length;
   const target = siblings[nextIdx];
   if (!target || target === source) return;
+  if (target.dataset.refArmId) {
+    row.dataset.lastRefArmId = target.dataset.refArmId;
+  }
   source.closeModal?.();
   target.openModal?.();
 }
@@ -781,6 +824,7 @@ function renderMatrixCell(
                     alt=${`Derived ${audit.armId} plate for ${audit.entityLabel}`}
                     caption=${`${audit.entityLabel} · Derived Plate (${audit.armId})`}
                     data-ref-phase="derived-plate"
+                    data-ref-arm-id=${audit.armId}
                     can-step
                   ></ideogram-expandable-image>
                 </div>
@@ -798,6 +842,7 @@ function renderMatrixCell(
                       alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
                       caption=${`${audit.entityLabel} · Target Render (${audit.armId})`}
                       data-ref-phase="target-render"
+                      data-ref-arm-id=${audit.armId}
                       can-step
                     >
                       ${renderTargetBBoxOverlay(trial)}
@@ -922,6 +967,7 @@ export function renderReferenceFidelityMatrix(
                                     src=${rowSourceCropUrl}
                                     alt=${`Source crop for ${group.entityLabel}`}
                                     caption=${`${group.entityLabel} · Source Crop`}
+                                    data-ref-phase="source-crop"
                                   ></ideogram-expandable-image>
                                 </div>
                               `
