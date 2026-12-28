@@ -429,11 +429,42 @@ function extractTargetRenderBBoxes(trial: EvalTrialRecord): readonly TargetRende
   return boxes;
 }
 
+function handleRefCaseImageStep(
+  event: CustomEvent<{ readonly direction?: 'prev' | 'next' }>,
+): void {
+  const direction = event.detail?.direction;
+  if (direction !== 'prev' && direction !== 'next') return;
+  const row = event.currentTarget as HTMLElement | null;
+  if (!row) return;
+  const source = event
+    .composedPath()
+    .find(
+      (node): node is HTMLElement & { openModal?: () => void; closeModal?: () => void } =>
+        node instanceof HTMLElement && node.tagName.toLowerCase() === 'ideogram-expandable-image',
+    );
+  const phase = source?.dataset?.refPhase;
+  if (!source || !phase) return;
+  const siblings = Array.from(
+    row.querySelectorAll<HTMLElement & { openModal?: () => void; closeModal?: () => void }>(
+      `ideogram-expandable-image[data-ref-phase="${phase}"]`,
+    ),
+  );
+  if (siblings.length < 2) return;
+  const idx = siblings.indexOf(source);
+  if (idx < 0) return;
+  const nextIdx = (idx + (direction === 'next' ? 1 : -1) + siblings.length) % siblings.length;
+  const target = siblings[nextIdx];
+  if (!target || target === source) return;
+  source.closeModal?.();
+  target.openModal?.();
+}
+
 function renderTargetBBoxOverlay(trial: EvalTrialRecord): TemplateResult | typeof nothing {
   const boxes = extractTargetRenderBBoxes(trial);
   if (boxes.length === 0) return nothing;
   return html`
     <svg
+      slot="overlay"
       class="ref-target-stage__overlay"
       data-testid="evals-ref-target-bbox-overlay"
       viewBox="0 0 1000 1000"
@@ -741,19 +772,6 @@ function renderMatrixCell(
 
       <div class="ref-matrix__media-stack">
         ${
-          audit.sourceCropUrl
-            ? html`
-                <div class="ref-matrix__media-item">
-                  <div class="ref-matrix__media-label">Source Crop</div>
-                  <ideogram-expandable-image
-                    src=${audit.sourceCropUrl}
-                    alt=${`Source crop for ${audit.entityLabel}`}
-                  ></ideogram-expandable-image>
-                </div>
-              `
-            : nothing
-        }
-        ${
           audit.derivedRefUrl
             ? html`
                 <div class="ref-matrix__media-item">
@@ -761,6 +779,9 @@ function renderMatrixCell(
                   <ideogram-expandable-image
                     src=${audit.derivedRefUrl}
                     alt=${`Derived ${audit.armId} plate for ${audit.entityLabel}`}
+                    caption=${`${audit.entityLabel} · Derived Plate (${audit.armId})`}
+                    data-ref-phase="derived-plate"
+                    can-step
                   ></ideogram-expandable-image>
                 </div>
               `
@@ -775,8 +796,12 @@ function renderMatrixCell(
                     <ideogram-expandable-image
                       src=${trial.imageUrl}
                       alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
-                    ></ideogram-expandable-image>
-                    ${renderTargetBBoxOverlay(trial)}
+                      caption=${`${audit.entityLabel} · Target Render (${audit.armId})`}
+                      data-ref-phase="target-render"
+                      can-step
+                    >
+                      ${renderTargetBBoxOverlay(trial)}
+                    </ideogram-expandable-image>
                   </div>
                 </div>
               `
@@ -862,9 +887,19 @@ export function renderReferenceFidelityMatrix(
               </tr>
             </thead>
             <tbody>
-              ${groups.map(
-                (group) => html`
-                  <tr data-ref-case-id=${group.caseId}>
+              ${groups.map((group) => {
+                let rowSourceCropUrl: string | undefined;
+                for (const t of group.byArm.values()) {
+                  if (t.referenceFidelityAudit?.sourceCropUrl) {
+                    rowSourceCropUrl = t.referenceFidelityAudit.sourceCropUrl;
+                    break;
+                  }
+                }
+                return html`
+                  <tr
+                    data-ref-case-id=${group.caseId}
+                    @ideogram-image-step=${handleRefCaseImageStep}
+                  >
                     <th scope="row" class="ref-matrix__row-header">
                       <div class="ref-matrix__row-meta">
                         <strong>${group.caseId}</strong>
@@ -878,6 +913,20 @@ export function renderReferenceFidelityMatrix(
                         <span class="ref-matrix__row-seed">
                           Trial #${group.trialIndex + 1} · Seed ${group.seed}
                         </span>
+                        ${
+                          rowSourceCropUrl
+                            ? html`
+                                <div class="ref-matrix__media-item">
+                                  <div class="ref-matrix__media-label">Source Crop</div>
+                                  <ideogram-expandable-image
+                                    src=${rowSourceCropUrl}
+                                    alt=${`Source crop for ${group.entityLabel}`}
+                                    caption=${`${group.entityLabel} · Source Crop`}
+                                  ></ideogram-expandable-image>
+                                </div>
+                              `
+                            : nothing
+                        }
                       </div>
                     </th>
                     ${REFERENCE_FIDELITY_ARMS.map(
@@ -888,8 +937,8 @@ export function renderReferenceFidelityMatrix(
                       `,
                     )}
                   </tr>
-                `,
-              )}
+                `;
+              })}
             </tbody>
           </table>
         </en-table>
@@ -1029,8 +1078,9 @@ export function renderReferenceFidelityTrialInspectSection(
                               src=${trial.imageUrl}
                               alt=${`Target render for ${audit.entityLabel} using ${audit.armId}`}
                               caption=${`Target Render (${audit.armId}) · Seed ${trial.seed}`}
-                            ></ideogram-expandable-image>
-                            ${renderTargetBBoxOverlay(trial)}
+                            >
+                              ${renderTargetBBoxOverlay(trial)}
+                            </ideogram-expandable-image>
                           </div>
                         </div>
                       `

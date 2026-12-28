@@ -12,20 +12,29 @@ export class IdeogramExpandableImage extends LitElement {
     src: { type: String },
     alt: { type: String },
     caption: { type: String },
+    canStep: { type: Boolean, attribute: 'can-step' },
     modalOpen: { state: true },
+    hasOverlay: { state: true },
+    overlayVisible: { state: true },
   };
 
   declare src: string;
   declare alt: string;
   declare caption: string;
+  declare canStep: boolean;
   declare modalOpen: boolean;
+  declare hasOverlay: boolean;
+  declare overlayVisible: boolean;
 
   constructor() {
     super();
     this.src = '';
     this.alt = '';
     this.caption = '';
+    this.canStep = false;
     this.modalOpen = false;
+    this.hasOverlay = false;
+    this.overlayVisible = true;
   }
 
   static override styles = css`
@@ -51,6 +60,22 @@ export class IdeogramExpandableImage extends LitElement {
       block-size: 100%;
       object-fit: var(--ideogram-expandable-fit, cover);
       border-radius: inherit;
+    }
+
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .overlay-layer[hidden] {
+      display: none;
+    }
+
+    .overlay-layer ::slotted(*) {
+      inline-size: 100%;
+      block-size: 100%;
     }
 
     .expand-btn {
@@ -125,7 +150,16 @@ export class IdeogramExpandableImage extends LitElement {
       gap: 0.6rem;
     }
 
+    .lightbox-stage {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      max-inline-size: 100%;
+      max-block-size: calc(94dvh - 3rem);
+    }
+
     .lightbox-img {
+      display: block;
       max-inline-size: 100%;
       max-block-size: calc(94dvh - 3rem);
       object-fit: contain;
@@ -133,11 +167,17 @@ export class IdeogramExpandableImage extends LitElement {
       box-shadow: 0 24px 64px oklch(0 0 0 / 0.55);
     }
 
-    .lightbox-close {
+    .lightbox-toolbar {
       position: fixed;
       inset-block-start: 1rem;
       inset-inline-end: 1rem;
       z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .lightbox-btn {
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
@@ -151,7 +191,43 @@ export class IdeogramExpandableImage extends LitElement {
       cursor: pointer;
     }
 
-    .lightbox-close:hover {
+    .lightbox-btn:hover {
+      background: oklch(0.24 0.01 260 / 0.96);
+    }
+
+    .lightbox-btn:focus-visible {
+      outline: 2px solid var(--en-color-accent, #60a5fa);
+      outline-offset: 2px;
+    }
+
+    .lightbox-nav {
+      position: fixed;
+      inset-block-start: 50%;
+      transform: translateY(-50%);
+      z-index: 5;
+      inline-size: 2.5rem;
+      block-size: 2.5rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid oklch(1 0 0 / 0.25);
+      background: oklch(0.16 0.01 260 / 0.85);
+      color: #ffffff;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .lightbox-nav--prev {
+      inset-inline-start: 1rem;
+    }
+
+    .lightbox-nav--next {
+      inset-inline-end: 1rem;
+    }
+
+    .lightbox-nav:hover {
       background: oklch(0.24 0.01 260 / 0.96);
     }
 
@@ -164,8 +240,7 @@ export class IdeogramExpandableImage extends LitElement {
     }
   `;
 
-  #openLightbox(event: Event): void {
-    event.stopPropagation();
+  openModal(): void {
     this.modalOpen = true;
     void this.updateComplete.then(() => {
       const dialog = this.renderRoot.querySelector('dialog.lightbox') as HTMLDialogElement | null;
@@ -175,7 +250,7 @@ export class IdeogramExpandableImage extends LitElement {
     });
   }
 
-  #closeLightbox(): void {
+  closeModal(): void {
     const dialog = this.renderRoot.querySelector('dialog.lightbox') as HTMLDialogElement | null;
     if (dialog?.open) {
       dialog.close();
@@ -183,11 +258,50 @@ export class IdeogramExpandableImage extends LitElement {
     this.modalOpen = false;
   }
 
+  #openLightbox(event: Event): void {
+    event.stopPropagation();
+    this.openModal();
+  }
+
+  #onOverlaySlotChange(event: Event): void {
+    const slot = event.currentTarget as HTMLSlotElement | null;
+    this.hasOverlay = (slot?.assignedElements({ flatten: true }).length ?? 0) > 0;
+  }
+
+  #emitStep(direction: 'prev' | 'next'): void {
+    this.dispatchEvent(
+      new CustomEvent('ideogram-image-step', {
+        detail: { direction },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  #onDialogKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.#emitStep('next');
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.#emitStep('prev');
+    }
+  }
+
   protected override render() {
     if (!this.src) return nothing;
     return html`
       <div class="frame">
         <img class="preview-img" src=${this.src} alt=${this.alt} loading="lazy" />
+        ${
+          !this.modalOpen
+            ? html`
+                <div class="overlay-layer">
+                  <slot name="overlay" @slotchange=${this.#onOverlaySlotChange}></slot>
+                </div>
+              `
+            : nothing
+        }
         <button
           type="button"
           class="expand-btn"
@@ -209,28 +323,77 @@ export class IdeogramExpandableImage extends LitElement {
       <dialog
         class="lightbox"
         aria-label=${this.alt || 'Expanded image preview'}
+        @keydown=${this.#onDialogKeydown}
         @cancel=${() => {
           this.modalOpen = false;
         }}
         @click=${(e: MouseEvent) => {
           if (e.target === e.currentTarget) {
-            this.#closeLightbox();
+            this.closeModal();
           }
         }}
       >
         ${
           this.modalOpen
             ? html`
-              <button
-                type="button"
-                class="lightbox-close"
-                aria-label="Close expanded image"
-                @click=${() => this.#closeLightbox()}
-              >
-                Close ✕
-              </button>
+              <div class="lightbox-toolbar">
+                ${
+                  this.hasOverlay
+                    ? html`
+                        <button
+                          type="button"
+                          class="lightbox-btn"
+                          data-testid="expandable-image-overlay-toggle"
+                          aria-pressed=${String(this.overlayVisible)}
+                          @click=${() => {
+                            this.overlayVisible = !this.overlayVisible;
+                          }}
+                        >
+                          ${this.overlayVisible ? 'Hide Overlay' : 'Show Overlay'}
+                        </button>
+                      `
+                    : nothing
+                }
+                <button
+                  type="button"
+                  class="lightbox-btn"
+                  aria-label="Close expanded image"
+                  @click=${() => this.closeModal()}
+                >
+                  Close ✕
+                </button>
+              </div>
+              ${
+                this.canStep
+                  ? html`
+                      <button
+                        type="button"
+                        class="lightbox-nav lightbox-nav--prev"
+                        aria-label="Previous image"
+                        title="Previous image (ArrowLeft)"
+                        @click=${() => this.#emitStep('prev')}
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        class="lightbox-nav lightbox-nav--next"
+                        aria-label="Next image"
+                        title="Next image (ArrowRight)"
+                        @click=${() => this.#emitStep('next')}
+                      >
+                        →
+                      </button>
+                    `
+                  : nothing
+              }
               <div class="lightbox-inner">
-                <img class="lightbox-img" src=${this.src} alt=${this.alt} />
+                <div class="lightbox-stage">
+                  <img class="lightbox-img" src=${this.src} alt=${this.alt} />
+                  <div class="overlay-layer" ?hidden=${!this.overlayVisible}>
+                    <slot name="overlay" @slotchange=${this.#onOverlaySlotChange}></slot>
+                  </div>
+                </div>
                 ${this.caption ? html`<p class="lightbox-caption">${this.caption}</p>` : nothing}
               </div>
             `
