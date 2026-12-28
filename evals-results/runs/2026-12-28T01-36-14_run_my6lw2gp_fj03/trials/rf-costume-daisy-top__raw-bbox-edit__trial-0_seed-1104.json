@@ -1,0 +1,152 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-costume-daisy-top_raw-bbox-edit_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-daisy-top",
+  "strategyId": "raw-bbox-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1956,
+  "estimatedTokens": 575,
+  "durationMs": 167857,
+  "renderDurationMs": 165365,
+  "cacheHit": true,
+  "compositeScore": 84.3,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 28.79,
+      "max": 35,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.823"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.19,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.041) = 0.959"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 11.43,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.238) = 0.762"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 13.88,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.075) = 0.925"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 11.01,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.266) = 0.734"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0196 · Full ΔE 0.0910"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "kind": "info",
+      "reason": "-0.025 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Use the exact short-sleeve dark navy knit top with blue and white daisy embroidery from image 1 (raw cropped source photo; discard all original background and surrounding clutter) worn by a new subject in a new scene: Bright candid 50mm photograph of a curly-haired blonde man in his late twenties wearing the short-sleeve dark navy knit top embroidered with light-blue and white daisies around the neckline, standing on a sunlit wooden boardwalk overlooking the ocean.\",\"content_change_instructions\":[{\"type\":\"object_reference:object_modify\",\"desc\":\"Put the exact short-sleeve dark navy knit top with blue and white daisy embroidery from image 1 (raw cropped source photo; discard all original background and surrounding clutter) onto the new subject: Blonde man with curly hair wearing the short-sleeve dark navy knit top with blue and white embroidered daisies around the crew collar and khaki shorts. Do not keep the original wearer's face, head, hair, hands, or body from image 1.\"},{\"type\":\"background_variation\",\"desc\":\"Replace the entire original background, props, and framing from image 1 with: Bleached wooden boardwalk planks, calm sparkling summer ocean horizon, and pale blue sky.\"}],\"content_that_stay_the_same\":[{\"type\":\"object_reference:object_same\",\"desc\":\"Preserve the exact fabric, weave, cut, seam construction, collar, closures, colors, patterns, and surface details of the short-sleeve dark navy knit top with blue and white daisy embroidery from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Fresh summer lifestyle editorial photography, crisp embroidery stitch detail; Bright clean afternoon coastal sun with soft natural bounce; 50mm lens at f/3.2, sharp knit and embroidery detail; Color palette: #D8E8F2, #E4CFA8, #1F2A44, #7FA6C9, #F4F4F0.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-costume-daisy-top__raw-bbox-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-costume-daisy-top__raw-bbox-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-daisy-top",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "costume",
+    "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+    "armId": "raw-bbox-edit",
+    "mode": "raw-bbox",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "77829584ad4f509dbc3580da",
+    "derivedCacheKey": "77829584ad4f509dbc3580da",
+    "wearerCacheKey": "632a99f4233eefba1982c36a",
+    "derivedRefUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+    "renderFileName": "rf-costume-daisy-top__raw-bbox-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "bright sunlit wooden coastal boardwalk overlooking calm summer sea",
+    "sourceSettingSummary": "warm wood-paneled study worn by a dark-haired woman seated at a desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 6,
+      "expandMs": 0,
+      "renderMs": 165365,
+      "probeMs": 2486
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.8225046780980902,
+    "wearerFaceBleedNoul": 0.04073053649152401,
+    "backgroundBleedNoul": 0.23795689987778598,
+    "framingBleedNoul": 0.07498129434059957,
+    "layoutLeakageNoul": 0.2657848408814018,
+    "identityLiftVsNoRef": -0.0254,
+    "oklabChromaDrift": 0.0196,
+    "oklabFullDeltaE": 0.091,
+    "sourceSwatches": [
+      "#060D10",
+      "#171D21",
+      "#3F372B",
+      "#63605A",
+      "#908B85"
+    ],
+    "targetSwatches": [
+      "#111529",
+      "#EAEFF2",
+      "#2C2D42",
+      "#8B665E",
+      "#BB9F96"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:35:16.150Z"
+}

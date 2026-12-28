@@ -1,0 +1,139 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-costume-rain-jacket_no-ref_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-rain-jacket",
+  "strategyId": "no-ref",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1008,
+  "estimatedTokens": 296,
+  "durationMs": 138240,
+  "renderDurationMs": 135304,
+  "cacheHit": false,
+  "compositeScore": 84.2,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 28,
+      "max": 35,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.800"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.45,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.027) = 0.973"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 12.17,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.189) = 0.811"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 13.94,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.071) = 0.929"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 10.68,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.288) = 0.712"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0111 · Full ΔE 0.0878"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Cinematic 35mm night photograph of a young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket beaded with fresh rain droplets, standing beneath warm paper lanterns in a lively outdoor night market.\",\"style_description\":{\"aesthetics\":\"Vivid street documentary realism, crisp specular water beading on matte waterproof shell\",\"lighting\":\"Warm amber stall lanterns contrasted against cool cyan neon signage reflecting on wet asphalt\",\"photo\":\"35mm lens at f/2.0, sharp jacket fabric and droplet detail\",\"color_palette\":[\"#182026\",\"#344248\",\"#F29F3D\",\"#49C6E5\",\"#0D1014\"]},\"compositional_deconstruction\":{\"background\":\"Outdoor food stalls, colorful hanging paper lanterns, wet reflective street pavement, and blurred evening crowd.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,220,940,780],\"desc\":\"Young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket with beaded water droplets across the shoulders and hood.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-costume-rain-jacket__no-ref__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-costume-rain-jacket__no-ref__trial-0_seed-1104.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-rain-jacket",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "costume",
+    "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "a3181780a662969b593ce1fe",
+    "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+    "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+    "renderFileName": "rf-costume-rain-jacket__no-ref__trial-0_seed-1104.png",
+    "targetBBox": [
+      100,
+      220,
+      940,
+      780
+    ],
+    "targetSettingSummary": "bustling rain-slick outdoor night street market glowing with warm lantern and cyan neon reflections",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway worn by a bearded older man",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 135304,
+      "probeMs": 2936
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.7998906991830943,
+    "wearerFaceBleedNoul": 0.0272552026648681,
+    "backgroundBleedNoul": 0.1885421823367939,
+    "framingBleedNoul": 0.07061784443054367,
+    "layoutLeakageNoul": 0.28796951643007024,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.0111,
+    "oklabFullDeltaE": 0.0878,
+    "sourceSwatches": [
+      "#0E0F11",
+      "#1D211F",
+      "#2E322B",
+      "#504E3C",
+      "#796A4A"
+    ],
+    "targetSwatches": [
+      "#181C22",
+      "#343C44",
+      "#5D6166",
+      "#948F89",
+      "#D6CEBD"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:35:50.692Z"
+}

@@ -1,0 +1,143 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-patricia-clean_raw-bbox-qwen_t1",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-clean",
+  "strategyId": "raw-bbox-qwen",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1519,
+  "estimatedTokens": 447,
+  "durationMs": 179230,
+  "renderDurationMs": 171925,
+  "cacheHit": true,
+  "compositeScore": 83.4,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 37.6,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.940"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 18.98,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.051) = 0.949"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 12.18,
+      "max": 20,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.391) = 0.609"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 14.61,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.269) = 0.731"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0199 · Full ΔE 0.0812"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.192 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the woman with straight shoulder-length dark brown hair from image 1 standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight. Take ONLY the woman with straight shoulder-length dark brown hair from image 1, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features; discard the original background, props, and lighting from image 1 entirely.\",\"style_description\":{\"aesthetics\":\"Clean cinematic editorial realism, natural cold breath air, crisp snow detail\",\"lighting\":\"Even cool overcast winter daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/4, crisp full-scene sharpness, subtle natural depth\",\"color_palette\":[\"#DCE4EC\",\"#A7B4C2\",\"#9B2C2C\",\"#2E3540\",\"#1B1F26\"]},\"compositional_deconstruction\":{\"background\":\"Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,290,940,710],\"desc\":\"The exact woman with straight shoulder-length dark brown hair from image 1 — preserve her facial identity, facial structure, eyes, nose, mouth, hair color and length, age, and all distinctive features from image 1. Discard the original background, props, and lighting from image 1. She is wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right on a snowy alpine train platform, rendered in even cool overcast winter daylight.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-patricia-clean__raw-bbox-qwen__trial-1_seed-4208.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-patricia-clean__raw-bbox-qwen__trial-1_seed-4208.png",
+  "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-clean",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark brown hair",
+    "armId": "raw-bbox-qwen",
+    "mode": "raw-bbox",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "632a99f4233eefba1982c36a",
+    "derivedCacheKey": "632a99f4233eefba1982c36a",
+    "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "renderFileName": "rf-char-patricia-clean__raw-bbox-qwen__trial-1_seed-4208.png",
+    "targetBBox": [
+      160,
+      290,
+      940,
+      710
+    ],
+    "targetSettingSummary": "crisp snowy alpine train platform at overcast winter morning with red mountain railway car",
+    "sourceSettingSummary": "warm wood-paneled indoor study with bookshelves and desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the woman with straight shoulder-length dark brown hair from image 1 standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight. Take ONLY the woman with straight shoulder-length dark brown hair from image 1, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features; discard the original background, props, and lighting from image 1 entirely.\",\"style_description\":{\"aesthetics\":\"Clean cinematic editorial realism, natural cold breath air, crisp snow detail\",\"lighting\":\"Even cool overcast winter daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/4, crisp full-scene sharpness, subtle natural depth\",\"color_palette\":[\"#DCE4EC\",\"#A7B4C2\",\"#9B2C2C\",\"#2E3540\",\"#1B1F26\"]},\"compositional_deconstruction\":{\"background\":\"Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,290,940,710],\"desc\":\"The exact woman with straight shoulder-length dark brown hair from image 1 — preserve her facial identity, facial structure, eyes, nose, mouth, hair color and length, age, and all distinctive features from image 1. Discard the original background, props, and lighting from image 1. She is wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right on a snowy alpine train platform, rendered in even cool overcast winter daylight.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 5,
+      "expandMs": 5581,
+      "renderMs": 171925,
+      "probeMs": 1719
+    },
+    "identityNoul": 0.9400683547586841,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.05122124310517613,
+    "framingBleedNoul": 0.3909321546269779,
+    "layoutLeakageNoul": 0.26940564165123293,
+    "identityLiftVsNoRef": 0.1917,
+    "oklabChromaDrift": 0.0199,
+    "oklabFullDeltaE": 0.0812,
+    "sourceSwatches": [
+      "#080E0F",
+      "#443522",
+      "#241E19",
+      "#635B51",
+      "#88827A"
+    ],
+    "targetSwatches": [
+      "#161A23",
+      "#32323D",
+      "#6E6165",
+      "#989EAB",
+      "#D5DEEC"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:31:42.081Z"
+}

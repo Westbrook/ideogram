@@ -1,0 +1,142 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-wyck-closeup_cutout-edit_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-closeup",
+  "strategyId": "cutout-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1719,
+  "estimatedTokens": 506,
+  "durationMs": 201188,
+  "renderDurationMs": 199104,
+  "cacheHit": true,
+  "compositeScore": 83.7,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 34.97,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.874"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 14.16,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.292) = 0.708"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 17.53,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.124) = 0.876"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 17.05,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.147) = 0.853"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0234 · Full ΔE 0.0895"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.133 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (bearded older man with a thick grey beard) from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) into a new scene: Eye-level 35mm documentary photograph of the bearded older man seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) into the new scene, pose, and wardrobe: Bearded older man with wavy brown-grey hair and a full grey beard wearing a crisp linen shirt, seated relaxed beside a round marble cafe table.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 cutout matte from image 1 and place the subject into: Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of bearded older man with a thick grey beard from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Crisp natural travel photography, authentic skin texture, bright coastal atmosphere; Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows; 35mm lens at f/4, sharp focus on subject, sunny terrace depth; Color palette: #F2ECE1, #C9B79C, #6B8058, #3C5E8C, #2A2622.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-wyck-closeup__cutout-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-wyck-closeup__cutout-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-closeup",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a thick grey beard",
+    "armId": "cutout-edit",
+    "mode": "cutout",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedCacheKey": "c5f4545c9cf2bc96a70ed19e",
+    "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "renderFileName": "rf-char-wyck-closeup__cutout-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      120,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "bright sunlit Mediterranean cafe terrace with whitewashed stucco walls and olive trees",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway with rain droplets and low-key dramatic shadows",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 35,
+      "expandMs": 0,
+      "renderMs": 199104,
+      "probeMs": 2049
+    },
+    "identityNoul": 0.874336313861759,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.29177243869639874,
+    "framingBleedNoul": 0.12364781361559316,
+    "layoutLeakageNoul": 0.14740412062532346,
+    "identityLiftVsNoRef": 0.133,
+    "oklabChromaDrift": 0.0234,
+    "oklabFullDeltaE": 0.0895,
+    "sourceSwatches": [
+      "#101112",
+      "#212422",
+      "#353A32",
+      "#615138",
+      "#897045"
+    ],
+    "targetSwatches": [
+      "#AF9C94",
+      "#D5CAC9",
+      "#8A7062",
+      "#664D43",
+      "#402722"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:31:17.264Z"
+}

@@ -1,0 +1,129 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-wyck-multi_no-ref_t1",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-multi",
+  "strategyId": "no-ref",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 879,
+  "estimatedTokens": 259,
+  "durationMs": 132100,
+  "renderDurationMs": 129645,
+  "cacheHit": false,
+  "compositeScore": 85.3,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 33.92,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.848"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 16.61,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.170) = 0.830"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 18.61,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.070) = 0.930"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 16.17,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.191) = 0.809"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0207 · Full ΔE 0.0833"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the bearded older man standing solo on a high-desert observatory deck beside a white telescope dome under a vast clear golden sunset sky.\",\"style_description\":{\"aesthetics\":\"Expansive western architectural realism, crisp wind-swept desert air\",\"lighting\":\"Low golden sunset light across red sandstone mesas and brushed steel railings\",\"photo\":\"35mm lens at f/5.6, crisp horizon and subject focus\",\"color_palette\":[\"#E8B074\",\"#C67B48\",\"#F2EFE9\",\"#5A7088\",\"#2D2724\"]},\"compositional_deconstruction\":{\"background\":\"White astronomical dome, arid desert mesa ridge, pale amber-to-blue sunset gradient sky with no other people.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,250,940,750],\"desc\":\"Solo bearded older man with wavy brown-grey hair and a full grey beard wearing a tan canvas field jacket, gazing out across the desert ridge.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-wyck-multi__no-ref__trial-1_seed-4208.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-wyck-multi__no-ref__trial-1_seed-4208.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-multi",
+    "fixtureId": "fx-harbor-01",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a full grey beard",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "70c29dda7651eae5297de980",
+    "sourceCropUrl": "/api/evals/derived-cache/70c29dda7651eae5297de980/rgb.png",
+    "renderFileName": "rf-char-wyck-multi__no-ref__trial-1_seed-4208.png",
+    "targetBBox": [
+      160,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "arid high-desert observatory metal walkway at clear golden sunset with white telescope dome",
+    "sourceSettingSummary": "dim concrete room with a second woman beside him and warm amber key light",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 129645,
+      "probeMs": 2455
+    },
+    "identityNoul": 0.8478914358349857,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.16954795582639454,
+    "framingBleedNoul": 0.06971384718024522,
+    "layoutLeakageNoul": 0.19138499625127514,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.0207,
+    "oklabFullDeltaE": 0.0833,
+    "sourceSwatches": [
+      "#11110E",
+      "#201E18",
+      "#363326",
+      "#5D4C30",
+      "#866E49"
+    ],
+    "targetSwatches": [
+      "#956D54",
+      "#B98968",
+      "#E4D7C6",
+      "#6D4C3D",
+      "#322520"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:32:40.856Z"
+}

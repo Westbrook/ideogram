@@ -1,0 +1,142 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-patricia-occluded_cutout-edit_t1",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-occluded",
+  "strategyId": "cutout-edit",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1776,
+  "estimatedTokens": 522,
+  "durationMs": 148626,
+  "renderDurationMs": 147364,
+  "cacheHit": true,
+  "compositeScore": 90.1,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 37.68,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.942"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 17.32,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.134) = 0.866"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 18.78,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.061) = 0.939"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 16.34,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.183) = 0.817"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0224 · Full ΔE 0.1252"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.286 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (woman with straight shoulder-length dark hair) from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) into a new scene: Eye-level 50mm photograph of the woman with straight shoulder-length dark brown hair walking freely through a bright Victorian glass botanical conservatory surrounded by lush green ferns and palms.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (BiRefNet cutout on flat #808080 gray matte; discard the flat gray matte) into the new scene, pose, and wardrobe: Unoccluded woman with straight shoulder-length dark brown hair wearing a cream cotton blouse and olive trousers, walking calmly toward the camera.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 cutout matte from image 1 and place the subject into: White cast-iron arched glasshouse beams, stone walkway, potted tropical palms, and hanging ferns with zero stairs or railings.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of woman with straight shoulder-length dark hair from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Luminous botanical editorial photography, vivid natural greens, airy glasshouse light; Abundant diffused daylight streaming through overhead arched glass panes; 50mm lens at f/2.8, sharp subject focus, soft layered foliage bokeh; Color palette: #E8EFE8, #7FA16B, #3C6640, #C8B99B, #222D24.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-patricia-occluded__cutout-edit__trial-1_seed-4208.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-patricia-occluded__cutout-edit__trial-1_seed-4208.png",
+  "derivedRefUrl": "/api/evals/derived-cache/280743fff8bab471f70a1155/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-occluded",
+    "fixtureId": "fx-harbor-05",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark hair",
+    "armId": "cutout-edit",
+    "mode": "cutout",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+    "derivedCacheKey": "280743fff8bab471f70a1155",
+    "derivedRefUrl": "/api/evals/derived-cache/280743fff8bab471f70a1155/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+    "renderFileName": "rf-char-patricia-occluded__cutout-edit__trial-1_seed-4208.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "bright Victorian glass botanical conservatory filled with lush ferns and sunlit palms",
+    "sourceSettingSummary": "dim low-key staircase entryway behind white vertical balusters and dark wooden handrail",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 12,
+      "expandMs": 0,
+      "renderMs": 147364,
+      "probeMs": 1250
+    },
+    "identityNoul": 0.9421165539933597,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.13401026586157738,
+    "framingBleedNoul": 0.061246030017850166,
+    "layoutLeakageNoul": 0.18295405397272535,
+    "identityLiftVsNoRef": 0.2859,
+    "oklabChromaDrift": 0.0224,
+    "oklabFullDeltaE": 0.1252,
+    "sourceSwatches": [
+      "#070402",
+      "#181009",
+      "#271E14",
+      "#553525",
+      "#75665B"
+    ],
+    "targetSwatches": [
+      "#DEDEDA",
+      "#B9BAAC",
+      "#7C8D6B",
+      "#4A573F",
+      "#1B1D18"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:32:27.008Z"
+}

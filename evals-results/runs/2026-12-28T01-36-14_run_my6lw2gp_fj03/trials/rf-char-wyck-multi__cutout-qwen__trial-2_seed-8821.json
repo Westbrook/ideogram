@@ -1,0 +1,143 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-wyck-multi_cutout-qwen_t2",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-multi",
+  "strategyId": "cutout-qwen",
+  "trialIndex": 2,
+  "seed": 8821,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1818,
+  "estimatedTokens": 535,
+  "durationMs": 219365,
+  "renderDurationMs": 208946,
+  "cacheHit": true,
+  "compositeScore": 88.9,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 38.22,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.956"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 16.29,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.186) = 0.814"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 18.44,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.078) = 0.922"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 15.94,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.203) = 0.797"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0370 · Full ΔE 0.1064"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.112 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the bearded older man from image 1 standing solo on a high-desert observatory deck beside a white telescope dome under a vast clear golden sunset sky. The subject from image 1 (a BiRefNet background-removed cutout of a bearded older man with a full grey beard on a flat #808080 gray matte) is composited into the scene; discard the flat #808080 matte background entirely and integrate the subject naturally into the arid desert environment with matching golden sunset lighting and warm ambient tones.\",\"style_description\":{\"aesthetics\":\"Expansive western architectural realism, crisp wind-swept desert air\",\"lighting\":\"Low golden sunset light across red sandstone mesas and brushed steel railings\",\"photo\":\"35mm lens at f/5.6, crisp horizon and subject focus\",\"color_palette\":[\"#E8B074\",\"#C67B48\",\"#F2EFE9\",\"#5A7088\",\"#2D2724\"]},\"compositional_deconstruction\":{\"background\":\"White astronomical dome, arid desert mesa ridge, pale amber-to-blue sunset gradient sky with no other people.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,250,940,750],\"desc\":\"The exact person from image 1 — a bearded older man with a full grey beard — preserving his facial identity, facial structure, eyes, nose, mouth, hair, age, and all distinctive features as seen in image 1. Image 1 is a BiRefNet background-removed cutout on a flat #808080 gray matte; ignore and discard the matte background completely. Place the subject into the target scene wearing a tan canvas field jacket, standing solo on the observatory metal walkway, gazing out across the desert ridge. Apply the scene's low golden sunset light across his face and jacket, casting warm amber highlights on his grey beard and wavy brown-grey hair, with natural shadow falloff consistent with the clear golden-hour environment.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-wyck-multi__cutout-qwen__trial-2_seed-8821.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-wyck-multi__cutout-qwen__trial-2_seed-8821.png",
+  "derivedRefUrl": "/api/evals/derived-cache/7f2c14356abc959adf02a34d/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-multi",
+    "fixtureId": "fx-harbor-01",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a full grey beard",
+    "armId": "cutout-qwen",
+    "mode": "cutout",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "70c29dda7651eae5297de980",
+    "derivedCacheKey": "7f2c14356abc959adf02a34d",
+    "derivedRefUrl": "/api/evals/derived-cache/7f2c14356abc959adf02a34d/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/70c29dda7651eae5297de980/rgb.png",
+    "renderFileName": "rf-char-wyck-multi__cutout-qwen__trial-2_seed-8821.png",
+    "targetBBox": [
+      160,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "arid high-desert observatory metal walkway at clear golden sunset with white telescope dome",
+    "sourceSettingSummary": "dim concrete room with a second woman beside him and warm amber key light",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": "RemoveBackground",
+    "resolvedBiRefNetModel": "birefnet.safetensors",
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Wide 35mm photograph of the bearded older man from image 1 standing solo on a high-desert observatory deck beside a white telescope dome under a vast clear golden sunset sky. The subject from image 1 (a BiRefNet background-removed cutout of a bearded older man with a full grey beard on a flat #808080 gray matte) is composited into the scene; discard the flat #808080 matte background entirely and integrate the subject naturally into the arid desert environment with matching golden sunset lighting and warm ambient tones.\",\"style_description\":{\"aesthetics\":\"Expansive western architectural realism, crisp wind-swept desert air\",\"lighting\":\"Low golden sunset light across red sandstone mesas and brushed steel railings\",\"photo\":\"35mm lens at f/5.6, crisp horizon and subject focus\",\"color_palette\":[\"#E8B074\",\"#C67B48\",\"#F2EFE9\",\"#5A7088\",\"#2D2724\"]},\"compositional_deconstruction\":{\"background\":\"White astronomical dome, arid desert mesa ridge, pale amber-to-blue sunset gradient sky with no other people.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[160,250,940,750],\"desc\":\"The exact person from image 1 — a bearded older man with a full grey beard — preserving his facial identity, facial structure, eyes, nose, mouth, hair, age, and all distinctive features as seen in image 1. Image 1 is a BiRefNet background-removed cutout on a flat #808080 gray matte; ignore and discard the matte background completely. Place the subject into the target scene wearing a tan canvas field jacket, standing solo on the observatory metal walkway, gazing out across the desert ridge. Apply the scene's low golden sunset light across his face and jacket, casting warm amber highlights on his grey beard and wavy brown-grey hair, with natural shadow falloff consistent with the clear golden-hour environment.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 29,
+      "expandMs": 7640,
+      "renderMs": 208946,
+      "probeMs": 2750
+    },
+    "identityNoul": 0.9555031574047801,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.1857318961506892,
+    "framingBleedNoul": 0.07824833874429496,
+    "layoutLeakageNoul": 0.20308287339028627,
+    "identityLiftVsNoRef": 0.1124,
+    "oklabChromaDrift": 0.037,
+    "oklabFullDeltaE": 0.1064,
+    "sourceSwatches": [
+      "#11110E",
+      "#201E18",
+      "#363326",
+      "#5D4C30",
+      "#866E49"
+    ],
+    "targetSwatches": [
+      "#AA542F",
+      "#F2EAE5",
+      "#C5714C",
+      "#773928",
+      "#382421"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:33:06.554Z"
+}

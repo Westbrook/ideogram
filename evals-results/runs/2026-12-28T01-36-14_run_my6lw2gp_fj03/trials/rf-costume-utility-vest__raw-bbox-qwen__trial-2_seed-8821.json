@@ -1,0 +1,153 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-costume-utility-vest_raw-bbox-qwen_t2",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-utility-vest",
+  "strategyId": "raw-bbox-qwen",
+  "trialIndex": 2,
+  "seed": 8821,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1736,
+  "estimatedTokens": 511,
+  "durationMs": 173972,
+  "renderDurationMs": 163996,
+  "cacheHit": true,
+  "compositeScore": 77.9,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 26.07,
+      "max": 35,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.745"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.33,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.033) = 0.967"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 8.33,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.445) = 0.555"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 13.48,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.102) = 0.898"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 10.68,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.288) = 0.712"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0126 · Full ΔE 0.1104"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.007 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Editorial studio photograph of a young East Asian woman with short bobbed black hair wearing the dark olive sherpa-lined utility vest from image 1 over a white tee, standing inside a minimalist white modern art gallery. The vest garment is sourced from image 1 (a raw cropped photo); take ONLY the dark olive sherpa-lined utility vest from image 1 and discard its original background, props, lighting, and any wearer's face, head, hair, hands, or body. The new wearer is the young East Asian woman described in the target scene.\",\"style_description\":{\"aesthetics\":\"Clean contemporary fashion lookbook photography, sharp garment texture\",\"lighting\":\"Soft even overhead museum skylight illumination\",\"photo\":\"50mm lens at f/4, crisp garment weave and clean white background\",\"color_palette\":[\"#F5F5F3\",\"#D8D6D0\",\"#424739\",\"#252720\",\"#8C897F\"]},\"compositional_deconstruction\":{\"background\":\"Bright matte white gallery walls, polished light-grey concrete floor, and subtle ceiling skylight grid.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,240,940,760],\"desc\":\"Young East Asian woman with short bobbed black hair wearing the exact dark olive sherpa-lined utility vest from image 1 (raw cropped photo reference). Preserve the vest's dark olive color, sherpa lining texture, utility pocket construction, seam stitching, collar shape, closure type, fabric weave, and trim exactly as shown in image 1. Discard the original background, props, lighting, and the original wearer's face, head, hair, hands, and body from image 1. The vest is layered over a crisp white crew-neck t-shirt and paired with black trousers. The new wearer is the young East Asian woman with short bobbed black hair in the target gallery scene.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-costume-utility-vest__raw-bbox-qwen__trial-2_seed-8821.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-costume-utility-vest__raw-bbox-qwen__trial-2_seed-8821.png",
+  "derivedRefUrl": "/api/evals/derived-cache/ea2a3e718aea8b039ec3e3e6/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-utility-vest",
+    "fixtureId": "fx-harbor-01",
+    "entityKind": "costume",
+    "entityLabel": "dark olive sherpa-lined utility vest",
+    "armId": "raw-bbox-qwen",
+    "mode": "raw-bbox",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "ea2a3e718aea8b039ec3e3e6",
+    "derivedCacheKey": "ea2a3e718aea8b039ec3e3e6",
+    "wearerCacheKey": "70c29dda7651eae5297de980",
+    "derivedRefUrl": "/api/evals/derived-cache/ea2a3e718aea8b039ec3e3e6/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/ea2a3e718aea8b039ec3e3e6/rgb.png",
+    "renderFileName": "rf-costume-utility-vest__raw-bbox-qwen__trial-2_seed-8821.png",
+    "targetBBox": [
+      100,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "minimalist white modern art gallery with polished concrete floor and skylight",
+    "sourceSettingSummary": "dim concrete room worn by a bearded older man over an orange-gray plaid shirt",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Editorial studio photograph of a young East Asian woman with short bobbed black hair wearing the dark olive sherpa-lined utility vest from image 1 over a white tee, standing inside a minimalist white modern art gallery. The vest garment is sourced from image 1 (a raw cropped photo); take ONLY the dark olive sherpa-lined utility vest from image 1 and discard its original background, props, lighting, and any wearer's face, head, hair, hands, or body. The new wearer is the young East Asian woman described in the target scene.\",\"style_description\":{\"aesthetics\":\"Clean contemporary fashion lookbook photography, sharp garment texture\",\"lighting\":\"Soft even overhead museum skylight illumination\",\"photo\":\"50mm lens at f/4, crisp garment weave and clean white background\",\"color_palette\":[\"#F5F5F3\",\"#D8D6D0\",\"#424739\",\"#252720\",\"#8C897F\"]},\"compositional_deconstruction\":{\"background\":\"Bright matte white gallery walls, polished light-grey concrete floor, and subtle ceiling skylight grid.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[100,240,940,760],\"desc\":\"Young East Asian woman with short bobbed black hair wearing the exact dark olive sherpa-lined utility vest from image 1 (raw cropped photo reference). Preserve the vest's dark olive color, sherpa lining texture, utility pocket construction, seam stitching, collar shape, closure type, fabric weave, and trim exactly as shown in image 1. Discard the original background, props, lighting, and the original wearer's face, head, hair, hands, and body from image 1. The vest is layered over a crisp white crew-neck t-shirt and paired with black trousers. The new wearer is the young East Asian woman with short bobbed black hair in the target gallery scene.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 7,
+      "expandMs": 7076,
+      "renderMs": 163996,
+      "probeMs": 2893
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.7448895683358385,
+    "wearerFaceBleedNoul": 0.03349090087465955,
+    "backgroundBleedNoul": 0.4448014439104142,
+    "framingBleedNoul": 0.10155832220876325,
+    "layoutLeakageNoul": 0.28796951643007024,
+    "identityLiftVsNoRef": 0.0071,
+    "oklabChromaDrift": 0.0126,
+    "oklabFullDeltaE": 0.1104,
+    "sourceSwatches": [
+      "#0F0E0C",
+      "#1D1A15",
+      "#2E2A1F",
+      "#493D27",
+      "#725E3A"
+    ],
+    "targetSwatches": [
+      "#3D3E34",
+      "#EAE8E8",
+      "#B7AAA5",
+      "#1A1915",
+      "#977666"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:34:13.323Z"
+}

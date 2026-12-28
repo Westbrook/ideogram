@@ -1,0 +1,142 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-wyck-multi_rerender-isolate-edit_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-multi",
+  "strategyId": "rerender-isolate-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1717,
+  "estimatedTokens": 505,
+  "durationMs": 178502,
+  "renderDurationMs": 176042,
+  "cacheHit": true,
+  "compositeScore": 71.8,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 34.81,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.870"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 16.29,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.186) = 0.814"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 7.3,
+      "max": 20,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.635) = 0.365"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 13.45,
+      "max": 20,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.327) = 0.673"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0121 · Full ΔE 0.0788"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "kind": "info",
+      "reason": "-0.002 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (bearded older man with a full grey beard) from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into a new scene: Wide 35mm photograph of the bearded older man standing solo on a high-desert observatory deck beside a white telescope dome under a vast clear golden sunset sky.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into the new scene, pose, and wardrobe: Solo bearded older man with wavy brown-grey hair and a full grey beard wearing a tan canvas field jacket, gazing out across the desert ridge.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 studio backdrop from image 1 and place the subject into: White astronomical dome, arid desert mesa ridge, pale amber-to-blue sunset gradient sky with no other people.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of bearded older man with a full grey beard from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Expansive western architectural realism, crisp wind-swept desert air; Low golden sunset light across red sandstone mesas and brushed steel railings; 35mm lens at f/5.6, crisp horizon and subject focus; Color palette: #E8B074, #C67B48, #F2EFE9, #5A7088, #2D2724.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-wyck-multi__rerender-isolate-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-wyck-multi__rerender-isolate-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/3efb42237f1e3f6c1b8ff9aa/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-multi",
+    "fixtureId": "fx-harbor-01",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a full grey beard",
+    "armId": "rerender-isolate-edit",
+    "mode": "rerender-edit",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "70c29dda7651eae5297de980",
+    "derivedCacheKey": "3efb42237f1e3f6c1b8ff9aa",
+    "derivedRefUrl": "/api/evals/derived-cache/3efb42237f1e3f6c1b8ff9aa/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/70c29dda7651eae5297de980/rgb.png",
+    "renderFileName": "rf-char-wyck-multi__rerender-isolate-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      160,
+      250,
+      940,
+      750
+    ],
+    "targetSettingSummary": "arid high-desert observatory metal walkway at clear golden sunset with white telescope dome",
+    "sourceSettingSummary": "dim concrete room with a second woman beside him and warm amber key light",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 8,
+      "expandMs": 0,
+      "renderMs": 176042,
+      "probeMs": 2452
+    },
+    "identityNoul": 0.8702201060176837,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.1857318961506892,
+    "framingBleedNoul": 0.6351197968475181,
+    "layoutLeakageNoul": 0.3272789451779945,
+    "identityLiftVsNoRef": -0.0021,
+    "oklabChromaDrift": 0.0121,
+    "oklabFullDeltaE": 0.0788,
+    "sourceSwatches": [
+      "#11110E",
+      "#201E18",
+      "#363326",
+      "#5D4C30",
+      "#866E49"
+    ],
+    "targetSwatches": [
+      "#9D948A",
+      "#D2B497",
+      "#4C423E",
+      "#746459",
+      "#2B2322"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:33:23.732Z"
+}

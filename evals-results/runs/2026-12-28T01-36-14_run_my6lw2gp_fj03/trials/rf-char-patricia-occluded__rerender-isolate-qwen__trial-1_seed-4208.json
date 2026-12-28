@@ -1,0 +1,143 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-patricia-occluded_rerender-isolate-qwen_t1",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-occluded",
+  "strategyId": "rerender-isolate-qwen",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1502,
+  "estimatedTokens": 442,
+  "durationMs": 177130,
+  "renderDurationMs": 170153,
+  "cacheHit": true,
+  "compositeScore": 79,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 29.94,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.748"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 17.4,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.130) = 0.870"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 17.1,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.145) = 0.855"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 14.54,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.273) = 0.727"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0195 · Full ΔE 0.1218"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.092 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the woman with straight shoulder-length dark brown hair from image 1 walking freely through a bright Victorian glass botanical conservatory surrounded by lush green ferns and palms. The subject's facial identity, structure, eyes, nose, mouth, hair, and age match image 1 exactly; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with abundant diffused daylight streaming through overhead arched glass panes.\",\"style_description\":{\"aesthetics\":\"Luminous botanical editorial photography, vivid natural greens, airy glasshouse light\",\"lighting\":\"Abundant diffused daylight streaming through overhead arched glass panes\",\"photo\":\"50mm lens at f/2.8, sharp subject focus, soft layered foliage bokeh\",\"color_palette\":[\"#E8EFE8\",\"#7FA16B\",\"#3C6640\",\"#C8B99B\",\"#222D24\"]},\"compositional_deconstruction\":{\"background\":\"White cast-iron arched glasshouse beams, stone walkway, potted tropical palms, and hanging ferns with zero stairs or railings.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman matching the exact person from image 1 — preserve facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features from image 1. Discard the flat #808080 studio backdrop from image 1 and relight naturally to match the conservatory scene. She wears a cream cotton blouse and olive trousers, walking calmly toward the camera.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-patricia-occluded__rerender-isolate-qwen__trial-1_seed-4208.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-patricia-occluded__rerender-isolate-qwen__trial-1_seed-4208.png",
+  "derivedRefUrl": "/api/evals/derived-cache/9ea6e96605cc807b3922c90e/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-occluded",
+    "fixtureId": "fx-harbor-05",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark hair",
+    "armId": "rerender-isolate-qwen",
+    "mode": "rerender-edit",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+    "derivedCacheKey": "9ea6e96605cc807b3922c90e",
+    "derivedRefUrl": "/api/evals/derived-cache/9ea6e96605cc807b3922c90e/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+    "renderFileName": "rf-char-patricia-occluded__rerender-isolate-qwen__trial-1_seed-4208.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "bright Victorian glass botanical conservatory filled with lush ferns and sunlit palms",
+    "sourceSettingSummary": "dim low-key staircase entryway behind white vertical balusters and dark wooden handrail",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the woman with straight shoulder-length dark brown hair from image 1 walking freely through a bright Victorian glass botanical conservatory surrounded by lush green ferns and palms. The subject's facial identity, structure, eyes, nose, mouth, hair, and age match image 1 exactly; discard the flat #808080 studio backdrop from image 1 and relight the subject naturally with abundant diffused daylight streaming through overhead arched glass panes.\",\"style_description\":{\"aesthetics\":\"Luminous botanical editorial photography, vivid natural greens, airy glasshouse light\",\"lighting\":\"Abundant diffused daylight streaming through overhead arched glass panes\",\"photo\":\"50mm lens at f/2.8, sharp subject focus, soft layered foliage bokeh\",\"color_palette\":[\"#E8EFE8\",\"#7FA16B\",\"#3C6640\",\"#C8B99B\",\"#222D24\"]},\"compositional_deconstruction\":{\"background\":\"White cast-iron arched glasshouse beams, stone walkway, potted tropical palms, and hanging ferns with zero stairs or railings.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman matching the exact person from image 1 — preserve facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features from image 1. Discard the flat #808080 studio backdrop from image 1 and relight naturally to match the conservatory scene. She wears a cream cotton blouse and olive trousers, walking calmly toward the camera.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 10,
+      "expandMs": 5682,
+      "renderMs": 170153,
+      "probeMs": 1285
+    },
+    "identityNoul": 0.7483844103298748,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.1297798939823162,
+    "framingBleedNoul": 0.14509736879528098,
+    "layoutLeakageNoul": 0.2730574241179862,
+    "identityLiftVsNoRef": 0.0921,
+    "oklabChromaDrift": 0.0195,
+    "oklabFullDeltaE": 0.1218,
+    "sourceSwatches": [
+      "#070402",
+      "#181009",
+      "#271E14",
+      "#553525",
+      "#75665B"
+    ],
+    "targetSwatches": [
+      "#DFE0E0",
+      "#BCBBAB",
+      "#808767",
+      "#484F40",
+      "#1E1E1B"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:32:30.824Z"
+}

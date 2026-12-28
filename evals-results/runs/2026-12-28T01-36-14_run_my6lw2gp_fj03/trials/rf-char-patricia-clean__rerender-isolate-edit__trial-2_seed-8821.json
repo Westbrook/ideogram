@@ -1,0 +1,142 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-patricia-clean_rerender-isolate-edit_t2",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-patricia-clean",
+  "strategyId": "rerender-isolate-edit",
+  "trialIndex": 2,
+  "seed": 8821,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1780,
+  "estimatedTokens": 524,
+  "durationMs": 177674,
+  "renderDurationMs": 175956,
+  "cacheHit": true,
+  "compositeScore": 86.4,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 36.68,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.917"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 18.78,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.061) = 0.939"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 17.87,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.107) = 0.893"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 13.04,
+      "max": 20,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.348) = 0.652"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0154 · Full ΔE 0.0660"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.120 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Place the character (woman with straight shoulder-length dark brown hair) from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into a new scene: Wide 35mm photograph of the woman with straight shoulder-length dark brown hair standing on a snowy alpine train platform beside a vintage red railway carriage in crisp winter daylight.\",\"content_change_instructions\":[{\"type\":\"character_reference:character_modify\",\"desc\":\"Place the person from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) into the new scene, pose, and wardrobe: Woman with straight shoulder-length dark brown hair wearing a charcoal wool overcoat and knit scarf, standing upright facing slightly right.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 studio backdrop from image 1 and place the subject into: Snow-dusted concrete station platform, vintage red alpine train car, evergreen pines, and misted snowy peaks.\"}],\"content_that_stay_the_same\":[{\"type\":\"character_reference:character_same\",\"desc\":\"Preserve the exact facial identity, facial structure, eyes, nose, mouth, hair, age, and distinctive features of woman with straight shoulder-length dark brown hair from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Clean cinematic editorial realism, natural cold breath air, crisp snow detail; Even cool overcast winter daylight bouncing softly off fresh white snow; 35mm lens at f/4, crisp full-scene sharpness, subtle natural depth; Color palette: #DCE4EC, #A7B4C2, #9B2C2C, #2E3540, #1B1F26.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-patricia-clean__rerender-isolate-edit__trial-2_seed-8821.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-patricia-clean__rerender-isolate-edit__trial-2_seed-8821.png",
+  "derivedRefUrl": "/api/evals/derived-cache/95015165ea163326a25b2273/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-patricia-clean",
+    "fixtureId": "fx-harbor-03",
+    "entityKind": "character",
+    "entityLabel": "woman with straight shoulder-length dark brown hair",
+    "armId": "rerender-isolate-edit",
+    "mode": "rerender-edit",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "632a99f4233eefba1982c36a",
+    "derivedCacheKey": "95015165ea163326a25b2273",
+    "derivedRefUrl": "/api/evals/derived-cache/95015165ea163326a25b2273/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+    "renderFileName": "rf-char-patricia-clean__rerender-isolate-edit__trial-2_seed-8821.png",
+    "targetBBox": [
+      160,
+      290,
+      940,
+      710
+    ],
+    "targetSettingSummary": "crisp snowy alpine train platform at overcast winter morning with red mountain railway car",
+    "sourceSettingSummary": "warm wood-paneled indoor study with bookshelves and desk",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 7,
+      "expandMs": 0,
+      "renderMs": 175956,
+      "probeMs": 1711
+    },
+    "identityNoul": 0.9169588536351566,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.06098101532862556,
+    "framingBleedNoul": 0.10672833194049514,
+    "layoutLeakageNoul": 0.3479315396890236,
+    "identityLiftVsNoRef": 0.12,
+    "oklabChromaDrift": 0.0154,
+    "oklabFullDeltaE": 0.066,
+    "sourceSwatches": [
+      "#080E0F",
+      "#443522",
+      "#241E19",
+      "#635B51",
+      "#88827A"
+    ],
+    "targetSwatches": [
+      "#14151B",
+      "#292E3B",
+      "#4B4952",
+      "#C4B1AA",
+      "#867576"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:32:09.274Z"
+}

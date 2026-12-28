@@ -1,0 +1,143 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-wyck-closeup_raw-bbox-qwen_t2",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-wyck-closeup",
+  "strategyId": "raw-bbox-qwen",
+  "trialIndex": 2,
+  "seed": 8821,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1467,
+  "estimatedTokens": 431,
+  "durationMs": 201164,
+  "renderDurationMs": 188778,
+  "cacheHit": true,
+  "compositeScore": 87.8,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 36.26,
+      "max": 40,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.907"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 16.56,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.172) = 0.828"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 18.19,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.090) = 0.910"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 16.76,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.162) = 0.838"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0245 · Full ΔE 0.0870"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.206 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man with a thick grey beard from image 1 (taking only the man's face, beard, and hair identity from image 1 and discarding its original background, props, and lighting) seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The bearded older man with a thick grey beard exactly as seen in image 1 — preserve his facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1; discard image 1's original background, surrounding objects, and source lighting entirely. He is placed into the target scene wearing a crisp linen shirt, seated relaxed beside a round marble cafe table, lit by warm direct midday sunlight filtered through olive branches with clean soft shadows.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-wyck-closeup__raw-bbox-qwen__trial-2_seed-8821.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-wyck-closeup__raw-bbox-qwen__trial-2_seed-8821.png",
+  "derivedRefUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-wyck-closeup",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "character",
+    "entityLabel": "bearded older man with a thick grey beard",
+    "armId": "raw-bbox-qwen",
+    "mode": "raw-bbox",
+    "promptMode": "qwen-json",
+    "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedRefUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+    "renderFileName": "rf-char-wyck-closeup__raw-bbox-qwen__trial-2_seed-8821.png",
+    "targetBBox": [
+      120,
+      240,
+      940,
+      760
+    ],
+    "targetSettingSummary": "bright sunlit Mediterranean cafe terrace with whitewashed stucco walls and olive trees",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway with rain droplets and low-key dramatic shadows",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "qwenExpandedPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the bearded older man with a thick grey beard from image 1 (taking only the man's face, beard, and hair identity from image 1 and discarding its original background, props, and lighting) seated at a sunlit Mediterranean cafe terrace table holding a ceramic espresso cup under warm midday sun.\",\"style_description\":{\"aesthetics\":\"Crisp natural travel photography, authentic skin texture, bright coastal atmosphere\",\"lighting\":\"Warm direct midday sunlight filtered lightly through olive branches with clean soft shadows\",\"photo\":\"35mm lens at f/4, sharp focus on subject, sunny terrace depth\",\"color_palette\":[\"#F2ECE1\",\"#C9B79C\",\"#6B8058\",\"#3C5E8C\",\"#2A2622\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed stucco cafe facade, terracotta planters, dappled olive branches, and bright azure sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[120,240,940,760],\"desc\":\"The bearded older man with a thick grey beard exactly as seen in image 1 — preserve his facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1; discard image 1's original background, surrounding objects, and source lighting entirely. He is placed into the target scene wearing a crisp linen shirt, seated relaxed beside a round marble cafe table, lit by warm direct midday sunlight filtered through olive branches with clean soft shadows.\"}]}}",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 12,
+      "expandMs": 9554,
+      "renderMs": 188778,
+      "probeMs": 2820
+    },
+    "identityNoul": 0.9065655017707449,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.17216514054442567,
+    "framingBleedNoul": 0.09035136498315666,
+    "layoutLeakageNoul": 0.16188639601073848,
+    "identityLiftVsNoRef": 0.206,
+    "oklabChromaDrift": 0.0245,
+    "oklabFullDeltaE": 0.087,
+    "sourceSwatches": [
+      "#101112",
+      "#212422",
+      "#353A32",
+      "#615138",
+      "#897045"
+    ],
+    "targetSwatches": [
+      "#E3D7D0",
+      "#59453D",
+      "#AF9B92",
+      "#846D63",
+      "#2C1F1C"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:31:02.477Z"
+}

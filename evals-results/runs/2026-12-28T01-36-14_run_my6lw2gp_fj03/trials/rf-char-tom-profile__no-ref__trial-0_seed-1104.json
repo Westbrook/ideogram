@@ -1,0 +1,129 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-char-tom-profile_no-ref_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-char-tom-profile",
+  "strategyId": "no-ref",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 861,
+  "estimatedTokens": 253,
+  "durationMs": 133898,
+  "renderDurationMs": 132707,
+  "cacheHit": false,
+  "compositeScore": 74.4,
+  "scoreBreakdown": [
+    {
+      "id": "visual_identity",
+      "label": "Visual Identity",
+      "earned": 21.84,
+      "max": 40,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.546"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 18.07,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.097) = 0.903"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 17.76,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.112) = 0.888"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 16.71,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.164) = 0.836"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0340 · Full ΔE 0.1089"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble standing solo by the deck railing of a sunny coastal passenger ferry with turquoise sea wake behind him.\",\"style_description\":{\"aesthetics\":\"Crisp maritime documentary photograph, breezy daylight energy\",\"lighting\":\"Bright crisp coastal sunlight with natural blue sky fill\",\"photo\":\"50mm lens at f/4, sharp subject and clean ocean horizon\",\"color_palette\":[\"#D9EBF5\",\"#4088A8\",\"#E8ECEF\",\"#2E4352\",\"#1A2128\"]},\"compositional_deconstruction\":{\"background\":\"White painted steel ferry superstructure, foaming turquoise ocean wake, and clear sunlit coastal sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Solo short-haired man with dark wavy hair and light stubble wearing a navy crewneck sweater, smiling faintly toward the sea.\"}]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-char-tom-profile__no-ref__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-char-tom-profile__no-ref__trial-0_seed-1104.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-char-tom-profile",
+    "fixtureId": "fx-harbor-06",
+    "entityKind": "character",
+    "entityLabel": "short-haired man with dark wavy hair and light stubble",
+    "armId": "no-ref",
+    "promptMode": "control",
+    "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+    "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+    "renderFileName": "rf-char-tom-profile__no-ref__trial-0_seed-1104.png",
+    "targetBBox": [
+      140,
+      260,
+      940,
+      740
+    ],
+    "targetSettingSummary": "open sunlit steel deck of a coastal passenger ferry with bright blue sea wake",
+    "sourceSettingSummary": "warm low-key tungsten wooden cabin interior with chandelier and table papers",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "promptSchemaKind": "t2i-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 0,
+      "expandMs": 0,
+      "renderMs": 132707,
+      "probeMs": 1191
+    },
+    "identityNoul": 0.5460561216148463,
+    "garmentFidelityNoul": null,
+    "wearerFaceBleedNoul": null,
+    "backgroundBleedNoul": 0.09661166581782779,
+    "framingBleedNoul": 0.11212868347746624,
+    "layoutLeakageNoul": 0.16440872863327033,
+    "identityLiftVsNoRef": null,
+    "oklabChromaDrift": 0.034,
+    "oklabFullDeltaE": 0.1089,
+    "sourceSwatches": [
+      "#0F0C04",
+      "#2E1F0F",
+      "#513A25",
+      "#7D5B3C",
+      "#C08C51"
+    ],
+    "targetSwatches": [
+      "#141721",
+      "#E3EAED",
+      "#A0B9C7",
+      "#3F4050",
+      "#977A70"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 0,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:33:29.817Z"
+}

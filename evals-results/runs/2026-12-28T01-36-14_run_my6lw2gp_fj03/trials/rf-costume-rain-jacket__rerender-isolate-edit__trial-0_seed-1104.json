@@ -1,0 +1,152 @@
+{
+  "id": "run_my6lw2gp_fj03_rf-costume-rain-jacket_rerender-isolate-edit_t0",
+  "runId": "run_my6lw2gp_fj03",
+  "suiteId": "reference-fidelity-v1",
+  "caseId": "rf-costume-rain-jacket",
+  "strategyId": "rerender-isolate-edit",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2019,
+  "estimatedTokens": 594,
+  "durationMs": 185727,
+  "renderDurationMs": 182861,
+  "cacheHit": true,
+  "compositeScore": 69,
+  "scoreBreakdown": [
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity",
+      "earned": 26.19,
+      "max": 35,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.748"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 19.25,
+      "max": 20,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.037) = 0.963"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 10.09,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.327) = 0.673"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 7.22,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.518) = 0.482"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 6.26,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.582) = 0.418"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "Chroma Δ 0.0144 · Full ΔE 0.0648"
+    },
+    {
+      "id": "identity-lift-vs-noref",
+      "label": "Identity Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "kind": "info",
+      "reason": "-0.051 vs no-ref control"
+    }
+  ],
+  "compiledPrompt": "{\"instruction_caption\":{\"high_level_instruction\":\"Use the exact dark hooded waterproof rain jacket beaded with water droplets from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) worn by a new subject in a new scene: Cinematic 35mm night photograph of a young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket beaded with fresh rain droplets, standing beneath warm paper lanterns in a lively outdoor night market.\",\"content_change_instructions\":[{\"type\":\"object_reference:object_modify\",\"desc\":\"Put the exact dark hooded waterproof rain jacket beaded with water droplets from image 1 (isolated studio rerender on flat #808080 gray backdrop; discard the flat studio backdrop) onto the new subject: Young South Asian woman with braided dark hair wearing the dark hooded waterproof rain jacket with beaded water droplets across the shoulders and hood. Do not keep the original wearer's face, head, hair, hands, or body from image 1.\"},{\"type\":\"background_variation\",\"desc\":\"Discard the flat neutral #808080 studio backdrop from image 1 and place the subject into: Outdoor food stalls, colorful hanging paper lanterns, wet reflective street pavement, and blurred evening crowd.\"}],\"content_that_stay_the_same\":[{\"type\":\"object_reference:object_same\",\"desc\":\"Preserve the exact fabric, weave, cut, seam construction, collar, closures, colors, patterns, and surface details of the dark hooded waterproof rain jacket beaded with water droplets from image 1.\"}],\"style_change_instructions\":[{\"type\":\"style_change\",\"desc\":\"Replace the source lighting, camera look, and color grade from image 1 with: Vivid street documentary realism, crisp specular water beading on matte waterproof shell; Warm amber stall lanterns contrasted against cool cyan neon signage reflecting on wet asphalt; 35mm lens at f/2.0, sharp jacket fabric and droplet detail; Color palette: #182026, #344248, #F29F3D, #49C6E5, #0D1014.\"}],\"style_that_stay_the_same\":[]}}",
+  "imageUrl": "/api/evals/runs/run_my6lw2gp_fj03/files/rf-costume-rain-jacket__rerender-isolate-edit__trial-0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-28T01-36-14_run_my6lw2gp_fj03/trials/rf-costume-rain-jacket__rerender-isolate-edit__trial-0_seed-1104.png",
+  "derivedRefUrl": "/api/evals/derived-cache/adae305caf967a9bfec4140f/rgb.png",
+  "referenceFidelityAudit": {
+    "caseId": "rf-costume-rain-jacket",
+    "fixtureId": "fx-harbor-02",
+    "entityKind": "costume",
+    "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+    "armId": "rerender-isolate-edit",
+    "mode": "rerender-edit",
+    "promptMode": "edit-instruction",
+    "sourceCacheKey": "a3181780a662969b593ce1fe",
+    "derivedCacheKey": "adae305caf967a9bfec4140f",
+    "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+    "derivedRefUrl": "/api/evals/derived-cache/adae305caf967a9bfec4140f/rgb.png",
+    "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+    "renderFileName": "rf-costume-rain-jacket__rerender-isolate-edit__trial-0_seed-1104.png",
+    "targetBBox": [
+      100,
+      220,
+      940,
+      780
+    ],
+    "targetSettingSummary": "bustling rain-slick outdoor night street market glowing with warm lantern and cyan neon reflections",
+    "sourceSettingSummary": "dim cool slate-teal interior hallway worn by a bearded older man",
+    "backdropHex": "#808080",
+    "resolvedBiRefNetNode": null,
+    "resolvedBiRefNetModel": null,
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 1,
+    "promptSchemaKind": "instruction-caption",
+    "phaseDurationsMs": {
+      "deriveMs": 6,
+      "expandMs": 0,
+      "renderMs": 182861,
+      "probeMs": 2860
+    },
+    "identityNoul": null,
+    "garmentFidelityNoul": 0.7483844103298748,
+    "wearerFaceBleedNoul": 0.03727058371489746,
+    "backgroundBleedNoul": 0.3272789451779945,
+    "framingBleedNoul": 0.5184664151286759,
+    "layoutLeakageNoul": 0.5823789059128922,
+    "identityLiftVsNoRef": -0.0515,
+    "oklabChromaDrift": 0.0144,
+    "oklabFullDeltaE": 0.0648,
+    "sourceSwatches": [
+      "#0E0F11",
+      "#1D211F",
+      "#2E322B",
+      "#504E3C",
+      "#796A4A"
+    ],
+    "targetSwatches": [
+      "#05060C",
+      "#1C232D",
+      "#3F4953",
+      "#636F75",
+      "#A9AAA1"
+    ],
+    "imagesSentToJudge": {
+      "identity": 2,
+      "wearerFaceBleed": 2,
+      "bleed": 1
+    }
+  },
+  "completedAt": "2026-12-28T09:36:41.433Z"
+}
