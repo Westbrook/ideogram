@@ -265,6 +265,21 @@ export class IdeogramEvalsApp extends LitElement {
       -webkit-font-smoothing: antialiased;
     }
 
+    .evals-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .evals-card-header__controls {
+      display: flex;
+      align-items: end;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
     .topbar {
       position: sticky;
       inset-block-start: 0;
@@ -1362,14 +1377,14 @@ export class IdeogramEvalsApp extends LitElement {
 
       <main class="workbench" id="evals-main">
         <en-card>
-          <div slot="header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+          <div slot="header" class="evals-card-header">
             <div>
               <strong>Batch Runner, Reliability (<code>pass@k</code> / <code>pass^k</code>) &amp; Filters</strong>
               <p class="muted">
                 Results persist to <code>evals-results/</code> (JSON in Git text, PNGs in Git LFS).
               </p>
             </div>
-            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <div class="evals-card-header__controls">
               <en-toggle-group
                 id="evals-track-filter-group"
                 joined

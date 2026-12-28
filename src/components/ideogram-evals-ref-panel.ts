@@ -720,12 +720,18 @@ function renderMatrixCell(
   return html`
     <div class="ref-matrix__cell">
       <div class="ref-matrix__score-row">
-        <en-badge
-          variant=${trial.compositeScore >= 75 ? 'success' : trial.compositeScore >= 50 ? 'warning' : 'danger'}
-          size="small"
-        >
-          ${trial.compositeScore.toFixed(1)}
-        </en-badge>
+        ${
+          trial.status === 'preflight-only'
+            ? html`<en-badge variant="neutral" size="small">Pending Wave 5</en-badge>`
+            : html`
+                <en-badge
+                  variant=${trial.compositeScore >= 75 ? 'success' : trial.compositeScore >= 50 ? 'warning' : 'danger'}
+                  size="small"
+                >
+                  ${trial.compositeScore.toFixed(1)}
+                </en-badge>
+              `
+        }
         ${
           audit.armId !== 'no-ref' && typeof audit.identityLiftVsNoRef === 'number'
             ? html`<span class="ref-matrix__lift">Δ ${formatLift(audit.identityLiftVsNoRef)}</span>`

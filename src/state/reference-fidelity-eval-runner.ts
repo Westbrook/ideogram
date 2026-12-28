@@ -1104,6 +1104,92 @@ export async function runReferenceFidelitySuite(
         });
       }
       renderedCount += 1;
+
+      const interimRender = renderResultByTrialId.get(item.trialId);
+      if (interimRender) {
+        const mc = item.manifestCase;
+        const interimPrompt = interimRender.promptUsed ?? requestPrompt;
+        const interimRawCrop = rawCropByCase.get(mc.id);
+        const interimWearerCrop = wearerCropByCase.get(mc.id);
+        const interimAudit: ReferenceFidelityAuditMetrics = {
+          caseId: mc.id,
+          fixtureId: mc.fixtureId,
+          entityKind: mc.entityKind,
+          entityLabel: mc.entityLabel,
+          armId: item.armId,
+          ...(refMode !== null ? { mode: refMode } : {}),
+          promptMode,
+          sourceCacheKey: interimRawCrop?.cacheKey ?? '',
+          derivedCacheKey: derived?.cacheKey,
+          wearerCacheKey: interimWearerCrop?.cacheKey,
+          derivedRefUrl: derived?.artifactUrl,
+          sourceCropUrl: interimRawCrop?.artifactUrl,
+          renderFileName: interimRender.fileName,
+          targetBBox: mc.targetBBox,
+          targetSettingSummary: mc.targetSettingSummary,
+          sourceSettingSummary: mc.sourceSettingSummary,
+          backdropHex: derived?.backdropHex ?? '#808080',
+          resolvedBiRefNetNode: derived?.resolvedBiRefNetNode ?? null,
+          resolvedBiRefNetModel: derived?.resolvedBiRefNetModel ?? null,
+          ...(qwenExpanded?.expandedPromptJson
+            ? { qwenExpandedPrompt: qwenExpanded.expandedPromptJson }
+            : {}),
+          workflowKind: interimRender.workflowKind,
+          referenceImageCount: interimRender.referenceImageCount,
+          promptSchemaKind: interimRender.promptSchemaKind,
+          phaseDurationsMs: {
+            deriveMs: derived?.durationMs ?? 0,
+            expandMs: qwenExpanded?.durationMs ?? 0,
+            renderMs: interimRender.renderMs,
+            probeMs: 0,
+          },
+        };
+        const interimTrial: EvalTrialRecord = {
+          id: item.trialId,
+          runId: params.runId,
+          suiteId: REFERENCE_FIDELITY_SUITE_ID,
+          caseId: mc.id,
+          strategyId: item.armId,
+          trialIndex: item.trialIndex,
+          seed: item.seed,
+          stimulus: 'static-json',
+          status: interimRender.error ? 'infra_error' : 'preflight-only',
+          schemaValid: true,
+          coherencyConflictCount: 0,
+          compactChars: interimPrompt.length,
+          estimatedTokens: Math.round(interimPrompt.length / 3.4),
+          durationMs:
+            (derived?.durationMs ?? 0) + (qwenExpanded?.durationMs ?? 0) + interimRender.renderMs,
+          renderDurationMs: interimRender.renderMs,
+          cacheHit: Boolean(derived?.cacheHit) || Boolean(interimRender.renderCacheHit),
+          compositeScore: 0,
+          scoreBreakdown: [],
+          compiledPrompt: interimPrompt,
+          imageUrl: interimRender.imageUrl,
+          ...(interimRender.diskImagePath ? { diskImagePath: interimRender.diskImagePath } : {}),
+          ...(derived?.artifactUrl ? { derivedRefUrl: derived.artifactUrl } : {}),
+          referenceFidelityAudit: interimAudit,
+          ...(interimRender.error
+            ? { errorMessage: interimRender.error }
+            : { llmSummary: 'Rendered — pending Wave 5 OKLab + d1-omni:2b probe.' }),
+          completedAt: new Date().toISOString(),
+        };
+        const mergedInterim = [
+          ...currentRun.trials.filter((t) => t.id !== item.trialId),
+          interimTrial,
+        ];
+        currentRun = {
+          ...currentRun,
+          trials: mergedInterim,
+          summaries: summarizeEvalTrials(
+            mergedInterim,
+            params.config.targetK,
+            params.allSuites,
+            params.baselines,
+          ),
+        };
+        params.callbacks.onRunUpdated(currentRun);
+      }
     }
     await vramHandoff(fetchImpl, 'comfy-free', params.runId);
   }
@@ -1344,11 +1430,16 @@ export async function runReferenceFidelitySuite(
     });
     completed += 1;
     const liftedNow = attachLiftAcrossTrials(finalTrials);
+    const finalizedIds = new Set(liftedNow.map((t) => t.id));
+    const mergedWave5Trials = [
+      ...liftedNow,
+      ...currentRun.trials.filter((t) => !finalizedIds.has(t.id)),
+    ];
     currentRun = {
       ...currentRun,
-      trials: liftedNow,
+      trials: mergedWave5Trials,
       summaries: summarizeEvalTrials(
-        liftedNow,
+        mergedWave5Trials,
         params.config.targetK,
         params.allSuites,
         params.baselines,
