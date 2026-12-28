@@ -3,10 +3,7 @@
  * Renders tactile Look cards (hiding photo vs art_style mutual exclusion) and Lighting mood chips.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
-import {
-  ABSTRACT_LOOK_PRESETS,
-  LIGHTING_MOOD_CHIPS,
-} from '../state/abstract-look-presets.js';
+import { ABSTRACT_LOOK_PRESETS, LIGHTING_MOOD_CHIPS } from '../state/abstract-look-presets.js';
 import type { AbstractLookPreset, AbstractLookSpec } from '../state/abstract-scene-model.js';
 import type { StylePaletteAssetItem } from '../state/workspace-storage.js';
 
@@ -29,7 +26,7 @@ export class IdeogramLookPicker extends LitElement {
     :host {
       display: block;
       inline-size: min(360px, 88vw);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
       color: var(--en-color-text);
     }
 
@@ -210,9 +207,7 @@ export class IdeogramLookPicker extends LitElement {
                 @click=${() => this.#selectPreset(preset)}
               >
                 <span class="swatch-bar" aria-hidden="true">
-                  ${preset.swatches.map(
-                    (hex) => html`<span style=${`background:${hex}`}></span>`,
-                  )}
+                  ${preset.swatches.map((hex) => html`<span style=${`background:${hex}`}></span>`)}
                 </span>
                 <span class="look-name">${preset.name}</span>
                 <span class="look-tagline">${preset.tagline}</span>

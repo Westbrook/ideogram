@@ -261,7 +261,7 @@ export class IdeogramEvalsApp extends LitElement {
       min-block-size: 100dvh;
       background: var(--en-color-canvas, Canvas);
       color: var(--en-color-text, CanvasText);
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       -webkit-font-smoothing: antialiased;
     }
 
@@ -377,7 +377,7 @@ export class IdeogramEvalsApp extends LitElement {
 
     .verdict-card {
       padding: 0.75rem 0.9rem;
-      border-radius: var(--en-radius-surface, 10px);
+      border-radius: var(--en-radius-container, 10px);
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface, Canvas);
       display: grid;
@@ -385,17 +385,17 @@ export class IdeogramEvalsApp extends LitElement {
     }
 
     .verdict-card--winner {
-      border-color: color-mix(in srgb, var(--en-color-success, #22c55e) 55%, transparent);
+      border-color: color-mix(in srgb, var(--en-color-success-text, #22c55e) 55%, transparent);
     }
 
     .verdict-card--loser {
-      border-color: color-mix(in srgb, var(--en-color-danger, #ef4444) 50%, transparent);
+      border-color: color-mix(in srgb, var(--en-color-danger-text, #ef4444) 50%, transparent);
     }
 
     .matrix-wrap {
       overflow-x: auto;
       border: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
-      border-radius: var(--en-radius-surface, 10px);
+      border-radius: var(--en-radius-container, 10px);
       background: var(--en-color-surface, Canvas);
     }
 
@@ -694,7 +694,7 @@ export class IdeogramEvalsApp extends LitElement {
     }
 
     a.canvas-link-btn:focus-visible {
-      outline: 2px solid var(--en-color-accent, #60a5fa);
+      outline: 2px solid var(--en-color-focus, #60a5fa);
       outline-offset: 2px;
     }
 

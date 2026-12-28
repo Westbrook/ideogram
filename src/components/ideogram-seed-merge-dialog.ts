@@ -81,7 +81,7 @@ export class IdeogramSeedMergeDialog extends LitElement {
       flex-direction: column;
       gap: 0.25rem;
       padding: 0.6rem 0.7rem;
-      border-radius: var(--en-radius-s, 6px);
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
       color: var(--en-color-text);

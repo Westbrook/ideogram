@@ -307,7 +307,7 @@ export class IdeogramGenerationsApp extends LitElement {
       min-block-size: 100dvh;
       background: var(--en-color-canvas);
       color: var(--en-color-text);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .topbar {
@@ -476,7 +476,7 @@ export class IdeogramGenerationsApp extends LitElement {
       border-radius: var(--en-radius-choice, 0.25rem);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.74rem;
       color: var(--en-color-text);
     }
@@ -798,7 +798,7 @@ export class IdeogramGenerationsApp extends LitElement {
       border-radius: 999px;
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.7rem;
       color: var(--en-color-text);
     }
@@ -840,7 +840,7 @@ export class IdeogramGenerationsApp extends LitElement {
       border-radius: var(--en-radius-choice, 0.25rem);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.69rem;
       line-height: 1.4;
       white-space: pre-wrap;
@@ -2062,7 +2062,7 @@ export class IdeogramGenerationsApp extends LitElement {
                         ? 'BiRefNet Cutout (#808080)'
                         : 'Raw BBox Crop';
                     return html`
-                      <div class="ref-plate-section" style="display:flex;flex-direction:column;gap:0.45rem;padding:0.65rem;border:1px solid var(--en-color-line);border-radius:var(--en-radius-s,6px);">
+                      <div class="ref-plate-section" style="display:flex;flex-direction:column;gap:0.45rem;padding:0.65rem;border:1px solid var(--en-color-line);border-radius:var(--en-radius-control,6px);">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
                           <strong style="font-size:0.8rem;">Reference Plate (ReferenceMultiLatent)</strong>
                           <en-badge variant=${plateInfo.enabled ? 'accent' : 'neutral'} size="small">

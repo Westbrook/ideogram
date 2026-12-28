@@ -137,7 +137,7 @@ export class IdeogramHarvestDrawer extends LitElement {
   static override styles = css`
     :host {
       display: contents;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .drawer-body {
@@ -190,7 +190,7 @@ export class IdeogramHarvestDrawer extends LitElement {
       border-radius: 8px;
       border: 1px solid var(--en-color-line);
       flex-shrink: 0;
-      background: var(--en-color-surface-sunken);
+      background: var(--en-color-surface-subtle);
     }
 
     .meta-col {
@@ -269,7 +269,7 @@ export class IdeogramHarvestDrawer extends LitElement {
       padding: 8px 10px;
       border: 1px solid var(--en-color-line);
       border-radius: 8px;
-      background: var(--en-color-surface-sunken);
+      background: var(--en-color-surface-subtle);
     }
 
     .element-desc {
@@ -284,7 +284,7 @@ export class IdeogramHarvestDrawer extends LitElement {
       padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--en-color-line);
-      background: var(--en-color-surface-sunken);
+      background: var(--en-color-surface-subtle);
       font-size: 12px;
       color: var(--en-color-text);
       white-space: pre-wrap;

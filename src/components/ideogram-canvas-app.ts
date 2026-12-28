@@ -1062,14 +1062,21 @@ export class IdeogramCanvasApp extends LitElement {
       position: relative;
       z-index: 12;
       background: var(--en-color-surface, Canvas);
-      --en-splitter-track-thickness: 2px;
-      --en-splitter-track-color: var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
+      --en-size-splitter: 2px;
+    }
+
+    .strip-resize-splitter::part(grip) {
+      background: var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
     }
 
     .strip-resize-splitter:hover,
     .strip-resize-splitter:focus-visible {
       background: color-mix(in oklch, var(--en-color-action, #2563eb) 10%, var(--en-color-surface, Canvas));
-      --en-splitter-track-color: var(--en-color-action, #2563eb);
+    }
+
+    .strip-resize-splitter:hover::part(grip),
+    .strip-resize-splitter:focus-visible::part(grip) {
+      background: var(--en-color-action, #2563eb);
     }
 
     .proactive-sync-banner,
@@ -3418,7 +3425,7 @@ export class IdeogramCanvasApp extends LitElement {
                   ></en-textarea>
                   ${
                     this.newGenError
-                      ? html`<p style="margin:0;font-size:0.75rem;color:var(--en-color-danger, #dc2626);" role="alert">${this.newGenError}</p>`
+                      ? html`<p style="margin:0;font-size:0.75rem;color:var(--en-color-danger-text, #dc2626);" role="alert">${this.newGenError}</p>`
                       : nothing
                   }
                 </div>

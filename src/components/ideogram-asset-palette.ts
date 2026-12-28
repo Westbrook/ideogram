@@ -73,7 +73,7 @@ export class IdeogramAssetPalette extends LitElement {
       min-block-size: 0;
       block-size: 100%;
       color: var(--en-color-text);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .palette-controls {
@@ -195,7 +195,7 @@ export class IdeogramAssetPalette extends LitElement {
       border-radius: var(--en-radius-choice, 0.25rem);
       background: var(--en-color-surface-subtle);
       border: 1px solid var(--en-color-line);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.72rem;
       color: var(--en-color-text);
       overflow: hidden;
@@ -218,7 +218,7 @@ export class IdeogramAssetPalette extends LitElement {
       border-radius: 999px;
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.67rem;
       color: var(--en-color-text-muted);
     }

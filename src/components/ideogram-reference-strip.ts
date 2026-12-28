@@ -65,7 +65,7 @@ export class IdeogramReferenceStrip extends LitElement {
       min-inline-size: 0;
       background: var(--en-color-surface, Canvas);
       border-block-start: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
       box-sizing: border-box;
       overflow: hidden;

@@ -15,7 +15,7 @@ export class IdeogramBudgetMeter extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 

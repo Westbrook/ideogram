@@ -69,7 +69,7 @@ export class IdeogramJitInspector extends LitElement {
       overflow: hidden;
       background: var(--en-color-surface, Canvas);
       color: var(--en-color-text, CanvasText);
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
     }
 
     form.jit-form {
@@ -151,7 +151,7 @@ export class IdeogramJitInspector extends LitElement {
       margin: 0;
       font-size: 0.6875rem;
       color: var(--en-color-text-muted, oklch(0.45 0 0));
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -466,7 +466,7 @@ export class IdeogramJitInspector extends LitElement {
       border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, SFMono-Regular, monospace);
       font-size: 0.75rem;
       line-height: 1.5;
       white-space: pre-wrap;

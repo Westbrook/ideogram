@@ -42,7 +42,7 @@ export class IdeogramColorStrip extends LitElement {
     :host {
       display: block;
       inline-size: 100%;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .strip {
@@ -124,7 +124,7 @@ export class IdeogramColorStrip extends LitElement {
       background: var(--en-color-surface-raised);
       color: var(--en-color-text);
       box-shadow: 0 6px 18px color-mix(in srgb, #000 28%, transparent);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.68rem;
       font-weight: 600;
       white-space: nowrap;

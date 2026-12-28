@@ -152,7 +152,7 @@ export class IdeogramBoardCanvas extends LitElement {
       user-select: none;
       background: var(--en-color-canvas);
       color: var(--en-color-text);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .stage {
@@ -219,8 +219,8 @@ export class IdeogramBoardCanvas extends LitElement {
 
     .artboard[data-search-matched='true'] .artboard-frame {
       box-shadow:
-        0 0 0 2.5px var(--en-color-success, #16a34a),
-        0 10px 28px color-mix(in srgb, var(--en-color-success, #16a34a) 24%, transparent);
+        0 0 0 2.5px var(--en-color-success-text, #16a34a),
+        0 10px 28px color-mix(in srgb, var(--en-color-success-text, #16a34a) 24%, transparent);
     }
 
     .artboard[data-selected='true'] .artboard-frame {
@@ -232,7 +232,7 @@ export class IdeogramBoardCanvas extends LitElement {
     .artboard[data-selected='true'][data-search-matched='true'] .artboard-frame {
       box-shadow:
         0 0 0 2px var(--en-color-action),
-        0 0 0 5px color-mix(in srgb, var(--en-color-success, #16a34a) 60%, transparent),
+        0 0 0 5px color-mix(in srgb, var(--en-color-success-text, #16a34a) 60%, transparent),
         0 12px 30px color-mix(in srgb, #000 22%, transparent);
     }
 
@@ -301,14 +301,14 @@ export class IdeogramBoardCanvas extends LitElement {
     }
 
     .mini-chip[data-tone='match'] {
-      border-color: var(--en-color-success, #16a34a);
-      background: color-mix(in srgb, var(--en-color-success, #16a34a) 16%, var(--en-color-surface-raised));
+      border-color: var(--en-color-success-text, #16a34a);
+      background: color-mix(in srgb, var(--en-color-success-text, #16a34a) 16%, var(--en-color-surface-raised));
       color: var(--en-color-text);
     }
 
     .mini-chip[data-tone='error'] {
-      border-color: var(--en-color-danger, #dc2626);
-      background: color-mix(in srgb, var(--en-color-danger, #dc2626) 14%, var(--en-color-surface-raised));
+      border-color: var(--en-color-danger-text, #dc2626);
+      background: color-mix(in srgb, var(--en-color-danger-text, #dc2626) 14%, var(--en-color-surface-raised));
       color: var(--en-color-text);
     }
 

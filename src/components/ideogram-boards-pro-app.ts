@@ -180,7 +180,7 @@ export class IdeogramBoardsProApp extends LitElement {
       overflow: hidden;
       background: var(--en-color-canvas);
       color: var(--en-color-text);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .topbar {

@@ -23,7 +23,7 @@ export class IdeogramCoherencyPanel extends LitElement {
     :host {
       display: block;
       min-inline-size: 0;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 
@@ -46,7 +46,7 @@ export class IdeogramCoherencyPanel extends LitElement {
       justify-content: space-between;
       gap: 0.5rem;
       padding: 0.625rem 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
     }
@@ -72,7 +72,7 @@ export class IdeogramCoherencyPanel extends LitElement {
       display: grid;
       gap: 0.5rem;
       padding: 0.75rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid oklch(0.68 0.14 68 / 0.42);
       background: oklch(0.76 0.12 72 / 0.08);
     }
@@ -148,7 +148,7 @@ export class IdeogramCoherencyPanel extends LitElement {
       display: grid;
       gap: 0.45rem;
       padding: 0.6875rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid color-mix(in oklch, var(--en-color-action, #2563eb) 46%, transparent);
       background: color-mix(
         in oklch,

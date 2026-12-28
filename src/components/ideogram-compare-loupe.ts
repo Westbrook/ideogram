@@ -34,7 +34,7 @@ export class IdeogramCompareLoupe extends LitElement {
       position: fixed;
       inset: 0;
       z-index: 80;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
       color: var(--en-color-text);
     }
 
@@ -212,7 +212,8 @@ export class IdeogramCompareLoupe extends LitElement {
     if (!this.open || items.length < 2) return html``;
 
     const baselineScene = draftToAbstractScene(items[0]!.draft, items[0]!.abstractMeta);
-    const canWipe = items.length === 2 && Boolean(items[0]?.latestImageUrl) && Boolean(items[1]?.latestImageUrl);
+    const canWipe =
+      items.length === 2 && Boolean(items[0]?.latestImageUrl) && Boolean(items[1]?.latestImageUrl);
 
     return html`
       <div class="backdrop" @click=${() => this.#emit('close-compare')}></div>

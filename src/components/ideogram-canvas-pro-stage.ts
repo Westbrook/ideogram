@@ -92,7 +92,7 @@ export class IdeogramCanvasProStage extends LitElement {
           0 0 / 22px 22px,
         var(--en-color-canvas);
       user-select: none;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .stage-wrap {

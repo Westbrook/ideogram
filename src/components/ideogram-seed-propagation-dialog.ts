@@ -141,7 +141,7 @@ export class IdeogramSeedPropagationDialog extends LitElement {
 
     .seed-diff {
       padding: 0.65rem 0.75rem;
-      border-radius: var(--en-radius-s, 6px);
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
       color: var(--en-color-text);
@@ -181,7 +181,7 @@ export class IdeogramSeedPropagationDialog extends LitElement {
       flex-direction: column;
       gap: 0.45rem;
       padding: 0.65rem 0.75rem;
-      border-radius: var(--en-radius-s, 6px);
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface);
       color: var(--en-color-text);
@@ -212,7 +212,7 @@ export class IdeogramSeedPropagationDialog extends LitElement {
       flex-direction: column;
       gap: 0.25rem;
       padding: 0.5rem;
-      border-radius: var(--en-radius-s, 6px);
+      border-radius: var(--en-radius-control, 6px);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
       color: var(--en-color-text);

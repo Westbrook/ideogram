@@ -55,7 +55,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .body {
@@ -192,7 +192,7 @@ export class IdeogramHarvestTriageDrawer extends LitElement {
         ?open=${this.open}
         placement="end"
         label=${`Entity Triage (${active.length})`}
-        style="--en-drawer-width: min(44rem, 96vw);"
+        style="--en-overlay-max-inline-size: min(44rem, 96vw);"
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
           if (e.detail?.proposed === false) {
             this.#emit('triage-close', null);

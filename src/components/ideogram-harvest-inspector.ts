@@ -42,7 +42,7 @@ export class IdeogramHarvestInspector extends LitElement {
   static override styles = css`
     :host {
       display: block;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
       overflow-y: auto;
       background: var(--en-color-surface-raised, #fff);
       border-left: 1px solid var(--en-color-line, #cbd5e1);
@@ -119,8 +119,8 @@ export class IdeogramHarvestInspector extends LitElement {
     }
 
     .element-row[data-selected='true'] {
-      border-color: var(--en-color-warning, #f59e0b);
-      background: color-mix(in srgb, var(--en-color-warning, #f59e0b) 8%, transparent);
+      border-color: var(--en-color-warning-text, #f59e0b);
+      background: color-mix(in srgb, var(--en-color-warning-text, #f59e0b) 8%, transparent);
     }
 
     pre {

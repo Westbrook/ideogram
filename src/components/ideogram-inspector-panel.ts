@@ -19,7 +19,7 @@ export class IdeogramInspectorPanel extends LitElement {
     :host {
       display: block;
       min-inline-size: 0;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 
@@ -62,7 +62,7 @@ export class IdeogramInspectorPanel extends LitElement {
       display: grid;
       place-items: center;
       overflow: hidden;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.06));
       outline: 1px solid oklch(0 0 0 / 0.1);
       outline-offset: -1px;
@@ -87,7 +87,7 @@ export class IdeogramInspectorPanel extends LitElement {
       gap: 0.5rem;
       padding: 2rem 1.25rem;
       text-align: center;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px dashed var(--en-color-boundary, oklch(0.5 0 0 / 0.28));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
     }
@@ -111,7 +111,7 @@ export class IdeogramInspectorPanel extends LitElement {
       display: grid;
       gap: 0.625rem;
       padding: 0.875rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
     }
@@ -169,7 +169,7 @@ export class IdeogramInspectorPanel extends LitElement {
       gap: 0.5rem 0.75rem;
       margin: 0;
       padding: 0.875rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
       font-size: 0.8125rem;
       font-variant-numeric: tabular-nums;
@@ -215,7 +215,7 @@ export class IdeogramInspectorPanel extends LitElement {
       border-radius: calc(var(--en-surface-radius, 12px) - 4px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.18));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.05));
-      font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: 0.78125rem;
       line-height: 1.55;
       tab-size: 2;

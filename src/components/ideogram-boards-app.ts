@@ -270,7 +270,7 @@ export class IdeogramBoardsApp extends LitElement {
       overflow: hidden;
       background: var(--en-color-canvas);
       color: var(--en-color-text);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .topbar {
@@ -721,7 +721,7 @@ export class IdeogramBoardsApp extends LitElement {
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
       color: var(--en-color-text);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.7rem;
       cursor: pointer;
     }
@@ -781,8 +781,8 @@ export class IdeogramBoardsApp extends LitElement {
       gap: 0.35rem;
       padding: 0.55rem 0.65rem;
       border-radius: var(--en-radius-control, 0.3125rem);
-      border: 1px solid color-mix(in srgb, var(--en-color-warning, #d97706) 45%, var(--en-color-line));
-      background: color-mix(in srgb, var(--en-color-warning, #d97706) 10%, var(--en-color-surface-raised));
+      border: 1px solid color-mix(in srgb, var(--en-color-warning-text, #d97706) 45%, var(--en-color-line));
+      background: color-mix(in srgb, var(--en-color-warning-text, #d97706) 10%, var(--en-color-surface-raised));
       font-size: 0.75rem;
     }
 
@@ -794,7 +794,7 @@ export class IdeogramBoardsApp extends LitElement {
       border-radius: var(--en-radius-control, 0.3125rem);
       border: 1px solid var(--en-color-line);
       background: var(--en-color-surface-subtle);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.71rem;
       line-height: 1.45;
       white-space: pre-wrap;
@@ -808,23 +808,26 @@ export class IdeogramBoardsApp extends LitElement {
       padding: 0.55rem;
       border-radius: var(--en-radius-control, 0.3125rem);
       border: 1px solid var(--en-color-boundary);
-      background: var(--en-color-input-background, var(--en-color-surface-subtle));
+      background: var(--en-input-background, var(--en-color-surface-subtle));
       color: var(--en-color-text);
-      font-family: var(--en-font-family-mono, ui-monospace, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, monospace);
       font-size: 0.72rem;
       line-height: 1.45;
       resize: vertical;
     }
 
     .pane-splitter {
-      --en-splitter-track-thickness: 2px;
-      --en-splitter-track-color: var(--en-color-line);
+      --en-size-splitter: 2px;
       flex: 0 0 auto;
     }
 
-    .pane-splitter:hover,
-    .pane-splitter:focus-within {
-      --en-splitter-track-color: var(--en-color-action);
+    .pane-splitter::part(grip) {
+      background: var(--en-color-line);
+    }
+
+    .pane-splitter:hover::part(grip),
+    .pane-splitter:focus-within::part(grip) {
+      background: var(--en-color-action);
     }
 
     .context-backdrop {
@@ -3759,7 +3762,7 @@ export class IdeogramBoardsApp extends LitElement {
                   ></textarea>
                   ${
                     this.rawJsonError
-                      ? html`<p class="muted-copy" style="color:var(--en-color-danger);">${this.rawJsonError}</p>`
+                      ? html`<p class="muted-copy" style="color:var(--en-color-danger-text);">${this.rawJsonError}</p>`
                       : nothing
                   }
                   <en-button

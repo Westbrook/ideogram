@@ -111,7 +111,7 @@ export class IdeogramExpandableImage extends LitElement {
     }
 
     .expand-btn:focus-visible {
-      outline: 2px solid var(--en-color-accent, #60a5fa);
+      outline: 2px solid var(--en-color-focus, #60a5fa);
       outline-offset: 2px;
     }
 
@@ -196,7 +196,7 @@ export class IdeogramExpandableImage extends LitElement {
     }
 
     .lightbox-btn:focus-visible {
-      outline: 2px solid var(--en-color-accent, #60a5fa);
+      outline: 2px solid var(--en-color-focus, #60a5fa);
       outline-offset: 2px;
     }
 

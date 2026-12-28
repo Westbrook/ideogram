@@ -58,7 +58,7 @@ export class IdeogramStudioApp extends LitElement {
     :host {
       display: block;
       min-block-size: 100dvh;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
       background: var(--en-color-canvas, Canvas);
       -webkit-font-smoothing: antialiased;

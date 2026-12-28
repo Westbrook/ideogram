@@ -64,7 +64,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
     css`
       :host {
         display: block;
-        font-family: var(--en-font-family-sans, system-ui, sans-serif);
+        font-family: var(--en-font-ui-family, system-ui, sans-serif);
       }
 
       .strip {
@@ -117,7 +117,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
         display: block;
         font-size: 0.68rem;
         color: var(--en-color-text-muted, #64748b);
-        font-family: var(--en-font-family-mono, ui-monospace, monospace);
+        font-family: var(--en-font-code-family, ui-monospace, monospace);
       }
     `,
   ];
@@ -137,16 +137,17 @@ export class IdeogramHarvestTelemetry extends LitElement {
       <section class="strip" aria-live="polite" aria-label="Harvest queue telemetry">
         <div class="strip-status">
           <strong>${headline}</strong>
-          ${totalCount > 0
-            ? html`<span class="muted">· ${completedCount}/${totalCount} completed</span>`
-            : nothing}
-          ${runningJob
-            ? html`<span class="muted">· ${runningJob.modelId}</span>`
-            : nothing}
+          ${
+            totalCount > 0
+              ? html`<span class="muted">· ${completedCount}/${totalCount} completed</span>`
+              : nothing
+          }
+          ${runningJob ? html`<span class="muted">· ${runningJob.modelId}</span>` : nothing}
         </div>
         <div class="strip-actions">
-          ${asyncSupported
-            ? html`
+          ${
+            asyncSupported
+              ? html`
                 <en-button
                   size="small"
                   variant="ghost"
@@ -163,9 +164,11 @@ export class IdeogramHarvestTelemetry extends LitElement {
                   ${isPaused ? 'Resume' : 'Pause'}
                 </en-button>
               `
-            : nothing}
-          ${runningJob
-            ? html`
+              : nothing
+          }
+          ${
+            runningJob
+              ? html`
                 <en-button
                   size="small"
                   variant="ghost"
@@ -181,7 +184,8 @@ export class IdeogramHarvestTelemetry extends LitElement {
                   Cancel
                 </en-button>
               `
-            : nothing}
+              : nothing
+          }
           <en-button
             size="small"
             variant="secondary"
@@ -199,7 +203,7 @@ export class IdeogramHarvestTelemetry extends LitElement {
         ?open=${this.open}
         placement="end"
         label="Harvest Queue Activity"
-        style="--en-drawer-width: min(52rem, 96vw);"
+        style="--en-overlay-max-inline-size: min(52rem, 96vw);"
         @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
           if (e.detail?.proposed === false) {
             this.open = false;
@@ -207,9 +211,10 @@ export class IdeogramHarvestTelemetry extends LitElement {
         }}
       >
         <div class="drawer-body">
-          ${this.jobs.length === 0
-            ? html`<p class="muted">No extraction or comparison jobs yet.</p>`
-            : html`
+          ${
+            this.jobs.length === 0
+              ? html`<p class="muted">No extraction or comparison jobs yet.</p>`
+              : html`
                 <en-table label="Harvest queue jobs" size="small" sticky="header">
                   <table>
                     <caption class="sr-only">Harvest extraction and comparison jobs</caption>
@@ -240,27 +245,32 @@ export class IdeogramHarvestTelemetry extends LitElement {
                             <td>
                               <en-badge
                                 size="small"
-                                variant=${job.phase === 'completed'
-                                  ? 'success'
-                                  : job.phase === 'failed'
-                                    ? 'danger'
-                                    : 'accent'}
+                                variant=${
+                                  job.phase === 'completed'
+                                    ? 'success'
+                                    : job.phase === 'failed'
+                                      ? 'danger'
+                                      : 'accent'
+                                }
                               >
                                 ${job.phase}
                               </en-badge>
-                              ${job.errorMessage
-                                ? html`<span class="model-sub">${job.errorMessage}</span>`
-                                : nothing}
+                              ${
+                                job.errorMessage
+                                  ? html`<span class="model-sub">${job.errorMessage}</span>`
+                                  : nothing
+                              }
                             </td>
                             <td>
                               ${Math.round((job.queueWaitMs ?? 0) / 1000)}s /
                               ${(job.elapsedMs / 1000).toFixed(1)}s
                             </td>
                             <td>
-                              ${job.phase === 'queued' ||
-                              job.phase === 'loading_weights' ||
-                              job.phase === 'generating_tokens'
-                                ? html`
+                              ${
+                                job.phase === 'queued' ||
+                                job.phase === 'loading_weights' ||
+                                job.phase === 'generating_tokens'
+                                  ? html`
                                     <en-button
                                       size="small"
                                       variant="ghost"
@@ -276,8 +286,8 @@ export class IdeogramHarvestTelemetry extends LitElement {
                                       Cancel
                                     </en-button>
                                   `
-                                : job.phase === 'failed' || job.phase === 'cancelled'
-                                  ? html`
+                                  : job.phase === 'failed' || job.phase === 'cancelled'
+                                    ? html`
                                       <en-button
                                         size="small"
                                         variant="secondary"
@@ -293,7 +303,8 @@ export class IdeogramHarvestTelemetry extends LitElement {
                                         Retry
                                       </en-button>
                                     `
-                                  : nothing}
+                                    : nothing
+                              }
                             </td>
                           </tr>
                         `,
@@ -301,7 +312,8 @@ export class IdeogramHarvestTelemetry extends LitElement {
                     </tbody>
                   </table>
                 </en-table>
-              `}
+              `
+          }
         </div>
       </en-drawer>
     `;

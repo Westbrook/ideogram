@@ -80,7 +80,7 @@ export class IdeogramPromptForm extends LitElement {
     :host {
       display: block;
       min-inline-size: 0;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 
@@ -182,7 +182,7 @@ export class IdeogramPromptForm extends LitElement {
       grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
       gap: 0.75rem;
       padding: 0.875rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.2));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
       font-variant-numeric: tabular-nums;
@@ -191,7 +191,7 @@ export class IdeogramPromptForm extends LitElement {
     .palette-fieldset {
       margin: 0;
       padding: 0.875rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 4px);
+      border-radius: calc(var(--en-radius-container, 12px) - 4px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.22));
       background: var(--en-color-surface-subtle, oklch(0.5 0 0 / 0.04));
       min-inline-size: 0;
@@ -250,7 +250,7 @@ export class IdeogramPromptForm extends LitElement {
       align-items: end;
       gap: 0.5rem;
       padding: 0.5rem 0.625rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 6px);
+      border-radius: calc(var(--en-radius-container, 12px) - 6px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.16));
       background: var(--en-color-surface, Canvas);
       font-variant-numeric: tabular-nums;
@@ -281,7 +281,7 @@ export class IdeogramPromptForm extends LitElement {
       display: grid;
       gap: 0.875rem;
       padding: 1rem;
-      border-radius: calc(var(--en-radius-surface, 12px) - 2px);
+      border-radius: calc(var(--en-radius-container, 12px) - 2px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
       background: var(--en-color-surface, Canvas);
       min-inline-size: 0;
@@ -316,7 +316,7 @@ export class IdeogramPromptForm extends LitElement {
     }
 
     .element-grammar-hint {
-      font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: 0.75rem;
       color: var(--en-color-text-muted, oklch(0.45 0 0));
     }
@@ -354,7 +354,7 @@ export class IdeogramPromptForm extends LitElement {
       justify-content: space-between;
       gap: 0.875rem;
       padding: 1rem 1.125rem;
-      border-radius: var(--en-radius-surface, 12px);
+      border-radius: var(--en-radius-container, 12px);
       border: 1px solid var(--en-color-boundary, oklch(0.5 0 0 / 0.24));
       background: var(--en-color-surface, Canvas);
     }
@@ -374,7 +374,7 @@ export class IdeogramPromptForm extends LitElement {
     }
 
     code {
-      font-family: var(--en-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-family: var(--en-font-code-family, ui-monospace, SFMono-Regular, Menlo, monospace);
       font-size: 0.85em;
     }
 

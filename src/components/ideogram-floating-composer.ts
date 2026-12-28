@@ -51,7 +51,7 @@ export class IdeogramFloatingComposer extends LitElement {
     :host {
       display: block;
       inline-size: min(720px, calc(100vw - 2rem));
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
       color: var(--en-color-text);
     }
 
@@ -411,7 +411,10 @@ export class IdeogramFloatingComposer extends LitElement {
                     <span class="mini-swatches" aria-hidden="true">
                       ${scene.palette
                         .slice(0, 4)
-                        .map((hex) => html`<span class="mini-swatch" style=${`background:${hex}`}></span>`)}
+                        .map(
+                          (hex) =>
+                            html`<span class="mini-swatch" style=${`background:${hex}`}></span>`,
+                        )}
                     </span>
                   `
                 : html`<span class="token-v">Auto</span>`

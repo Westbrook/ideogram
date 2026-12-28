@@ -74,7 +74,7 @@ export class IdeogramAssetCard extends LitElement {
       gap: 0.6rem;
       padding: 0.85rem;
       border: 1px solid var(--en-color-line);
-      border-radius: var(--en-radius-m, 10px);
+      border-radius: var(--en-radius-container, 10px);
       background: var(--en-color-surface);
       color: var(--en-color-text);
       height: 100%;
@@ -109,7 +109,7 @@ export class IdeogramAssetCard extends LitElement {
     .preview {
       width: 100%;
       aspect-ratio: 16 / 9;
-      border-radius: var(--en-radius-s, 6px);
+      border-radius: var(--en-radius-control, 6px);
       overflow: hidden;
       background: var(--en-color-surface-subtle);
       display: flex;

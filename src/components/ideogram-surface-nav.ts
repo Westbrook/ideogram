@@ -55,7 +55,7 @@ export class IdeogramSurfaceNav extends LitElement {
       flex: 0 0 auto;
       align-items: center;
       gap: 0.35rem;
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .surface-nav {
@@ -208,9 +208,10 @@ export class IdeogramSurfaceNav extends LitElement {
           `,
         )}
       </nav>
-      ${this.active === 'harvest'
-        ? nothing
-        : html`
+      ${
+        this.active === 'harvest'
+          ? nothing
+          : html`
             <div class="lens-pill" role="group" aria-label="Studio lens">
               <a
                 class="lens-link"
@@ -233,7 +234,8 @@ export class IdeogramSurfaceNav extends LitElement {
                 API
               </a>
             </div>
-          `}
+          `
+      }
     `;
   }
 }

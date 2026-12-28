@@ -170,7 +170,7 @@ export class IdeogramValidationPanel extends LitElement {
     .resolve-error-note {
       margin: 0;
       font-size: 0.72rem;
-      color: var(--en-color-danger, #dc2626);
+      color: var(--en-color-danger-text, #dc2626);
     }
   `;
 

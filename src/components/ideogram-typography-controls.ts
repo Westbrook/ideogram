@@ -48,7 +48,7 @@ export class IdeogramTypographyControls extends LitElement {
     :host {
       display: block;
       min-inline-size: 0;
-      font-family: var(--en-font-family-sans, system-ui, -apple-system, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, -apple-system, sans-serif);
       color: var(--en-color-text, CanvasText);
     }
 

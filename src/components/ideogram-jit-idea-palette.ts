@@ -58,7 +58,7 @@ export class IdeogramJitIdeaPalette extends LitElement {
       z-index: 40;
       inline-size: min(320px, calc(100vw - 1.5rem));
       max-block-size: calc(100dvh - 8.5rem);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
       color: var(--en-color-text);
     }
 

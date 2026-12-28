@@ -178,7 +178,7 @@ export class IdeogramHarvestApp extends LitElement {
       overflow: hidden;
       background: var(--en-color-surface, #f8fafc);
       color: var(--en-color-text, #0f172a);
-      font-family: var(--en-font-family-sans, system-ui, sans-serif);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
     }
 
     .topbar {

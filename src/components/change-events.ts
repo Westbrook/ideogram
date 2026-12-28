@@ -51,6 +51,37 @@ export function observeLiveDraftInput<Host extends HTMLElement & { readonly valu
 }
 
 /**
+ * Synchronously decides on a cancelable `en-change` proposal and authoritatively
+ * writes the accepted value through the public property setter (`value`, `checked`, `pressed`, or `open`).
+ * Returning `undefined` from `decide` rejects the proposal and lets the control roll back.
+ */
+export function acceptPropertyChange<Value>(
+  event: Event,
+  property: 'value' | 'checked' | 'pressed' | 'open',
+  decide: (proposed: Value) => Value | undefined,
+): void {
+  const host = directEventHost<HTMLElement>(event, 'en-change') as
+    | (HTMLElement & Record<string, unknown>)
+    | undefined;
+  if (!host || event.defaultPrevented) return;
+  event.preventDefault();
+  const accepted = decide((event as CustomEvent<{ readonly proposed: Value }>).detail.proposed);
+  if (accepted !== undefined) {
+    host[property] = accepted;
+  }
+}
+
+/**
+ * Synchronously decides on a cancelable `en-change` proposal for a `.value` control.
+ */
+export function acceptValueChange<Value>(
+  event: Event,
+  decide: (proposed: Value) => Value | undefined,
+): void {
+  acceptPropertyChange(event, 'value', decide);
+}
+
+/**
  * Synchronously accepts a hex color change on `en-color-field` per its contract,
  * writing the accepted value silently and forwarding normalized `#RRGGBB` to state.
  */
@@ -58,7 +89,9 @@ export function acceptColorFieldChange(event: Event, onAcceptedHex: (hex: string
   const host = directEventHost<HTMLElement & { value: string }>(event, 'en-change');
   if (!host || event.defaultPrevented) return;
   event.preventDefault();
-  const next = host.value;
+  const detail = (event as CustomEvent<{ readonly proposed?: string }>).detail;
+  const next =
+    typeof detail?.proposed === 'string' && detail.proposed ? detail.proposed : host.value;
   host.value = next;
   onAcceptedHex(host.value.toUpperCase());
 }

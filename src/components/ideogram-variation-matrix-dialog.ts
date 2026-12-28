@@ -113,7 +113,9 @@ export class IdeogramVariationMatrixDialog extends LitElement {
   }
 
   #close(): void {
-    this.dispatchEvent(new CustomEvent('close-variation-matrix', { bubbles: true, composed: true }));
+    this.dispatchEvent(
+      new CustomEvent('close-variation-matrix', { bubbles: true, composed: true }),
+    );
   }
 
   protected override render(): TemplateResult {

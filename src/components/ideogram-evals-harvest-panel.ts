@@ -83,7 +83,7 @@ export function renderVisionQueueStrip(params: {
       class="vision-queue-strip"
       aria-live="polite"
       aria-label="Local vision queue status"
-      style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.65rem 0.9rem;border:1px solid var(--en-color-border, #2e3340);border-radius:10px;background:var(--en-color-surface-subtle, rgba(255,255,255,0.03));font-size:0.84rem;"
+      style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.65rem 0.9rem;border:1px solid var(--en-color-line, #2e3340);border-radius:10px;background:var(--en-color-surface-subtle, rgba(255,255,255,0.03));font-size:0.84rem;"
     >
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
         <strong>Vision Queue</strong>
@@ -159,7 +159,7 @@ export function renderHarvestFixturesBanner(params: {
           onFilesDropped(event.dataTransfer.files);
         }
       }}
-      style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.75rem 0.9rem;border:1px dashed var(--en-color-border, #3f4656);border-radius:10px;background:var(--en-color-surface-subtle, rgba(255,255,255,0.02));font-size:0.84rem;"
+      style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.75rem 0.9rem;border:1px dashed var(--en-color-line, #3f4656);border-radius:10px;background:var(--en-color-surface-subtle, rgba(255,255,255,0.02));font-size:0.84rem;"
     >
       <div>
         <strong>Harvest Fixtures:</strong>
@@ -172,7 +172,7 @@ export function renderHarvestFixturesBanner(params: {
         </div>
       </div>
       <label
-        style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;padding:0.35rem 0.7rem;border-radius:6px;border:1px solid var(--en-color-border, #3f4656);font-weight:500;"
+        style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;padding:0.35rem 0.7rem;border-radius:6px;border:1px solid var(--en-color-line, #3f4656);font-weight:500;"
       >
         Attach Images
         <input
@@ -198,8 +198,8 @@ const COLOR_MATCHED = '#22c55e';
 const COLOR_MISSED = '#ef4444';
 const COLOR_EXTRA = '#f59e0b';
 const CELL = 'padding:0.3rem 0.45rem;';
-const ROW_BORDER = 'border-bottom:1px solid var(--en-color-border, rgba(255,255,255,0.08));';
-const HEAD_ROW = 'border-bottom:1px solid var(--en-color-border, #2e3340);text-align:left;';
+const ROW_BORDER = 'border-bottom:1px solid var(--en-color-line, rgba(255,255,255,0.08));';
+const HEAD_ROW = 'border-bottom:1px solid var(--en-color-line, #2e3340);text-align:left;';
 
 function fmtMs(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '—';
@@ -460,7 +460,7 @@ function renderBoxSection(
     <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:0.45rem;min-inline-size:0;">
       <div
         class="inspect-bbox-stage"
-        style=${`position:relative;inline-size:100%;max-inline-size:640px;aspect-ratio:${aspectRatio};border-radius:8px;overflow:hidden;border:1px solid var(--en-color-border, #2e3340);background:#111318;--ideogram-expandable-fit:fill;`}
+        style=${`position:relative;inline-size:100%;max-inline-size:640px;aspect-ratio:${aspectRatio};border-radius:8px;overflow:hidden;border:1px solid var(--en-color-line, #2e3340);background:#111318;--ideogram-expandable-fit:fill;`}
       >
         ${
           imageUrl

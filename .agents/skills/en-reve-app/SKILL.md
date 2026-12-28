@@ -9,75 +9,34 @@ description: Build an application or complete workflow with En Reve, including s
 
 Own: Application-level state, routing, service boundaries, composition and responsive task flow.
 
-Delegate individual component contracts to en-reve-consume and visual theme rules to en-reve-theme. Do not alter library internals or create a new component merely to deliver an app.
+Delegate individual component contracts to `en-reve-consume` and visual theme rules to `en-reve-theme`. Do not alter library internals or create a new component merely to deliver an app.
 
-Load another skill only when that separate responsibility is needed for the user's
-request. References provide contracts; they are not an instruction to execute
-another entire workflow.
+Load another skill only when that separate responsibility is needed for the user's request. References provide contracts; they are not an instruction to execute another entire workflow.
 
+Preserve the user's product, framework and deployment choice. Inspect the existing application and installed packages before proposing a new architecture. In the library checkout, runnable workflow models live under `apps/docs/src/workflows/` (shared contract in `apps/docs/src/workflows/shared/README.md`).
 
-Preserve the user's product, framework and deployment choice. Inspect the existing
-application and installed packages before proposing a new starter or architecture.
-Use `en-reve-consume` for individual public APIs and `en-reve-theme` for visual
-customization. In the library checkout, runnable models live under
-`apps/docs/src/workflows/`; their shared factory/service contract is in
-`apps/docs/src/workflows/shared/README.md`.
+## Model the task and service boundaries
 
-## Model the task before assembling controls
+- Separate local editing drafts, accepted application values, pending requests, and delivered results. Keep auth, routing, storage, upload/message transport, permissions, and offline policy in the application layer.
+- Compose real landmarks, form/label relationships, links for destinations, and actions for same-page commands. Plan focus return on close, removal, route change, and async errors.
+- Keep responsive layout single-source-of-truth: move a desktop sidebar into an accessible drawer without duplicating live controls or IDs.
+- Centralize state and service adapters so async requests can be canceled or superseded: cancel synchronous `en-change` proposals before awaiting approval, guard completions by revision, write accepted properties silently, and dispose work on unmount. Do not clear drafts on dispatch before confirmation.
+- For demos, use explicit deterministic adapters with visible simulation disclosure; never present demo behavior as production backend readiness.
 
-Identify the user's primary journey and the state it must preserve. Separate
-local editing drafts, accepted application values, pending requests and delivered
-results. Keep authentication, routing, storage, upload/message transport,
-collaboration, permissions and offline policy in the application layer. Select
-existing patterns and native HTML before creating a new abstraction.
+## Plan delivery, theming, and import hygiene
 
-Compose meaningful regions and landmarks, actual form/label relationships, and
-real links for destinations. Use actions for same-page commands. Decide where
-focus returns on close, selection removal, route changes and asynchronous errors.
-Responsive layout should preserve the same task and state: a desktop sidebar can
-move to an accessible drawer while sharing navigation data and current location.
-Avoid duplicate live controls or duplicated IDs across the two presentations.
+- Keep selective `@en-reve/elements/define/<name>.js` and authored-child registrations explicit (or preserve the app's existing scoped/lazy registry profile).
+- Keep SSR request state local, align initial server/client snapshots, and preserve pre-upgrade native edits.
+- Apply full themes at the appearance boundary, partial scoped properties for local intent, and documented CSS Parts for layout. Account for portal inheritance, RTL, density, `size="inherit"`, reduced motion, and forced colors. Never fork component internals.
 
-## Make service behavior honest
+## Audit and qualify
 
-Centralize the application's state and service adapters so requests can be
-canceled or superseded. Cancel a synchronous component proposal before awaiting
-an approval; guard completion by request identity/revision and write accepted
-properties silently. Dispose subscriptions and invalidate stale work on unmount.
-Do not clear drafts/files on request dispatch; clear the matching draft only when
-its actual outcome warrants it. Show retry, cancel, empty and error states near
-the task. Additional failure semantics belong to the application's policy.
+Run the deterministic import and registration audit against the application source directory:
 
-For demos, use explicit deterministic adapters and visible simulation disclosure.
-Do not imply real authentication, sending or persistence. Keep scenario switches
-and reset tools separate from the simulated product flow. Never reuse demo service
-behavior as a claim of production backend readiness.
+```sh
+node ./scripts/audit-app-imports.mjs <target-path> [--allow-unregistered] [--json]
+```
 
-## Plan delivery and customization
+Verify it exits `0` with zero private deep imports (`/dist/`, `/src/`, `/internal/`), zero unregistered `<en-*>` tags, and explicit theme stylesheet setup (`@en-reve/tokens/default.css` or `emitThemeCSS`).
 
-Keep selective registration and authored child imports explicit. Retain the app's
-chosen eager/scoped/lazy profile; loading is not readiness. For SSR, keep request
-state local and initial snapshots aligned, and preserve native pre-upgrade edits.
-Check the actual framework adapter and package versions; do not infer support
-from JSX/HTML syntax alone.
-
-Apply a full theme at the application's appearance boundary, partial scoped
-properties for local intent, and public Parts for delivered layout. Account for
-portal inheritance, writing direction, density, explicit size inheritance,
-reduced motion and forced colors. Slotted app content remains app-owned CSS.
-Do not fork component internals to style an application.
-
-## Qualify the assembled experience
-
-Use real end-to-end journeys: complete, interrupt, reject, retry, receive a stale
-result, navigate away/back and reset. Verify native form payloads, keyboard focus,
-responsive overflow, loading feedback and meaningful empty states. Extend the
-application's existing Playwright fixtures with isolated test state and explicit
-browser versions; use `en-reve-test` and `en-reve-accessibility` where applicable.
-Consumer/browser checks do not establish real backend delivery or physical AT.
-
-Deliver a working route, its source/setup instructions and concrete verification
-scope. Follow the user's publication preference and existing hosting/access
-configuration; skill use alone does not authorize a new service, account, message,
-spend or broader audience. Keep remaining external integrations and manual review
-requirements visible.
+Qualify end-to-end journeys (complete, interrupt, reject, retry, stale result, navigate, reset) in the app's Playwright harness (`en-reve-test`, `en-reve-accessibility`). For expected script output, async transaction patterns, and troubleshooting, read [architecture and troubleshooting](./references/architecture-and-troubleshooting.md).

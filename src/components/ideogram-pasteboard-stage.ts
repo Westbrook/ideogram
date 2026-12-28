@@ -133,7 +133,7 @@ export class IdeogramPasteboardStage extends LitElement {
       position: absolute;
       inset-block-start: 0;
       inset-inline-start: 0;
-      border: 1.5px dashed color-mix(in srgb, var(--en-color-accent) 70%, var(--en-color-line));
+      border: 1.5px dashed color-mix(in srgb, var(--en-color-focus) 70%, var(--en-color-line));
       border-radius: 10px;
       pointer-events: none;
       box-sizing: border-box;
@@ -149,7 +149,7 @@ export class IdeogramPasteboardStage extends LitElement {
       font-weight: 600;
       color: var(--en-color-text);
       background: color-mix(in srgb, var(--en-color-surface) 92%, transparent);
-      border: 1px dashed color-mix(in srgb, var(--en-color-accent) 60%, var(--en-color-line));
+      border: 1px dashed color-mix(in srgb, var(--en-color-focus) 60%, var(--en-color-line));
       white-space: nowrap;
     }
 
