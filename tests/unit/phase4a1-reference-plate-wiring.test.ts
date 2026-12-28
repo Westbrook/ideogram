@@ -167,4 +167,28 @@ describe('Phase 4A.1 — ReferenceMultiLatent plate defaults & SeedMergeControll
     const acceptedTextOnly = controller.buildAcceptedDraft();
     expect(acceptedTextOnly?.draft.operation).toBe('generate');
   });
+
+  it('serializes artboard remix draft with attached reference plate File into reference_images FormData', async () => {
+    const { serializeDraftToFormData } = await import('../../src/form/ideogram-form-codec.js');
+    const baseDraft = parseIdeogramFormData(new FormData()).draft;
+    const plateFile = new File([new Uint8Array([137, 80, 78, 71])], 'ref-character-char-1.png', {
+      type: 'image/png',
+    });
+    const fd = serializeDraftToFormData(
+      { ...baseDraft, operation: 'remix' },
+      {
+        wait: false,
+        files: {
+          referenceImages: [plateFile],
+          maskImage: null,
+          styleReferenceImages: [],
+          characterReferenceImages: [],
+        },
+      },
+    );
+    expect(fd.get('operation')).toBe('remix');
+    const attached = fd.getAll('reference_images');
+    expect(attached).toHaveLength(1);
+    expect((attached[0] as File).name).toBe('ref-character-char-1.png');
+  });
 });

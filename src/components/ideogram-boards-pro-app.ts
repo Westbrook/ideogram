@@ -8,6 +8,10 @@
 import { SignalController } from '@en-reve/primitives/interactions/signal-controller.js';
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
 import { serializeDraftToFormData } from '../form/ideogram-form-codec.js';
+import {
+  materializeReferencePlateFile,
+  resolveReferencePlateInfo,
+} from '../harvest/reference-plate-client.js';
 import { canApplySeedKind } from '../schema/elements-registry.js';
 import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
@@ -115,6 +119,7 @@ export class IdeogramBoardsProApp extends LitElement {
   #observer: SignalController<IdeogramBoardsSnapshot>;
   #seedMergeController: SeedMergeController;
   #seedMergeArtboardId = '';
+  #attachedRefPlateFilesByArtboard = new Map<string, File[]>();
   #ollamaPollTimer: ReturnType<typeof setInterval> | null = null;
   #hydrated = false;
   #unsubscribeStorage: (() => void) | null = null;
@@ -552,6 +557,14 @@ export class IdeogramBoardsProApp extends LitElement {
     this.seedMergeError = this.#seedMergeController.error ?? '';
   }
 
+  #attachRefPlateFileToArtboard(artboardId: string, file: File): void {
+    const existing = this.#attachedRefPlateFilesByArtboard.get(artboardId) ?? [];
+    this.#attachedRefPlateFilesByArtboard.set(artboardId, [
+      ...existing.filter((f) => f.name !== file.name),
+      file,
+    ]);
+  }
+
   async #startSeedMerge(
     item: SharedPaletteItem,
     artboardId: string,
@@ -583,6 +596,7 @@ export class IdeogramBoardsProApp extends LitElement {
             }
           : {}),
         ...(targetElementId ? { targetElementId } : {}),
+        ...(resolveReferencePlateInfo(item) ? { referencePlateItem: item } : {}),
       },
       draft: ab.draft,
       draftRevision: snap.formRevision,
@@ -595,9 +609,10 @@ export class IdeogramBoardsProApp extends LitElement {
 
   #acceptSeedMerge(): void {
     const accepted = this.#seedMergeController.buildAcceptedDraft();
-    if (!accepted || !this.#seedMergeArtboardId) return;
-    const { target } = accepted.preview;
-    this.#store.applySeedMergeResultToArtboard(this.#seedMergeArtboardId, accepted.draft, {
+    const targetArtboardId = this.#seedMergeArtboardId;
+    if (!accepted || !targetArtboardId) return;
+    const { target, attachReferenceImage } = accepted.preview;
+    this.#store.applySeedMergeResultToArtboard(targetArtboardId, accepted.draft, {
       seedId: target.seedId,
       kind: target.kind,
       mode: 'modifier',
@@ -608,10 +623,21 @@ export class IdeogramBoardsProApp extends LitElement {
       appliedUpdatedAt: new Date().toISOString(),
       syncState: 'synced',
     });
+    if (attachReferenceImage && target.referencePlateItem) {
+      const plateItem = target.referencePlateItem;
+      void materializeReferencePlateFile(plateItem).then((file) => {
+        if (!file) return;
+        this.#attachRefPlateFileToArtboard(targetArtboardId, file);
+      });
+    }
     this.#schedulePersist();
     this.#seedMergeController.markApplied();
     this.#syncSeedMergeState();
-    this.#showToast(`Merged "${target.name}".`);
+    this.#showToast(
+      attachReferenceImage && target.referencePlateItem
+        ? `Merged "${target.name}" with ReferenceMultiLatent plate (Remix).`
+        : `Merged "${target.name}".`,
+    );
   }
 
   #discardSeedMerge(): void {
@@ -668,6 +694,12 @@ export class IdeogramBoardsProApp extends LitElement {
 
     const applied = this.#store.applyPaletteItemToArtboards(item, [artboardId]);
     if (applied > 0) {
+      if (resolveReferencePlateInfo(item)?.enabled) {
+        void materializeReferencePlateFile(item).then((file) => {
+          if (!file) return;
+          this.#attachRefPlateFileToArtboard(artboardId, file);
+        });
+      }
       this.#schedulePersist();
       this.#showToast(`Applied "${item.name}".`);
     }
@@ -865,7 +897,23 @@ export class IdeogramBoardsProApp extends LitElement {
       });
 
       try {
-        const formData = serializeDraftToFormData(ab.draft);
+        const refPlateFiles = this.#attachedRefPlateFilesByArtboard.get(artboardId) ?? [];
+        const draftToSubmit =
+          refPlateFiles.length > 0 && ab.draft.operation === 'generate'
+            ? { ...ab.draft, operation: 'remix' as const }
+            : ab.draft;
+        const formData = serializeDraftToFormData(draftToSubmit, {
+          ...(refPlateFiles.length > 0
+            ? {
+                files: {
+                  referenceImages: refPlateFiles,
+                  maskImage: null,
+                  styleReferenceImages: [],
+                  characterReferenceImages: [],
+                },
+              }
+            : {}),
+        });
 
         const res = await fetch('/api/generate', {
           method: 'POST',
@@ -1828,6 +1876,10 @@ export class IdeogramBoardsProApp extends LitElement {
         @seed-merge-discard=${() => this.#discardSeedMerge()}
         @seed-merge-bbox-toggle=${(e: CustomEvent<{ include: boolean }>) => {
           this.#seedMergeController.setIncludeBboxSuggestions(e.detail.include);
+          this.#syncSeedMergeState();
+        }}
+        @seed-merge-toggle-ref-image=${(e: CustomEvent<{ attach: boolean }>) => {
+          this.#seedMergeController.setAttachReferenceImage(Boolean(e.detail?.attach));
           this.#syncSeedMergeState();
         }}
       ></ideogram-seed-merge-dialog>

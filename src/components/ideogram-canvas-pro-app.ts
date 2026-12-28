@@ -474,6 +474,15 @@ export class IdeogramCanvasProApp extends LitElement {
     }
 
     if (this.#store.applySharedPaletteItem(item)) {
+      if (resolveReferencePlateInfo(item)?.enabled) {
+        void materializeReferencePlateFile(item).then((file) => {
+          if (!file) return;
+          this.#attachedRefPlateFiles = [
+            ...this.#attachedRefPlateFiles.filter((f) => f.name !== file.name),
+            file,
+          ];
+        });
+      }
       this.#persistSession();
     }
   }
@@ -760,6 +769,9 @@ export class IdeogramCanvasProApp extends LitElement {
       }
 
       const allRefFiles = [...refFiles, ...this.#attachedRefPlateFiles];
+      if (this.#attachedRefPlateFiles.length > 0 && draftToSubmit.operation === 'generate') {
+        draftToSubmit = { ...draftToSubmit, operation: 'remix' };
+      }
       const formData = serializeDraftToFormData(draftToSubmit, {
         ...(allRefFiles.length > 0
           ? {
