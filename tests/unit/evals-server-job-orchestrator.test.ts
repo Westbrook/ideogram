@@ -44,6 +44,10 @@ import {
   setPinnedKeysForRoot,
 } from '../../src/server/reference-deriver.js';
 import {
+  SEED_MERGE_EVAL_FIXTURES,
+  SEED_MERGE_SUITE_ID,
+} from '../../src/state/seed-merge-eval-suite.js';
+import {
   DEFAULT_EVAL_SUCCESS_CRITERIA,
   type EvalRunRecord,
   type EvalSuiteSpec,
@@ -640,5 +644,148 @@ describe('evals server job orchestration', () => {
     // Read-only /evals SSR renders cleanly with evalQueueSupported: false
     const raw = await readFile(join(tempRoot, 'results', 'index.json')).catch(() => null);
     expect(raw).toBeNull();
+  });
+
+  it('executes Suite 11 seed-merge 2-wave plan with 422/503 segregation and System 1 blending', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+    const [f1, f2, f3] = SEED_MERGE_EVAL_FIXTURES;
+    expect(f1 && f2 && f3).toBeTruthy();
+
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-sm-server',
+      trackKind: 'seed-merge',
+      suites: [
+        {
+          id: SEED_MERGE_SUITE_ID,
+          title: 'Seed-Modifier Merge',
+          category: 'core',
+          trackKind: 'seed-merge',
+          summary: 'Suite 11 test',
+          cases: [
+            {
+              id: 'case-sm-1',
+              suiteId: SEED_MERGE_SUITE_ID,
+              title: 'Seed merge batch',
+              description: 'Test fixtures',
+              topology: 'single-quality',
+              targetAssertions: [],
+              fixtureIds: [f1!.id, f2!.id, f3!.id],
+              strategies: [
+                {
+                  id: 'qwen4-merge',
+                  label: 'qwen4 merge',
+                  description: 'qwen4 seed merge strategy',
+                  stimulus: 'ollama-qwen4',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'preflight-only',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'qwen4:latest + d1-omni:2b',
+      strategyLabels: { 'qwen4-merge': 'qwen4 merge' },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {},
+      createdAt: new Date().toISOString(),
+    };
+
+    let mergeCall = 0;
+    const judgeCalls: string[] = [];
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      mergeSeed: async (req) => {
+        mergeCall += 1;
+        if (mergeCall === 2) {
+          return {
+            ok: false,
+            statusCode: 422,
+            rejectReason: 'invalid_patch',
+            error: 'Schema rejected patch',
+            durationMs: 12,
+          };
+        }
+        if (mergeCall === 3) {
+          return {
+            ok: false,
+            statusCode: 503,
+            error: 'Ollama offline',
+            durationMs: 5,
+          };
+        }
+        return {
+          ok: true,
+          durationMs: 25,
+          response: {
+            mergedDraft: req.draft,
+            patch: {},
+            telemetry: {
+              requestId: 'req-1',
+              model: 'qwen4:latest',
+              ollamaLoadMs: 5,
+              ollamaEvalMs: 20,
+              promptTokens: 100,
+              completionTokens: 40,
+              patchedFields: ['high_level_description'],
+            },
+            diff: [],
+          },
+        };
+      },
+      judgeSeedMerge: async (req) => {
+        judgeCalls.push(req.outputPrompt);
+        return {
+          available: true,
+          model: 'd1-omni:2b',
+          durationMs: 10,
+          scores: {
+            seed_applied_descriptions: 0.9,
+            seed_applied_elements: 0.85,
+            seed_applied_bboxes: 0.8,
+            seed_prompting_applied: 0.88,
+          },
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 60; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const finalRun = await resultsStorage.readRun('run-sm-server');
+    orch.shutdownImmediate();
+    expect(finalRun?.status).toBe('completed');
+    expect(finalRun?.trials.length).toBe(3);
+
+    const t1 = finalRun?.trials.find((t) => t.id === `run-sm-server_${f1!.id}_0`);
+    const t2 = finalRun?.trials.find((t) => t.id === `run-sm-server_${f2!.id}_0`);
+    const t3 = finalRun?.trials.find((t) => t.id === `run-sm-server_${f3!.id}_0`);
+    expect(t2?.status).toBe('schema_reject');
+    expect(t3?.status).toBe('infra_error');
+    expect(judgeCalls.length).toBe(1);
+    expect(t1?.scoreBreakdown?.some((c) => c.label.startsWith('System 1'))).toBe(true);
   });
 });

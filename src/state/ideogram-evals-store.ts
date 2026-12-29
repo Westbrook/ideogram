@@ -1311,7 +1311,38 @@ export class IdeogramEvalsStore {
           }
         : t,
     );
-    this.#updateActiveRunTrials(active, updatedTrials);
+    const updatedSummaries = summarizeEvalTrials(
+      updatedTrials,
+      active.config.targetK,
+      this.#suites.get(),
+      this.#baselines.get(),
+    );
+    const nextRun: EvalRunRecord = {
+      ...active,
+      trials: updatedTrials,
+      summaries: updatedSummaries,
+    };
+    this.#runs.set(this.#runs.get().map((r) => (r.runId === nextRun.runId ? nextRun : r)));
+    if (this.#evalQueueSupported.get()) {
+      void fetch(
+        `/api/evals/runs/${encodeURIComponent(active.runId)}/trials/${encodeURIComponent(trialId)}/vote`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ humanVote: vote }),
+        },
+      )
+        .then(async (res) => {
+          if (res.status === 404) {
+            await this.#persistRunToServer(nextRun);
+          }
+        })
+        .catch(() => {
+          // Keep optimistic UI state; server queue may be temporarily offline.
+        });
+      return;
+    }
+    void this.#persistRunToServer(nextRun);
   }
 
   #updateActiveRunTrials(active: EvalRunRecord, updatedTrials: readonly EvalTrialRecord[]): void {

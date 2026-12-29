@@ -17,9 +17,18 @@ import { auditRenderedPng } from '../eval-image-auditor.js';
 import type { ComfyUiClient } from '../comfyui-client.js';
 import type { EvalResultsStorage } from '../eval-results-storage.js';
 import type { HarvestFixturesStorage } from '../harvest-fixtures-storage.js';
-import type { OllamaClient } from '../ollama-client.js';
+import type {
+  OllamaClient,
+  SeedMergeJudgeRequest,
+  SeedMergeJudgeResult,
+} from '../ollama-client.js';
 import { decodePngToRgba } from '../png-codec.js';
 import type { ReferenceDeriver } from '../reference-deriver.js';
+import {
+  SeedMergeError,
+  type SeedMergeRequest,
+  type SeedMergeResponse,
+} from '../seed-merge-engine.js';
 import type { LocalVisionExtractor } from '../vision-extractor.js';
 import type { EvalStagingStore } from './eval-staging-store.js';
 
@@ -116,6 +125,25 @@ export interface EvalExecutionPort {
     targetRunId: string,
     targetStartedAt?: string,
   ): Promise<{ readonly copied: boolean; readonly url?: string; readonly diskImagePath?: string }>;
+
+  mergeSeed?(
+    request: SeedMergeRequest,
+    ctx: EvalStepContext,
+  ): Promise<
+    | { readonly ok: true; readonly response: SeedMergeResponse; readonly durationMs: number }
+    | {
+        readonly ok: false;
+        readonly statusCode: number;
+        readonly rejectReason?: string;
+        readonly error: string;
+        readonly durationMs: number;
+      }
+  >;
+
+  judgeSeedMerge?(
+    request: SeedMergeJudgeRequest,
+    ctx: EvalStepContext,
+  ): Promise<SeedMergeJudgeResult | null>;
 
   runSidecarEquivalenceCheck?(
     bundle: EvalRunInputBundle,
@@ -400,6 +428,39 @@ export function createLocalEvalExecutionPort(
         targetRunId,
         targetStartedAt,
       );
+    },
+
+    async mergeSeed(request, ctx) {
+      const started = Date.now();
+      try {
+        const response = await deps.ollamaClient.mergeSeed(request, ctx.signal);
+        return { ok: true, response, durationMs: Date.now() - started };
+      } catch (error) {
+        if (error instanceof SeedMergeError) {
+          return {
+            ok: false,
+            statusCode: error.statusCode,
+            rejectReason: error.rejectReason,
+            error: error.message,
+            durationMs: Date.now() - started,
+          };
+        }
+        return {
+          ok: false,
+          statusCode: 503,
+          rejectReason: 'internal_error',
+          error: error instanceof Error ? error.message : 'Failed to merge seed via Ollama.',
+          durationMs: Date.now() - started,
+        };
+      }
+    },
+
+    async judgeSeedMerge(request, ctx) {
+      try {
+        return await deps.ollamaClient.judgeSeedMerge(request, ctx.signal);
+      } catch {
+        return null;
+      }
     },
   };
 }

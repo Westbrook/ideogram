@@ -2508,6 +2508,7 @@ export class IdeogramEvalsApp extends LitElement {
                         <en-button
                           variant=${t.humanVote === 'pass' ? 'primary' : 'secondary'}
                           size="small"
+                          ?disabled=${!evalQueueSupported}
                           @click=${() => this.#store.voteTrial(t.id, 'pass')}
                         >
                           Mark Pass
@@ -2515,6 +2516,7 @@ export class IdeogramEvalsApp extends LitElement {
                         <en-button
                           variant=${t.humanVote === 'fail' ? 'danger' : 'ghost'}
                           size="small"
+                          ?disabled=${!evalQueueSupported}
                           @click=${() => this.#store.voteTrial(t.id, 'fail')}
                         >
                           Mark Fail
