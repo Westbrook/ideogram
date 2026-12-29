@@ -1183,8 +1183,16 @@ export class EvalJobOrchestrator {
         }
       }
 
-      // Job finished cleanly
+      // Job finished cleanly: persist final run status and retention metadata
+      // before flipping the queue job to 'completed' so observers never see a
+      // completed job pointing at a still-'running' run.json.
       const completedAt = new Date(this.#nowMs()).toISOString();
+      const finalRunBase: EvalRunRecord = {
+        ...run,
+        status: 'completed',
+        completedAt,
+      };
+      await this.resultsStorage.saveRun(finalRunBase);
       const finishedJob: EvalQueueJob = {
         ...job,
         status: 'completed',
@@ -1193,13 +1201,6 @@ export class EvalJobOrchestrator {
         cursor: { ...job.cursor, waveLabel: 'Completed' },
       };
       await this.#persistJob(finishedJob);
-
-      const finalRunBase: EvalRunRecord = {
-        ...run,
-        status: 'completed',
-        completedAt,
-      };
-      await this.resultsStorage.saveRun(finalRunBase);
       await this.#pruneTerminalJobs();
       await this.#runGc();
       const inputsMeta = await this.stagingStore.computeRunInputsState(finalRunBase, false);

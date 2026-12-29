@@ -66,10 +66,11 @@ export function formatVisionQueueHeadline(params: {
 export function renderVisionQueueStrip(params: {
   readonly queueSnapshot: VisionQueueSnapshot | null;
   readonly visionStatus: VisionStatusResponse | null;
+  readonly evalQueueSupported?: boolean;
   readonly onCancelJob: (jobId: string) => void;
   readonly onRefresh: () => void;
 }): TemplateResult {
-  const { queueSnapshot, visionStatus, onCancelJob, onRefresh } = params;
+  const { queueSnapshot, visionStatus, evalQueueSupported = true, onCancelJob, onRefresh } = params;
   const running = queueSnapshot?.running ?? null;
   const pendingCount = queueSnapshot?.pending.length ?? 0;
   const ollamaLoaded = queueSnapshot?.daemonVram.ollamaModels ?? [];
@@ -117,6 +118,7 @@ export function renderVisionQueueStrip(params: {
                   id="evals-cancel-vision-job-btn"
                   size="small"
                   variant="secondary"
+                  ?disabled=${!evalQueueSupported}
                   @click=${() => onCancelJob(running.jobId)}
                 >
                   Cancel Job
@@ -140,9 +142,10 @@ export function renderVisionQueueStrip(params: {
 export function renderHarvestFixturesBanner(params: {
   readonly fixturesResponse: HarvestFixturesApiResponse | null;
   readonly matchedBlobCount: number;
+  readonly evalQueueSupported?: boolean;
   readonly onFilesDropped: (files: FileList | readonly File[]) => void;
 }): TemplateResult {
-  const { fixturesResponse, matchedBlobCount, onFilesDropped } = params;
+  const { fixturesResponse, matchedBlobCount, evalQueueSupported = true, onFilesDropped } = params;
   const fixtures = fixturesResponse?.fixtures ?? [];
   const onDiskCount = fixtures.filter((f) => f.availableOnDisk).length;
 
@@ -151,9 +154,11 @@ export function renderHarvestFixturesBanner(params: {
       class="harvest-fixtures-banner"
       aria-label="Harvest benchmark fixtures"
       @dragover=${(event: DragEvent) => {
+        if (!evalQueueSupported) return;
         event.preventDefault();
       }}
       @drop=${(event: DragEvent) => {
+        if (!evalQueueSupported) return;
         event.preventDefault();
         if (event.dataTransfer?.files?.length) {
           onFilesDropped(event.dataTransfer.files);
@@ -168,11 +173,15 @@ export function renderHarvestFixturesBanner(params: {
           ${matchedBlobCount} matched by SHA-256 in browser
         </span>
         <div style="opacity:0.78;margin-top:0.2rem;">
-          Drop local PNG/JPEG/WebP/AVIF/GIF/BMP images here to bind them strictly by SHA-256.
+          ${
+            evalQueueSupported
+              ? 'Drop local PNG/JPEG/WebP/AVIF/GIF/BMP images here to bind them strictly by SHA-256.'
+              : 'Read-only preview mode: attaching local fixture images requires the local Node server.'
+          }
         </div>
       </div>
       <label
-        style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;padding:0.35rem 0.7rem;border-radius:6px;border:1px solid var(--en-color-line, #3f4656);font-weight:500;"
+        style=${`display:inline-flex;align-items:center;gap:0.4rem;cursor:${evalQueueSupported ? 'pointer' : 'not-allowed'};opacity:${evalQueueSupported ? '1' : '0.55'};padding:0.35rem 0.7rem;border-radius:6px;border:1px solid var(--en-color-line, #3f4656);font-weight:500;`}
       >
         Attach Images
         <input
@@ -180,6 +189,7 @@ export function renderHarvestFixturesBanner(params: {
           type="file"
           multiple
           accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp"
+          ?disabled=${!evalQueueSupported}
           style="position:absolute;inline-size:1px;block-size:1px;opacity:0;pointer-events:none;"
           @change=${(event: Event) => {
             const input = event.target as HTMLInputElement;

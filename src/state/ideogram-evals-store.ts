@@ -7,7 +7,21 @@
  * Strictly SSR-safe: never touches `window`, `document`, or `indexedDB` at module evaluation.
  */
 import { Signal } from 'signal-polyfill';
+import type {
+  ClientSubmissionPhase,
+  EvalCreateJobRequest,
+  EvalGpuState,
+  EvalQueueSnapshotResponse,
+  EvalQueueSseEvent,
+  EvalRunInputBundle,
+  EvalStagedBlobRole,
+  EvalStagedFixtureAsset,
+  QueueJobSummary,
+  StagingPreflightItem,
+  StagingPreflightResponse,
+} from '../evals/eval-queue-types.js';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import { encodeNormalizedPng8Plate, runStage0PixelPass } from '../harvest/stage0-pixel-pass.js';
 import type {
   HarvestFixturesApiResponse,
   ReferenceFidelityManifest,
@@ -59,7 +73,6 @@ import {
 } from './eval-metrics.js';
 import {
   pollQueueSnapshot,
-  readStoredActiveHarvestRunId,
   runHarvestExtractionSuite,
   runSemanticSidecarPassForTrials,
 } from './harvest-eval-runner.js';
@@ -82,24 +95,6 @@ import {
   type ReferenceFidelityArmId,
 } from './reference-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
-
-import {
-  encodeNormalizedPng8Plate,
-  runStage0PixelPass,
-} from '../harvest/stage0-pixel-pass.js';
-import type {
-  ClientSubmissionPhase,
-  EvalCreateJobRequest,
-  EvalGpuState,
-  EvalQueueSnapshotResponse,
-  EvalQueueSseEvent,
-  EvalRunInputBundle,
-  EvalStagedBlobRole,
-  EvalStagedFixtureAsset,
-  QueueJobSummary,
-  StagingPreflightItem,
-  StagingPreflightResponse,
-} from '../evals/eval-queue-types.js';
 
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
@@ -369,10 +364,7 @@ export class IdeogramEvalsStore {
   #upsertRunRecord(run: EvalRunRecord): void {
     const current = this.#runs.get();
     const idx = current.findIndex((r) => r.runId === run.runId);
-    const next =
-      idx >= 0
-        ? current.map((r, i) => (i === idx ? run : r))
-        : [run, ...current];
+    const next = idx >= 0 ? current.map((r, i) => (i === idx ? run : r)) : [run, ...current];
     this.#runs.set(next);
     if (this.#followLiveRun.get() && (run.status === 'running' || run.status === 'queued')) {
       this.#selectedRunId.set(run.runId);
@@ -398,9 +390,7 @@ export class IdeogramEvalsStore {
       const jobs = this.#queueJobs.get();
       const idx = jobs.findIndex((j) => j.jobId === event.job.jobId);
       const next =
-        idx >= 0
-          ? jobs.map((j, i) => (i === idx ? event.job : j))
-          : [...jobs, event.job];
+        idx >= 0 ? jobs.map((j, i) => (i === idx ? event.job : j)) : [...jobs, event.job];
       this.#queueJobs.set(next);
       return;
     }
@@ -587,7 +577,11 @@ export class IdeogramEvalsStore {
    * 3. PUT raw binary bytes only for missing hashes, then return the committed manifest metadata.
    */
   async packageAndStageInputs(
-    fixtures: readonly { readonly fixtureId: string; readonly blob: Blob; readonly diskFixtureId?: string }[],
+    fixtures: readonly {
+      readonly fixtureId: string;
+      readonly blob: Blob;
+      readonly diskFixtureId?: string;
+    }[],
     signal: AbortSignal,
   ): Promise<{
     readonly uploadSessionId: string;
@@ -811,9 +805,7 @@ export class IdeogramEvalsStore {
       this.#selectedRunId.set(created.run.runId);
       this.#followLiveRun.set(true);
       await this.refreshQueueSnapshot();
-      this.#statusMessage.set(
-        `Enqueued ${created.run.runId} on server (safe to close tab).`,
-      );
+      this.#statusMessage.set(`Enqueued ${created.run.runId} on server (safe to close tab).`);
       return { job: created.job, run: created.run };
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -1092,10 +1084,10 @@ export class IdeogramEvalsStore {
   }
 
   async reattachActiveHarvestRun(): Promise<void> {
-    const activeRunId = readStoredActiveHarvestRunId();
-    if (!activeRunId) return;
     const snap = await this.refreshVisionQueue();
     if (!snap) return;
+    const activeRunId = snap.running?.runId ?? snap.pending[0]?.runId;
+    if (!activeRunId) return;
     const matching =
       (snap.running?.runId === activeRunId ? 1 : 0) +
       snap.pending.filter((j) => j.runId === activeRunId).length;

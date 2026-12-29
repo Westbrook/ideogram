@@ -62,8 +62,6 @@ import {
   scoreSingleImageHarvestTrial,
 } from './harvest-eval-scoring.js';
 
-export const ACTIVE_HARVEST_RUN_STORAGE_KEY = 'ideogram.evals.activeHarvestRunId';
-
 export interface HarvestRunCallbacks {
   readonly onQueueSnapshot: (snapshot: VisionQueueSnapshot) => void;
   readonly onRunUpdated: (run: EvalRunRecord) => void;
@@ -102,25 +100,6 @@ interface PendingJobDescriptor {
       }
     >
   >;
-}
-
-function saveActiveRunId(runId: string | null): void {
-  if (typeof window === 'undefined' || !window.sessionStorage) return;
-  try {
-    if (runId) window.sessionStorage.setItem(ACTIVE_HARVEST_RUN_STORAGE_KEY, runId);
-    else window.sessionStorage.removeItem(ACTIVE_HARVEST_RUN_STORAGE_KEY);
-  } catch {
-    // Ignore storage restrictions
-  }
-}
-
-export function readStoredActiveHarvestRunId(): string | null {
-  if (typeof window === 'undefined' || !window.sessionStorage) return null;
-  try {
-    return window.sessionStorage.getItem(ACTIVE_HARVEST_RUN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
 }
 
 function strategyToProvider(strategy: EvalStrategySpec): VisionJobConfigPayload['provider'] {
@@ -616,7 +595,6 @@ export async function runHarvestExtractionSuite(params: {
     return run;
   };
 
-  if (!params.skipPersist) saveActiveRunId(runId);
   updateRun('running');
 
   // Gather and run Stage 0 once per needed fixture blob
@@ -1032,7 +1010,6 @@ export async function runHarvestExtractionSuite(params: {
     }
   }
 
-  if (!params.skipPersist) saveActiveRunId(null);
   const finalRun = updateRun('completed');
   if (!params.skipPersist) await persistRunIncrementally(finalRun);
   callbacks.onStatusMessage(`Harvest extraction run finished (${trials.length} trial(s)).`);

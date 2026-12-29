@@ -537,6 +537,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
   readonly activeRun: EvalRunRecord | null;
   readonly running: boolean;
   readonly retryingTrialId?: string | null;
+  readonly evalQueueSupported?: boolean;
   readonly onRescoreRun: () => void;
   readonly onRefreshManifest: () => void;
   readonly onRetryFailed?: () => void;
@@ -547,6 +548,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
     activeRun,
     running,
     retryingTrialId = null,
+    evalQueueSupported = true,
     onRescoreRun,
     onRefreshManifest,
     onRetryFailed,
@@ -568,9 +570,15 @@ export function renderReferenceFidelityPreflightBanner(params: {
         (t) => t.status === 'infra_error' || t.status === 'cancelled' || t.status === 'error',
       ).length
     : 0;
+  const quarantinedCount = activeRun?.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID)
+    ? activeRun.trials.filter((t) => (t.quarantinedCrashCount ?? 0) > 0).length
+    : 0;
+  const inputsUnavailable =
+    activeRun?.inputsState === 'preview_only' || activeRun?.inputsState === 'expired';
   const isBusy = running || Boolean(retryingTrialId);
   const canRescore = Boolean(
-    activeRun &&
+    evalQueueSupported &&
+      activeRun &&
       !isBusy &&
       activeRun.suiteIds.includes(REFERENCE_FIDELITY_SUITE_ID) &&
       activeRun.trials.some(
@@ -580,6 +588,13 @@ export function renderReferenceFidelityPreflightBanner(params: {
           t.referenceFidelityAudit?.renderFileName,
       ),
   );
+  const retryUnavailableNote = !evalQueueSupported
+    ? 'Read-only preview mode: retries require the local Node server.'
+    : activeRun?.inputsState === 'preview_only'
+      ? 'Retry unavailable: run is preview-only (original inputs were not retained).'
+      : activeRun?.inputsState === 'expired'
+        ? 'Retry unavailable: staged inputs were cleaned up or expired.'
+        : null;
 
   return html`
     <section
@@ -603,16 +618,43 @@ export function renderReferenceFidelityPreflightBanner(params: {
                   : biRefNetDiagnostic
               }
             </div>
+            ${
+              activeRun?.inputsExpiresAt
+                ? html`
+                    <div class="ref-preflight__detail">
+                      Staged inputs retained until ${new Date(activeRun.inputsExpiresAt).toLocaleString()}.
+                    </div>
+                  `
+                : nothing
+            }
+            ${
+              retryUnavailableNote && failedCount > 0
+                ? html`
+                    <div class="ref-preflight__detail">
+                      ${retryUnavailableNote}
+                    </div>
+                  `
+                : nothing
+            }
           </div>
           <div class="ref-preflight__actions">
             <en-badge variant=${availableCount === manifestCases.length && manifestCases.length > 0 ? 'success' : 'neutral'} size="small">
               ${availableCount}/${manifestCases.length} fixtures on disk
             </en-badge>
+            ${
+              quarantinedCount > 0
+                ? html`
+                    <en-badge variant="warning" size="small" data-testid="evals-ref-quarantine-badge">
+                      ${quarantinedCount} quarantined
+                    </en-badge>
+                  `
+                : nothing
+            }
             <en-button
               id="evals-ref-refresh-manifest-btn"
               size="small"
               variant="secondary"
-              ?disabled=${isBusy}
+              ?disabled=${!evalQueueSupported || isBusy}
               @click=${() => onRefreshManifest()}
             >
               Refresh Manifest
@@ -625,7 +667,7 @@ export function renderReferenceFidelityPreflightBanner(params: {
                       size="small"
                       variant="secondary"
                       ?loading=${Boolean(retryingTrialId)}
-                      ?disabled=${running}
+                      ?disabled=${!evalQueueSupported || inputsUnavailable || running}
                       @click=${() => onRetryFailed()}
                     >
                       Retry ${failedCount} error${failedCount === 1 ? '' : 's'}
@@ -700,6 +742,8 @@ function groupTrialsForMatrix(trials: readonly EvalTrialRecord[]): RefMatrixRowG
 interface MatrixCellOptions {
   readonly running?: boolean;
   readonly retryingTrialId?: string | null;
+  readonly evalQueueSupported?: boolean;
+  readonly inputsState?: EvalRunRecord['inputsState'];
   readonly onRetryTrial?: (trialId: string) => void;
   readonly onInspectTrial?: (trial: EvalTrialRecord) => void;
 }
@@ -750,14 +794,38 @@ function renderMatrixCell(
 
   if (trial.status === 'infra_error' || trial.status === 'cancelled' || trial.status === 'error') {
     const isRetryingThis = options?.retryingTrialId === trial.id;
+    const inputsUnavailable =
+      options?.inputsState === 'preview_only' || options?.inputsState === 'expired';
+    const evalQueueSupported = options?.evalQueueSupported ?? true;
     const isDisabled =
-      Boolean(options?.running) || (Boolean(options?.retryingTrialId) && !isRetryingThis);
+      !evalQueueSupported ||
+      inputsUnavailable ||
+      Boolean(options?.running) ||
+      (Boolean(options?.retryingTrialId) && !isRetryingThis);
+    const retryHint = !evalQueueSupported
+      ? 'Read-only preview mode.'
+      : options?.inputsState === 'preview_only'
+        ? 'Retry unavailable: preview-only run.'
+        : options?.inputsState === 'expired'
+          ? 'Retry unavailable: inputs expired.'
+          : null;
+    const crashCount = trial.quarantinedCrashCount ?? 0;
     return html`
       <div class="ref-matrix__cell--status">
         <en-badge variant="danger" size="small">${trial.status === 'cancelled' ? 'Cancelled' : 'Infra Error'}</en-badge>
+        ${
+          crashCount > 0
+            ? html`
+                <en-badge variant="warning" size="small" data-testid="evals-ref-cell-quarantine-badge">
+                  Quarantined (${crashCount})
+                </en-badge>
+              `
+            : nothing
+        }
         <div class="ref-matrix__status-text">
           ${trial.error ?? 'Render or derivation failed.'}
         </div>
+        ${retryHint ? html`<div class="ref-matrix__status-text">${retryHint}</div>` : nothing}
         ${
           options?.onRetryTrial || options?.onInspectTrial
             ? html`

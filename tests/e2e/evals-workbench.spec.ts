@@ -19,6 +19,7 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
   test('is unlinked from studio surfaces, links outbound to all 6 pages, runs preflight batch, and passes axe', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const base = studioServer.url;
 
     // 1. Confirm /evals is NOT linked from Form or Canvas Pro

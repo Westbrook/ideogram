@@ -247,6 +247,10 @@ export class IdeogramEvalsApp extends LitElement {
       clearTimeout(this.#copyResetTimer);
       this.#copyResetTimer = null;
     }
+    if (typeof window !== 'undefined' && this.#beforeUnloadAttached) {
+      window.removeEventListener('beforeunload', this.#onBeforeUnload);
+      this.#beforeUnloadAttached = false;
+    }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.#onVisibilityChange);
     }
@@ -735,7 +739,26 @@ export class IdeogramEvalsApp extends LitElement {
     }
   }
 
+  #beforeUnloadAttached = false;
+  readonly #onBeforeUnload = (event: BeforeUnloadEvent): void => {
+    event.preventDefault();
+    event.returnValue = '';
+  };
+
+  #syncBeforeUnloadGuard(): void {
+    if (typeof window === 'undefined') return;
+    const uploading = this.#store.snapshot.get().clientSubmissionPhase !== 'idle';
+    if (uploading && !this.#beforeUnloadAttached) {
+      window.addEventListener('beforeunload', this.#onBeforeUnload);
+      this.#beforeUnloadAttached = true;
+    } else if (!uploading && this.#beforeUnloadAttached) {
+      window.removeEventListener('beforeunload', this.#onBeforeUnload);
+      this.#beforeUnloadAttached = false;
+    }
+  }
+
   protected override updated(): void {
+    this.#syncBeforeUnloadGuard();
     void this.#syncWakeLock();
   }
 
@@ -1751,6 +1774,7 @@ export class IdeogramEvalsApp extends LitElement {
                 activeRun,
                 running: runnerProgress.phase === 'running',
                 retryingTrialId,
+                evalQueueSupported,
                 onRescoreRun: () => void this.#store.rescoreSelectedReferenceRun(),
                 onRefreshManifest: () => void this.#store.refreshReferenceManifest(),
                 onRetryFailed: () => void this.#store.retryFailedReferenceFidelityTrials(),
@@ -1760,12 +1784,14 @@ export class IdeogramEvalsApp extends LitElement {
                 ${renderVisionQueueStrip({
                   queueSnapshot: visionQueueSnapshot,
                   visionStatus,
+                  evalQueueSupported,
                   onCancelJob: (jobId) => void this.#store.cancelVisionJob(jobId),
                   onRefresh: () => void this.#store.refreshVisionQueue(),
                 })}
                 ${renderHarvestFixturesBanner({
                   fixturesResponse,
                   matchedBlobCount,
+                  evalQueueSupported,
                   onFilesDropped: (files) => void this.#store.attachFixtureFiles(files),
                 })}
               `
@@ -2109,6 +2135,8 @@ export class IdeogramEvalsApp extends LitElement {
               ? renderReferenceFidelityMatrix(activeRun.trials, {
                   running: runnerProgress.phase === 'running',
                   retryingTrialId,
+                  evalQueueSupported,
+                  inputsState: activeRun.inputsState,
                   onRetryTrial: (trialId) => void this.#store.retryReferenceFidelityTrial(trialId),
                   onInspectTrial: (trial) => {
                     this.inspectedTrialId = trial.id;
