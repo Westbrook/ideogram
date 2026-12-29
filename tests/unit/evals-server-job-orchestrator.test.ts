@@ -788,4 +788,249 @@ describe('evals server job orchestration', () => {
     expect(judgeCalls.length).toBe(1);
     expect(t1?.scoreBreakdown?.some((c) => c.label.startsWith('System 1'))).toBe(true);
   });
+
+  it('executes Suites 9-10 harvest-extraction wave plan (extract, compare, confirm)', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+
+    const fxA = {
+      fixtureId: 'fx-a',
+      filename: 'fx-a.png',
+      contentHash: 'a'.repeat(64),
+      isPlaceholderHash: false,
+      normalizedWidth: 1024,
+      normalizedHeight: 1024,
+      licenseNote: 'synthetic test fixture',
+      expectedPalette: ['#336699'],
+      groundTruthBoxes: [
+        {
+          label: 'mug',
+          type: 'obj' as const,
+          bbox: [100, 100, 400, 400] as const,
+          desc: 'ceramic mug',
+        },
+      ],
+      groundTruthSidecar: {
+        characters: [],
+        costumes: [],
+        locations: ['kitchen'],
+        timeOfDay: 'morning',
+        season: 'spring',
+        composition: 'close-up',
+      },
+      entityClusters: [
+        { clusterId: 'c-mug', kind: 'character' as const, label: 'hero figure' },
+      ],
+    };
+    const fxB = {
+      ...fxA,
+      fixtureId: 'fx-b',
+      filename: 'fx-b.png',
+      contentHash: 'b'.repeat(64),
+    };
+
+    const dummyBytes = new Uint8Array([1, 2, 3, 4]);
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-harvest-server',
+      trackKind: 'harvest-extraction',
+      suites: [
+        {
+          id: 'harvest-single-grounding-v1',
+          title: 'Single Grounding',
+          category: 'core',
+          trackKind: 'harvest-extraction',
+          summary: 'Suite 9 test',
+          cases: [
+            {
+              id: 'case-single',
+              suiteId: 'harvest-single-grounding-v1',
+              title: 'Single image',
+              description: 'Single grounding case',
+              topology: 'single-quality',
+              targetAssertions: [],
+              fixtureIds: ['fx-a'],
+              strategies: [
+                {
+                  id: 'qwen-single',
+                  label: 'Qwen Single',
+                  description: 'qwen4 single',
+                  stimulus: 'ollama-vision',
+                  modelId: 'qwen4:latest',
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'harvest-batch-cooccurrence-v1',
+          title: 'Batch Co-occurrence',
+          category: 'core',
+          trackKind: 'harvest-extraction',
+          summary: 'Suite 10 test',
+          cases: [
+            {
+              id: 'case-batch',
+              suiteId: 'harvest-batch-cooccurrence-v1',
+              title: 'Batch pair',
+              description: 'Batch co-occurrence case',
+              topology: 'strategy-shootout',
+              targetAssertions: [],
+              fixtureIds: ['fx-a', 'fx-b'],
+              strategies: [
+                {
+                  id: 'qwen-batch',
+                  label: 'Qwen Batch',
+                  description: 'qwen4 batch compare',
+                  stimulus: 'ollama-vision',
+                  modelId: 'qwen4:latest',
+                },
+                {
+                  id: 'd1-confirm',
+                  label: 'd1 Confirm',
+                  description: 'd1-omni confirm',
+                  stimulus: 'ollama-systemone',
+                  modelId: 'd1-omni:2b',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'preflight-only',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'qwen4:latest + d1-omni:2b',
+      strategyLabels: {
+        'qwen-single': 'Qwen Single',
+        'qwen-batch': 'Qwen Batch',
+        'd1-confirm': 'd1 Confirm',
+      },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {
+        'fx-a': {
+          fixtureId: 'fx-a',
+          normalizedWidth: 1024,
+          normalizedHeight: 1024,
+        },
+        'fx-b': {
+          fixtureId: 'fx-b',
+          normalizedWidth: 1024,
+          normalizedHeight: 1024,
+        },
+      },
+      harvestFixtures: [fxA, fxB],
+      createdAt: new Date().toISOString(),
+    };
+
+    const callOrder: string[] = [];
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      loadFixtureBytes: async () => dummyBytes,
+      extractVisionSingle: async () => {
+        callOrder.push('extract');
+        return {
+          observationId: 'obs-1',
+          contentHash: fxA.contentHash,
+          extractorId: 'qwen4:latest',
+          createdAt: new Date().toISOString(),
+          provider: 'ollama-chat',
+          modelId: 'qwen4:latest',
+          promptHash: 'ph',
+          promptVersion: 'p2-v2',
+          outputKind: 't2i-caption',
+          captionPayload: null,
+          rawText: '{}',
+          validationErrors: [],
+          repaired: false,
+          fallbackUsed: false,
+          sidecar: {
+            elements: [],
+            characters: [],
+            costumes: [],
+            locations: ['kitchen'],
+            timeOfDay: 'morning',
+            season: 'spring',
+            composition: 'close-up',
+          },
+          inferenceParams: { promptHash: 'ph', temperature: 0.1, think: false, numPredict: 2560, seed: 1104 },
+          inputMeta: { sentWidth: 1024, sentHeight: 1024, byteLength: 4, mimeType: 'image/webp' },
+          tokenUsage: { promptTokens: 50, evalTokens: 20 },
+          loadDurationMs: 5,
+          inferenceDurationMs: 20,
+        };
+      },
+      compareVisionBatch: async () => {
+        callOrder.push('compare');
+        return {
+          modelId: 'qwen4:latest',
+          promptHash: 'ph',
+          promptVersion: 'p2-v2',
+          entityLinks: [
+            {
+              label: 'hero figure',
+              kind: 'character',
+              imageIds: ['fx-a', 'fx-b'],
+            },
+          ],
+          uncomparedPairs: [],
+          bisectCount: 0,
+          rawText: '[]',
+          loadDurationMs: 5,
+          inferenceDurationMs: 15,
+        };
+      },
+      confirmVisionCandidates: async (req) => {
+        callOrder.push('confirm');
+        return {
+          modelId: 'd1-omni:2b',
+          outcomes: req.items.map((it) => ({
+            pairId: it.pairId,
+            imageId: it.imageId,
+            queryLabel: it.queryLabel,
+            kind: it.kind,
+            confirmed: true,
+            confidence: 0.92,
+          })),
+          loadDurationMs: 3,
+          inferenceDurationMs: 10,
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 60; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const finalRun = await resultsStorage.readRun('run-harvest-server');
+    orch.shutdownImmediate();
+    expect(finalRun?.status).toBe('completed');
+    expect(finalRun?.trials.length).toBe(3);
+    // Model-homogeneous wave order: ollama-chat (extract + compare) before ollama-systemone (confirm)
+    expect(callOrder.slice(0, 2).sort()).toEqual(['compare', 'extract']);
+    expect(callOrder[2]).toBe('confirm');
+    const batchTrial = finalRun?.trials.find((t) => t.strategyId === 'qwen-batch');
+    const confirmTrial = finalRun?.trials.find((t) => t.strategyId === 'd1-confirm');
+    expect(batchTrial?.harvestAudit?.outputKind).toBe('batch-compare');
+    expect(confirmTrial?.harvestAudit?.outputKind).toBe('confirmation');
+  });
 });

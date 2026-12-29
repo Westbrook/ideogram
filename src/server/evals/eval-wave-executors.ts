@@ -17,13 +17,25 @@ import {
   scoreGenerationTrial,
 } from '../../evals/generation-eval-scorer.js';
 import { compileAndValidateFormDraft } from '../../schema/ideogram-validator.js';
+import {
+  HARVEST_PROMPT_VERSION,
+  type HarvestEvalFixtureEntry,
+  type VisionProviderId,
+} from '../../schema/harvest-types.js';
 import { applySuggestedBboxAdjustmentsToDraft } from '../../state/draft-field-diff.js';
 import {
   DEFAULT_EVAL_SUCCESS_CRITERIA,
   type EvalRunRecord,
+  type EvalStrategySpec,
   type EvalTrialRecord,
   summarizeEvalTrials,
 } from '../../state/eval-metrics.js';
+import {
+  computeStage0NearestNeighborHitRate,
+  scoreBatchCooccurrenceHarvestTrial,
+  scoreConfirmationHarvestTrial,
+  scoreSingleImageHarvestTrial,
+} from '../../state/harvest-eval-scoring.js';
 import { attachLiftAcrossTrials } from '../../state/reference-fidelity-eval-runner.js';
 import { buildBlendedSeedMergeScoring } from '../../state/seed-merge-eval-runner.js';
 import {
@@ -401,6 +413,585 @@ export function buildEvalWavePlan(
     }
 
     return { totalWaves: port.judgeSeedMerge ? 2 : 1, steps };
+  }
+
+  // Suites 9-10: Harvest Extraction (model-homogeneous waves sorted by provider::modelId)
+  if (bundle.trackKind === 'harvest-extraction') {
+    const fixtureById = new Map<string, HarvestEvalFixtureEntry>(
+      (bundle.harvestFixtures ?? []).map((f) => [f.fixtureId, f]),
+    );
+    const strategyToProvider = (strategy: EvalStrategySpec): VisionProviderId => {
+      if (strategy.stimulus === 'ollama-systemone') return 'ollama-systemone';
+      if (strategy.stimulus === 'comfy-magic-prompt' || strategy.usesMagicPromptLora) {
+        return 'comfyui-magic-prompt';
+      }
+      return 'ollama-chat';
+    };
+
+    const work: {
+      readonly trialId: string;
+      readonly suiteId: string;
+      readonly caseId: string;
+      readonly caseTitle: string;
+      readonly topology: 'single-quality' | 'batch-cooccurrence';
+      readonly batchSize?: number;
+      readonly fixtureIds: readonly string[];
+      readonly strategy: EvalStrategySpec;
+      readonly provider: VisionProviderId;
+      readonly modelId: string;
+      readonly trialIndex: number;
+      readonly seed: number;
+    }[] = [];
+
+    for (const suite of bundle.suites) {
+      if (suite.trackKind !== 'harvest-extraction') continue;
+      for (const c of suite.cases) {
+        for (const st of c.strategies) {
+          const provider = strategyToProvider(st);
+          const modelId =
+            st.modelId ??
+            bundle.customVisionModelId?.trim() ??
+            (provider === 'ollama-systemone'
+              ? 'd1-omni:2b'
+              : provider === 'comfyui-magic-prompt'
+                ? 'Ideogram46MagicPrompt'
+                : 'qwen4:latest');
+          for (let t = 0; t < Math.max(1, bundle.config.trialsN); t += 1) {
+            const trialId = `${suite.id}::${c.id}::${st.id}::${modelId}::t${t}`;
+            if (targetSet && !targetSet.has(trialId)) continue;
+            if (job.kind === 'eval-retry-trials' && !targetSet) {
+              const existing = initialRun.trials.find((tr) => tr.id === trialId);
+              if (existing && !isExecutionErrorTrialStatus(existing.status)) continue;
+            }
+            work.push({
+              trialId,
+              suiteId: suite.id,
+              caseId: c.id,
+              caseTitle: c.title,
+              topology: c.topology === 'single-quality' ? 'single-quality' : 'batch-cooccurrence',
+              ...(c.batchSize ? { batchSize: c.batchSize } : {}),
+              fixtureIds: c.fixtureIds ?? [],
+              strategy: { ...st, modelId },
+              provider,
+              modelId,
+              trialIndex: t,
+              seed: 1104 + t * 1009,
+            });
+          }
+        }
+      }
+    }
+
+    work.sort((a, b) =>
+      `${a.provider}::${a.modelId}`.localeCompare(`${b.provider}::${b.modelId}`),
+    );
+
+    const waveKeys = Array.from(new Set(work.map((w) => `${w.provider}::${w.modelId}`)));
+    const waveIndexByKey = new Map(waveKeys.map((k, idx) => [k, idx]));
+    const totalWaves = Math.max(1, waveKeys.length);
+    const steps: PlannedWaveStep[] = [];
+
+    for (const item of work) {
+      const waveKey = `${item.provider}::${item.modelId}`;
+      const waveIndex = waveIndexByKey.get(waveKey) ?? 0;
+      const domain: 'ollama' | 'comfy' =
+        item.provider === 'comfyui-magic-prompt' ? 'comfy' : 'ollama';
+      const runtimeTag =
+        item.provider === 'comfyui-magic-prompt'
+          ? 'comfy:magic-prompt'
+          : `ollama:${item.modelId}`;
+
+      steps.push({
+        stepKey: buildStepKey(waveIndex, `harvest:${item.trialId}`),
+        stepKind: 'trial',
+        waveIndex,
+        waveLabel: `Wave ${waveIndex + 1}/${totalWaves} (${domain === 'comfy' ? 'ComfyUI' : 'Ollama'}): ${item.modelId}`,
+        affectedTrialIds: [item.trialId],
+        seed: item.seed,
+        runtimeTag,
+        domain,
+        async run(ctx, currentRun) {
+          const caseFixtures = item.fixtureIds
+            .map((id) => fixtureById.get(id))
+            .filter((f): f is HarvestEvalFixtureEntry => Boolean(f));
+
+          const makeSkipped = (reason: string): EvalTrialRecord => ({
+            id: item.trialId,
+            runId: currentRun.runId,
+            suiteId: item.suiteId,
+            caseId: item.caseId,
+            strategyId: item.strategy.id,
+            modelId: item.modelId,
+            trialIndex: item.trialIndex,
+            seed: item.seed,
+            stimulus: item.strategy.stimulus,
+            status: 'skipped',
+            schemaValid: false,
+            coherencyConflictCount: 0,
+            compactChars: 0,
+            estimatedTokens: 0,
+            durationMs: 0,
+            cacheHit: false,
+            compositeScore: 0,
+            compiledPrompt: '',
+            error: reason,
+            completedAt: new Date().toISOString(),
+          });
+
+          if (caseFixtures.length === 0) {
+            const skipped = makeSkipped('No matching fixture manifests found for case.');
+            return {
+              trials: upsertTrials(currentRun.trials, [skipped]),
+              dirtyTrialIds: new Set([skipped.id]),
+            };
+          }
+
+          const loadedFixtures: {
+            readonly fx: HarvestEvalFixtureEntry;
+            readonly bytes: Uint8Array;
+            readonly mimeType: string;
+            readonly width: number;
+            readonly height: number;
+            readonly palette: readonly string[];
+            readonly dHashHex64: string;
+          }[] = [];
+
+          for (const fx of caseFixtures) {
+            const asset = bundle.fixturesById[fx.fixtureId];
+            if (!asset) continue;
+            const visionBytes = await port.loadFixtureBytes(asset, 'vision_webp1024');
+            const fallbackBytes =
+              visionBytes ?? (await port.loadFixtureBytes(asset, 'measure_png8'));
+            if (!fallbackBytes) continue;
+            const mimeType = visionBytes ? 'image/webp' : 'image/png';
+            loadedFixtures.push({
+              fx,
+              bytes: fallbackBytes,
+              mimeType,
+              width: asset.normalizedWidth ?? asset.stage0Report?.normalizedWidth ?? 1024,
+              height: asset.normalizedHeight ?? asset.stage0Report?.normalizedHeight ?? 1024,
+              palette: asset.stage0Report?.globalPalette ?? fx.expectedPalette,
+              dHashHex64: asset.stage0Report?.dHashHex64 ?? '',
+            });
+          }
+
+          if (loadedFixtures.length === 0) {
+            const skipped = makeSkipped(
+              'Fixture image(s) missing from staging store and local disk.',
+            );
+            return {
+              trials: upsertTrials(currentRun.trials, [skipped]),
+              dirtyTrialIds: new Set([skipped.id]),
+            };
+          }
+
+          const promptTemplate =
+            bundle.promptOverrides?.[`${item.caseId}::${item.strategy.id}`] ??
+            item.strategy.promptTemplate;
+          const startedAt = Date.now();
+
+          if (item.topology === 'single-quality') {
+            if (!port.extractVisionSingle) {
+              throw new Error('Execution port does not support single-image vision extraction.');
+            }
+            const first = loadedFixtures[0]!;
+            const singleProvider: 'ollama-chat' | 'comfyui-magic-prompt' =
+              item.provider === 'comfyui-magic-prompt' ? 'comfyui-magic-prompt' : 'ollama-chat';
+            const observation = await port.extractVisionSingle(
+              {
+                provider: singleProvider,
+                modelId: item.modelId,
+                imageBytes: first.bytes,
+                mimeType: first.mimeType,
+                contentHash: first.fx.contentHash,
+                width: first.width,
+                height: first.height,
+                promptTemplate,
+                promptVersion: HARVEST_PROMPT_VERSION,
+                measuredPalette: first.palette,
+                seed: item.seed,
+                allowFallback: false,
+              },
+              ctx,
+            );
+            const scored = scoreSingleImageHarvestTrial(observation, first.fx, {
+              stage0Palette: first.palette,
+            });
+            const compiledPrompt = observation.captionPayload
+              ? JSON.stringify(observation.captionPayload)
+              : observation.rawText;
+            const passed =
+              scored.gatesPassed &&
+              scored.compositeScore >= criteria.minCompositeScore &&
+              (!criteria.requireSchemaValid || scored.schemaValid);
+            const trial: EvalTrialRecord = {
+              id: item.trialId,
+              runId: currentRun.runId,
+              suiteId: item.suiteId,
+              caseId: item.caseId,
+              strategyId: item.strategy.id,
+              modelId: item.modelId,
+              trialIndex: item.trialIndex,
+              seed: item.seed,
+              stimulus: item.strategy.stimulus,
+              status: passed ? 'passed' : 'failed',
+              schemaValid: scored.schemaValid,
+              coherencyConflictCount: 0,
+              compactChars: compiledPrompt.length,
+              estimatedTokens: Math.ceil(compiledPrompt.length / 3.4),
+              durationMs: (observation.loadDurationMs ?? 0) + observation.inferenceDurationMs,
+              llmDurationMs: observation.inferenceDurationMs,
+              llmProvider: observation.provider,
+              llmSummary: `${scored.predictedBoxes.length} box(es) · ${scored.bboxMatch.matched.length}/${first.fx.groundTruthBoxes.length} GT matched`,
+              cacheHit: false,
+              compositeScore: scored.compositeScore,
+              scoreBreakdown: scored.checks,
+              compiledPrompt,
+              harvestAudit: {
+                fixtureId: first.fx.fixtureId,
+                batchSize: 1,
+                outputKind: observation.outputKind,
+                schemaValid: scored.schemaValid,
+                bboxPrecision: Number(scored.bboxMatch.precision.toFixed(4)),
+                bboxRecall: Number(scored.bboxMatch.recall.toFixed(4)),
+                bboxF1: Number(scored.bboxMatch.f1.toFixed(4)),
+                meanMatchedIoU: Number(scored.bboxMatch.meanMatchedIoU.toFixed(4)),
+                hallucinatedElementCount: scored.bboxMatch.hallucinatedCount,
+                spanningSurfaceBoxCount: scored.bboxMatch.spanningSurfaceCount,
+                globalPaletteDeltaE: scored.globalPaletteDeltaE,
+                ocrCharAccuracy: scored.ocrCharAccuracy,
+                sidecarTagF1: scored.sidecarTagF1,
+                cooccurrenceF1: null,
+                d1AgreementRate: null,
+                stage0Recall: null,
+                bisectCount: 0,
+                activeWeightSum: scored.activeWeightSum,
+                bboxExhaustive: scored.bboxExhaustive,
+                boxMatches: scored.boxMatches,
+                stage0PaletteDeltaE: scored.stage0PaletteDeltaE,
+                seedSent: observation.inferenceParams.seed ?? null,
+                promptVersion: HARVEST_PROMPT_VERSION,
+                vlmPalette: [],
+                vlmPaletteDeltaE: null,
+                elementPalettes: scored.elementPalettes,
+                fidelityUnits: scored.fidelityResults,
+                fidelityScore: scored.fidelityScore,
+                identityUnits: scored.identityResults,
+                identityScore: scored.identityScore,
+                mustMentionStatus: first.fx.mustMentionStatus ?? 'draft',
+                predictedElementIndices: scored.predictedElementIndices,
+                loadDurationMs: observation.loadDurationMs,
+                inferenceDurationMs: observation.inferenceDurationMs,
+                predictedBoxes: scored.predictedBoxes,
+                groundTruthBoxes: first.fx.groundTruthBoxes,
+                stage0Palette: first.palette,
+                predictedPalette: scored.predictedPalette,
+                groundTruthPalette: first.fx.expectedPalette,
+                predictedSidecar: {
+                  characters: observation.sidecar.characters,
+                  costumes: observation.sidecar.costumes,
+                  locations: observation.sidecar.locations,
+                  timeOfDay: observation.sidecar.timeOfDay,
+                  season: observation.sidecar.season,
+                  composition: observation.sidecar.composition,
+                },
+                groundTruthSidecar: first.fx.groundTruthSidecar,
+              },
+              ...(observation.validationErrors.length > 0
+                ? { error: observation.validationErrors.join('; ') }
+                : {}),
+              completedAt: new Date().toISOString(),
+            };
+            return {
+              trials: upsertTrials(currentRun.trials, [trial]),
+              dirtyTrialIds: new Set([trial.id]),
+            };
+          }
+
+          if (item.strategy.stimulus === 'ollama-systemone') {
+            if (!port.confirmVisionCandidates) {
+              throw new Error('Execution port does not support System 1 candidate confirmation.');
+            }
+            const targetClusters = new Map<
+              string,
+              {
+                kind: HarvestEvalFixtureEntry['entityClusters'][number]['kind'];
+                label: string;
+                query: string;
+                presentIn: Set<string>;
+              }
+            >();
+            for (const s of loadedFixtures) {
+              for (const tag of s.fx.entityClusters) {
+                const entry = targetClusters.get(tag.clusterId) ?? {
+                  kind: tag.kind,
+                  label: tag.label,
+                  query: tag.visualDescriptor?.trim() || tag.label,
+                  presentIn: new Set<string>(),
+                };
+                entry.presentIn.add(s.fx.fixtureId);
+                targetClusters.set(tag.clusterId, entry);
+              }
+            }
+            if (targetClusters.size === 0) {
+              const skipped = makeSkipped('No entity clusters available for confirmation suite.');
+              return {
+                trials: upsertTrials(currentRun.trials, [skipped]),
+                dirtyTrialIds: new Set([skipped.id]),
+              };
+            }
+            const confirmItems: {
+              pairId: string;
+              imageId: string;
+              queryLabel: string;
+              kind: HarvestEvalFixtureEntry['entityClusters'][number]['kind'];
+              imageBytes: Uint8Array;
+              mimeType: string;
+            }[] = [];
+            const confirmMeta: Record<
+              string,
+              { clusterId: string; clusterLabel: string; query: string }
+            > = {};
+            const expectedPresenceByPairId: Record<string, boolean> = {};
+            for (const [clusterId, cluster] of targetClusters) {
+              for (const s of loadedFixtures) {
+                const pairId = `${s.fx.fixtureId}::${clusterId}`;
+                confirmItems.push({
+                  pairId,
+                  imageId: s.fx.fixtureId,
+                  queryLabel: cluster.query,
+                  kind: cluster.kind,
+                  imageBytes: s.bytes,
+                  mimeType: s.mimeType,
+                });
+                confirmMeta[pairId] = {
+                  clusterId,
+                  clusterLabel: cluster.label,
+                  query: cluster.query,
+                };
+                expectedPresenceByPairId[pairId] = cluster.presentIn.has(s.fx.fixtureId);
+              }
+            }
+            const result = await port.confirmVisionCandidates(
+              {
+                provider: 'ollama-systemone',
+                modelId: item.modelId,
+                items: confirmItems,
+                allowFallback: false,
+              },
+              ctx,
+            );
+            const scored = scoreConfirmationHarvestTrial(result, expectedPresenceByPairId);
+            const stage0Recall = computeStage0NearestNeighborHitRate(
+              loadedFixtures.map((s) => ({
+                fixtureId: s.fx.fixtureId,
+                palette: s.palette,
+                dHashHex64: s.dHashHex64,
+                clusterIds: s.fx.entityClusters.map((c) => c.clusterId),
+              })),
+            );
+            const confirmProbes = result.outcomes.map((o) => {
+              const meta = confirmMeta[o.pairId];
+              return {
+                pairId: o.pairId,
+                imageId: o.imageId,
+                clusterId: meta?.clusterId ?? '',
+                kind: o.kind,
+                clusterLabel: meta?.clusterLabel ?? o.queryLabel,
+                query: meta?.query ?? o.queryLabel,
+                expected: expectedPresenceByPairId[o.pairId] ?? false,
+                confirmed: o.confirmed,
+                confidence: o.confidence,
+                ...(o.error ? { error: o.error } : {}),
+              };
+            });
+            const passed =
+              scored.gatesPassed && scored.compositeScore >= criteria.minCompositeScore;
+            const trial: EvalTrialRecord = {
+              id: item.trialId,
+              runId: currentRun.runId,
+              suiteId: item.suiteId,
+              caseId: item.caseId,
+              strategyId: item.strategy.id,
+              modelId: item.modelId,
+              trialIndex: item.trialIndex,
+              seed: item.seed,
+              stimulus: item.strategy.stimulus,
+              status: passed ? 'passed' : 'failed',
+              schemaValid: scored.gatesPassed,
+              coherencyConflictCount: 0,
+              compactChars: 0,
+              estimatedTokens: 0,
+              durationMs: result.inferenceDurationMs,
+              llmDurationMs: result.inferenceDurationMs,
+              llmProvider: 'ollama-systemone',
+              llmSummary: `d1-omni presence probe · balanced accuracy ${
+                scored.balancedAccuracy === null
+                  ? 'n/a'
+                  : `${Math.round(scored.balancedAccuracy * 100)}%`
+              } over ${confirmProbes.length} probe(s)`,
+              cacheHit: false,
+              compositeScore: scored.compositeScore,
+              scoreBreakdown: scored.checks,
+              compiledPrompt: '',
+              harvestAudit: {
+                fixtureId: loadedFixtures.map((f) => f.fx.fixtureId).join(','),
+                batchSize: loadedFixtures.length,
+                outputKind: 'confirmation',
+                schemaValid: scored.gatesPassed,
+                bboxPrecision: null,
+                bboxRecall: null,
+                bboxF1: null,
+                meanMatchedIoU: null,
+                hallucinatedElementCount: 0,
+                spanningSurfaceBoxCount: 0,
+                globalPaletteDeltaE: null,
+                ocrCharAccuracy: null,
+                sidecarTagF1: null,
+                cooccurrenceF1: null,
+                d1AgreementRate: scored.agreementRate,
+                d1Precision: scored.precision,
+                d1Recall: scored.recall,
+                d1Specificity: scored.specificity,
+                d1BalancedAccuracy: scored.balancedAccuracy,
+                confirmProbes,
+                seedSent: null,
+                stage0Recall,
+                bisectCount: 0,
+                activeWeightSum: scored.activeWeightSum,
+                loadDurationMs: result.loadDurationMs,
+                inferenceDurationMs: result.inferenceDurationMs,
+                predictedBoxes: [],
+                groundTruthBoxes: [],
+                stage0Palette: [],
+                predictedPalette: [],
+                groundTruthPalette: [],
+                predictedSidecar: null,
+                groundTruthSidecar: null,
+              },
+              completedAt: new Date().toISOString(),
+            };
+            return {
+              trials: upsertTrials(currentRun.trials, [trial]),
+              dirtyTrialIds: new Set([trial.id]),
+            };
+          }
+
+          if (!port.compareVisionBatch) {
+            throw new Error('Execution port does not support batch vision comparison.');
+          }
+          const subset = loadedFixtures.slice(0, item.batchSize ?? loadedFixtures.length);
+          const result = await port.compareVisionBatch(
+            {
+              provider: 'ollama-chat',
+              modelId: item.modelId,
+              images: subset.map((s, idx) => ({
+                imageId: s.fx.fixtureId,
+                label: `[IMG_${idx + 1}]`,
+                imageBytes: s.bytes,
+                mimeType: s.mimeType,
+              })),
+              promptTemplate,
+              promptVersion: HARVEST_PROMPT_VERSION,
+              seed: item.seed,
+              allowFallback: false,
+            },
+            ctx,
+          );
+          const scored = scoreBatchCooccurrenceHarvestTrial(
+            result,
+            subset.map((s) => s.fx),
+          );
+          const stage0Recall = computeStage0NearestNeighborHitRate(
+            subset.map((s) => ({
+              fixtureId: s.fx.fixtureId,
+              palette: s.palette,
+              dHashHex64: s.dHashHex64,
+              clusterIds: s.fx.entityClusters.map((c) => c.clusterId),
+            })),
+          );
+          const compiledPrompt = JSON.stringify(result.entityLinks);
+          const passed =
+            scored.gatesPassed && scored.compositeScore >= criteria.minCompositeScore;
+          const trial: EvalTrialRecord = {
+            id: item.trialId,
+            runId: currentRun.runId,
+            suiteId: item.suiteId,
+            caseId: item.caseId,
+            strategyId: item.strategy.id,
+            modelId: item.modelId,
+            trialIndex: item.trialIndex,
+            seed: item.seed,
+            stimulus: item.strategy.stimulus,
+            status: passed ? 'passed' : 'failed',
+            schemaValid: scored.gatesPassed,
+            coherencyConflictCount: 0,
+            compactChars: compiledPrompt.length,
+            estimatedTokens: Math.ceil(compiledPrompt.length / 4),
+            durationMs: Date.now() - startedAt,
+            llmDurationMs: result.inferenceDurationMs,
+            llmProvider: 'ollama-chat',
+            cacheHit: false,
+            compositeScore: scored.compositeScore,
+            scoreBreakdown: scored.checks,
+            compiledPrompt,
+            harvestAudit: {
+              fixtureId: subset.map((f) => f.fx.fixtureId).join(','),
+              batchSize: subset.length,
+              outputKind: 'batch-compare',
+              schemaValid: scored.gatesPassed,
+              bboxPrecision: null,
+              bboxRecall: null,
+              bboxF1: null,
+              meanMatchedIoU: null,
+              hallucinatedElementCount: 0,
+              spanningSurfaceBoxCount: 0,
+              globalPaletteDeltaE: null,
+              ocrCharAccuracy: null,
+              sidecarTagF1: null,
+              cooccurrenceF1: scored.cooccurrenceF1,
+              d1AgreementRate: null,
+              stage0Recall,
+              bisectCount: scored.bisectCount,
+              promptVersion: HARVEST_PROMPT_VERSION,
+              kindAccuracy: scored.kindAccuracy,
+              kindMismatches: scored.kindMismatches,
+              activeWeightSum: scored.activeWeightSum,
+              seedSent: item.seed,
+              batchPrediction: {
+                links: result.entityLinks.map((l) => ({
+                  label: l.label,
+                  kind: l.kind,
+                  imageIds: l.imageIds,
+                })),
+                truePositives: scored.truePositives,
+                falsePositives: scored.falsePositives,
+                falseNegatives: scored.falseNegatives,
+                uncomparedPairs: result.uncomparedPairs,
+                groundTruthClusters: scored.groundTruthClusters,
+                rawText: result.rawText.slice(0, 4000),
+              },
+              loadDurationMs: result.loadDurationMs,
+              inferenceDurationMs: result.inferenceDurationMs,
+              predictedBoxes: [],
+              groundTruthBoxes: [],
+              stage0Palette: [],
+              predictedPalette: [],
+              groundTruthPalette: [],
+              predictedSidecar: null,
+              groundTruthSidecar: null,
+            },
+            completedAt: new Date().toISOString(),
+          };
+          return {
+            trials: upsertTrials(currentRun.trials, [trial]),
+            dirtyTrialIds: new Set([trial.id]),
+          };
+        },
+      });
+    }
+
+    return { totalWaves, steps };
   }
 
   // Initial or retry execution for generation track (Suites 1-8)

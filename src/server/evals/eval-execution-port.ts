@@ -29,6 +29,14 @@ import {
   type SeedMergeRequest,
   type SeedMergeResponse,
 } from '../seed-merge-engine.js';
+import type {
+  BatchComparisonRequest,
+  BatchComparisonResult,
+  CandidateConfirmationRequest,
+  CandidateConfirmationResult,
+  HarvestObservation,
+  SingleImageExtractionRequest,
+} from '../../schema/harvest-types.js';
 import type { LocalVisionExtractor } from '../vision-extractor.js';
 import type { EvalStagingStore } from './eval-staging-store.js';
 
@@ -144,6 +152,21 @@ export interface EvalExecutionPort {
     request: SeedMergeJudgeRequest,
     ctx: EvalStepContext,
   ): Promise<SeedMergeJudgeResult | null>;
+
+  extractVisionSingle?(
+    req: SingleImageExtractionRequest,
+    ctx: EvalStepContext,
+  ): Promise<HarvestObservation>;
+
+  compareVisionBatch?(
+    req: BatchComparisonRequest,
+    ctx: EvalStepContext,
+  ): Promise<BatchComparisonResult>;
+
+  confirmVisionCandidates?(
+    req: CandidateConfirmationRequest,
+    ctx: EvalStepContext,
+  ): Promise<CandidateConfirmationResult>;
 
   runSidecarEquivalenceCheck?(
     bundle: EvalRunInputBundle,
@@ -461,6 +484,36 @@ export function createLocalEvalExecutionPort(
       } catch {
         return null;
       }
+    },
+
+    async extractVisionSingle(req, ctx) {
+      if (!deps.visionExtractor) {
+        throw new Error('Local vision extractor is not configured on this server.');
+      }
+      return deps.visionExtractor.extractSingle(req, ctx.signal, undefined, {
+        onPromptSubmitted: ctx.onPromptSubmitted,
+        resumePromptId: ctx.resumePromptId,
+        evalExtraData: {
+          jobId: ctx.jobId,
+          runId: ctx.runId,
+          stepKey: ctx.stepKey,
+          seed: ctx.seed,
+        },
+      });
+    },
+
+    async compareVisionBatch(req, ctx) {
+      if (!deps.visionExtractor) {
+        throw new Error('Local vision extractor is not configured on this server.');
+      }
+      return deps.visionExtractor.compareBatch(req, ctx.signal);
+    },
+
+    async confirmVisionCandidates(req, ctx) {
+      if (!deps.visionExtractor) {
+        throw new Error('Local vision extractor is not configured on this server.');
+      }
+      return deps.visionExtractor.confirmCandidates(req, ctx.signal);
     },
   };
 }
