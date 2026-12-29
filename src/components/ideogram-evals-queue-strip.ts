@@ -14,7 +14,10 @@ import type {
   QueueJobSummary,
 } from '../evals/eval-queue-types.js';
 
-function gpuStateLabel(state: EvalGpuState, routeTags: readonly string[]): string | null {
+export function formatQueueGpuStateLabel(
+  state: EvalGpuState,
+  routeTags: readonly string[],
+): string | null {
   if (state === 'yielding_to_interactive') {
     return routeTags.length > 0
       ? `Waiting for GPU — active ${routeTags.join(', ')}`
@@ -132,7 +135,7 @@ export class IdeogramEvalsQueueStrip extends LitElement {
       return nothing;
     }
 
-    const gpuWaitText = gpuStateLabel(this.gpuState, this.activeRouteTags);
+    const gpuWaitText = formatQueueGpuStateLabel(this.gpuState, this.activeRouteTags);
 
     return html`
       <section class="queue-strip" aria-label="Background evaluation queue">

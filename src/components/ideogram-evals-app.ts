@@ -51,6 +51,7 @@ import {
   renderReferenceFidelityPreflightBanner,
   renderReferenceFidelityTrialInspectSection,
 } from './ideogram-evals-ref-panel.js';
+import { formatQueueGpuStateLabel } from './ideogram-evals-queue-strip.js';
 import './ideogram-expandable-image.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -348,26 +349,32 @@ export class IdeogramEvalsApp extends LitElement {
       gap: 0.5rem;
       min-width: 0;
       flex: 0 1 auto;
+      flex-wrap: wrap;
     }
 
     .queue-sticky-bar__label {
-      font-size: 0.8125rem;
+      font-size: 0.875rem;
       font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .queue-sticky-bar__detail {
+      font-size: 0.8125rem;
+      color: var(--en-color-text-muted, #64748b);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .queue-sticky-bar__progress {
-      flex: 1 1 10rem;
-      min-width: 6rem;
-      max-width: 24rem;
+      flex: 1 1 12rem;
+      min-width: 8rem;
     }
 
     .queue-sticky-bar__actions {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.5rem;
       flex-shrink: 0;
     }
 
@@ -1590,17 +1597,23 @@ export class IdeogramEvalsApp extends LitElement {
                   activeServerJobs.find((j) => j.status === 'running') ??
                   activeServerJobs.find((j) => j.status === 'paused') ??
                   activeServerJobs[0]!;
+                const isRunning = job.status === 'running';
                 const isPaused = job.status === 'paused';
+                const isInspecting = (selectedRunId ?? activeRun?.runId ?? '') === job.runId;
+                const badgeVariant = isRunning ? 'accent' : isPaused ? 'warning' : 'neutral';
+                const queueIdx = activeServerJobs.indexOf(job);
+                const statusBanner = isRunning
+                  ? 'Running on server — safe to close tab'
+                  : isPaused
+                    ? 'Paused on server (GPU lease released)'
+                    : `Queued on server (#${queueIdx + 1} in FIFO queue) — safe to close tab`;
+                const gpuWaitText = formatQueueGpuStateLabel(queueGpuState, queueActiveRouteTags);
                 const pct =
                   job.totalWaves > 0
-                    ? Math.round(((job.currentWaveIndex + (job.status === 'running' ? 0.5 : 0)) / job.totalWaves) * 100)
+                    ? Math.round(
+                        ((job.currentWaveIndex + (isRunning ? 0.5 : 0)) / job.totalWaves) * 100,
+                      )
                     : 0;
-                const variant =
-                  job.status === 'running'
-                    ? 'accent'
-                    : job.status === 'paused'
-                      ? 'warning'
-                      : 'neutral';
                 return html`
                   <div
                     class="queue-sticky-bar"
@@ -1609,51 +1622,52 @@ export class IdeogramEvalsApp extends LitElement {
                     aria-label="Active background evaluation job"
                   >
                     <div class="queue-sticky-bar__meta">
-                      <en-badge variant=${variant} size="small">
-                        ${job.status === 'running' ? 'Running' : job.status === 'paused' ? 'Paused' : 'Queued'}
-                      </en-badge>
-                      <span class="queue-sticky-bar__label">
-                        ${job.waveLabel || job.runId}
-                        ${activeServerJobs.length > 1 ? ` · +${activeServerJobs.length - 1} queued` : ''}
+                      <en-badge variant=${badgeVariant}>${job.status}</en-badge>
+                      <span class="queue-sticky-bar__label">${statusBanner}</span>
+                      <span class="queue-sticky-bar__detail">
+                        ${job.waveLabel || job.runId}${job.completedSteps > 0 ? ` · ${job.completedSteps} step(s)` : ''}${activeServerJobs.length > 1 ? ` · +${activeServerJobs.length - 1} queued` : ''}
                       </span>
+                      ${
+                        isRunning && gpuWaitText
+                          ? html`<en-badge variant="warning">${gpuWaitText}</en-badge>`
+                          : nothing
+                      }
                     </div>
                     <div class="queue-sticky-bar__progress">
                       <en-progress-bar
-                        label=${job.waveLabel || 'Evaluation job progress'}
+                        label="Queue job wave progress"
                         .value=${Math.max(0, Math.min(100, pct))}
-                        ?indeterminate=${job.status === 'running' && job.totalWaves <= 1}
+                        ?indeterminate=${isRunning && job.totalWaves <= 1}
                       ></en-progress-bar>
                     </div>
                     <div class="queue-sticky-bar__actions">
-                      ${
-                        isPaused
-                          ? html`
-                              <en-button
-                                size="small"
-                                variant="secondary"
-                                @click=${() => void this.#store.resumeServerJob(job.jobId)}
-                              >
-                                Resume
-                              </en-button>
-                            `
-                          : html`
-                              <en-button
-                                size="small"
-                                variant="secondary"
-                                ?disabled=${Boolean(job.pauseRequested)}
-                                @click=${() => void this.#store.pauseServerJob(job.jobId)}
-                              >
-                                ${job.pauseRequested ? 'Pausing…' : 'Pause'}
-                              </en-button>
-                            `
-                      }
-                      <en-button
-                        size="small"
-                        variant="ghost"
-                        @click=${() => void this.#store.cancelServerJob(job.jobId)}
-                      >
-                        Cancel
-                      </en-button>
+                      <en-button-group>
+                        <en-button
+                          size="small"
+                          variant=${isInspecting ? 'primary' : 'secondary'}
+                          @click=${() => this.#store.inspectQueueRun(job.runId)}
+                        >
+                          Inspect
+                        </en-button>
+                        <en-button
+                          size="small"
+                          variant="secondary"
+                          ?disabled=${!isPaused && Boolean(job.pauseRequested)}
+                          @click=${() =>
+                            void (isPaused
+                              ? this.#store.resumeServerJob(job.jobId)
+                              : this.#store.pauseServerJob(job.jobId))}
+                        >
+                          ${isPaused ? 'Resume' : job.pauseRequested ? 'Pausing…' : 'Pause'}
+                        </en-button>
+                        <en-button
+                          size="small"
+                          variant="danger"
+                          @click=${() => void this.#store.cancelServerJob(job.jobId)}
+                        >
+                          Cancel
+                        </en-button>
+                      </en-button-group>
                     </div>
                   </div>
                 `;
