@@ -760,6 +760,11 @@ export class IdeogramEvalsStore {
       const staged = await this.packageAndStageInputs(localFixtures, abortController.signal);
       this.#clientSubmissionProgress.set(98);
 
+      const harvestFixtures =
+        trackKind === 'harvest-extraction' ? (this.#fixturesResponse.get()?.fixtures ?? []) : [];
+      const referenceCases =
+        trackKind === 'reference-fidelity' ? this.#referenceManifestCases.get() : [];
+
       const inputBundle: EvalRunInputBundle = {
         version: 1,
         runId,
@@ -777,6 +782,8 @@ export class IdeogramEvalsStore {
         referencedBlobHashes: staged.referencedBlobHashes,
         previewBlobHashes: staged.previewBlobHashes,
         fixturesById: staged.fixturesById,
+        ...(harvestFixtures.length > 0 ? { harvestFixtures } : {}),
+        ...(referenceCases.length > 0 ? { referenceCases } : {}),
         createdAt: nowIso,
       };
 

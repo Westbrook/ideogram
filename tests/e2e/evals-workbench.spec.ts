@@ -72,13 +72,138 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
       await page.evaluate(() => window.localStorage.getItem('ideogram:evals-wake-lock:v1')),
     ).toBe('0');
 
-    // 3. Intercept disk write so E2E does not dirty repo evals-results/
-    await page.route('**/api/evals/runs', async (route) => {
+    // 3. Intercept server job enqueue so CI verifies the real POST /api/evals/jobs contract
+    //    without requiring a live Ollama/ComfyUI daemon or dirtying evals-results/.
+    await page.route('**/api/evals/jobs', async (route) => {
       if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as {
+          inputBundle: {
+            runId: string;
+            trackKind: string;
+            suites: Array<{
+              id: string;
+              cases: Array<{
+                id: string;
+                strategies: Array<{
+                  id: string;
+                  label: string;
+                  stimulus: string;
+                  samplePromptJson?: string;
+                }>;
+              }>;
+            }>;
+            config: {
+              presetId: string;
+              trialsN: number;
+              targetK: number;
+              seedPolicy: string;
+              megapixelTier: string;
+              batchMode: string;
+            };
+          };
+        };
+        const bundle = body.inputBundle;
+        const firstSuite = bundle.suites[0]!;
+        const firstCase = firstSuite.cases[0]!;
+        const nowIso = new Date().toISOString();
+        const compiledPrompt = JSON.stringify({
+          high_level_description: 'A studio ceramic mug resting on warm oak wood',
+          style_description: {
+            aesthetics: 'natural light photography',
+            lighting: 'soft window light',
+            photo: '50mm lens',
+            color_palette: ['#8C6A4A', '#EAE4DC'],
+          },
+          compositional_deconstruction: {
+            background: 'softly blurred studio wall',
+            elements: [
+              {
+                id: 'elem-1',
+                type: 'obj',
+                desc: 'hand-thrown stoneware mug',
+                bbox: [200, 300, 720, 700],
+              },
+            ],
+          },
+        });
+        const trials = firstCase.strategies.map((st, idx) => ({
+          id: `${bundle.runId}_${firstCase.id}_${st.id}_t0`,
+          runId: bundle.runId,
+          suiteId: firstSuite.id,
+          caseId: firstCase.id,
+          strategyId: st.id,
+          trialIndex: 0,
+          seed: 1001 + idx,
+          stimulus: st.stimulus,
+          status: idx === 0 ? 'passed' : 'failed',
+          schemaValid: true,
+          coherencyConflictCount: 0,
+          compactChars: compiledPrompt.length,
+          estimatedTokens: Math.ceil(compiledPrompt.length / 3.4),
+          durationMs: 120,
+          cacheHit: false,
+          compositeScore: idx === 0 ? 92 : 68,
+          scoreBreakdown: [
+            {
+              id: 'schema_valid',
+              label: 'Schema Valid',
+              earned: 100,
+              max: 100,
+              passed: true,
+              kind: 'gate',
+            },
+          ],
+          compiledPrompt,
+          completedAt: nowIso,
+        }));
+        const summaries = firstCase.strategies.map((st, idx) => ({
+          suiteId: firstSuite.id,
+          caseId: firstCase.id,
+          strategyId: st.id,
+          strategyLabel: st.label,
+          trialsN: 1,
+          passedC: idx === 0 ? 1 : 0,
+          passAt1: idx === 0 ? 1 : 0,
+          passAtK: idx === 0 ? 1 : 0,
+          passPowK: idx === 0 ? 1 : 0,
+          meanCompositeScore: idx === 0 ? 92 : 68,
+          schemaValidRate: 1,
+          meanDurationMs: 120,
+        }));
         await route.fulfill({
-          status: 200,
+          status: 202,
           contentType: 'application/json',
-          body: JSON.stringify({ persistedToDisk: true, diskPath: 'evals-results/runs/mock' }),
+          body: JSON.stringify({
+            seq: 1,
+            job: {
+              jobId: `job_${bundle.runId}`,
+              kind: 'eval-initial-run',
+              runId: bundle.runId,
+              trackKind: bundle.trackKind,
+              suiteIds: bundle.suites.map((s) => s.id),
+              status: 'completed',
+              queuePosition: 0,
+              currentWaveIndex: 0,
+              totalWaves: 1,
+              waveLabel: 'Completed',
+              completedSteps: trials.length,
+              enqueuedAt: nowIso,
+              startedAt: nowIso,
+              completedAt: nowIso,
+            },
+            run: {
+              runId: bundle.runId,
+              trackKind: bundle.trackKind,
+              startedAt: nowIso,
+              completedAt: nowIso,
+              status: 'completed',
+              suiteIds: bundle.suites.map((s) => s.id),
+              config: bundle.config,
+              modelLabel: 'mock-e2e-server',
+              trials,
+              summaries,
+            },
+          }),
         });
         return;
       }

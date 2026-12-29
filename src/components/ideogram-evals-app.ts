@@ -1412,7 +1412,7 @@ export class IdeogramEvalsApp extends LitElement {
                   variant="primary"
                   size="small"
                   ?disabled=${!evalQueueSupported || clientSubmissionPhase !== 'idle'}
-                  @click=${() => void this.#store.runSelectedSuite()}
+                  @click=${() => void this.#store.enqueueSelectedSuiteOnServer()}
                 >
                   <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
                   ${
