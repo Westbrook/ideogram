@@ -35,8 +35,13 @@ import type {
   CandidateConfirmationRequest,
   CandidateConfirmationResult,
   HarvestObservation,
+  ReferenceDerivationRequest,
+  ReferenceDerivationResponse,
+  ReferenceFidelityProbeRequest,
+  ReferenceFidelityProbeResult,
   SingleImageExtractionRequest,
 } from '../../schema/harvest-types.js';
+import { runReferenceFidelityProbe } from '../reference-fidelity-probe.js';
 import type { LocalVisionExtractor } from '../vision-extractor.js';
 import type { EvalStagingStore } from './eval-staging-store.js';
 
@@ -167,6 +172,18 @@ export interface EvalExecutionPort {
     req: CandidateConfirmationRequest,
     ctx: EvalStepContext,
   ): Promise<CandidateConfirmationResult>;
+
+  deriveReferencePlate?(
+    req: ReferenceDerivationRequest,
+    ctx: EvalStepContext,
+  ): Promise<ReferenceDerivationResponse>;
+
+  readDerivedPlateBytes?(cacheKey: string, fileName?: string): Promise<Uint8Array | null>;
+
+  probeReferenceFidelity?(
+    req: ReferenceFidelityProbeRequest,
+    ctx: EvalStepContext,
+  ): Promise<ReferenceFidelityProbeResult>;
 
   runSidecarEquivalenceCheck?(
     bundle: EvalRunInputBundle,
@@ -514,6 +531,43 @@ export function createLocalEvalExecutionPort(
         throw new Error('Local vision extractor is not configured on this server.');
       }
       return deps.visionExtractor.confirmCandidates(req, ctx.signal);
+    },
+
+    async deriveReferencePlate(req, ctx) {
+      if (!deps.referenceDeriver) {
+        throw new Error('Reference deriver is not configured on this server.');
+      }
+      return deps.referenceDeriver.derive(req, ctx.signal, {
+        onPromptSubmitted: ctx.onPromptSubmitted,
+        resumePromptId: ctx.resumePromptId,
+        evalExtraData: {
+          jobId: ctx.jobId,
+          runId: ctx.runId,
+          stepKey: ctx.stepKey,
+          seed: ctx.seed,
+        },
+      });
+    },
+
+    async readDerivedPlateBytes(cacheKey, fileName = 'rgb.png') {
+      if (!deps.referenceDeriver) return null;
+      const file = await deps.referenceDeriver.readCachedArtifact(cacheKey, fileName);
+      return file?.bytes ?? null;
+    },
+
+    async probeReferenceFidelity(req, ctx) {
+      if (!deps.referenceDeriver) {
+        throw new Error('Reference deriver is not configured on this server.');
+      }
+      return runReferenceFidelityProbe(
+        req,
+        {
+          deriver: deps.referenceDeriver,
+          evalStorage: deps.resultsStorage,
+          ollamaClient: deps.ollamaClient,
+        },
+        ctx.signal,
+      );
     },
   };
 }

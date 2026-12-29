@@ -1033,4 +1033,169 @@ describe('evals server job orchestration', () => {
     expect(batchTrial?.harvestAudit?.outputKind).toBe('batch-compare');
     expect(confirmTrial?.harvestAudit?.outputKind).toBe('confirmation');
   });
+
+  it('executes Suite 12 reference-fidelity 5-wave plan and computes lift vs no-ref', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+    const dummyPng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const refCase = {
+      id: 'ref-case-1',
+      title: 'Ref case 1',
+      fixtureId: 'fx-ref-1',
+      contentHash: 'c'.repeat(64),
+      entityKind: 'character' as const,
+      entityLabel: 'hero',
+      stratum: 'clean' as const,
+      bbox: [100, 100, 500, 500] as const,
+      sourceSettingSummary: 'forest',
+      targetSettingSummary: 'beach',
+      targetPrompt: JSON.stringify({
+        high_level_description: 'hero on a sunny beach',
+        style_description: { aesthetics: 'photo', lighting: 'sunny', photo: '35mm' },
+        compositional_deconstruction: { background: 'beach', elements: [] },
+      }),
+      targetBBox: [120, 120, 620, 620] as const,
+    };
+
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-ref-server',
+      trackKind: 'reference-fidelity',
+      suites: [
+        {
+          id: 'reference-fidelity-v1',
+          title: 'Reference Fidelity',
+          category: 'core',
+          trackKind: 'reference-fidelity',
+          summary: 'Suite 12 test',
+          cases: [
+            {
+              id: 'ref-case-1',
+              suiteId: 'reference-fidelity-v1',
+              title: 'Ref case 1',
+              description: 'hero forest to beach',
+              topology: 'strategy-shootout',
+              targetAssertions: [],
+              strategies: [
+                {
+                  id: 'no-ref',
+                  label: 'No Ref',
+                  description: 'T2I control',
+                  stimulus: 'static-json',
+                },
+                {
+                  id: 'cutout-qwen',
+                  label: 'Cutout Qwen',
+                  description: 'BiRefNet cutout + Qwen JSON',
+                  stimulus: 'ollama-qwen4',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'vram-two-phase',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'ref-fidelity-5-wave',
+      strategyLabels: {
+        'no-ref': 'No Ref',
+        'cutout-qwen': 'Cutout Qwen',
+      },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {},
+      referenceCases: [refCase],
+      createdAt: new Date().toISOString(),
+    };
+
+    const events: string[] = [];
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      deriveReferencePlate: async (req) => {
+        events.push(`derive:${req.mode}`);
+        return {
+          cacheKey: `${req.mode}-key-0001`,
+          mode: req.mode,
+          cropKey: 'crop-0001',
+          artifactUrl: `/api/evals/derived-cache/${req.mode}-key-0001/rgb.png`,
+          width: 512,
+          height: 512,
+          cacheHit: false,
+          durationMs: 10,
+        };
+      },
+      readDerivedPlateBytes: async () => dummyPng,
+      expandPromptToDraft: async () => {
+        events.push('qwen:expand');
+        return {
+          compactJson: refCase.targetPrompt,
+          schemaValid: true,
+          durationMs: 12,
+        };
+      },
+      submitAndWaitImageRender: async (_prompt, opts) => {
+        events.push(`render:${opts.operation ?? 'generate'}:${opts.referencePngBytes?.length ?? 0}`);
+        return {
+          promptId: `p-${events.length}`,
+          pngBytes: dummyPng,
+          seed: opts.seed,
+        };
+      },
+      probeReferenceFidelity: async (req) => {
+        const isCutout = req.renderFileName.includes('cutout-qwen');
+        events.push(`probe:${isCutout ? 'cutout-qwen' : 'no-ref'}`);
+        return {
+          available: true,
+          model: 'd1-omni:2b',
+          identityNoul: isCutout ? 0.9 : 0.5,
+          backgroundBleedNoul: 0.1,
+          framingBleedNoul: 0.1,
+          layoutLeakageNoul: 0.1,
+          oklabChromaDrift: 0.02,
+          oklabFullDeltaE: 0.04,
+          sourceSwatches: ['#336699'],
+          targetSwatches: ['#336699'],
+          imagesSentToJudge: { identity: 2, wearerFaceBleed: 0, bleed: 2 },
+          durationMs: 8,
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 80; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const finalRun = await resultsStorage.readRun('run-ref-server');
+    orch.shutdownImmediate();
+    expect(finalRun?.status).toBe('completed');
+    expect(finalRun?.trials.length).toBe(2);
+    expect(events[0]).toBe('derive:raw-bbox');
+    expect(events[1]).toBe('derive:cutout');
+    expect(events[2]).toBe('qwen:expand');
+    expect(events).toContain('render:generate:0');
+    expect(events).toContain('render:remix:1');
+    const cutoutTrial = finalRun?.trials.find((t) => t.strategyId === 'cutout-qwen');
+    expect(cutoutTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
+    expect(cutoutTrial?.referenceFidelityAudit?.identityLiftVsNoRef).toBeCloseTo(0.4, 3);
+  });
 });
