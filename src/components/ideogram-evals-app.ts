@@ -206,6 +206,9 @@ export class IdeogramEvalsApp extends LitElement {
   #copyResetTimer: ReturnType<typeof setTimeout> | null = null;
   #queueStripObserver: IntersectionObserver | null = null;
   #observedQueueStripEl: Element | null = null;
+  #topbarResizeObserver: ResizeObserver | null = null;
+  #observedTopbarEl: HTMLElement | null = null;
+  #topbarHeightPx = 44;
   #wakeLockSentinel: {
     readonly released?: boolean;
     release: () => Promise<void>;
@@ -256,6 +259,11 @@ export class IdeogramEvalsApp extends LitElement {
       this.#queueStripObserver.disconnect();
       this.#queueStripObserver = null;
       this.#observedQueueStripEl = null;
+    }
+    if (this.#topbarResizeObserver) {
+      this.#topbarResizeObserver.disconnect();
+      this.#topbarResizeObserver = null;
+      this.#observedTopbarEl = null;
     }
     if (typeof window !== 'undefined' && this.#beforeUnloadAttached) {
       window.removeEventListener('beforeunload', this.#onBeforeUnload);
@@ -320,7 +328,7 @@ export class IdeogramEvalsApp extends LitElement {
 
     .queue-sticky-bar {
       position: fixed;
-      inset-block-start: 2.75rem;
+      inset-block-start: var(--evals-topbar-height, 2.75rem);
       inset-inline: 0;
       z-index: 24;
       min-block-size: 2.75rem;
@@ -812,6 +820,40 @@ export class IdeogramEvalsApp extends LitElement {
     }
   }
 
+  #syncTopbarHeightObserver(): void {
+    const topbarEl = this.renderRoot.querySelector('.topbar') as HTMLElement | null;
+    if (topbarEl === this.#observedTopbarEl) return;
+    this.#topbarResizeObserver?.disconnect();
+    this.#topbarResizeObserver = null;
+    this.#observedTopbarEl = topbarEl;
+    if (!topbarEl) return;
+
+    const applyHeight = (height: number): void => {
+      const next = Math.max(0, Math.ceil(height));
+      if (next <= 0 || next === this.#topbarHeightPx) return;
+      this.#topbarHeightPx = next;
+      this.style.setProperty('--evals-topbar-height', `${next}px`);
+      // Rebuild the queue-strip IntersectionObserver so its rootMargin matches the new header height
+      this.#observedQueueStripEl = null;
+      this.#syncQueueStripObserver();
+    };
+
+    const initialHeight = topbarEl.getBoundingClientRect().height;
+    if (initialHeight > 0) {
+      this.#topbarHeightPx = Math.ceil(initialHeight);
+      this.style.setProperty('--evals-topbar-height', `${this.#topbarHeightPx}px`);
+    }
+
+    if (typeof ResizeObserver === 'undefined') return;
+    this.#topbarResizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const borderBoxHeight = entry.borderBoxSize?.[0]?.blockSize;
+      applyHeight(borderBoxHeight ?? topbarEl.getBoundingClientRect().height);
+    });
+    this.#topbarResizeObserver.observe(topbarEl);
+  }
+
   #syncQueueStripObserver(): void {
     if (typeof IntersectionObserver === 'undefined') return;
     const stripEl = this.renderRoot.querySelector('ideogram-evals-queue-strip');
@@ -823,22 +865,25 @@ export class IdeogramEvalsApp extends LitElement {
       this.queueStripOffscreen = false;
       return;
     }
+    const headerHeight = this.#topbarHeightPx;
     this.#queueStripObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.bottom < 88;
+        const scrolledPast =
+          !entry.isIntersecting && entry.boundingClientRect.bottom <= headerHeight + 4;
         if (this.queueStripOffscreen !== scrolledPast) {
           this.queueStripOffscreen = scrolledPast;
         }
       },
-      { rootMargin: '-44px 0px 0px 0px', threshold: 0 },
+      { rootMargin: `-${headerHeight}px 0px 0px 0px`, threshold: 0 },
     );
     this.#queueStripObserver.observe(stripEl);
   }
 
   protected override updated(): void {
     this.#syncBeforeUnloadGuard();
+    this.#syncTopbarHeightObserver();
     this.#syncQueueStripObserver();
     void this.#syncWakeLock();
   }
