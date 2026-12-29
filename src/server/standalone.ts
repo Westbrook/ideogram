@@ -2,7 +2,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createIdeogramRequestHandler, type IdeogramServerOptions } from './api-handler.js';
+import {
+  bootLocalEvalOrchestratorIfEnabled,
+  createIdeogramRequestHandler,
+  type IdeogramServerOptions,
+} from './api-handler.js';
 import {
   incomingMessageToWebRequest,
   resolveMaxBodyBytes,
@@ -282,18 +286,23 @@ export async function startIdeogramNodeServer(config?: StandaloneServerConfig): 
     server.listen(requestedPort, host, () => resolveListen());
   });
 
+  const evalOrchestrator = await bootLocalEvalOrchestratorIfEnabled(config);
+
   const address = server.address();
   const actualPort = typeof address === 'object' && address ? address.port : requestedPort;
   const url = `http://${host}:${actualPort}`;
+
+  const close = () =>
+    new Promise<void>((resolveClose, rejectClose) => {
+      evalOrchestrator?.markCleanShutdown();
+      server.close((err) => (err ? rejectClose(err) : resolveClose()));
+    });
 
   return {
     server,
     port: actualPort,
     url,
-    close: () =>
-      new Promise<void>((resolveClose, rejectClose) => {
-        server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      }),
+    close,
   };
 }
 
@@ -302,7 +311,12 @@ const isDirectEntry =
   process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectEntry) {
-  startIdeogramNodeServer().then(({ url }) => {
+  startIdeogramNodeServer().then(({ url, close }) => {
+    const shutdown = () => {
+      void close().finally(() => process.exit(0));
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
     console.log(
       `Ideogram 4.6 Dev Studio server listening at ${url} (Canvas Studio: ${url}/canvas)`,
     );

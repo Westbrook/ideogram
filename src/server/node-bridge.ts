@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 export class PayloadTooLargeError extends Error {
@@ -16,7 +17,11 @@ export interface IncomingRequestBridgeOptions {
 }
 
 const SIXTEEN_MIB = 16 * 1024 * 1024;
+const TWO_MIB = 2 * 1024 * 1024;
+const TWO_FIFTY_SIX_KIB = 256 * 1024;
 const ONE_TWENTY_EIGHT_KIB = 128 * 1024;
+const SIXTY_FOUR_KIB = 64 * 1024;
+const SIXTEEN_KIB = 16 * 1024;
 
 /**
  * Shared request body-size cap policy consumed by both `vite.config.ts` and `src/server/standalone.ts`.
@@ -25,9 +30,20 @@ export function resolveMaxBodyBytes(pathname: string): number | undefined {
   if (
     pathname.startsWith('/api/vision/') ||
     pathname === '/api/harvest/derive-reference' ||
+    pathname === '/api/evals/runs' ||
+    pathname.startsWith('/api/evals/staging/blobs/') ||
     (pathname.startsWith('/api/evals/runs/') && pathname.endsWith('/artifacts'))
   ) {
     return SIXTEEN_MIB;
+  }
+  if (pathname === '/api/evals/jobs') {
+    return TWO_MIB;
+  }
+  if (
+    pathname === '/api/evals/staging/preflight' ||
+    pathname.startsWith('/api/evals/baselines/')
+  ) {
+    return TWO_FIFTY_SIX_KIB;
   }
   if (
     pathname === '/api/ollama/merge-seed' ||
@@ -36,6 +52,15 @@ export function resolveMaxBodyBytes(pathname: string): number | undefined {
     pathname === '/api/evals/vram-handoff'
   ) {
     return ONE_TWENTY_EIGHT_KIB;
+  }
+  if (pathname.startsWith('/api/evals/runs/') && pathname.endsWith('/vote')) {
+    return SIXTY_FOUR_KIB;
+  }
+  if (
+    pathname.startsWith('/api/evals/jobs/') &&
+    (pathname.endsWith('/pause') || pathname.endsWith('/resume') || pathname.endsWith('/cancel'))
+  ) {
+    return SIXTEEN_KIB;
   }
   return undefined;
 }
@@ -139,6 +164,17 @@ export function writeBridgeErrorResponse(error: unknown, res: ServerResponse): v
   );
 }
 
+function isStreamingContentType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const lower = contentType.toLowerCase();
+  return lower.startsWith('text/event-stream') || lower.startsWith('application/x-ndjson');
+}
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'AbortError') return true;
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 export async function writeWebResponseToServerResponse(
   webResponse: Response,
   res: ServerResponse,
@@ -149,10 +185,82 @@ export async function writeWebResponseToServerResponse(
   });
 
   if (!webResponse.body) {
-    res.end();
+    if (!res.writableEnded && !res.destroyed) {
+      res.end();
+    }
+    return;
+  }
+
+  if (isStreamingContentType(webResponse.headers.get('content-type'))) {
+    res.socket?.setNoDelay(true);
+    if (!res.hasHeader('cache-control')) {
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+    }
+    if (!res.hasHeader('connection')) {
+      res.setHeader('Connection', 'keep-alive');
+    }
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const closeController = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    const handleClose = (): void => {
+      if (!closeController.signal.aborted) {
+        closeController.abort();
+      }
+      if (reader) {
+        void reader.cancel().catch(() => {});
+      }
+    };
+    res.once('close', handleClose);
+
+    try {
+      const body = webResponse.body;
+      if (typeof body.getReader === 'function') {
+        reader = body.getReader();
+        while (!closeController.signal.aborted && !res.writableEnded && !res.destroyed) {
+          const { done, value } = await reader.read();
+          if (done || closeController.signal.aborted || res.writableEnded || res.destroyed) break;
+          if (value && value.byteLength > 0) {
+            const ok = res.write(value);
+            if (!ok && !closeController.signal.aborted && !res.writableEnded && !res.destroyed) {
+              await once(res, 'drain', { signal: closeController.signal });
+            }
+          }
+        }
+      } else {
+        for await (const chunk of body as AsyncIterable<Uint8Array>) {
+          if (closeController.signal.aborted || res.writableEnded || res.destroyed) break;
+          if (chunk && chunk.byteLength > 0) {
+            const ok = res.write(chunk);
+            if (!ok && !closeController.signal.aborted && !res.writableEnded && !res.destroyed) {
+              await once(res, 'drain', { signal: closeController.signal });
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (!isAbortError(error) && !closeController.signal.aborted) {
+        throw error;
+      }
+    } finally {
+      res.off('close', handleClose);
+      if (reader) {
+        try {
+          reader.releaseLock();
+        } catch {
+          // Reader may already be cancelled/released
+        }
+      }
+      if (!res.writableEnded && !res.destroyed) {
+        res.end();
+      }
+    }
     return;
   }
 
   const buffer = Buffer.from(await webResponse.arrayBuffer());
-  res.end(buffer);
+  if (!res.writableEnded && !res.destroyed) {
+    res.end(buffer);
+  }
 }

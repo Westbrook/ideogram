@@ -109,7 +109,7 @@ describe('Harvest Phase 4A — Shared contracts, PNG codec & OKLab diagnostics',
     expect(resolveMaxBodyBytes('/api/ollama/merge-seed')).toBe(kib128);
     expect(resolveMaxBodyBytes('/api/evals/reference-probe')).toBe(kib128);
     expect(resolveMaxBodyBytes('/api/evals/vram-handoff')).toBe(kib128);
-    expect(resolveMaxBodyBytes('/api/evals/runs')).toBeUndefined();
+    expect(resolveMaxBodyBytes('/api/evals/runs')).toBe(16 * 1024 * 1024);
   });
 
   it('crops RGBA bboxes, composites alpha onto #808080 matte, and computes alpha-masked OKLab drift', () => {

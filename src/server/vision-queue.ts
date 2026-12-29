@@ -615,6 +615,27 @@ export class VisionQueueManager {
       }
     }
   }
+
+  /**
+   * Resolves immediately when no `/harvest` inference is currently executing, or waits up to
+   * `timeoutMs` for the single in-flight job to settle. Used by `EvalJobOrchestrator` after
+   * acquiring an `'eval'` GPU lease so new `/harvest` dequeues remain paused while the running job finishes.
+   */
+  async waitForRunningJobToSettle(timeoutMs = 60_000): Promise<boolean> {
+    const active = this.#running;
+    if (!active) return true;
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const done = (ok: boolean): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => done(false), Math.max(50, timeoutMs));
+      active.waiters.push(() => done(true));
+    });
+  }
 }
 
 export function getOrCreateProcessVisionQueue(

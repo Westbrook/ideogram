@@ -344,6 +344,8 @@ export interface EvalTrialRecord {
     readonly error?: string | null;
     readonly completedAt: string;
   };
+  readonly upstreamJobId?: string;
+  readonly quarantinedCrashCount?: number;
   readonly completedAt: string;
 }
 
@@ -371,17 +373,23 @@ export interface EvalStrategySummary {
   readonly verdict: EvalVerdictBadge;
 }
 
+export type EvalRunInputsState = 'not_required' | 'pinned' | 'preview_only' | 'expired';
+
 export interface EvalRunRecord {
   readonly runId: string;
   readonly trackKind?: EvalTrackKind;
   readonly startedAt: string;
   readonly completedAt?: string;
-  readonly status: 'running' | 'paused' | 'completed' | 'cancelled';
+  readonly status: 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'halted_crash_loop';
   readonly suiteIds: readonly string[];
   readonly config: EvalRunConfig;
   readonly modelLabel: string;
   readonly trials: readonly EvalTrialRecord[];
   readonly summaries: readonly EvalStrategySummary[];
+  readonly strategyLabels?: Readonly<Record<string, string>>;
+  readonly inputsState?: EvalRunInputsState;
+  readonly inputsExpiresAt?: string;
+  readonly missingInputHashes?: readonly string[];
   readonly persistedToDisk?: boolean;
   readonly diskPath?: string;
 }
@@ -434,6 +442,7 @@ export function summarizeEvalTrials(
   targetK: number,
   suites: readonly EvalSuiteSpec[],
   baselines?: Readonly<Record<string, EvalSuiteBaseline>>,
+  strategyLabels?: Readonly<Record<string, string>>,
 ): EvalStrategySummary[] {
   const strategyLookup = new Map<string, EvalStrategySpec>();
   const suiteTrackLookup = new Map<string, EvalTrackKind>();
@@ -496,14 +505,19 @@ export function summarizeEvalTrials(
     const deltaPassPowKVsBaseline =
       n > 0 && typeof basePassPowK === 'number' ? passPowK - basePassPowK : null;
 
+    const resolvedLabel =
+      spec?.label ??
+      strategyLabels?.[key] ??
+      strategyLabels?.[`${first.suiteId}::${first.caseId}::${first.strategyId}`] ??
+      strategyLabels?.[first.strategyId] ??
+      first.strategyId;
+
     rawSummaries.push({
       suiteId: first.suiteId,
       caseId: first.caseId,
       strategyId: first.strategyId,
       ...(first.modelId ? { modelId: first.modelId } : {}),
-      strategyLabel: first.modelId
-        ? `${spec?.label ?? first.strategyId} (${first.modelId})`
-        : (spec?.label ?? first.strategyId),
+      strategyLabel: first.modelId ? `${resolvedLabel} (${first.modelId})` : resolvedLabel,
       stimulus: spec?.stimulus ?? first.stimulus,
       trialsN: n,
       passedC: c,

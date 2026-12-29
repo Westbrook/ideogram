@@ -959,6 +959,11 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
     req: SingleImageExtractionRequest,
     signal?: AbortSignal,
     onProgress?: (event: VisionProgressEvent) => void,
+    evalOptions?: {
+      readonly onPromptSubmitted?: (promptId: string) => Promise<void> | void;
+      readonly resumePromptId?: string;
+      readonly evalExtraData?: Readonly<Record<string, unknown>>;
+    },
   ): Promise<HarvestObservation> {
     const startedAt = Date.now();
     const basePrompt = (req.promptTemplate ?? DEFAULT_EXTRACTION_PROMPT).trim();
@@ -1001,6 +1006,11 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
             },
           ],
           signal,
+          ...(evalOptions?.onPromptSubmitted
+            ? { onPromptSubmitted: evalOptions.onPromptSubmitted }
+            : {}),
+          ...(evalOptions?.resumePromptId ? { resumePromptId: evalOptions.resumePromptId } : {}),
+          ...(evalOptions?.evalExtraData ? { evalExtraData: evalOptions.evalExtraData } : {}),
         });
         const classified = classifyCaptionOutput(result.caption);
         return {

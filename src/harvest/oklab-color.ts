@@ -657,3 +657,30 @@ export function computeMeanMinPaletteDeltaE(
 
   return (meanMin(labsA, labsB) + meanMin(labsB, labsA)) / 2;
 }
+
+/**
+ * Pure: dominant OKLab palette (center-weighted, up to 5 `#RRGGBB`) of an Ideogram
+ * `[y_min, x_min, y_max, x_max]` box (0..1000) inside an RGBA buffer. Returns `[]` for a box that
+ * collapses to zero pixels.
+ */
+export function extractBoxPalette(
+  rgba: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  bbox: readonly [number, number, number, number],
+): readonly string[] {
+  const clamp01k = (v: number): number => Math.max(0, Math.min(1000, v));
+  const x0 = Math.floor((clamp01k(Math.min(bbox[1], bbox[3])) / 1000) * width);
+  const x1 = Math.ceil((clamp01k(Math.max(bbox[1], bbox[3])) / 1000) * width);
+  const y0 = Math.floor((clamp01k(Math.min(bbox[0], bbox[2])) / 1000) * height);
+  const y1 = Math.ceil((clamp01k(Math.max(bbox[0], bbox[2])) / 1000) * height);
+  const cropW = Math.min(width, x1) - x0;
+  const cropH = Math.min(height, y1) - y0;
+  if (cropW < 1 || cropH < 1) return [];
+  const crop = new Uint8Array(cropW * cropH * 4);
+  for (let row = 0; row < cropH; row += 1) {
+    const srcStart = ((y0 + row) * width + x0) * 4;
+    crop.set(rgba.subarray(srcStart, srcStart + cropW * 4), row * cropW * 4);
+  }
+  return extractOkLabPalette(crop, cropW, cropH, { maxColors: 5, centerWeighted: true }).palette;
+}

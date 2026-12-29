@@ -79,12 +79,42 @@ export function isPngMagicBytes(bytes: Uint8Array): boolean {
   );
 }
 
+export class UnsupportedPngError extends Error {
+  readonly code = 'unsupported_png' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsupportedPngError';
+  }
+}
+
+export interface Png8HeaderInspection {
+  readonly valid: boolean;
+  readonly width: number;
+  readonly height: number;
+  readonly colorType: number;
+  readonly bitDepth: number;
+  readonly interlaceMethod: number;
+  readonly hasExif: boolean;
+  readonly reason?: string;
+}
+
 /**
- * Decodes standard 8-bit non-interlaced PNG buffers (grayscale, RGB, RGBA) into packed RGBA.
+ * Fast header-only validator for normalized 8-bit non-interlaced PNG plates (`<= 1024px` long edge,
+ * grayscale/RGB/RGBA, zero `eXIf` orientation chunk).
  */
-export function decodePngToRgba(pngBytes: Uint8Array): DecodedRgbaImage {
+export function inspectPng8Header(pngBytes: Uint8Array, maxEdge = 1024): Png8HeaderInspection {
   if (pngBytes.length < 33 || !isPngMagicBytes(pngBytes)) {
-    throw new Error('Input buffer is not a valid PNG image.');
+    return {
+      valid: false,
+      width: 0,
+      height: 0,
+      colorType: 0,
+      bitDepth: 0,
+      interlaceMethod: 0,
+      hasExif: false,
+      reason: 'Input buffer is not a valid PNG image.',
+    };
   }
 
   const view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
@@ -92,6 +122,137 @@ export function decodePngToRgba(pngBytes: Uint8Array): DecodedRgbaImage {
   let height = 0;
   let bitDepth = 0;
   let colorType = 0;
+  let interlaceMethod = 0;
+  let hasIhdr = false;
+  let hasExif = false;
+
+  let offset = 8;
+  while (offset + 8 <= pngBytes.length) {
+    const length = view.getUint32(offset, false);
+    const type = String.fromCharCode(
+      pngBytes[offset + 4] ?? 0,
+      pngBytes[offset + 5] ?? 0,
+      pngBytes[offset + 6] ?? 0,
+      pngBytes[offset + 7] ?? 0,
+    );
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (dataEnd > pngBytes.length) break;
+
+    if (type === 'IHDR' && length >= 13) {
+      hasIhdr = true;
+      width = view.getUint32(dataStart, false);
+      height = view.getUint32(dataStart + 4, false);
+      bitDepth = pngBytes[dataStart + 8] ?? 0;
+      colorType = pngBytes[dataStart + 9] ?? 0;
+      interlaceMethod = pngBytes[dataStart + 12] ?? 0;
+    } else if (type === 'eXIf') {
+      hasExif = true;
+    } else if (type === 'IEND') {
+      break;
+    }
+
+    offset = dataEnd + 4;
+  }
+
+  if (!hasIhdr || width <= 0 || height <= 0) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: 'PNG is missing a valid IHDR chunk.',
+    };
+  }
+  if (bitDepth !== 8) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: `Unsupported PNG bitDepth=${bitDepth} (expected 8).`,
+    };
+  }
+  if (colorType !== 0 && colorType !== 2 && colorType !== 6) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: `Unsupported PNG colorType=${colorType} (expected 0=Gray, 2=RGB, or 6=RGBA).`,
+    };
+  }
+  if (interlaceMethod !== 0) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: `Unsupported interlaced PNG (interlaceMethod=${interlaceMethod}; expected 0).`,
+    };
+  }
+  if (hasExif) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: 'PNG contains an eXIf orientation chunk and must be normalized.',
+    };
+  }
+  if (Math.max(width, height) > maxEdge) {
+    return {
+      valid: false,
+      width,
+      height,
+      colorType,
+      bitDepth,
+      interlaceMethod,
+      hasExif,
+      reason: `PNG dimensions ${width}x${height} exceed max edge ${maxEdge}px.`,
+    };
+  }
+
+  return {
+    valid: true,
+    width,
+    height,
+    colorType,
+    bitDepth,
+    interlaceMethod,
+    hasExif,
+  };
+}
+
+/**
+ * Decodes standard 8-bit non-interlaced PNG buffers (grayscale, RGB, RGBA) into packed RGBA.
+ */
+export function decodePngToRgba(pngBytes: Uint8Array): DecodedRgbaImage {
+  if (pngBytes.length < 33 || !isPngMagicBytes(pngBytes)) {
+    throw new UnsupportedPngError('Input buffer is not a valid PNG image.');
+  }
+
+  const view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlaceMethod = 0;
   const idatChunks: Uint8Array[] = [];
 
   let offset = 8;
@@ -112,6 +273,7 @@ export function decodePngToRgba(pngBytes: Uint8Array): DecodedRgbaImage {
       height = view.getUint32(dataStart + 4, false);
       bitDepth = pngBytes[dataStart + 8] ?? 0;
       colorType = pngBytes[dataStart + 9] ?? 0;
+      interlaceMethod = pngBytes[dataStart + 12] ?? 0;
     } else if (type === 'IDAT') {
       idatChunks.push(pngBytes.subarray(dataStart, dataEnd));
     } else if (type === 'IEND') {
@@ -122,14 +284,22 @@ export function decodePngToRgba(pngBytes: Uint8Array): DecodedRgbaImage {
   }
 
   if (width <= 0 || height <= 0 || bitDepth !== 8) {
-    throw new Error(
+    throw new UnsupportedPngError(
       `Unsupported PNG format (width=${width}, height=${height}, bitDepth=${bitDepth}).`,
+    );
+  }
+
+  if (interlaceMethod !== 0) {
+    throw new UnsupportedPngError(
+      `Unsupported interlaced PNG (interlaceMethod=${interlaceMethod}; Adam7 is not supported).`,
     );
   }
 
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 0 ? 1 : 0;
   if (channels === 0) {
-    throw new Error(`Unsupported PNG colorType=${colorType} (expected 0=Gray, 2=RGB, or 6=RGBA).`);
+    throw new UnsupportedPngError(
+      `Unsupported PNG colorType=${colorType} (expected 0=Gray, 2=RGB, or 6=RGBA).`,
+    );
   }
 
   const totalIdat = idatChunks.reduce((sum, c) => sum + c.length, 0);

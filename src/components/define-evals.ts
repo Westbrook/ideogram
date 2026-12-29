@@ -7,6 +7,7 @@ import { html, type TemplateResult } from 'lit';
 import type { IdeogramEvalsBootstrap } from '../state/ideogram-evals-store.js';
 import { IdeogramColorStrip } from './ideogram-color-strip.js';
 import { IdeogramEvalsApp } from './ideogram-evals-app.js';
+import { IdeogramEvalsQueueStrip } from './ideogram-evals-queue-strip.js';
 import { IdeogramExpandableImage } from './ideogram-expandable-image.js';
 import './register-en-reve.js';
 import { registerStudioIconComponent } from './studio-icons.js';
@@ -24,6 +25,9 @@ export function registerEvalsElements(): void {
   }
   if (!customElements.get('ideogram-expandable-image')) {
     customElements.define('ideogram-expandable-image', IdeogramExpandableImage);
+  }
+  if (!customElements.get('ideogram-evals-queue-strip')) {
+    customElements.define('ideogram-evals-queue-strip', IdeogramEvalsQueueStrip);
   }
   if (!customElements.get('ideogram-evals-app')) {
     customElements.define('ideogram-evals-app', IdeogramEvalsApp);

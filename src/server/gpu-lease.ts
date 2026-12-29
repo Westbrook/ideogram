@@ -13,6 +13,7 @@ interface ActiveLeaseEntry {
   readonly id: symbol;
   readonly routeTag: string;
   readonly owner: GpuLeaseOwner;
+  readonly acquiredAtMs: number;
 }
 
 interface GraceWindowEntry {
@@ -23,6 +24,13 @@ interface GraceWindowEntry {
 interface GpuLeaseState {
   readonly activeLeases: Map<symbol, ActiveLeaseEntry>;
   graceUntilByKey: Map<string, GraceWindowEntry>;
+}
+
+export interface GpuLeaseDiagnostics {
+  readonly interactiveRouteTags: readonly string[];
+  readonly evalRunIds: readonly string[];
+  readonly interactiveGraceRemainingMs: number;
+  readonly anyLeaseActive: boolean;
 }
 
 declare global {
@@ -58,7 +66,7 @@ function pruneExpiredGraceWindows(state: GpuLeaseState, nowMs: number): void {
 function acquireLease(routeTag: string, owner: GpuLeaseOwner): () => void {
   const state = getState();
   const id = Symbol(routeTag);
-  state.activeLeases.set(id, { id, routeTag, owner });
+  state.activeLeases.set(id, { id, routeTag, owner, acquiredAtMs: Date.now() });
   let released = false;
 
   return () => {
@@ -140,24 +148,61 @@ export function isInteractiveLeaseActive(nowMs = Date.now()): boolean {
 }
 
 /**
- * Returns sorted route tags currently holding an active lease or grace window.
+ * Returns sorted route tags currently holding an active `'interactive'` lease or grace window.
+ * Eval-owned leases are excluded so background eval runs never report themselves as interactive blockers.
  */
 export function getActiveInteractiveRoutes(nowMs = Date.now()): readonly string[] {
   const state = getState();
   pruneExpiredGraceWindows(state, nowMs);
   const tags = new Set<string>();
   for (const entry of state.activeLeases.values()) {
-    tags.add(entry.routeTag);
+    if (isInteractiveOwner(entry.owner)) {
+      tags.add(entry.routeTag);
+    }
   }
-  for (const [key] of state.graceUntilByKey) {
-    if (key.startsWith('interactive:')) {
+  for (const [key, entry] of state.graceUntilByKey) {
+    if (isInteractiveOwner(entry.owner) && key.startsWith('interactive:')) {
       tags.add(key.slice('interactive:'.length));
-    } else if (key.startsWith('eval:')) {
-      const idx = key.indexOf(':', 'eval:'.length);
-      tags.add(idx >= 0 ? key.slice(idx + 1) : key);
     }
   }
   return [...tags].sort();
+}
+
+/**
+ * Returns structured diagnostics covering interactive studio routes, active eval leases,
+ * and remaining interactive grace windows.
+ */
+export function getGpuLeaseDiagnostics(nowMs = Date.now()): GpuLeaseDiagnostics {
+  const state = getState();
+  pruneExpiredGraceWindows(state, nowMs);
+  const interactiveTags = new Set<string>();
+  const evalRunIds = new Set<string>();
+  let interactiveGraceRemainingMs = 0;
+
+  for (const entry of state.activeLeases.values()) {
+    if (isInteractiveOwner(entry.owner)) {
+      interactiveTags.add(entry.routeTag);
+    } else if (typeof entry.owner === 'object' && entry.owner.kind === 'eval') {
+      evalRunIds.add(entry.owner.runId);
+    }
+  }
+  for (const [key, entry] of state.graceUntilByKey) {
+    if (isInteractiveOwner(entry.owner)) {
+      if (key.startsWith('interactive:')) {
+        interactiveTags.add(key.slice('interactive:'.length));
+      }
+      interactiveGraceRemainingMs = Math.max(interactiveGraceRemainingMs, entry.expiresAt - nowMs);
+    } else if (typeof entry.owner === 'object' && entry.owner.kind === 'eval') {
+      evalRunIds.add(entry.owner.runId);
+    }
+  }
+
+  return {
+    interactiveRouteTags: [...interactiveTags].sort(),
+    evalRunIds: [...evalRunIds].sort(),
+    interactiveGraceRemainingMs,
+    anyLeaseActive: state.activeLeases.size > 0 || state.graceUntilByKey.size > 0,
+  };
 }
 
 export function resetGpuLeaseForTests(): void {

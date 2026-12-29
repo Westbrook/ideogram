@@ -100,7 +100,7 @@ const SYSTEM_ONE_CRITIQUE_META: readonly {
 const SYSTEM_ONE_OUTPUT_PASS_THRESHOLD = 0.65;
 const SYSTEM_ONE_COMPOSITE_PASS_THRESHOLD = 75;
 
-function buildBlendedSeedMergeScoring(
+export function buildBlendedSeedMergeScoring(
   deterministicScore: SeedMergeTrialScore,
   judge: SeedMergeJudgeResult,
 ): {

@@ -27,6 +27,7 @@ async function getHandler() {
         harvestClientScriptSrc: assets.harvestClientScriptSrc,
         harvestExtraHeadTags: assets.harvestExtraHeadTags,
         enableAsyncVisionQueue: false,
+        enableLocalEvalQueue: false,
       });
     })();
   }

@@ -8,7 +8,7 @@ Prioritized engineering backlog for the Ideogram 4.6 Dev Prompt & Generation Stu
 
 ### Server-Side Job Orchestration & Durable Background Queue
 
-**Status:** Planned · **Priority:** Important
+**Status:** `/evals` foundation implemented (`docs/designs/evals-server-job-orchestration.md`); Studio IndexedDB workflows & full UI wiring pending · **Priority:** Important
 
 Today, long-running multi-step workflows (including all `/evals` batch runners, multi-artboard generation loops, and serial LLM propagation batches) execute their orchestration loop inside the browser tab. Even with the opt-in **Keep screen awake** toggle (`navigator.wakeLock`) in `/evals`, a browser refresh, tab close, hidden-tab timer throttling, OS sleep on a closed lid, or crash interrupts work mid-flight.
 

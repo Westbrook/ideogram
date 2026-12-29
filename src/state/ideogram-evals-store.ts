@@ -83,12 +83,16 @@ import {
 } from './reference-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
+import type { EvalQueueSnapshotResponse } from '../evals/eval-queue-types.js';
+
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
   readonly ollamaStatus?: OllamaServiceStatus;
   readonly visionStatus?: VisionStatusResponse | null;
   readonly initialRuns?: readonly EvalRunRecord[];
   readonly initialBaselines?: Readonly<Record<string, EvalSuiteBaseline>>;
+  readonly evalQueueSupported?: boolean;
+  readonly initialQueue?: EvalQueueSnapshotResponse | null;
 }
 
 export interface EvalRunnerProgress {

@@ -15,8 +15,11 @@ import {
   computeDHashHex64,
   computeLuminanceStats,
   computeStructuralMetrics,
+  extractBoxPalette,
   extractOkLabPalette,
 } from './oklab-color.js';
+
+export { extractBoxPalette };
 
 export class Stage0DecodeError extends Error {
   readonly code = 'invalid_image' as const;
@@ -70,7 +73,7 @@ function classifyAspectRatioPreset(width: number, height: number): string {
   return best;
 }
 
-async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
+export async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
   if (typeof globalThis.crypto?.subtle === 'undefined') {
     throw new Stage0DecodeError('Web Crypto SHA-256 is unavailable in this environment.');
   }
@@ -293,31 +296,48 @@ export async function runStage0PixelPass(
   }
 }
 
+export interface NormalizedPng8Plate {
+  readonly pngBytes: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  readonly sha256: string;
+}
+
 /**
- * Pure: dominant OKLab palette (center-weighted, up to 5 `#RRGGBB`) of an Ideogram
- * `[y_min, x_min, y_max, x_max]` box (0..1000) inside an RGBA buffer. Returns `[]` for a box that
- * collapses to zero pixels.
+ * Encodes an EXIF-oriented, `<= maxEdge` (default `1024px`) 8-bit non-interlaced PNG plate
+ * suitable for `PUT /api/evals/staging/blobs/:sha256?role=measure_png8`.
  */
-export function extractBoxPalette(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  bbox: readonly [number, number, number, number],
-): readonly string[] {
-  const clamp01k = (v: number): number => Math.max(0, Math.min(1000, v));
-  const x0 = Math.floor((clamp01k(Math.min(bbox[1], bbox[3])) / 1000) * width);
-  const x1 = Math.ceil((clamp01k(Math.max(bbox[1], bbox[3])) / 1000) * width);
-  const y0 = Math.floor((clamp01k(Math.min(bbox[0], bbox[2])) / 1000) * height);
-  const y1 = Math.ceil((clamp01k(Math.max(bbox[0], bbox[2])) / 1000) * height);
-  const cropW = Math.min(width, x1) - x0;
-  const cropH = Math.min(height, y1) - y0;
-  if (cropW < 1 || cropH < 1) return [];
-  const crop = new Uint8ClampedArray(cropW * cropH * 4);
-  for (let row = 0; row < cropH; row += 1) {
-    const srcStart = ((y0 + row) * width + x0) * 4;
-    crop.set(rgba.subarray(srcStart, srcStart + cropW * 4), row * cropW * 4);
+export async function encodeNormalizedPng8Plate(
+  blob: Blob,
+  maxEdge = 1024,
+): Promise<NormalizedPng8Plate> {
+  if (typeof createImageBitmap !== 'function') {
+    throw new Stage0DecodeError('createImageBitmap is unavailable in this environment.');
   }
-  return extractOkLabPalette(crop, cropW, cropH, { maxColors: 5, centerWeighted: true }).palette;
+  const rawBytes = new Uint8Array(await blob.arrayBuffer());
+  const mimeType = detectRasterImageMimeType(rawBytes);
+  if (!mimeType) {
+    throw new Stage0DecodeError('Unsupported or corrupt image payload.');
+  }
+  const bitmap = await createImageBitmap(new Blob([rawBytes], { type: mimeType }), {
+    imageOrientation: 'from-image',
+  });
+  try {
+    const dims = fitWithinLongEdge(bitmap.width, bitmap.height, Math.min(1024, maxEdge));
+    const surface = createCanvasSurface(dims.width, dims.height);
+    surface.drawBitmap(bitmap, dims.width, dims.height);
+    const pngBlob = await surface.toBlob('image/png', 1);
+    const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+    const sha256 = await computeSha256Hex(pngBytes);
+    return {
+      pngBytes,
+      width: dims.width,
+      height: dims.height,
+      sha256,
+    };
+  } finally {
+    bitmap.close();
+  }
 }
 
 /**

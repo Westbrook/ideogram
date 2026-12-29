@@ -2,6 +2,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
+import { createLocalEvalExecutionPort, type EvalExecutionPort } from './evals/eval-execution-port.js';
+import {
+  type EvalJobOrchestrator,
+  getOrCreateLocalEvalRuntime,
+} from './evals/eval-job-orchestrator.js';
+import { handleEvalsOrchestrationRoute } from './evals-api-routes.js';
 import {
   detectRasterImageMimeType,
   HARVEST_PHASE2_DEFAULTS,
@@ -122,6 +128,11 @@ export interface IdeogramServerOptions {
   readonly ideogramApi?: IdeogramApiClientConfig;
   readonly ollama?: OllamaClientConfig;
   readonly enableAsyncVisionQueue?: boolean;
+  readonly enableLocalEvalQueue?: boolean;
+  readonly evalRuntimeDir?: string;
+  readonly evalExecutionPort?: EvalExecutionPort;
+  readonly evalOrchestrator?: EvalJobOrchestrator;
+  readonly nowMs?: () => number;
   readonly vision?: LocalVisionExtractorConfig;
   readonly visionQueue?: VisionQueueManager;
   readonly harvestFixturesDir?: string;
@@ -370,6 +381,48 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       comfyClient,
     });
 
+  const enableLocalEvalQueue =
+    options?.enableLocalEvalQueue ??
+    (process.env.NETLIFY !== 'true' && !process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+  const evalRuntimeDir =
+    options?.evalRuntimeDir ??
+    (options?.evalsResultsDir ? join(options.evalsResultsDir, '.eval-runtime') : undefined);
+
+  const evalOrchestrator: EvalJobOrchestrator | null = !enableLocalEvalQueue
+    ? null
+    : options?.evalOrchestrator ??
+      (() => {
+        const isolate = Boolean(options?.evalExecutionPort);
+        const rt = getOrCreateLocalEvalRuntime({
+          evalsResultsDir: evalStorage.rootDir,
+          evalRuntimeDir: evalRuntimeDir ?? 'evals-fixtures/.eval-runtime',
+          derivedCacheRootDir: derivedCache.rootDir,
+          port: (options?.evalExecutionPort ?? ({} as EvalExecutionPort)),
+          visionQueue,
+          getLegacyComfyJobsForRun: (runId) => [...(getEvalRunComfyJobsMap().get(runId) ?? [])],
+          deleteLegacyComfyJobsForRun: (runId) => {
+            getEvalRunComfyJobsMap().delete(runId);
+          },
+          nowMs: options?.nowMs,
+          isolate,
+        });
+        if (!options?.evalExecutionPort) {
+          rt.orchestrator.updateDependencies({
+            port: createLocalEvalExecutionPort({
+              ollamaClient,
+              comfyClient,
+              referenceDeriver,
+              visionExtractor,
+              fixturesStorage,
+              stagingStore: rt.stagingStore,
+              resultsStorage: rt.resultsStorage,
+            }),
+          });
+        }
+        return rt.orchestrator;
+      })();
+
   const listModelsWithCapabilities = async (timeoutMs: number) => {
     const status =
       activeBackend === 'comfyui'
@@ -596,6 +649,16 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           capabilities,
         }))
         .catch(() => null);
+      const initialQueue = evalOrchestrator
+        ? await evalOrchestrator.getQueueSnapshot(true)
+        : {
+            seq: 0,
+            evalQueueSupported: false,
+            gpuState: 'idle' as const,
+            activeRouteTags: [],
+            jobs: [],
+            stagingSummary: null,
+          };
       const html = await renderEvalsDoc({
         initialAppearance: uiPrefsCookie.appearance,
         bootstrap: {
@@ -604,6 +667,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           visionStatus,
           initialRuns: diskState.runs,
           initialBaselines: diskState.baselines,
+          evalQueueSupported: enableLocalEvalQueue,
+          initialQueue,
         },
       });
       return htmlResponse(html, 200);
@@ -636,10 +701,46 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       return htmlResponse(html, 200);
     }
 
-    // 1h. Evals Disk Persistence & Pixel Auditor APIs (`/api/evals/*`)
+    // 1h. Evals Orchestration, Staging, Queue, SSE & Vote Routes
+    const evalsOrchResponse = await handleEvalsOrchestrationRoute(request, url, {
+      enableLocalEvalQueue,
+      orchestrator: evalOrchestrator,
+      isCrossSiteRequest: (req) => isCrossSiteVisionRequest(req, url),
+    });
+    if (evalsOrchResponse) {
+      return evalsOrchResponse;
+    }
+
+    // 1h-ii. Evals Disk Persistence & Pixel Auditor APIs (`/api/evals/*`)
     if (method === 'GET' && pathname === '/api/evals/runs') {
       const diskState = await evalStorage.listRuns(50);
       return jsonResponse(diskState, 200);
+    }
+
+    if (
+      (pathname.startsWith('/api/evals/runs') ||
+        pathname.startsWith('/api/evals/baselines/') ||
+        pathname === '/api/evals/audit' ||
+        pathname === '/api/evals/vram-handoff' ||
+        pathname === '/api/evals/reference-probe') &&
+      method !== 'GET' &&
+      method !== 'HEAD'
+    ) {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { error: 'Cross-site request blocked.', rejectReason: 'cross_site' },
+          403,
+        );
+      }
+      if (!enableLocalEvalQueue) {
+        return jsonResponse(
+          {
+            code: 'local_runtime_required',
+            message: 'Background eval orchestration requires the local Node server.',
+          },
+          501,
+        );
+      }
     }
 
     if (method === 'POST' && pathname === '/api/evals/runs') {
@@ -651,6 +752,15 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         if (!body.run?.runId) {
           return jsonResponse({ error: 'Expected run object with runId.' }, 400);
         }
+        if (evalOrchestrator?.hasActiveJobForRun(body.run.runId)) {
+          return jsonResponse(
+            {
+              code: 'run_job_already_active',
+              message: `Run "${body.run.runId}" is currently managed by an active server job.`,
+            },
+            409,
+          );
+        }
         const saved = await evalStorage.saveRun(body.run, body.trialImagesBase64);
         return jsonResponse(saved, 200);
       } catch {
@@ -661,6 +771,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     if (method === 'DELETE') {
       const runId = matchPathParam(pathname, '/api/evals/runs/');
       if (runId) {
+        if (evalOrchestrator) {
+          const result = await evalOrchestrator.deleteRunAndPurge(runId);
+          return jsonResponse(result, result.deleted ? 200 : 500);
+        }
         const trackedJobs = getEvalRunComfyJobsMap().get(runId);
         getEvalRunComfyJobsMap().delete(runId);
         let purgedComfyPending = 0;
@@ -2786,4 +2900,56 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     }
     return dispatchRequest(request);
   };
+}
+
+/**
+ * Eagerly boots and recovers the local Node `/evals` durable FIFO orchestrator when
+ * `enableLocalEvalQueue` is active. Returns `null` on stateless serverless runtimes.
+ */
+export async function bootLocalEvalOrchestratorIfEnabled(
+  options?: IdeogramServerOptions,
+): Promise<EvalJobOrchestrator | null> {
+  const enableLocalEvalQueue =
+    options?.enableLocalEvalQueue ??
+    (process.env.NETLIFY !== 'true' && !process.env.AWS_LAMBDA_FUNCTION_NAME);
+  if (!enableLocalEvalQueue) return null;
+
+  if (options?.evalOrchestrator) {
+    await options.evalOrchestrator.recoverAndStart();
+    return options.evalOrchestrator;
+  }
+
+  const comfyClient = new ComfyUiClient(options?.comfyUi);
+  const ollamaClient = new OllamaClient(options?.ollama);
+  const evalStorage = new EvalResultsStorage(options?.evalsResultsDir);
+  const fixturesStorage = new HarvestFixturesStorage(options?.harvestFixturesDir);
+  const derivedCache = new EvalDerivedCacheStore({ rootDir: options?.derivedCacheDir });
+  const evalRuntimeDir =
+    options?.evalRuntimeDir ??
+    (options?.evalsResultsDir ? join(options.evalsResultsDir, '.eval-runtime') : undefined);
+
+  const rt = getOrCreateLocalEvalRuntime({
+    evalsResultsDir: evalStorage.rootDir,
+    evalRuntimeDir: evalRuntimeDir ?? 'evals-fixtures/.eval-runtime',
+    derivedCacheRootDir: derivedCache.rootDir,
+    port: options?.evalExecutionPort ?? ({} as EvalExecutionPort),
+    getLegacyComfyJobsForRun: (runId) => [...(getEvalRunComfyJobsMap().get(runId) ?? [])],
+    deleteLegacyComfyJobsForRun: (runId) => {
+      getEvalRunComfyJobsMap().delete(runId);
+    },
+    nowMs: options?.nowMs,
+  });
+  if (!options?.evalExecutionPort) {
+    rt.orchestrator.updateDependencies({
+      port: createLocalEvalExecutionPort({
+        ollamaClient,
+        comfyClient,
+        fixturesStorage,
+        stagingStore: rt.stagingStore,
+        resultsStorage: rt.resultsStorage,
+      }),
+    });
+  }
+  await rt.orchestrator.recoverAndStart();
+  return rt.orchestrator;
 }

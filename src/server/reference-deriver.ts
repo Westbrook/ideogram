@@ -161,6 +161,26 @@ function computeSpecHash(backdropHex: string, derivationSeed: number, promptText
   return sha256Hex(`${backdropHex}:${derivationSeed}:${promptHash}`).slice(0, 12);
 }
 
+const PINNED_DERIVED_KEYS_GLOBAL = '__ideogramDerivedCachePinnedKeys';
+
+function getPinnedKeysMap(): Map<string, Set<string>> {
+  const host = globalThis as Record<string, unknown>;
+  if (!(host[PINNED_DERIVED_KEYS_GLOBAL] instanceof Map)) {
+    host[PINNED_DERIVED_KEYS_GLOBAL] = new Map<string, Set<string>>();
+  }
+  return host[PINNED_DERIVED_KEYS_GLOBAL] as Map<string, Set<string>>;
+}
+
+export function setPinnedKeysForRoot(rootDir: string, keys: ReadonlySet<string>): void {
+  const normalized = resolve(rootDir);
+  getPinnedKeysMap().set(normalized, new Set(keys));
+}
+
+export function getPinnedKeysForRoot(rootDir: string): ReadonlySet<string> {
+  const normalized = resolve(rootDir);
+  return getPinnedKeysMap().get(normalized) ?? new Set<string>();
+}
+
 /**
  * Local gitignored disk cache (`evals-fixtures/.derived-cache/<cacheKey>/`) bounded
  * by an LRU byte cap (default `512 MB`) with `fs.realpath` containment.
@@ -277,9 +297,11 @@ export class EvalDerivedCacheStore implements ReferenceArtifactStore {
     }
 
     if (totalBytes <= this.maxBytes) return;
+    const pinned = getPinnedKeysForRoot(this.rootDir);
     stats.sort((a, b) => a.mtimeMs - b.mtimeMs);
     for (const entry of stats) {
       if (totalBytes <= this.maxBytes) break;
+      if (pinned.has(entry.name)) continue;
       await rm(join(this.rootDir, entry.name), { recursive: true, force: true }).catch(
         () => undefined,
       );
@@ -444,6 +466,7 @@ export class ReferenceDeriver {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (signal?.aborted) {
+        await this.#comfyClient.cancelPrompts([jobId]).catch(() => {});
         throw new DOMException(`ComfyUI derivation job ${jobId} cancelled.`, 'AbortError');
       }
       const status = await this.#comfyClient.getJobStatus(jobId);
@@ -470,6 +493,11 @@ export class ReferenceDeriver {
   async derive(
     request: ReferenceDerivationRequest,
     signal?: AbortSignal,
+    evalOptions?: {
+      readonly onPromptSubmitted?: (promptId: string) => Promise<void> | void;
+      readonly resumePromptId?: string;
+      readonly evalExtraData?: Readonly<Record<string, unknown>>;
+    },
   ): Promise<ReferenceDerivationResponse> {
     const startedAt = Date.now();
     const paddingPct =
@@ -590,6 +618,11 @@ export class ReferenceDeriver {
           {
             fileName: `ref_${cacheKey}_src.png`,
             filenamePrefix: `ref_cutout_${cacheKey}`,
+            ...(evalOptions?.onPromptSubmitted
+              ? { onPromptSubmitted: evalOptions.onPromptSubmitted }
+              : {}),
+            ...(evalOptions?.resumePromptId ? { resumePromptId: evalOptions.resumePromptId } : {}),
+            ...(evalOptions?.evalExtraData ? { evalExtraData: evalOptions.evalExtraData } : {}),
           },
           signal,
         );
@@ -641,38 +674,48 @@ export class ReferenceDeriver {
     }
 
     // rerender-edit (Isolate Pass)
-    const isolatedPrompt = buildStudioIsolationPrompt(
-      request.entityKind,
-      request.entityLabel,
-      backdropHex,
-    );
-
-    const submitted = await this.#comfyClient.submitGenerateJob({
-      model: 'ideogram-4.6-dev-fp8',
-      compactPrompt: isolatedPrompt,
-      width: DEFAULT_DERIVATION_SIZE,
-      height: DEFAULT_DERIVATION_SIZE,
-      steps: 12,
-      seed: derivationSeed,
-      operation: 'edit',
-      referenceImages: [
-        {
-          bytes: croppedRgbBytes,
-          fileName: `ref_${cacheKey}_crop.png`,
-          mimeType: 'image/png',
-        },
-      ],
-      snapback: { enabled: false },
-    });
-    if (submitted.workflowKind !== 'ReferenceMultiLatent' || submitted.referenceImageCount < 1) {
-      throw new ReferenceDerivationError(
-        `Isolation rerender expected ReferenceMultiLatent with >=1 reference, got ${submitted.workflowKind} (${submitted.referenceImageCount}).`,
-        500,
-        'missing_reference_conditioning',
+    let jobIdToWait: string;
+    if (evalOptions?.resumePromptId) {
+      jobIdToWait = evalOptions.resumePromptId;
+    } else {
+      const isolatedPrompt = buildStudioIsolationPrompt(
+        request.entityKind,
+        request.entityLabel,
+        backdropHex,
       );
+
+      const submitted = await this.#comfyClient.submitGenerateJob({
+        model: 'ideogram-4.6-dev-fp8',
+        compactPrompt: isolatedPrompt,
+        width: DEFAULT_DERIVATION_SIZE,
+        height: DEFAULT_DERIVATION_SIZE,
+        steps: 12,
+        seed: derivationSeed,
+        operation: 'edit',
+        referenceImages: [
+          {
+            bytes: croppedRgbBytes,
+            fileName: `ref_${cacheKey}_crop.png`,
+            mimeType: 'image/png',
+          },
+        ],
+        snapback: { enabled: false },
+        ...(evalOptions?.onPromptSubmitted
+          ? { onPromptSubmitted: evalOptions.onPromptSubmitted }
+          : {}),
+        ...(evalOptions?.evalExtraData ? { evalExtraData: evalOptions.evalExtraData } : {}),
+      });
+      if (submitted.workflowKind !== 'ReferenceMultiLatent' || submitted.referenceImageCount < 1) {
+        throw new ReferenceDerivationError(
+          `Isolation rerender expected ReferenceMultiLatent with >=1 reference, got ${submitted.workflowKind} (${submitted.referenceImageCount}).`,
+          500,
+          'missing_reference_conditioning',
+        );
+      }
+      jobIdToWait = submitted.jobId;
     }
 
-    const renderedBytes = await this.#waitForComfyImage(submitted.jobId, signal);
+    const renderedBytes = await this.#waitForComfyImage(jobIdToWait, signal);
     const decodedRender = decodePngToRgba(renderedBytes);
     const rgbBytes = encodeRgbPng(
       decodedRender.width,

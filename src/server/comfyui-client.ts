@@ -509,7 +509,10 @@ export class ComfyUiClient {
     };
   }
 
-  async #queueWorkflow(graph: ComfyWorkflowGraph): Promise<string> {
+  async #queueWorkflow(
+    graph: ComfyWorkflowGraph,
+    evalExtraData?: Readonly<Record<string, unknown>>,
+  ): Promise<string> {
     let response: Response;
     try {
       response = await this.#fetch(`${this.baseUrl}/prompt`, {
@@ -518,7 +521,10 @@ export class ComfyUiClient {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         }),
-        body: JSON.stringify({ prompt: graph }),
+        body: JSON.stringify({
+          prompt: graph,
+          ...(evalExtraData ? { extra_data: { ideogramEval: evalExtraData } } : {}),
+        }),
       });
     } catch (error) {
       throw new ComfyUiApiError(
@@ -563,6 +569,8 @@ export class ComfyUiClient {
     readonly maskBBoxes?: readonly IdeogramBBox[];
     readonly snapback?: Partial<SnapbackConfig>;
     readonly useMagicPromptLora?: boolean;
+    readonly evalExtraData?: Readonly<Record<string, unknown>>;
+    readonly onPromptSubmitted?: (promptId: string) => Promise<void> | void;
   }): Promise<{
     readonly jobId: string;
     readonly model: string;
@@ -633,8 +641,11 @@ export class ComfyUiClient {
       });
     }
 
-    const jobId = await this.#queueWorkflow(workflow);
+    const jobId = await this.#queueWorkflow(workflow, params.evalExtraData);
     this.#jobSeedMap.set(jobId, seed);
+    if (params.onPromptSubmitted) {
+      await params.onPromptSubmitted(jobId);
+    }
     return {
       jobId,
       model: models.diffusionModel,
@@ -761,6 +772,72 @@ export class ComfyUiClient {
     return { deletedPending, interruptedRunning };
   }
 
+  async findPromptByEvalStepKey(
+    stepKey: string,
+    maxHistoryItems = 32,
+  ): Promise<{ readonly promptId: string; readonly state: 'running' | 'pending' | 'completed' } | null> {
+    if (!stepKey) return null;
+    try {
+      const qRes = await this.#fetch(`${this.baseUrl}/queue`, {
+        method: 'GET',
+        headers: this.#authHeaders({ Accept: 'application/json' }),
+      });
+      if (qRes.ok) {
+        const qData = (await qRes.json()) as {
+          queue_running?: unknown[];
+          queue_pending?: unknown[];
+        };
+        const checkBucket = (
+          bucket: unknown[] | undefined,
+          state: 'running' | 'pending',
+        ): { readonly promptId: string; readonly state: 'running' | 'pending' } | null => {
+          for (const item of bucket ?? []) {
+            if (!Array.isArray(item)) continue;
+            const pid = typeof item[1] === 'string' ? item[1] : null;
+            const extra = (item[3] ?? null) as { ideogramEval?: { stepKey?: string } } | null;
+            if (pid && extra?.ideogramEval?.stepKey === stepKey) {
+              return { promptId: pid, state };
+            }
+          }
+          return null;
+        };
+        const runningHit = checkBucket(qData.queue_running, 'running');
+        if (runningHit) return runningHit;
+        const pendingHit = checkBucket(qData.queue_pending, 'pending');
+        if (pendingHit) return pendingHit;
+      }
+    } catch {
+      // ignore unreachable queue endpoint
+    }
+
+    try {
+      const hRes = await this.#fetch(
+        `${this.baseUrl}/history?max_items=${Math.max(1, Math.min(128, Math.floor(maxHistoryItems)))}`,
+        {
+          method: 'GET',
+          headers: this.#authHeaders({ Accept: 'application/json' }),
+        },
+      );
+      if (hRes.ok) {
+        const hist = (await hRes.json()) as Record<
+          string,
+          { prompt?: unknown[] }
+        >;
+        for (const [promptId, entry] of Object.entries(hist)) {
+          const extra = (entry?.prompt?.[3] ?? null) as {
+            ideogramEval?: { stepKey?: string };
+          } | null;
+          if (extra?.ideogramEval?.stepKey === stepKey) {
+            return { promptId, state: 'completed' };
+          }
+        }
+      }
+    } catch {
+      // ignore unreachable history endpoint
+    }
+    return null;
+  }
+
   async runMagicPrompt(params: {
     readonly shortPrompt: string;
     readonly width: number;
@@ -770,34 +847,45 @@ export class ComfyUiClient {
     readonly timeoutMs?: number;
     readonly models?: Partial<ComfyIdeogramModelPair>;
     readonly signal?: AbortSignal;
+    readonly evalExtraData?: Readonly<Record<string, unknown>>;
+    readonly onPromptSubmitted?: (promptId: string) => Promise<void> | void;
+    readonly resumePromptId?: string;
   }): Promise<{ readonly caption: string; readonly promptId: string }> {
     if (params.signal?.aborted) {
       throw new DOMException('ComfyUI Magic Prompt aborted before start.', 'AbortError');
     }
 
-    const uploadedRefs: string[] = [];
-    for (const ref of params.referenceImages ?? []) {
-      if (params.signal?.aborted) {
-        throw new DOMException('ComfyUI Magic Prompt aborted during upload.', 'AbortError');
+    let promptId: string;
+    if (params.resumePromptId) {
+      promptId = params.resumePromptId;
+    } else {
+      const uploadedRefs: string[] = [];
+      for (const ref of params.referenceImages ?? []) {
+        if (params.signal?.aborted) {
+          throw new DOMException('ComfyUI Magic Prompt aborted during upload.', 'AbortError');
+        }
+        const up = await this.uploadImage(ref);
+        uploadedRefs.push(up.name);
       }
-      const up = await this.uploadImage(ref);
-      uploadedRefs.push(up.name);
-    }
 
-    const installed = await this.resolveInstalledModelPair();
-    const models: ComfyIdeogramModelPair = {
-      ...installed,
-      ...(params.models ?? {}),
-    };
-    const workflow = buildIdeogramMagicPromptWorkflow({
-      shortPrompt: params.shortPrompt,
-      width: params.width,
-      height: params.height,
-      seed: params.seed ?? randomSeed(),
-      referenceImageNames: uploadedRefs,
-      models,
-    });
-    const promptId = await this.#queueWorkflow(workflow);
+      const installed = await this.resolveInstalledModelPair();
+      const models: ComfyIdeogramModelPair = {
+        ...installed,
+        ...(params.models ?? {}),
+      };
+      const workflow = buildIdeogramMagicPromptWorkflow({
+        shortPrompt: params.shortPrompt,
+        width: params.width,
+        height: params.height,
+        seed: params.seed ?? randomSeed(),
+        referenceImageNames: uploadedRefs,
+        models,
+      });
+      promptId = await this.#queueWorkflow(workflow, params.evalExtraData);
+      if (params.onPromptSubmitted) {
+        await params.onPromptSubmitted(promptId);
+      }
+    }
 
     const envTimeout = Number(process.env.COMFYUI_MAGIC_PROMPT_TIMEOUT_MS);
     const defaultTimeoutMs = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 300_000;
@@ -855,8 +943,9 @@ export class ComfyUiClient {
 
   async getJobStatus(
     jobId: string,
-    options?: { readonly preferredOutputNodeId?: string },
+    options?: { readonly preferredOutputNodeId?: string; readonly fallbackSeed?: number },
   ): Promise<GenerationJobStatusResponse> {
+    const resolvedSeed = this.#jobSeedMap.get(jobId) ?? options?.fallbackSeed ?? null;
     let histResponse: Response;
     try {
       histResponse = await this.#fetch(`${this.baseUrl}/history/${encodeURIComponent(jobId)}`, {
@@ -897,7 +986,7 @@ export class ComfyUiClient {
           progress: null,
           imageId: null,
           imageUrl: null,
-          seed: this.#jobSeedMap.get(jobId) ?? null,
+          seed: resolvedSeed,
           error: extractComfyExecutionError(
             statusObj.messages,
             `ComfyUI execution failed for prompt ${jobId}.`,
@@ -929,7 +1018,7 @@ export class ComfyUiClient {
               progress: { step: 12, steps: 12, etaSeconds: 0 },
               imageId,
               imageUrl: `/api/images/${encodeURIComponent(imageId)}/file`,
-              seed: this.#jobSeedMap.get(jobId) ?? null,
+              seed: resolvedSeed,
               error: null,
             };
           }
@@ -1173,6 +1262,9 @@ export class ComfyUiClient {
       readonly fileName?: string;
       readonly filenamePrefix?: string;
       readonly timeoutMs?: number;
+      readonly onPromptSubmitted?: (promptId: string) => Promise<void> | void;
+      readonly resumePromptId?: string;
+      readonly evalExtraData?: Readonly<Record<string, unknown>>;
     },
     externalSignal?: AbortSignal,
   ): Promise<{
@@ -1182,47 +1274,69 @@ export class ComfyUiClient {
     readonly modelName: string | null;
     readonly promptId: string;
   }> {
-    const probe = await probeBiRefNetCapability((nodeClass) =>
-      this.#fetchNodeInfo(nodeClass, externalSignal),
-    );
-    if (!probe.hasBiRefNetNode || !probe.adapterId || !probe.nodeClass) {
-      throw new ComfyUiApiError(
-        probe.diagnostic ?? 'No supported BiRefNet node installed in ComfyUI.',
-        501,
+    let promptId: string;
+    let adapterId = 'resumed';
+    let nodeClass = 'resumed';
+    let modelName: string | null = null;
+    let outputNodeId: string | undefined;
+
+    if (options?.resumePromptId) {
+      promptId = options.resumePromptId;
+    } else {
+      const probe = await probeBiRefNetCapability((cls) =>
+        this.#fetchNodeInfo(cls, externalSignal),
       );
+      if (!probe.hasBiRefNetNode || !probe.adapterId || !probe.nodeClass) {
+        throw new ComfyUiApiError(
+          probe.diagnostic ?? 'No supported BiRefNet node installed in ComfyUI.',
+          501,
+        );
+      }
+
+      const nodeInfo = await this.#fetchNodeInfo(probe.nodeClass, externalSignal);
+      const uploaded = await this.uploadImage({
+        bytes: pngBytes,
+        fileName: options?.fileName ?? `cutout_src_${Date.now()}.png`,
+        mimeType: 'image/png',
+      });
+
+      const built = buildBiRefNetCutoutWorkflow({
+        imageName: uploaded.name,
+        adapterId: probe.adapterId,
+        nodeClass: probe.nodeClass,
+        modelName: probe.modelName,
+        filenamePrefix: options?.filenamePrefix ?? 'ideogram_cutout',
+        nodeInfo,
+      });
+
+      adapterId = probe.adapterId;
+      nodeClass = probe.nodeClass;
+      modelName = probe.modelName;
+      outputNodeId = built.outputNodeId;
+
+      promptId = await this.#queueWorkflow(built.graph, options?.evalExtraData);
+      if (options?.onPromptSubmitted) {
+        await options.onPromptSubmitted(promptId);
+      }
     }
 
-    const nodeInfo = await this.#fetchNodeInfo(probe.nodeClass, externalSignal);
-    const uploaded = await this.uploadImage({
-      bytes: pngBytes,
-      fileName: options?.fileName ?? `cutout_src_${Date.now()}.png`,
-      mimeType: 'image/png',
-    });
-
-    const { graph, outputNodeId } = buildBiRefNetCutoutWorkflow({
-      imageName: uploaded.name,
-      adapterId: probe.adapterId,
-      nodeClass: probe.nodeClass,
-      modelName: probe.modelName,
-      filenamePrefix: options?.filenamePrefix ?? 'ideogram_cutout',
-      nodeInfo,
-    });
-
-    const promptId = await this.#queueWorkflow(graph);
     const deadline = Date.now() + (options?.timeoutMs ?? 240_000);
     while (Date.now() < deadline) {
       if (externalSignal?.aborted) {
         await this.#cancelPromptAndWait(promptId, 10_000);
         throw new DOMException(`BiRefNet cutout job ${promptId} cancelled.`, 'AbortError');
       }
-      const status = await this.getJobStatus(promptId, { preferredOutputNodeId: outputNodeId });
+      const status = await this.getJobStatus(
+        promptId,
+        outputNodeId ? { preferredOutputNodeId: outputNodeId } : undefined,
+      );
       if (status.status === 'done' && status.imageId) {
         const fetched = await this.fetchImageFile(status.imageId);
         return {
           bytes: fetched.bytes,
-          adapterId: probe.adapterId,
-          nodeClass: probe.nodeClass,
-          modelName: probe.modelName,
+          adapterId,
+          nodeClass,
+          modelName,
           promptId,
         };
       }

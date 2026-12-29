@@ -42,6 +42,27 @@ function ideogramNetlifyEmulationPlugin(): Plugin {
   return {
     name: 'ideogram-netlify-functions-dev',
     configureServer(server) {
+      if (server.httpServer) {
+        let bootedOrchestrator: { markCleanShutdown: () => void } | null = null;
+        server.httpServer.once('listening', () => {
+          void server
+            .ssrLoadModule('/src/server/api-handler.ts')
+            .then((mod) => {
+              const apiMod = mod as {
+                bootLocalEvalOrchestratorIfEnabled?: typeof import('./src/server/api-handler.js').bootLocalEvalOrchestratorIfEnabled;
+              };
+              return apiMod.bootLocalEvalOrchestratorIfEnabled?.();
+            })
+            .then((orch) => {
+              bootedOrchestrator = orch ?? null;
+            })
+            .catch(() => {});
+        });
+        server.httpServer.once('close', () => {
+          bootedOrchestrator?.markCleanShutdown();
+        });
+      }
+
       server.middlewares.use(async (req, res, next) => {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0] ?? '/';
@@ -113,6 +134,15 @@ const customLogger = {
 export default defineConfig({
   customLogger,
   plugins: [ideogramNetlifyEmulationPlugin()],
+  server: {
+    watch: {
+      ignored: [
+        '**/evals-fixtures/.eval-runtime/**',
+        '**/evals-fixtures/.derived-cache/**',
+        '**/evals-results/**',
+      ],
+    },
+  },
   build: {
     outDir: 'dist/client',
     manifest: true,
