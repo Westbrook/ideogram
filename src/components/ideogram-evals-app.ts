@@ -250,6 +250,7 @@ export class IdeogramEvalsApp extends LitElement {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.#onVisibilityChange);
     }
+    this.#store.disconnectLiveQueue();
     void this.#releaseWakeLock();
   }
 
@@ -727,6 +728,9 @@ export class IdeogramEvalsApp extends LitElement {
         document.addEventListener('visibilitychange', this.#onVisibilityChange);
       }
       void this.#refreshBackendAndDiskState();
+      void this.#store.refreshQueueSnapshot().then(() => {
+        this.#store.connectLiveQueue();
+      });
       void this.#syncWakeLock();
     }
   }
@@ -1239,7 +1243,20 @@ export class IdeogramEvalsApp extends LitElement {
       retryingTrialId,
       runningSidecarCheck,
       statusMessage,
+      evalQueueSupported,
+      queueGpuState,
+      queueActiveRouteTags,
+      queueJobs,
+      followLiveRun,
+      clientSubmissionPhase,
+      clientSubmissionMessage,
+      clientSubmissionProgress,
+      selectedRunId,
     } = snap;
+
+    const activeServerJobs = queueJobs.filter(
+      (j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused',
+    );
 
     const visibleSuites =
       trackFilter === 'all'
@@ -1291,13 +1308,19 @@ export class IdeogramEvalsApp extends LitElement {
       <header class="topbar" role="banner">
         <div class="topbar-left">
           <h1 class="brand-title">Ideogram Evals Workbench</h1>
-          <en-badge variant=${modelsStatus?.reachable ? 'success' : 'warning'}>
-            ${
-              modelsStatus?.reachable
-                ? `ComfyUI Connected · ${modelsStatus.recommendedModel}`
-                : 'ComfyUI Offline (Preflight Ready)'
-            }
-          </en-badge>
+          ${
+            !evalQueueSupported
+              ? html`<en-badge id="evals-readonly-badge" variant="warning">Read-Only Preview (Local Node Server Required)</en-badge>`
+              : html`
+                <en-badge variant=${modelsStatus?.reachable ? 'success' : 'warning'}>
+                  ${
+                    modelsStatus?.reachable
+                      ? `ComfyUI Connected · ${modelsStatus.recommendedModel}`
+                      : 'ComfyUI Offline (Preflight Ready)'
+                  }
+                </en-badge>
+              `
+          }
           <en-badge variant=${ollamaStatus?.reachable ? 'success' : 'neutral'}>
             ${ollamaStatus?.reachable ? `Ollama Ready · ${ollamaStatus.normalizeModel}` : 'Ollama Offline'}
           </en-badge>
@@ -1365,10 +1388,15 @@ export class IdeogramEvalsApp extends LitElement {
                   id="evals-run-suite-btn"
                   variant="primary"
                   size="small"
+                  ?disabled=${!evalQueueSupported || clientSubmissionPhase !== 'idle'}
                   @click=${() => void this.#store.runSelectedSuite()}
                 >
                   <en-icon slot="prefix" name="sparkles" size="inherit"></en-icon>
-                  Run ${filteredCases.length} Case${filteredCases.length === 1 ? '' : 's'}
+                  ${
+                    activeServerJobs.length > 0
+                      ? `Enqueue ${filteredCases.length} Case${filteredCases.length === 1 ? '' : 's'} (Queue #${activeServerJobs.length + 1})`
+                      : `Run ${filteredCases.length} Case${filteredCases.length === 1 ? '' : 's'}`
+                  }
                 </en-button>
               `
           }
@@ -1376,6 +1404,36 @@ export class IdeogramEvalsApp extends LitElement {
       </header>
 
       <main class="workbench" id="evals-main">
+        ${
+          !evalQueueSupported
+            ? html`
+              <en-alert id="evals-readonly-alert" variant="warning" ?open=${true}>
+                Read-Only Preview (Local Node Server Required): run execution, retries, votes, and baseline pinning are disabled on hosted stateless deployments. Historical runs and the Trial Inspector remain interactive.
+              </en-alert>
+            `
+            : nothing
+        }
+        <ideogram-evals-queue-strip
+          .jobs=${queueJobs}
+          .gpuState=${queueGpuState}
+          .activeRouteTags=${queueActiveRouteTags}
+          .submissionPhase=${clientSubmissionPhase}
+          .submissionMessage=${clientSubmissionMessage}
+          .submissionProgress=${clientSubmissionProgress}
+          .followLiveRun=${followLiveRun}
+          .inspectingRunId=${selectedRunId ?? activeRun?.runId ?? ''}
+          @eval-inspect-job=${(e: CustomEvent<{ readonly runId: string }>) =>
+            this.#store.inspectQueueRun(e.detail.runId)}
+          @eval-pause-job=${(e: CustomEvent<{ readonly jobId: string }>) =>
+            void this.#store.pauseServerJob(e.detail.jobId)}
+          @eval-resume-job=${(e: CustomEvent<{ readonly jobId: string }>) =>
+            void this.#store.resumeServerJob(e.detail.jobId)}
+          @eval-cancel-job=${(e: CustomEvent<{ readonly jobId: string }>) =>
+            void this.#store.cancelServerJob(e.detail.jobId)}
+          @eval-follow-live-change=${(e: CustomEvent<{ readonly checked: boolean }>) =>
+            this.#store.setFollowLiveRun(e.detail.checked)}
+          @eval-abort-upload=${() => this.#store.abortClientUpload()}
+        ></ideogram-evals-queue-strip>
         <en-card>
           <div slot="header" class="evals-card-header">
             <div>
@@ -1634,7 +1692,7 @@ export class IdeogramEvalsApp extends LitElement {
               <en-switch
                 id="evals-wake-lock-switch"
                 size="small"
-                label="Keep screen awake while running"
+                label="Keep display awake while monitoring queue"
                 ?checked=${this.keepScreenAwake}
                 @en-change=${(e: CustomEvent<{ readonly proposed?: boolean }>) => {
                   if (

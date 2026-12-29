@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
@@ -756,5 +759,228 @@ test.describe('Evaluation Workbench (/evals) & Navigation Boundary', () => {
 
     const hydrationErrors = consoleErrors.filter((msg) => msg.toLowerCase().includes('hydration'));
     expect(hydrationErrors).toEqual([]);
+  });
+});
+
+test.describe('Server-Side Job Queue & 3-Phase Input Packaging (/evals)', () => {
+  test('stages PNG8 blobs by SHA-256, enqueues server job, survives Tab A close, and reattaches in Tab B with zero axe violations', async ({
+    browser,
+  }) => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'ideogram-e2e-queue-'));
+    const isolatedServer = await startIdeogramNodeServer({
+      port: 0,
+      evalsResultsDir: join(tempRoot, 'results'),
+      evalRuntimeDir: join(tempRoot, 'runtime'),
+      derivedCacheDir: join(tempRoot, 'derived'),
+    });
+
+    try {
+      const ctxA = await browser.newContext();
+      const tabA = await ctxA.newPage();
+      const base = isolatedServer.url;
+
+      await tabA.goto(`${base}/evals`);
+      const appA = tabA.locator('ideogram-evals-app');
+      await expect(appA).toBeVisible();
+      await expect(appA.locator('#evals-run-suite-btn')).toBeEnabled();
+
+      // 3-phase SHA-256 input packaging + enqueue inside browser context
+      const result = await tabA.evaluate(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 8;
+        canvas.height = 8;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = '#336699';
+        ctx.fillRect(0, 0, 8, 8);
+        const pngBlob = await new Promise<Blob>((resolve) =>
+          canvas.toBlob((b) => resolve(b!), 'image/png'),
+        );
+        const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+        const digestBuf = await crypto.subtle.digest('SHA-256', pngBytes);
+        const sha256 = Array.from(new Uint8Array(digestBuf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+
+        // Phase 1: preflight
+        const pf1 = await fetch('/api/evals/staging/preflight', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: [
+              {
+                sha256,
+                role: 'measure_png8',
+                bytes: pngBytes.byteLength,
+                normalizedWidth: 8,
+                normalizedHeight: 8,
+              },
+            ],
+          }),
+        }).then((r) => r.json() as Promise<{ uploadSessionId: string; missingHashes: string[] }>);
+
+        // Phase 2: binary PUT
+        const putRes = await fetch(
+          `/api/evals/staging/blobs/${sha256}?role=measure_png8&uploadSessionId=${encodeURIComponent(pf1.uploadSessionId)}`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'image/png' },
+            body: pngBytes,
+          },
+        );
+
+        // Idempotent re-preflight should report zero missing hashes
+        const pf2 = await fetch('/api/evals/staging/preflight', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: [{ sha256, role: 'measure_png8', bytes: pngBytes.byteLength }],
+          }),
+        }).then((r) => r.json() as Promise<{ missingHashes: string[] }>);
+
+        // Phase 3: enqueue preflight-only static job releasing uploadSessionId
+        const createRes = await fetch('/api/evals/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'eval-initial-run',
+            uploadSessionId: pf1.uploadSessionId,
+            inputBundle: {
+              version: 1,
+              runId: 'e2e_server_run_1',
+              trackKind: 'generation',
+              suites: [
+                {
+                  id: 'prompt-quality',
+                  title: 'Prompt Quality',
+                  category: 'core',
+                  trackKind: 'generation',
+                  summary: 'E2E server suite',
+                  cases: [
+                    {
+                      id: 'e2e-case-1',
+                      suiteId: 'prompt-quality',
+                      title: 'E2E Case',
+                      description: 'Ceramic mug',
+                      topology: 'single-quality',
+                      targetAssertions: [],
+                      strategies: [
+                        {
+                          id: 'static-1mp',
+                          label: 'Static 1MP',
+                          description: 'Static',
+                          stimulus: 'static-json',
+                          samplePromptJson: JSON.stringify({
+                            high_level_description: 'Ceramic mug on wood table.',
+                            style_description: { medium: 'photograph' },
+                            compositional_deconstruction: { background: 'wood', elements: [] },
+                          }),
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+              config: {
+                presetId: 'smoke',
+                trialsN: 1,
+                targetK: 1,
+                seedPolicy: 'canonical-bank',
+                batchMode: 'preflight-only',
+                megapixelTier: '1mp',
+              },
+              criteria: {
+                minCompositeScore: 70,
+                requireSchemaValid: true,
+                maxCoherencyConflicts: 0,
+                maxChars: 6200,
+              },
+              modelLabel: 'e2e-stub',
+              strategyLabels: { 'static-1mp': 'Static 1MP' },
+              seedsByTrialKey: {},
+              referencedBlobHashes: [sha256],
+              previewBlobHashes: [],
+              fixturesById: {
+                e2e_fx: {
+                  fixtureId: 'e2e_fx',
+                  measurePng8Sha256: sha256,
+                  normalizedWidth: 8,
+                  normalizedHeight: 8,
+                },
+              },
+              createdAt: new Date().toISOString(),
+            },
+          }),
+        });
+
+        return {
+          pf1Missing: pf1.missingHashes,
+          putStatus: putRes.status,
+          pf2Missing: pf2.missingHashes,
+          createStatus: createRes.status,
+        };
+      });
+
+      expect(result.pf1Missing).toHaveLength(1);
+      expect(result.putStatus).toBe(201);
+      expect(result.pf2Missing).toEqual([]);
+      expect(result.createStatus).toBe(201);
+
+      // Close Tab A completely
+      await ctxA.close();
+
+      // Open Tab B and confirm server run completed & is discoverable with zero axe violations
+      const ctxB = await browser.newContext();
+      const tabB = await ctxB.newPage();
+      await tabB.goto(`${base}/evals`);
+      const appB = tabB.locator('ideogram-evals-app');
+      await expect(appB).toBeVisible();
+
+      await expect
+        .poll(async () => {
+          const res = await tabB.request.get(`${base}/api/evals/runs`);
+          const data = (await res.json()) as {
+            runs: Array<{ runId: string; status: string; trials: unknown[] }>;
+          };
+          const found = data.runs.find((r) => r.runId === 'e2e_server_run_1');
+          return found ? `${found.status}:${found.trials.length}` : 'missing';
+        })
+        .toBe('completed:1');
+
+      const axeResults = await new AxeBuilder({ page: tabB }).analyze();
+      expect(axeResults.violations).toEqual([]);
+      await ctxB.close();
+    } finally {
+      await isolatedServer.close();
+      await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 });
+    }
+  });
+
+  test('renders upfront read-only preview when enableLocalEvalQueue is false', async ({ page }) => {
+    const tempRoot = await mkdtemp(join(tmpdir(), 'ideogram-e2e-readonly-'));
+    const readOnlyServer = await startIdeogramNodeServer({
+      port: 0,
+      enableLocalEvalQueue: false,
+      enableAsyncVisionQueue: false,
+      evalsResultsDir: join(tempRoot, 'results'),
+      evalRuntimeDir: join(tempRoot, 'runtime'),
+      derivedCacheDir: join(tempRoot, 'derived'),
+    });
+
+    try {
+      await page.goto(`${readOnlyServer.url}/evals`);
+      const evalsApp = page.locator('ideogram-evals-app');
+      await expect(evalsApp.locator('#evals-readonly-badge')).toContainText(
+        'Read-Only Preview (Local Node Server Required)',
+      );
+      await expect(evalsApp.locator('#evals-readonly-alert')).toBeVisible();
+      await expect(evalsApp.locator('#evals-run-suite-btn')).toHaveAttribute('disabled', '');
+      await expect(evalsApp.locator('#evals-run-suite-btn button')).toBeDisabled();
+
+      const axeResults = await new AxeBuilder({ page }).analyze();
+      expect(axeResults.violations).toEqual([]);
+    } finally {
+      await readOnlyServer.close();
+      await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 });
+    }
   });
 });

@@ -83,7 +83,23 @@ import {
 } from './reference-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
-import type { EvalQueueSnapshotResponse } from '../evals/eval-queue-types.js';
+import {
+  encodeNormalizedPng8Plate,
+  runStage0PixelPass,
+} from '../harvest/stage0-pixel-pass.js';
+import type {
+  ClientSubmissionPhase,
+  EvalCreateJobRequest,
+  EvalGpuState,
+  EvalQueueSnapshotResponse,
+  EvalQueueSseEvent,
+  EvalRunInputBundle,
+  EvalStagedBlobRole,
+  EvalStagedFixtureAsset,
+  QueueJobSummary,
+  StagingPreflightItem,
+  StagingPreflightResponse,
+} from '../evals/eval-queue-types.js';
 
 export interface IdeogramEvalsBootstrap {
   readonly modelsStatus?: DiffusionBearModelsStatus;
@@ -133,6 +149,15 @@ export interface IdeogramEvalsSnapshot {
   readonly retryingTrialId: string | null;
   readonly runningSidecarCheck: boolean;
   readonly statusMessage: string | null;
+  readonly evalQueueSupported: boolean;
+  readonly queueSeq: number;
+  readonly queueGpuState: EvalGpuState;
+  readonly queueActiveRouteTags: readonly string[];
+  readonly queueJobs: readonly QueueJobSummary[];
+  readonly followLiveRun: boolean;
+  readonly clientSubmissionPhase: ClientSubmissionPhase;
+  readonly clientSubmissionMessage: string;
+  readonly clientSubmissionProgress: number;
 }
 
 interface ScheduledTrialWork {
@@ -209,6 +234,15 @@ export class IdeogramEvalsStore {
   readonly #retryingTrialId = new Signal.State<string | null>(null);
   readonly #runningSidecarCheck = new Signal.State<boolean>(false);
   readonly #statusMessage = new Signal.State<string | null>(null);
+  readonly #evalQueueSupported = new Signal.State<boolean>(true);
+  readonly #queueSeq = new Signal.State<number>(0);
+  readonly #queueGpuState = new Signal.State<EvalGpuState>('idle');
+  readonly #queueActiveRouteTags = new Signal.State<readonly string[]>([]);
+  readonly #queueJobs = new Signal.State<readonly QueueJobSummary[]>([]);
+  readonly #followLiveRun = new Signal.State<boolean>(true);
+  readonly #clientSubmissionPhase = new Signal.State<ClientSubmissionPhase>('idle');
+  readonly #clientSubmissionMessage = new Signal.State<string>('');
+  readonly #clientSubmissionProgress = new Signal.State<number>(0);
 
   readonly #trialCache = new Map<string, EvalTrialRecord>();
   readonly #beforeImageCache = new Map<string, string>();
@@ -216,6 +250,8 @@ export class IdeogramEvalsStore {
   readonly #droppedBlobUrlsByHash = new Map<string, string>();
   #pauseRequested = false;
   #cancelRequested = false;
+  #eventSource: EventSource | null = null;
+  #uploadAbortController: AbortController | null = null;
 
   readonly filteredCases: Signal.Computed<readonly EvalCaseSpec[]>;
   readonly activeRun: Signal.Computed<EvalRunRecord | null>;
@@ -232,6 +268,12 @@ export class IdeogramEvalsStore {
     }
     if (bootstrap?.initialBaselines) {
       this.#baselines.set({ ...bootstrap.initialBaselines });
+    }
+    if (bootstrap?.evalQueueSupported !== undefined) {
+      this.#evalQueueSupported.set(bootstrap.evalQueueSupported);
+    }
+    if (bootstrap?.initialQueue) {
+      this.#applyQueueSnapshot(bootstrap.initialQueue);
     }
 
     this.filteredCases = new Signal.Computed(() => {
@@ -272,6 +314,7 @@ export class IdeogramEvalsStore {
         run.config.targetK,
         this.#suites.get(),
         this.#baselines.get(),
+        run.strategyLabels,
       );
     });
 
@@ -303,7 +346,492 @@ export class IdeogramEvalsStore {
       retryingTrialId: this.#retryingTrialId.get(),
       runningSidecarCheck: this.#runningSidecarCheck.get(),
       statusMessage: this.#statusMessage.get(),
+      evalQueueSupported: this.#evalQueueSupported.get(),
+      queueSeq: this.#queueSeq.get(),
+      queueGpuState: this.#queueGpuState.get(),
+      queueActiveRouteTags: this.#queueActiveRouteTags.get(),
+      queueJobs: this.#queueJobs.get(),
+      followLiveRun: this.#followLiveRun.get(),
+      clientSubmissionPhase: this.#clientSubmissionPhase.get(),
+      clientSubmissionMessage: this.#clientSubmissionMessage.get(),
+      clientSubmissionProgress: this.#clientSubmissionProgress.get(),
     }));
+  }
+
+  #applyQueueSnapshot(snapshot: EvalQueueSnapshotResponse): void {
+    this.#evalQueueSupported.set(snapshot.evalQueueSupported);
+    this.#queueSeq.set(snapshot.seq);
+    this.#queueGpuState.set(snapshot.gpuState);
+    this.#queueActiveRouteTags.set(snapshot.activeRouteTags);
+    this.#queueJobs.set(snapshot.jobs);
+  }
+
+  #upsertRunRecord(run: EvalRunRecord): void {
+    const current = this.#runs.get();
+    const idx = current.findIndex((r) => r.runId === run.runId);
+    const next =
+      idx >= 0
+        ? current.map((r, i) => (i === idx ? run : r))
+        : [run, ...current];
+    this.#runs.set(next);
+    if (this.#followLiveRun.get() && (run.status === 'running' || run.status === 'queued')) {
+      this.#selectedRunId.set(run.runId);
+    }
+  }
+
+  #handleSseEvent(event: EvalQueueSseEvent): void {
+    if (event.seq > this.#queueSeq.get()) {
+      this.#queueSeq.set(event.seq);
+    }
+    if (event.type === 'resync_required') {
+      void this.refreshQueueSnapshot();
+      void this.refreshRunsFromDisk();
+      return;
+    }
+    if (event.type === 'queue_updated') {
+      this.#queueGpuState.set(event.gpuState);
+      this.#queueActiveRouteTags.set(event.activeRouteTags);
+      this.#queueJobs.set(event.jobs);
+      return;
+    }
+    if (event.type === 'job_progress') {
+      const jobs = this.#queueJobs.get();
+      const idx = jobs.findIndex((j) => j.jobId === event.job.jobId);
+      const next =
+        idx >= 0
+          ? jobs.map((j, i) => (i === idx ? event.job : j))
+          : [...jobs, event.job];
+      this.#queueJobs.set(next);
+      return;
+    }
+    if (event.type === 'trial_checkpointed') {
+      const runs = this.#runs.get();
+      const idx = runs.findIndex((r) => r.runId === event.runId);
+      if (idx < 0) return;
+      const run = runs[idx]!;
+      const tIdx = run.trials.findIndex((t) => t.id === event.trial.id);
+      const trials =
+        tIdx >= 0
+          ? run.trials.map((t, i) => (i === tIdx ? event.trial : t))
+          : [...run.trials, event.trial];
+      const updatedRun: EvalRunRecord = {
+        ...run,
+        trials,
+        ...(event.inputsState ? { inputsState: event.inputsState } : {}),
+      };
+      this.#upsertRunRecord(updatedRun);
+      return;
+    }
+    if (event.type === 'run_updated') {
+      this.#upsertRunRecord(event.run);
+    }
+  }
+
+  async refreshQueueSnapshot(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    try {
+      const res = await fetch('/api/evals/queue', { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = (await res.json()) as EvalQueueSnapshotResponse;
+      if (data && typeof data.evalQueueSupported === 'boolean') {
+        this.#applyQueueSnapshot(data);
+      }
+    } catch {
+      // Ignore transient network errors during poll/resync
+    }
+  }
+
+  async refreshRunsFromDisk(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    try {
+      const res = await fetch('/api/evals/runs', { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        readonly runs?: readonly EvalRunRecord[];
+        readonly baselines?: Readonly<Record<string, EvalSuiteBaseline>>;
+      };
+      if (Array.isArray(data.runs)) {
+        this.#runs.set([...data.runs]);
+      }
+      if (data.baselines) {
+        this.#baselines.set({ ...data.baselines });
+      }
+    } catch {
+      // Ignore transient network errors during resync
+    }
+  }
+
+  /**
+   * Opens one multiplexed SSE connection (`/api/evals/events`) in browser contexts when
+   * local server queueing is supported. Safe no-op during Node SSR or unit tests.
+   */
+  connectLiveQueue(): void {
+    if (typeof EventSource === 'undefined' || !this.#evalQueueSupported.get()) return;
+    if (this.#eventSource) return;
+
+    const since = this.#queueSeq.get();
+    const url = since > 0 ? `/api/evals/events?sinceSeq=${since}` : '/api/evals/events';
+    const es = new EventSource(url);
+    this.#eventSource = es;
+
+    const onEvent = (raw: Event): void => {
+      const msg = raw as MessageEvent<string>;
+      if (!msg.data) return;
+      try {
+        const parsed = JSON.parse(msg.data) as EvalQueueSseEvent;
+        if (parsed && typeof parsed.type === 'string') {
+          this.#handleSseEvent(parsed);
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    };
+
+    for (const type of [
+      'queue_updated',
+      'job_progress',
+      'trial_checkpointed',
+      'run_updated',
+      'resync_required',
+    ] as const) {
+      es.addEventListener(type, onEvent);
+    }
+
+    es.onerror = () => {
+      // EventSource automatically reconnects with Last-Event-ID.
+    };
+  }
+
+  disconnectLiveQueue(): void {
+    if (this.#eventSource) {
+      this.#eventSource.close();
+      this.#eventSource = null;
+    }
+  }
+
+  setFollowLiveRun(checked: boolean): void {
+    this.#followLiveRun.set(checked);
+    if (checked) {
+      const running = this.#queueJobs.get().find((j) => j.status === 'running');
+      if (running) {
+        this.#selectedRunId.set(running.runId);
+      }
+    }
+  }
+
+  inspectQueueRun(runId: string): void {
+    this.#selectedRunId.set(runId);
+    const isActive = this.#queueJobs
+      .get()
+      .some((j) => j.runId === runId && (j.status === 'running' || j.status === 'queued'));
+    this.#followLiveRun.set(isActive);
+  }
+
+  abortClientUpload(): void {
+    this.#uploadAbortController?.abort();
+    this.#uploadAbortController = null;
+    this.#clientSubmissionPhase.set('idle');
+    this.#clientSubmissionMessage.set('');
+    this.#clientSubmissionProgress.set(0);
+  }
+
+  async pauseServerJob(jobId: string): Promise<void> {
+    try {
+      const res = await fetch(`/api/evals/jobs/${encodeURIComponent(jobId)}/pause`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (res.ok) {
+        await this.refreshQueueSnapshot();
+      }
+    } catch {
+      // Ignore network error
+    }
+  }
+
+  async resumeServerJob(jobId: string): Promise<void> {
+    try {
+      const res = await fetch(`/api/evals/jobs/${encodeURIComponent(jobId)}/resume`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (res.ok) {
+        await this.refreshQueueSnapshot();
+      }
+    } catch {
+      // Ignore network error
+    }
+  }
+
+  async cancelServerJob(jobId: string): Promise<void> {
+    try {
+      const res = await fetch(`/api/evals/jobs/${encodeURIComponent(jobId)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (res.ok) {
+        await this.refreshQueueSnapshot();
+      }
+    } catch {
+      // Ignore network error
+    }
+  }
+
+  /**
+   * 3-phase browser input packaging:
+   * 1. Encode normalized 8-bit PNG measurement plates & compact WebP vision proxies locally.
+   * 2. POST `/api/evals/staging/preflight` to deduplicate by SHA-256 and obtain `uploadSessionId`.
+   * 3. PUT raw binary bytes only for missing hashes, then return the committed manifest metadata.
+   */
+  async packageAndStageInputs(
+    fixtures: readonly { readonly fixtureId: string; readonly blob: Blob; readonly diskFixtureId?: string }[],
+    signal: AbortSignal,
+  ): Promise<{
+    readonly uploadSessionId: string;
+    readonly fixturesById: Record<string, EvalStagedFixtureAsset>;
+    readonly referencedBlobHashes: readonly string[];
+    readonly previewBlobHashes: readonly string[];
+    readonly reusedCount: number;
+    readonly uploadedCount: number;
+  }> {
+    this.#clientSubmissionPhase.set('packaging');
+    this.#clientSubmissionProgress.set(5);
+    this.#clientSubmissionMessage.set(
+      `Preparing & uploading inputs (0/${fixtures.length} packaged) — keep this tab open`,
+    );
+
+    const items: StagingPreflightItem[] = [];
+    const bytesByHash = new Map<string, { role: EvalStagedBlobRole; bytes: Uint8Array }>();
+    const fixturesById: Record<string, EvalStagedFixtureAsset> = {};
+    const heavyHashes = new Set<string>();
+    const previewHashes = new Set<string>();
+
+    for (let i = 0; i < fixtures.length; i += 1) {
+      if (signal.aborted) throw new DOMException('Upload aborted.', 'AbortError');
+      const fx = fixtures[i]!;
+      const pngPlate = await encodeNormalizedPng8Plate(fx.blob, 1024);
+      heavyHashes.add(pngPlate.sha256);
+      items.push({
+        sha256: pngPlate.sha256,
+        role: 'measure_png8',
+        bytes: pngPlate.pngBytes.byteLength,
+        normalizedWidth: pngPlate.width,
+        normalizedHeight: pngPlate.height,
+      });
+      bytesByHash.set(pngPlate.sha256, { role: 'measure_png8', bytes: pngPlate.pngBytes });
+
+      let visionHash: string | undefined;
+      let stage0Report: EvalStagedFixtureAsset['stage0Report'];
+      try {
+        const s0 = await runStage0PixelPass(fx.blob, { maxPaletteColors: 8 });
+        stage0Report = s0.report;
+        if (s0.mid1024Blob) {
+          const webpBytes = new Uint8Array(await s0.mid1024Blob.arrayBuffer());
+          const digest = await crypto.subtle.digest('SHA-256', webpBytes);
+          visionHash = Array.from(new Uint8Array(digest))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          previewHashes.add(visionHash);
+          items.push({
+            sha256: visionHash,
+            role: 'vision_webp1024',
+            bytes: webpBytes.byteLength,
+          });
+          bytesByHash.set(visionHash, { role: 'vision_webp1024', bytes: webpBytes });
+        }
+      } catch {
+        // Optional WebP proxy failure does not block measure_png8 staging
+      }
+
+      fixturesById[fx.fixtureId] = {
+        fixtureId: fx.fixtureId,
+        ...(fx.diskFixtureId ? { diskFixtureId: fx.diskFixtureId } : {}),
+        measurePng8Sha256: pngPlate.sha256,
+        ...(visionHash ? { visionWebp1024Sha256: visionHash } : {}),
+        normalizedWidth: pngPlate.width,
+        normalizedHeight: pngPlate.height,
+        ...(stage0Report ? { stage0Report } : {}),
+      };
+
+      this.#clientSubmissionProgress.set(Math.round(((i + 1) / Math.max(1, fixtures.length)) * 45));
+    }
+
+    if (items.length === 0) {
+      return {
+        uploadSessionId: '',
+        fixturesById,
+        referencedBlobHashes: [],
+        previewBlobHashes: [],
+        reusedCount: 0,
+        uploadedCount: 0,
+      };
+    }
+
+    this.#clientSubmissionPhase.set('uploading');
+    const preflightRes = await fetch('/api/evals/staging/preflight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+      signal,
+    });
+    if (!preflightRes.ok) {
+      throw new Error(`Staging preflight failed (HTTP ${preflightRes.status}).`);
+    }
+    const preflight = (await preflightRes.json()) as StagingPreflightResponse;
+    const missing = preflight.missingHashes;
+    const reusedCount = Math.max(0, items.length - missing.length);
+    let uploadedCount = 0;
+
+    for (let i = 0; i < missing.length; i += 1) {
+      if (signal.aborted) throw new DOMException('Upload aborted.', 'AbortError');
+      const sha256 = missing[i]!;
+      const payload = bytesByHash.get(sha256);
+      if (!payload) continue;
+      this.#clientSubmissionMessage.set(
+        `Preparing & uploading inputs (${i}/${missing.length} staged, ${reusedCount} reused by SHA-256) — keep this tab open`,
+      );
+      const mime = payload.role === 'measure_png8' ? 'image/png' : 'image/webp';
+      const url = `/api/evals/staging/blobs/${encodeURIComponent(sha256)}?role=${encodeURIComponent(payload.role)}&uploadSessionId=${encodeURIComponent(preflight.uploadSessionId)}`;
+      const bodyCopy = new Uint8Array(payload.bytes.byteLength);
+      bodyCopy.set(payload.bytes);
+      const putRes = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': mime },
+        body: bodyCopy,
+        signal,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Staging blob upload failed for ${sha256} (HTTP ${putRes.status}).`);
+      }
+      uploadedCount += 1;
+      this.#clientSubmissionProgress.set(
+        45 + Math.round(((i + 1) / Math.max(1, missing.length)) * 50),
+      );
+    }
+
+    return {
+      uploadSessionId: preflight.uploadSessionId,
+      fixturesById,
+      referencedBlobHashes: [...heavyHashes],
+      previewBlobHashes: [...previewHashes],
+      reusedCount,
+      uploadedCount,
+    };
+  }
+
+  /**
+   * Packages any local dropped fixtures via 3-phase SHA-256 staging and enqueues the
+   * currently selected suite/filter slice onto the local Node server FIFO queue.
+   */
+  async enqueueSelectedSuiteOnServer(): Promise<{
+    readonly job: QueueJobSummary;
+    readonly run: EvalRunRecord;
+  } | null> {
+    if (!this.#evalQueueSupported.get()) {
+      this.#statusMessage.set('Background eval queue requires the local Node server.');
+      return null;
+    }
+    const work = this.#buildWorkQueue();
+    if (work.length === 0) {
+      this.#statusMessage.set('No evaluation cases match the current filters.');
+      return null;
+    }
+
+    const abortController = new AbortController();
+    this.#uploadAbortController = abortController;
+    const cfg = this.#config.get();
+    const runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+
+    const uniqueSuites = Array.from(new Map(work.map((w) => [w.suite.id, w.suite])).values());
+    const trackKind: EvalTrackKind = uniqueSuites[0]?.trackKind ?? 'generation';
+    const strategyLabels: Record<string, string> = {};
+    for (const suite of uniqueSuites) {
+      for (const c of suite.cases) {
+        for (const s of c.strategies) {
+          strategyLabels[s.id] = s.label;
+          strategyLabels[`${suite.id}::${c.id}::${s.id}`] = s.label;
+        }
+      }
+    }
+
+    try {
+      const localFixtures: Array<{ fixtureId: string; blob: Blob }> = [];
+      for (const [hash, blob] of this.#droppedBlobsByHash.entries()) {
+        localFixtures.push({ fixtureId: hash, blob });
+      }
+      const staged = await this.packageAndStageInputs(localFixtures, abortController.signal);
+      this.#clientSubmissionProgress.set(98);
+
+      const inputBundle: EvalRunInputBundle = {
+        version: 1,
+        runId,
+        trackKind,
+        suites: uniqueSuites,
+        config: cfg,
+        criteria: cfg.criteria ?? DEFAULT_EVAL_SUCCESS_CRITERIA,
+        modelLabel: this.#ollamaStatus.get()?.normalizeModel ?? 'local-server',
+        strategyLabels,
+        promptOverrides: this.#promptOverrides.get(),
+        ...(this.#customVisionModelId.get()
+          ? { customVisionModelId: this.#customVisionModelId.get() }
+          : {}),
+        seedsByTrialKey: {},
+        referencedBlobHashes: staged.referencedBlobHashes,
+        previewBlobHashes: staged.previewBlobHashes,
+        fixturesById: staged.fixturesById,
+        createdAt: nowIso,
+      };
+
+      const reqBody: EvalCreateJobRequest = {
+        kind: 'eval-initial-run',
+        ...(staged.uploadSessionId ? { uploadSessionId: staged.uploadSessionId } : {}),
+        inputBundle,
+      };
+
+      const res = await fetch('/api/evals/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reqBody),
+        signal: abortController.signal,
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(err?.message ?? `Failed to enqueue job (HTTP ${res.status}).`);
+      }
+      const created = (await res.json()) as {
+        readonly seq: number;
+        readonly job: QueueJobSummary;
+        readonly run: EvalRunRecord;
+      };
+      this.#upsertRunRecord(created.run);
+      this.#selectedRunId.set(created.run.runId);
+      this.#followLiveRun.set(true);
+      await this.refreshQueueSnapshot();
+      this.#statusMessage.set(
+        `Enqueued ${created.run.runId} on server (safe to close tab).`,
+      );
+      return { job: created.job, run: created.run };
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        this.#statusMessage.set('Input upload aborted.');
+        return null;
+      }
+      this.#statusMessage.set(
+        error instanceof Error ? error.message : 'Failed to enqueue server eval job.',
+      );
+      return null;
+    } finally {
+      if (this.#uploadAbortController === abortController) {
+        this.#uploadAbortController = null;
+      }
+      this.#clientSubmissionPhase.set('idle');
+      this.#clientSubmissionMessage.set('');
+      this.#clientSubmissionProgress.set(0);
+    }
   }
 
   setTrackFilter(track: 'all' | EvalTrackKind): void {
@@ -410,6 +938,10 @@ export class IdeogramEvalsStore {
 
   setSelectedRun(runId: string): void {
     this.#selectedRunId.set(runId);
+    const isActive = this.#queueJobs
+      .get()
+      .some((j) => j.runId === runId && (j.status === 'running' || j.status === 'queued'));
+    this.#followLiveRun.set(isActive);
   }
 
   setInspectedKey(key: string | null): void {
