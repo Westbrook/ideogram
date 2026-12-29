@@ -1614,9 +1614,14 @@ export function buildEvalWavePlan(
           if (!existing || existing.status === 'infra_error') {
             return { trials: currentRun.trials };
           }
-          const is2mp = bundle.config.megapixelTier === '2mp';
-          const width = is2mp ? 1408 : 1024;
-          const height = is2mp ? 1408 : 1024;
+          const strategyIs2mp =
+            item.strategy.id === 'static-2mp'
+              ? true
+              : item.strategy.id === 'static-1mp'
+                ? false
+                : bundle.config.megapixelTier === '2mp';
+          const width = strategyIs2mp ? 1408 : 1024;
+          const height = strategyIs2mp ? 1408 : 1024;
           const renderRes = await port.submitAndWaitImageRender(
             existing.compiledPrompt,
             {

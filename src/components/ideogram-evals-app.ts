@@ -179,6 +179,7 @@ export class IdeogramEvalsApp extends LitElement {
     keepScreenAwake: { state: true },
     wakeLockActive: { state: true },
     wakeLockNote: { state: true },
+    queueStripOffscreen: { state: true },
   };
 
   declare bootstrap?: IdeogramEvalsBootstrap;
@@ -196,12 +197,15 @@ export class IdeogramEvalsApp extends LitElement {
   declare keepScreenAwake: boolean;
   declare wakeLockActive: boolean;
   declare wakeLockNote: string | null;
+  declare queueStripOffscreen: boolean;
 
   #store: IdeogramEvalsStore;
   #observer: SignalController<IdeogramEvalsSnapshot>;
   #bootstrapApplied = false;
   #remoteRefreshStarted = false;
   #copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  #queueStripObserver: IntersectionObserver | null = null;
+  #observedQueueStripEl: Element | null = null;
   #wakeLockSentinel: {
     readonly released?: boolean;
     release: () => Promise<void>;
@@ -237,6 +241,7 @@ export class IdeogramEvalsApp extends LitElement {
     this.keepScreenAwake = false;
     this.wakeLockActive = false;
     this.wakeLockNote = null;
+    this.queueStripOffscreen = false;
     this.#store = new IdeogramEvalsStore();
     this.#observer = new SignalController(this, () => this.#store.snapshot.get());
   }
@@ -246,6 +251,11 @@ export class IdeogramEvalsApp extends LitElement {
     if (this.#copyResetTimer) {
       clearTimeout(this.#copyResetTimer);
       this.#copyResetTimer = null;
+    }
+    if (this.#queueStripObserver) {
+      this.#queueStripObserver.disconnect();
+      this.#queueStripObserver = null;
+      this.#observedQueueStripEl = null;
     }
     if (typeof window !== 'undefined' && this.#beforeUnloadAttached) {
       window.removeEventListener('beforeunload', this.#onBeforeUnload);
@@ -306,6 +316,51 @@ export class IdeogramEvalsApp extends LitElement {
       align-items: center;
       gap: 0.5rem;
       flex-wrap: wrap;
+    }
+
+    .queue-sticky-bar {
+      position: fixed;
+      inset-block-start: 2.75rem;
+      inset-inline: 0;
+      z-index: 24;
+      min-block-size: 2.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.35rem 0.9rem;
+      background: var(--en-color-surface, Canvas);
+      border-block-end: 1px solid var(--en-color-line, oklch(0.5 0 0 / 0.18));
+      box-shadow: 0 2px 8px oklch(0 0 0 / 0.08);
+    }
+
+    .queue-sticky-bar__meta {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    .queue-sticky-bar__label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-sticky-bar__progress {
+      flex: 1 1 10rem;
+      min-width: 6rem;
+      max-width: 24rem;
+    }
+
+    .queue-sticky-bar__actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
     }
 
     .brand-title {
@@ -757,8 +812,34 @@ export class IdeogramEvalsApp extends LitElement {
     }
   }
 
+  #syncQueueStripObserver(): void {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const stripEl = this.renderRoot.querySelector('ideogram-evals-queue-strip');
+    if (stripEl === this.#observedQueueStripEl) return;
+    this.#queueStripObserver?.disconnect();
+    this.#queueStripObserver = null;
+    this.#observedQueueStripEl = stripEl;
+    if (!stripEl) {
+      this.queueStripOffscreen = false;
+      return;
+    }
+    this.#queueStripObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.bottom < 88;
+        if (this.queueStripOffscreen !== scrolledPast) {
+          this.queueStripOffscreen = scrolledPast;
+        }
+      },
+      { rootMargin: '-44px 0px 0px 0px', threshold: 0 },
+    );
+    this.#queueStripObserver.observe(stripEl);
+  }
+
   protected override updated(): void {
     this.#syncBeforeUnloadGuard();
+    this.#syncQueueStripObserver();
     void this.#syncWakeLock();
   }
 
@@ -1457,6 +1538,83 @@ export class IdeogramEvalsApp extends LitElement {
             this.#store.setFollowLiveRun(e.detail.checked)}
           @eval-abort-upload=${() => this.#store.abortClientUpload()}
         ></ideogram-evals-queue-strip>
+        ${
+          this.queueStripOffscreen && activeServerJobs.length > 0
+            ? (() => {
+                const job =
+                  activeServerJobs.find((j) => j.status === 'running') ??
+                  activeServerJobs.find((j) => j.status === 'paused') ??
+                  activeServerJobs[0]!;
+                const isPaused = job.status === 'paused';
+                const pct =
+                  job.totalWaves > 0
+                    ? Math.round(((job.currentWaveIndex + (job.status === 'running' ? 0.5 : 0)) / job.totalWaves) * 100)
+                    : 0;
+                const variant =
+                  job.status === 'running'
+                    ? 'accent'
+                    : job.status === 'paused'
+                      ? 'warning'
+                      : 'neutral';
+                return html`
+                  <div
+                    class="queue-sticky-bar"
+                    role="status"
+                    aria-live="polite"
+                    aria-label="Active background evaluation job"
+                  >
+                    <div class="queue-sticky-bar__meta">
+                      <en-badge variant=${variant} size="small">
+                        ${job.status === 'running' ? 'Running' : job.status === 'paused' ? 'Paused' : 'Queued'}
+                      </en-badge>
+                      <span class="queue-sticky-bar__label">
+                        ${job.waveLabel || job.runId}
+                        ${activeServerJobs.length > 1 ? ` · +${activeServerJobs.length - 1} queued` : ''}
+                      </span>
+                    </div>
+                    <div class="queue-sticky-bar__progress">
+                      <en-progress-bar
+                        label=${job.waveLabel || 'Evaluation job progress'}
+                        .value=${Math.max(0, Math.min(100, pct))}
+                        ?indeterminate=${job.status === 'running' && job.totalWaves <= 1}
+                      ></en-progress-bar>
+                    </div>
+                    <div class="queue-sticky-bar__actions">
+                      ${
+                        isPaused
+                          ? html`
+                              <en-button
+                                size="small"
+                                variant="secondary"
+                                @click=${() => void this.#store.resumeServerJob(job.jobId)}
+                              >
+                                Resume
+                              </en-button>
+                            `
+                          : html`
+                              <en-button
+                                size="small"
+                                variant="secondary"
+                                ?disabled=${Boolean(job.pauseRequested)}
+                                @click=${() => void this.#store.pauseServerJob(job.jobId)}
+                              >
+                                ${job.pauseRequested ? 'Pausing…' : 'Pause'}
+                              </en-button>
+                            `
+                      }
+                      <en-button
+                        size="small"
+                        variant="ghost"
+                        @click=${() => void this.#store.cancelServerJob(job.jobId)}
+                      >
+                        Cancel
+                      </en-button>
+                    </div>
+                  </div>
+                `;
+              })()
+            : nothing
+        }
         <en-card>
           <div slot="header" class="evals-card-header">
             <div>

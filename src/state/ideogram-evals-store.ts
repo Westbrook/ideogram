@@ -502,9 +502,13 @@ export class IdeogramEvalsStore {
   setFollowLiveRun(checked: boolean): void {
     this.#followLiveRun.set(checked);
     if (checked) {
-      const running = this.#queueJobs.get().find((j) => j.status === 'running');
-      if (running) {
-        this.#selectedRunId.set(running.runId);
+      const jobs = this.#queueJobs.get();
+      const target =
+        jobs.find((j) => j.status === 'running') ??
+        jobs.find((j) => j.status === 'paused') ??
+        jobs.find((j) => j.status === 'queued');
+      if (target) {
+        this.#selectedRunId.set(target.runId);
       }
     }
   }

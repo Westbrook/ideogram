@@ -13,7 +13,6 @@ import type {
   EvalGpuState,
   QueueJobSummary,
 } from '../evals/eval-queue-types.js';
-import { observeAcceptedChange } from './change-events.js';
 
 function gpuStateLabel(state: EvalGpuState, routeTags: readonly string[]): string | null {
   if (state === 'yielding_to_interactive') {
@@ -233,21 +232,25 @@ export class IdeogramEvalsQueueStrip extends LitElement {
           ? html`
               <div class="queue-strip-row">
                 <en-switch
+                  id="evals-follow-live-switch"
+                  size="small"
+                  label="Follow live run"
                   ?checked=${this.followLiveRun}
-                  @en-change=${(event: Event) => {
-                    observeAcceptedChange<HTMLElement & { checked?: boolean }, boolean>(
-                      event,
-                      (host) => Boolean(host.checked),
-                      (checked) => {
-                        this.#emit('eval-follow-live-change', { checked });
-                      },
-                    );
+                  @en-change=${(event: CustomEvent<{ readonly proposed?: boolean }>) => {
+                    if (
+                      event.composedPath()[0] === event.currentTarget &&
+                      typeof event.detail?.proposed === 'boolean'
+                    ) {
+                      this.#emit('eval-follow-live-change', {
+                        checked: event.detail.proposed,
+                      });
+                    }
                   }}
-                >
-                  Follow live run
-                </en-switch>
+                ></en-switch>
                 <span class="queue-strip-detail">
-                  Selecting a historical run pauses live following without interrupting server jobs.
+                  ${this.followLiveRun
+                    ? 'Following active run — updates History Run automatically.'
+                    : 'Paused on a historical run — switch on to jump back to live.'}
                 </span>
               </div>
             `
