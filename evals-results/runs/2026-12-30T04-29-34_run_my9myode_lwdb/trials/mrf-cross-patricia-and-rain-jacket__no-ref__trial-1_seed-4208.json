@@ -1,0 +1,227 @@
+{
+  "id": "run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_no-ref_t1",
+  "runId": "run_my9myode_lwdb",
+  "suiteId": "reference-multi-fidelity-v1",
+  "caseId": "mrf-cross-patricia-and-rain-jacket",
+  "strategyId": "no-ref",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "static-json",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1226,
+  "estimatedTokens": 361,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 62.4,
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,1000,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,1000,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+  "upstreamJobId": "6edcc527-f8bb-4b0c-b0b9-5c0a110698dd",
+  "imageUrl": "/api/evals/runs/run_my9myode_lwdb/files/run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_no-ref_t1.png",
+  "diskImagePath": "evals-results/runs/2026-12-30T04-29-34_run_my9myode_lwdb/trials/run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_no-ref_t1.png",
+  "multiRefAudit": {
+    "caseId": "mrf-cross-patricia-and-rain-jacket",
+    "bindingMode": "cross-subject",
+    "armId": "no-ref",
+    "workflowKind": "T2I",
+    "referenceImageCount": 0,
+    "slots": [
+      {
+        "slotIndex": 1,
+        "role": "character",
+        "entityLabel": "woman with straight shoulder-length dark brown hair",
+        "fixtureId": "fx-harbor-03",
+        "sourceCacheKey": "632a99f4233eefba1982c36a",
+        "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          150,
+          90,
+          940,
+          460
+        ],
+        "oklabChromaDrift": 0.0243,
+        "oklabFullDeltaE": 0.0919,
+        "sourceSwatches": [
+          "#080E0F",
+          "#443522",
+          "#241E19",
+          "#635B51",
+          "#88827A"
+        ],
+        "targetSwatches": [
+          "#87572F",
+          "#A97548",
+          "#DADADC",
+          "#252022",
+          "#C39B7A"
+        ]
+      },
+      {
+        "slotIndex": 2,
+        "role": "costume",
+        "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+        "fixtureId": "fx-harbor-02",
+        "sourceCacheKey": "a3181780a662969b593ce1fe",
+        "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+        "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+        "targetElementIndex": 1,
+        "targetBBox": [
+          150,
+          540,
+          940,
+          910
+        ],
+        "oklabChromaDrift": 0.014,
+        "oklabFullDeltaE": 0.0939,
+        "sourceSwatches": [
+          "#0E0F11",
+          "#1D211F",
+          "#2E322B",
+          "#504E3C",
+          "#796A4A"
+        ],
+        "targetSwatches": [
+          "#1A1F26",
+          "#2F323A",
+          "#E4E6E9",
+          "#6E5C58",
+          "#A5A39F"
+        ]
+      }
+    ],
+    "renderFileName": "run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_no-ref_t1.png",
+    "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,1000,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,1000,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+    "bindingLiftVsNoRef": 0,
+    "scores": {
+      "promptBoundImage1": 0.10939928175372553,
+      "promptBoundImage2": 0.09188130864985314,
+      "promptDisambiguatedSlots": 0.8793238729635133,
+      "characterIdentity": 0.7552781652528364,
+      "garmentFidelity": 0.5,
+      "wearerFaceBleed": 0.07370991677582472,
+      "backgroundBleed": 0.5,
+      "framingBleed": 0.4769228845172507,
+      "layoutLeakage": 0.7269425758820137,
+      "costumeBleedOntoChar": 0.4402438073407056,
+      "charFaceBleedOntoCostumeWearer": 0.06423304604322017
+    },
+    "estimatedPromptTokens": 1965,
+    "imageCountSentToJudge": 3,
+    "probeErrors": [],
+    "phaseDurationsMs": {
+      "probeMs": 3435
+    }
+  },
+  "completedAt": "2026-12-30T06:09:45.035Z",
+  "scoreBreakdown": [
+    {
+      "id": "prompt_bound_image1",
+      "label": "Prompt Bound \"image 1\"",
+      "earned": 0.55,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.109"
+    },
+    {
+      "id": "prompt_bound_image2",
+      "label": "Prompt Bound \"image 2\"",
+      "earned": 0.46,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.092"
+    },
+    {
+      "id": "prompt_disambiguated_slots",
+      "label": "Prompt Disambiguated Slots",
+      "earned": 4.4,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.879"
+    },
+    {
+      "id": "character_identity",
+      "label": "Character Identity (image 1)",
+      "earned": 11.33,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.755"
+    },
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity (image 2)",
+      "earned": 7.5,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.500"
+    },
+    {
+      "id": "costume_bleed_onto_char",
+      "label": "No Costume Bleed Onto Char",
+      "earned": 8.4,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.440) = 0.560"
+    },
+    {
+      "id": "char_face_bleed_onto_costume_wearer",
+      "label": "No Char Face Bleed Onto Wearer",
+      "earned": 14.04,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.064) = 0.936"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 9.26,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.074) = 0.926"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 2.5,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.500) = 0.500"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 2.62,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.477) = 0.523"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 1.37,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.727) = 0.273"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "img1 Δ0.024 · img2 Δ0.014"
+    }
+  ]
+}

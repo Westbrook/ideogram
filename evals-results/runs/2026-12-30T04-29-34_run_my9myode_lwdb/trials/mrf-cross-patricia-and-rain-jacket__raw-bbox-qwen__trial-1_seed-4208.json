@@ -1,0 +1,243 @@
+{
+  "id": "run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t1",
+  "runId": "run_my9myode_lwdb",
+  "suiteId": "reference-multi-fidelity-v1",
+  "caseId": "mrf-cross-patricia-and-rain-jacket",
+  "strategyId": "raw-bbox-qwen",
+  "trialIndex": 1,
+  "seed": 4208,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2523,
+  "estimatedTokens": 743,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 80,
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair from image 1 (preserve her exact facial identity, facial structure, eyes, nose, mouth, hair color and length, age, and distinctive features; discard image 1's original indoor wood-paneled background, props, and lighting) wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2 (preserve only the jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim; do NOT keep the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original slate-teal hallway background and lighting). The two characters are distinct individuals—image 1's face belongs only to el-1 and image 2's costume belongs only to el-2. Clear afternoon coastal sunlight with soft ocean sky bounce. Background: whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,1000,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers. Facial identity, structure, eyes, nose, mouth, hair, age, and distinctive features taken from image 1. Discard image 1's original indoor wood-paneled study background, bookshelves, desk, and source lighting.\"},{\"type\":\"obj\",\"bbox\":[150,540,1000,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants. Jacket fabric, weave, cut, collar, closures, colors, patterns, and trim taken from image 2. Do NOT retain the original bearded older man's face, head, hair, hands, or body from image 2. Discard image 2's original slate-teal hallway background and source lighting.\"}]}}",
+  "upstreamJobId": "d6a65b45-cfb4-41a6-982a-7fb1d258444d",
+  "imageUrl": "/api/evals/runs/run_my9myode_lwdb/files/run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t1.png",
+  "diskImagePath": "evals-results/runs/2026-12-30T04-29-34_run_my9myode_lwdb/trials/run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t1.png",
+  "multiRefAudit": {
+    "caseId": "mrf-cross-patricia-and-rain-jacket",
+    "bindingMode": "cross-subject",
+    "armId": "raw-bbox-qwen",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 2,
+    "slots": [
+      {
+        "slotIndex": 1,
+        "role": "character",
+        "entityLabel": "woman with straight shoulder-length dark brown hair",
+        "fixtureId": "fx-harbor-03",
+        "mode": "raw-bbox",
+        "sourceCacheKey": "632a99f4233eefba1982c36a",
+        "derivedCacheKey": "632a99f4233eefba1982c36a",
+        "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          150,
+          90,
+          940,
+          460
+        ],
+        "oklabChromaDrift": 0.0152,
+        "oklabFullDeltaE": 0.0949,
+        "sourceSwatches": [
+          "#080E0F",
+          "#443522",
+          "#241E19",
+          "#635B51",
+          "#88827A"
+        ],
+        "targetSwatches": [
+          "#986C40",
+          "#6A482B",
+          "#232020",
+          "#BEAF9E",
+          "#E0E0E2"
+        ]
+      },
+      {
+        "slotIndex": 2,
+        "role": "costume",
+        "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+        "fixtureId": "fx-harbor-02",
+        "mode": "raw-bbox",
+        "sourceCacheKey": "a3181780a662969b593ce1fe",
+        "derivedCacheKey": "a3181780a662969b593ce1fe",
+        "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+        "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+        "targetElementIndex": 1,
+        "targetBBox": [
+          150,
+          540,
+          940,
+          910
+        ],
+        "oklabChromaDrift": 0.0119,
+        "oklabFullDeltaE": 0.0974,
+        "sourceSwatches": [
+          "#0E0F11",
+          "#1D211F",
+          "#2E322B",
+          "#504E3C",
+          "#796A4A"
+        ],
+        "targetSwatches": [
+          "#1D2026",
+          "#32353B",
+          "#E9E8EB",
+          "#675E5D",
+          "#ACA9A1"
+        ]
+      }
+    ],
+    "renderFileName": "run_my9myode_lwdb_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t1.png",
+    "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,1000,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,1000,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+    "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair from image 1 (preserve her exact facial identity, facial structure, eyes, nose, mouth, hair color and length, age, and distinctive features; discard image 1's original indoor wood-paneled background, props, and lighting) wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2 (preserve only the jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim; do NOT keep the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original slate-teal hallway background and lighting). The two characters are distinct individuals—image 1's face belongs only to el-1 and image 2's costume belongs only to el-2. Clear afternoon coastal sunlight with soft ocean sky bounce. Background: whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,1000,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers. Facial identity, structure, eyes, nose, mouth, hair, age, and distinctive features taken from image 1. Discard image 1's original indoor wood-paneled study background, bookshelves, desk, and source lighting.\"},{\"type\":\"obj\",\"bbox\":[150,540,1000,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants. Jacket fabric, weave, cut, collar, closures, colors, patterns, and trim taken from image 2. Do NOT retain the original bearded older man's face, head, hair, hands, or body from image 2. Discard image 2's original slate-teal hallway background and source lighting.\"}]}}",
+    "bindingLiftVsNoRef": 0.1422,
+    "scores": {
+      "promptBoundImage1": 0.7195470076498393,
+      "promptBoundImage2": 0.9262900832241752,
+      "promptDisambiguatedSlots": 0.9734699670702498,
+      "characterIdentity": 0.9088865525016314,
+      "garmentFidelity": 0.6308278015877136,
+      "wearerFaceBleed": 0.028125599433859897,
+      "backgroundBleed": 0.40420579213816143,
+      "framingBleed": 0.3354653661698779,
+      "layoutLeakage": 0.6848049431130693,
+      "costumeBleedOntoChar": 0.20912844877588022,
+      "charFaceBleedOntoCostumeWearer": 0.04145853274377821
+    },
+    "estimatedPromptTokens": 2289,
+    "imageCountSentToJudge": 3,
+    "probeErrors": [],
+    "phaseDurationsMs": {
+      "probeMs": 3664
+    }
+  },
+  "completedAt": "2026-12-30T06:13:58.597Z",
+  "scoreBreakdown": [
+    {
+      "id": "prompt_bound_image1",
+      "label": "Prompt Bound \"image 1\"",
+      "earned": 3.6,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.720"
+    },
+    {
+      "id": "prompt_bound_image2",
+      "label": "Prompt Bound \"image 2\"",
+      "earned": 4.63,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.926"
+    },
+    {
+      "id": "prompt_disambiguated_slots",
+      "label": "Prompt Disambiguated Slots",
+      "earned": 4.87,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.973"
+    },
+    {
+      "id": "character_identity",
+      "label": "Character Identity (image 1)",
+      "earned": 13.63,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.909"
+    },
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity (image 2)",
+      "earned": 9.46,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.631"
+    },
+    {
+      "id": "costume_bleed_onto_char",
+      "label": "No Costume Bleed Onto Char",
+      "earned": 11.86,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.209) = 0.791"
+    },
+    {
+      "id": "char_face_bleed_onto_costume_wearer",
+      "label": "No Char Face Bleed Onto Wearer",
+      "earned": 14.38,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.041) = 0.959"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 9.72,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.028) = 0.972"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 2.98,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.404) = 0.596"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 3.32,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.335) = 0.665"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 1.58,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.685) = 0.315"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "img1 Δ0.015 · img2 Δ0.012"
+    },
+    {
+      "id": "binding-lift-vs-noref",
+      "label": "Binding Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.142 vs no-ref control"
+    }
+  ]
+}

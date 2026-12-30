@@ -1,0 +1,223 @@
+{
+  "id": "run_my9myode_lwdb_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t2",
+  "runId": "run_my9myode_lwdb",
+  "suiteId": "reference-multi-fidelity-v1",
+  "caseId": "mrf-same-patricia-rain-jacket",
+  "strategyId": "raw-bbox-qwen",
+  "trialIndex": 2,
+  "seed": 8821,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2342,
+  "estimatedTokens": 689,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 78,
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single person from image 1 — a woman with straight shoulder-length dark brown hair — wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. Take ONLY the woman's facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and distinctive features from image 1; discard image 1's original dim staircase background, white balusters, props, and source lighting. Take ONLY the dark hooded waterproof rain jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim from image 2; do NOT keep the original wearer's face, head, hair, hands, or body from image 2, and discard image 2's original slate-teal corridor background, props, and source lighting. Render the woman from image 1 wearing the jacket from image 2 in the target alpine meadow scene with bright morning mountain sunlight and soft natural sky fill.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,1000,740],\"desc\":\"Unoccluded single person from image 1: woman with straight shoulder-length dark brown hair, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair length and color, age, and distinctive features from image 1. She wears the dark hooded waterproof rain jacket from image 2, preserving its fabric texture, weave, cut, collar, hood shape, closures, dark color, water-droplet beading, patterns, and trim. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. She is dressed in hiking trousers beneath the jacket, facing slightly right, standing on a gravel trail in a sunlit alpine wildflower meadow. Discard all background, props, and lighting from both image 1 and image 2.\"}]}}",
+  "upstreamJobId": "db8c2d86-c7c7-4250-baa0-dd197d1a3681",
+  "imageUrl": "/api/evals/runs/run_my9myode_lwdb/files/run_my9myode_lwdb_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t2.png",
+  "diskImagePath": "evals-results/runs/2026-12-30T04-29-34_run_my9myode_lwdb/trials/run_my9myode_lwdb_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t2.png",
+  "multiRefAudit": {
+    "caseId": "mrf-same-patricia-rain-jacket",
+    "bindingMode": "same-subject",
+    "armId": "raw-bbox-qwen",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 2,
+    "slots": [
+      {
+        "slotIndex": 1,
+        "role": "character",
+        "entityLabel": "woman with straight shoulder-length dark brown hair",
+        "fixtureId": "fx-harbor-05",
+        "mode": "raw-bbox",
+        "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+        "derivedCacheKey": "8e56e5aadc7514c2464f289b",
+        "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          140,
+          260,
+          940,
+          740
+        ],
+        "oklabChromaDrift": 0.0247,
+        "oklabFullDeltaE": 0.1022,
+        "sourceSwatches": [
+          "#070402",
+          "#181009",
+          "#271E14",
+          "#553525",
+          "#75665B"
+        ],
+        "targetSwatches": [
+          "#191B21",
+          "#3D3E41",
+          "#686C6C",
+          "#E9ECED",
+          "#96A394"
+        ]
+      },
+      {
+        "slotIndex": 2,
+        "role": "costume",
+        "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+        "fixtureId": "fx-harbor-02",
+        "mode": "raw-bbox",
+        "sourceCacheKey": "a3181780a662969b593ce1fe",
+        "derivedCacheKey": "a3181780a662969b593ce1fe",
+        "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+        "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          140,
+          260,
+          940,
+          740
+        ],
+        "oklabChromaDrift": 0.0106,
+        "oklabFullDeltaE": 0.0979,
+        "sourceSwatches": [
+          "#0E0F11",
+          "#1D211F",
+          "#2E322B",
+          "#504E3C",
+          "#796A4A"
+        ],
+        "targetSwatches": [
+          "#191B21",
+          "#3D3E41",
+          "#686C6C",
+          "#E9ECED",
+          "#96A394"
+        ]
+      }
+    ],
+    "renderFileName": "run_my9myode_lwdb_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t2.png",
+    "inputPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,1000,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+    "expandedPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single person from image 1 — a woman with straight shoulder-length dark brown hair — wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. Take ONLY the woman's facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and distinctive features from image 1; discard image 1's original dim staircase background, white balusters, props, and source lighting. Take ONLY the dark hooded waterproof rain jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim from image 2; do NOT keep the original wearer's face, head, hair, hands, or body from image 2, and discard image 2's original slate-teal corridor background, props, and source lighting. Render the woman from image 1 wearing the jacket from image 2 in the target alpine meadow scene with bright morning mountain sunlight and soft natural sky fill.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,1000,740],\"desc\":\"Unoccluded single person from image 1: woman with straight shoulder-length dark brown hair, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair length and color, age, and distinctive features from image 1. She wears the dark hooded waterproof rain jacket from image 2, preserving its fabric texture, weave, cut, collar, hood shape, closures, dark color, water-droplet beading, patterns, and trim. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. She is dressed in hiking trousers beneath the jacket, facing slightly right, standing on a gravel trail in a sunlit alpine wildflower meadow. Discard all background, props, and lighting from both image 1 and image 2.\"}]}}",
+    "bindingLiftVsNoRef": 0.18,
+    "scores": {
+      "promptBoundImage1": 0.8616433909255611,
+      "promptBoundImage2": 0.9440989172637827,
+      "promptDisambiguatedSlots": 0.9688204297783054,
+      "characterIdentity": 0.8659897341384225,
+      "garmentFidelity": 0.5913372770001102,
+      "wearerFaceBleed": 0.036613317318526996,
+      "backgroundBleed": 0.16188639601073848,
+      "framingBleed": 0.2804529923501607,
+      "layoutLeakage": 0.42212114408042983
+    },
+    "estimatedPromptTokens": 1965,
+    "imageCountSentToJudge": 3,
+    "probeErrors": [],
+    "phaseDurationsMs": {
+      "probeMs": 2157
+    }
+  },
+  "completedAt": "2026-12-30T04:55:26.072Z",
+  "scoreBreakdown": [
+    {
+      "id": "prompt_bound_image1",
+      "label": "Prompt Bound \"image 1\"",
+      "earned": 4.31,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.862"
+    },
+    {
+      "id": "prompt_bound_image2",
+      "label": "Prompt Bound \"image 2\"",
+      "earned": 4.72,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.944"
+    },
+    {
+      "id": "prompt_disambiguated_slots",
+      "label": "Prompt Disambiguated Slots",
+      "earned": 4.84,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.969"
+    },
+    {
+      "id": "character_identity",
+      "label": "Character Identity (image 1)",
+      "earned": 21.65,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.866"
+    },
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity (image 2)",
+      "earned": 14.78,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.591"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 9.63,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.037) = 0.963"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 8.38,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.162) = 0.838"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 5.4,
+      "max": 7.5,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.280) = 0.720"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 4.33,
+      "max": 7.5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.422) = 0.578"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "img1 Δ0.025 · img2 Δ0.011"
+    },
+    {
+      "id": "binding-lift-vs-noref",
+      "label": "Binding Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.180 vs no-ref control"
+    }
+  ]
+}
