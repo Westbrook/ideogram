@@ -214,7 +214,79 @@ function fmtNoul(val: number | null | undefined): string {
   return typeof val === 'number' && Number.isFinite(val) ? val.toFixed(2) : '—';
 }
 
-function renderMultiBBoxOverlay(slots: readonly MultiRefSlotAudit[]): TemplateResult {
+interface ParsedPromptElementOverlay {
+  readonly index: number;
+  readonly bbox: readonly [number, number, number, number];
+  readonly desc: string;
+  readonly refs: readonly number[];
+}
+
+function extractPromptElementOverlays(jsonStr: string | undefined): readonly ParsedPromptElementOverlay[] {
+  if (!jsonStr) return [];
+  try {
+    const parsed = JSON.parse(jsonStr) as {
+      compositional_deconstruction?: {
+        elements?: { bbox?: unknown; desc?: unknown }[];
+      };
+    };
+    const elements = parsed.compositional_deconstruction?.elements;
+    if (!Array.isArray(elements)) return [];
+    const out: ParsedPromptElementOverlay[] = [];
+    for (let i = 0; i < elements.length; i += 1) {
+      const el = elements[i];
+      if (!el || !Array.isArray(el.bbox) || el.bbox.length !== 4) continue;
+      const [yMin, xMin, yMax, xMax] = el.bbox.map(Number);
+      if (
+        !Number.isFinite(yMin) ||
+        !Number.isFinite(xMin) ||
+        !Number.isFinite(yMax) ||
+        !Number.isFinite(xMax) ||
+        yMin >= yMax ||
+        xMin >= xMax
+      ) {
+        continue;
+      }
+      const desc = typeof el.desc === 'string' ? el.desc : '';
+      const lower = desc.toLowerCase();
+      const refs: number[] = [];
+      if (lower.includes('image 1')) refs.push(1);
+      if (lower.includes('image 2')) refs.push(2);
+      out.push({
+        index: i,
+        bbox: [yMin, xMin, yMax, xMax],
+        desc,
+        refs,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function renderMultiBBoxOverlay(
+  slots: readonly MultiRefSlotAudit[],
+  promptJson?: string,
+): TemplateResult | typeof nothing {
+  const promptElements = extractPromptElementOverlays(promptJson);
+  const items =
+    promptElements.length > 0
+      ? promptElements.map((el) => ({
+          bbox: el.bbox,
+          isFirst: el.refs.includes(1) || (!el.refs.includes(2) && el.index === 0),
+          label:
+            el.refs.length > 0
+              ? `el ${el.index} · ${el.refs.map((r) => `img ${r}`).join(' + ')}`
+              : `el ${el.index}`,
+        }))
+      : slots.map((slot) => ({
+          bbox: slot.targetBBox,
+          isFirst: slot.slotIndex === 1,
+          label: `img ${slot.slotIndex} (${slot.role})`,
+        }));
+
+  if (items.length === 0) return nothing;
+
   return html`
     <svg
       slot="overlay"
@@ -223,25 +295,24 @@ function renderMultiBBoxOverlay(slots: readonly MultiRefSlotAudit[]): TemplateRe
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      ${slots.map((slot) => {
-        const [yMin, xMin, yMax, xMax] = slot.targetBBox;
+      ${items.map((item) => {
+        const [yMin, xMin, yMax, xMax] = item.bbox;
         const w = Math.max(1, xMax - xMin);
         const h = Math.max(1, yMax - yMin);
-        const isFirst = slot.slotIndex === 1;
         return html`
           <rect
-            class=${isFirst ? 'mrf-bbox-slot-1' : 'mrf-bbox-slot-2'}
+            class=${item.isFirst ? 'mrf-bbox-slot-1' : 'mrf-bbox-slot-2'}
             x=${xMin}
             y=${yMin}
             width=${w}
             height=${h}
           ></rect>
           <text
-            class=${isFirst ? 'mrf-bbox-label-1' : 'mrf-bbox-label-2'}
+            class=${item.isFirst ? 'mrf-bbox-label-1' : 'mrf-bbox-label-2'}
             x=${xMin + 12}
             y=${Math.max(40, yMin + 40)}
           >
-            img ${slot.slotIndex} (${slot.role})
+            ${item.label}
           </text>
         `;
       })}
@@ -520,6 +591,69 @@ export function renderMultiRefTrialInspectSection(
         ? html`<div class="mrf-error-note">
             Probe errors: ${audit.probeErrors.join(' · ')}
           </div>`
+        : nothing}
+      ${(() => {
+        const promptJson = audit.expandedPromptJson ?? trial.compiledPrompt ?? audit.inputPromptJson;
+        const elements = extractPromptElementOverlays(promptJson);
+        if (elements.length === 0) return nothing;
+        return html`
+          <div class="mrf-section" aria-label="Prompt elements referencing images">
+            <span class="mrf-case-title">Prompt Elements &amp; BBoxes</span>
+            ${elements.map(
+              (el) => html`
+                <div class="mrf-metric-kv">
+                  <span>
+                    el ${el.index} [${el.bbox.join(', ')}]
+                    ${el.refs.map(
+                      (r) => html`
+                        <en-badge variant="neutral" size="small">image ${r}</en-badge>
+                      `,
+                    )}
+                    ${el.desc}
+                  </span>
+                </div>
+              `,
+            )}
+          </div>
+        `;
+      })()}
+      ${trial.imageUrl || audit.slots.some((slot) => Boolean(slot.derivedRefUrl || slot.sourceCropUrl))
+        ? html`
+            <div class="mrf-source-pair">
+              ${audit.slots.map((slot) => {
+                const imgUrl = slot.derivedRefUrl ?? slot.sourceCropUrl;
+                return imgUrl
+                  ? html`
+                      <div class="mrf-plate-card">
+                        <span>img ${slot.slotIndex} · ${slot.role}</span>
+                        <ideogram-expandable-image
+                          src=${imgUrl}
+                          alt=${`Input plate ${slot.slotIndex} ${slot.entityLabel}`}
+                        ></ideogram-expandable-image>
+                      </div>
+                    `
+                  : nothing;
+              })}
+              ${trial.imageUrl
+                ? html`
+                    <div class="mrf-plate-card">
+                      <span>Output render</span>
+                      <div class="mrf-stage">
+                        <ideogram-expandable-image
+                          src=${trial.imageUrl}
+                          alt=${`${audit.caseId} output render`}
+                        >
+                          ${renderMultiBBoxOverlay(
+                            audit.slots,
+                            audit.expandedPromptJson ?? trial.compiledPrompt,
+                          )}
+                        </ideogram-expandable-image>
+                      </div>
+                    </div>
+                  `
+                : nothing}
+            </div>
+          `
         : nothing}
     </div>
   `;
