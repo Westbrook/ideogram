@@ -51,6 +51,12 @@ import {
   renderReferenceFidelityPreflightBanner,
   renderReferenceFidelityTrialInspectSection,
 } from './ideogram-evals-ref-panel.js';
+import {
+  multiRefPanelStyles,
+  renderMultiRefMatrix,
+  renderMultiRefPreflightBanner,
+  renderMultiRefTrialInspectSection,
+} from './ideogram-evals-multi-ref-panel.js';
 import { formatQueueGpuStateLabel } from './ideogram-evals-queue-strip.js';
 import './ideogram-expandable-image.js';
 
@@ -780,6 +786,7 @@ export class IdeogramEvalsApp extends LitElement {
     }
   `,
     referenceFidelityPanelStyles,
+    multiRefPanelStyles,
   ];
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
@@ -1385,6 +1392,7 @@ export class IdeogramEvalsApp extends LitElement {
       visionQueueSnapshot,
       fixturesResponse,
       referenceManifestCases,
+      multiRefManifestCases,
       matchedBlobCount,
       customVisionModelId,
       promptOverrides,
@@ -1695,6 +1703,7 @@ export class IdeogramEvalsApp extends LitElement {
                   { value: 'harvest-extraction', label: 'Harvest Extraction' },
                   { value: 'seed-merge', label: 'Seed Merge' },
                   { value: 'reference-fidelity', label: 'Reference Fidelity' },
+                  { value: 'reference-multi-fidelity', label: 'Multi-Ref Fidelity' },
                 ]}
                 .value=${[trackFilter]}
                 @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
@@ -1996,7 +2005,11 @@ export class IdeogramEvalsApp extends LitElement {
                 onRefreshManifest: () => void this.#store.refreshReferenceManifest(),
                 onRetryFailed: () => void this.#store.retryFailedReferenceFidelityTrials(),
               })
-            : trackFilter !== 'generation'
+            : trackFilter === 'reference-multi-fidelity'
+              ? renderMultiRefPreflightBanner({
+                  cases: multiRefManifestCases,
+                })
+              : trackFilter !== 'generation'
               ? html`
                 ${renderVisionQueueStrip({
                   queueSnapshot: visionQueueSnapshot,
@@ -2364,6 +2377,18 @@ export class IdeogramEvalsApp extends LitElement {
                 })
               : nothing
           }
+          ${
+            activeRun?.trials.some((t) => Boolean(t.multiRefAudit))
+              ? renderMultiRefMatrix(activeRun.trials, {
+                  onInspect: (trial) => {
+                    this.inspectedTrialId = trial.id;
+                    this.#store.setInspectedKey(
+                      `${trial.suiteId}::${trial.caseId}::${trial.strategyId}::${trial.modelId ?? ''}`,
+                    );
+                  },
+                })
+              : nothing
+          }
         </section>
       </main>
 
@@ -2577,6 +2602,7 @@ export class IdeogramEvalsApp extends LitElement {
                           : undefined,
                       )}
                       ${renderReferenceFidelityTrialInspectSection(t)}
+                      ${renderMultiRefTrialInspectSection(t)}
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`

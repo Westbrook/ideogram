@@ -6,6 +6,7 @@
  */
 import type {
   HarvestEvalFixtureEntry,
+  MultiRefManifestCase,
   ReferenceFidelityManifestCase,
   Stage0PixelReport,
 } from '../schema/harvest-types.js';
@@ -153,6 +154,7 @@ export interface EvalRunInputBundle {
   readonly fixturesById: Readonly<Record<string, EvalStagedFixtureAsset>>;
   readonly harvestFixtures?: readonly HarvestEvalFixtureEntry[];
   readonly referenceCases?: readonly ReferenceFidelityManifestCase[];
+  readonly multiRefCases?: readonly MultiRefManifestCase[];
   readonly deriveOptions?: {
     readonly includeBiRefNet?: boolean;
     readonly rerenderEdit?: boolean;

@@ -15,6 +15,8 @@ import {
   isVisionBatchSplitReason,
   MAX_SIDECAR_PAIRS_PER_REQUEST,
   type ReferenceDerivationRequest,
+  type MultiRefManifest,
+  type MultiRefProbeRequest,
   type ReferenceFidelityManifest,
   type ReferenceFidelityProbeRequest,
   type ReferencePromptExpandRequest,
@@ -88,6 +90,7 @@ import {
   ReferenceDeriver,
 } from './reference-deriver.js';
 import { runReferenceFidelityProbe } from './reference-fidelity-probe.js';
+import { runMultiReferenceProbe } from './reference-multi-probe.js';
 import {
   expandReferencePromptWithQwen,
   ReferencePromptExpandError,
@@ -722,7 +725,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         pathname.startsWith('/api/evals/baselines/') ||
         pathname === '/api/evals/audit' ||
         pathname === '/api/evals/vram-handoff' ||
-        pathname === '/api/evals/reference-probe') &&
+        pathname === '/api/evals/reference-probe' ||
+        pathname === '/api/evals/multi-reference-probe') &&
       method !== 'GET' &&
       method !== 'HEAD'
     ) {
@@ -1015,6 +1019,92 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           {
             code: 'probe_failed',
             error: error instanceof Error ? error.message : 'Reference fidelity probe failed.',
+          },
+          400,
+        );
+      } finally {
+        release();
+      }
+    }
+
+    // 1i-c. Phase 4B Combined Multi-Reference Fidelity APIs
+    if (method === 'GET' && pathname === '/api/evals/multi-reference-manifest') {
+      try {
+        const manifestPath = join(
+          fixturesStorage.manifestsDir,
+          'harvest-phase4b-multi-reference-manifest.json',
+        );
+        const raw = await readFile(manifestPath, 'utf8');
+        const parsed = JSON.parse(raw) as MultiRefManifest;
+        const fixturesInfo = await fixturesStorage.listFixtures();
+        const availMap = new Map(
+          fixturesInfo.fixtures.map((item) => [item.fixtureId, Boolean(item.availableOnDisk)]),
+        );
+        const cases = (parsed.cases ?? []).map((item) => ({
+          ...item,
+          availableOnDisk: item.slots.every((slot) => availMap.get(slot.fixtureId) ?? false),
+        }));
+        return jsonResponse(
+          {
+            manifestKind: 'reference-multi-fidelity-v1',
+            description: parsed.description ?? '',
+            cases,
+          },
+          200,
+        );
+      } catch {
+        return jsonResponse(
+          {
+            manifestKind: 'reference-multi-fidelity-v1',
+            description: 'Phase 4B multi-reference fidelity manifest not found on disk.',
+            cases: [],
+          },
+          200,
+        );
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/evals/multi-reference-probe') {
+      if (isCrossSiteVisionRequest(request, url)) {
+        return jsonResponse(
+          { code: 'cross_site_blocked', error: 'Cross-site requests are not allowed.' },
+          403,
+        );
+      }
+      let body: MultiRefProbeRequest;
+      try {
+        body = (await request.json()) as MultiRefProbeRequest;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload for multi-reference-probe.' }, 400);
+      }
+      if (
+        !body?.runId ||
+        !body.renderFileName ||
+        (body.bindingMode !== 'same-subject' && body.bindingMode !== 'cross-subject') ||
+        !Array.isArray(body.slots) ||
+        body.slots.length < 2
+      ) {
+        return jsonResponse(
+          {
+            error:
+              'Expected { runId, renderFileName, bindingMode, inputPromptJson, outputPromptJson, slots[2], targetSettingSummary }.',
+          },
+          400,
+        );
+      }
+      const release = acquireEvalLease(pathname, body.evalRunId ?? body.runId);
+      try {
+        const result = await runMultiReferenceProbe(
+          body,
+          { deriver: referenceDeriver, evalStorage, ollamaClient },
+          request.signal,
+        );
+        return jsonResponse(result, 200);
+      } catch (error) {
+        return jsonResponse(
+          {
+            code: 'probe_failed',
+            error: error instanceof Error ? error.message : 'Multi-reference probe failed.',
           },
           400,
         );

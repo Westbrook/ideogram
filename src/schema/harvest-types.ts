@@ -1249,3 +1249,170 @@ export interface ReferencePromptExpandResponse {
     readonly elementPatched: boolean;
   };
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4B: Combined Multi-Reference Shootouts (reference-multi-fidelity-v1)
+// ---------------------------------------------------------------------------
+
+export type MultiRefArmId = 'no-ref' | 'raw-bbox-qwen' | 'cutout-qwen';
+
+export type MultiRefBindingMode = 'same-subject' | 'cross-subject';
+
+export interface MultiRefSlotSpec {
+  /** 1-based positional index matching `"image 1"` / `"image 2"` in prompt text. */
+  readonly slotIndex: 1 | 2;
+  readonly role: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly fixtureId: string;
+  readonly contentHash: string;
+  readonly bbox: IdeogramBBox;
+  /** Enclosing source character/face bbox for costume `wearer_face_bleed` checks. */
+  readonly wearerBBox?: IdeogramBBox;
+  readonly paddingPct?: number;
+  readonly sourceSettingSummary: string;
+  /** Index into `compositional_deconstruction.elements` of the target JSON prompt. */
+  readonly targetElementIndex: number;
+  readonly targetBBox: IdeogramBBox;
+}
+
+export interface MultiRefManifestCase {
+  readonly id: string;
+  readonly title: string;
+  readonly bindingMode: MultiRefBindingMode;
+  readonly slots: readonly MultiRefSlotSpec[];
+  readonly targetSettingSummary: string;
+  readonly targetPrompt: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly availableOnDisk?: boolean;
+}
+
+export interface MultiRefManifest {
+  readonly manifestKind: 'reference-multi-fidelity-v1';
+  readonly description: string;
+  readonly cases: readonly MultiRefManifestCase[];
+}
+
+export interface MultiRefSlotAudit {
+  readonly slotIndex: 1 | 2;
+  readonly role: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly fixtureId: string;
+  readonly mode?: 'raw-bbox' | 'cutout';
+  readonly sourceCacheKey: string;
+  readonly derivedCacheKey?: string;
+  readonly wearerCacheKey?: string;
+  readonly sourceCropUrl?: string;
+  readonly derivedRefUrl?: string;
+  readonly targetElementIndex: number;
+  readonly targetBBox: IdeogramBBox;
+  readonly oklabChromaDrift?: number | null;
+  readonly oklabFullDeltaE?: number | null;
+  readonly sourceSwatches?: readonly string[];
+  readonly targetSwatches?: readonly string[];
+}
+
+export interface MultiRefProbeRequest {
+  readonly evalRunId?: string;
+  readonly runId: string;
+  readonly renderFileName: string;
+  readonly bindingMode: MultiRefBindingMode;
+  readonly inputPromptJson: string;
+  readonly outputPromptJson: string;
+  readonly slots: readonly {
+    readonly slotIndex: 1 | 2;
+    readonly role: ReferenceEntityKind;
+    readonly entityLabel: string;
+    readonly sourceCacheKey: string;
+    readonly wearerCacheKey?: string;
+    readonly targetBBox: IdeogramBBox;
+    readonly sourceSettingSummary: string;
+  }[];
+  readonly targetSettingSummary: string;
+}
+
+export interface MultiRefProbeScores {
+  readonly promptBoundImage1?: number | null;
+  readonly promptBoundImage2?: number | null;
+  readonly promptDisambiguatedSlots?: number | null;
+  readonly characterIdentity?: number | null;
+  readonly garmentFidelity?: number | null;
+  readonly wearerFaceBleed?: number | null;
+  readonly backgroundBleed?: number | null;
+  readonly framingBleed?: number | null;
+  readonly layoutLeakage?: number | null;
+  readonly costumeBleedOntoChar?: number | null;
+  readonly charFaceBleedOntoCostumeWearer?: number | null;
+}
+
+export interface MultiRefProbeResult {
+  readonly available: boolean;
+  readonly model: string;
+  readonly imageCount: number;
+  readonly scores: MultiRefProbeScores;
+  readonly slotDrift: readonly {
+    readonly slotIndex: 1 | 2;
+    readonly oklabChromaDrift: number | null;
+    readonly oklabFullDeltaE: number | null;
+    readonly sourceSwatches: readonly string[];
+    readonly targetSwatches: readonly string[];
+  }[];
+  readonly estimatedPromptTokens: number;
+  readonly durationMs: number;
+  readonly errors: readonly string[];
+}
+
+export interface MultiRefAuditMetrics {
+  readonly caseId: string;
+  readonly bindingMode: MultiRefBindingMode;
+  readonly armId: MultiRefArmId;
+  readonly workflowKind: 'ReferenceMultiLatent' | 'T2I';
+  readonly referenceImageCount: number;
+  readonly slots: readonly MultiRefSlotAudit[];
+  readonly renderFileName?: string;
+  readonly inputPromptJson: string;
+  readonly expandedPromptJson?: string;
+  readonly scores?: MultiRefProbeScores;
+  readonly bindingLiftVsNoRef?: number | null;
+  readonly estimatedPromptTokens?: number;
+  readonly imageCountSentToJudge?: number;
+  readonly probeErrors?: readonly string[];
+  readonly phaseDurationsMs?: {
+    readonly deriveMs?: number;
+    readonly expandMs?: number;
+    readonly renderMs?: number;
+    readonly probeMs?: number;
+  };
+  readonly skippedReason?: string;
+}
+
+export interface MultiRefPromptBinding {
+  readonly slotIndex: 1 | 2;
+  readonly role: ReferenceEntityKind;
+  readonly entityLabel: string;
+  readonly targetElementIndex: number;
+  readonly referenceMode: 'raw-bbox' | 'cutout';
+  readonly backdropHex?: string;
+  readonly sourceSettingSummary?: string;
+}
+
+export interface MultiRefPromptExpandRequest {
+  readonly inputPromptJson: string;
+  readonly bindingMode: MultiRefBindingMode;
+  readonly references: readonly MultiRefPromptBinding[];
+  readonly targetSettingSummary?: string;
+  readonly evalRunId?: string;
+}
+
+export interface MultiRefPromptExpandResponse {
+  readonly expandedPromptJson: string;
+  readonly compactChars: number;
+  readonly estimatedTokens: number;
+  readonly patchedElements: readonly {
+    readonly targetElementId: string;
+    readonly targetElementIndex: number;
+    readonly boundSlots: readonly number[];
+  }[];
+  readonly model: string;
+  readonly durationMs: number;
+}

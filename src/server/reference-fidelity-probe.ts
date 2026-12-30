@@ -116,6 +116,7 @@ export async function runReferenceFidelityProbe(
   let garmentFidelityNoul: number | null = null;
   let wearerFaceBleedNoul: number | null = null;
   let wearerImagesSent = 0;
+  let wearerError: string | null = null;
 
   // 1) Native 2-image identity or garment fidelity probe
   const primaryQuestionId =
@@ -180,6 +181,8 @@ export async function runReferenceFidelityProbe(
       );
       if (wearerRes.ok) {
         wearerFaceBleedNoul = readNoul(wearerRes.answers, 'wearer_face_bleed');
+      } else {
+        wearerError = wearerRes.error ?? null;
       }
     }
   }
@@ -227,6 +230,7 @@ export async function runReferenceFidelityProbe(
 
   const errors = [
     !primaryRes.ok ? primaryRes.error : null,
+    wearerError,
     !bleedRes.ok ? bleedRes.error : null,
   ].filter((item): item is string => Boolean(item));
 

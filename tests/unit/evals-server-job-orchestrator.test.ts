@@ -1198,4 +1198,345 @@ describe('evals server job orchestration', () => {
     expect(cutoutTrial?.referenceFidelityAudit?.workflowKind).toBe('ReferenceMultiLatent');
     expect(cutoutTrial?.referenceFidelityAudit?.identityLiftVsNoRef).toBeCloseTo(0.4, 3);
   });
+
+  it('Suite 12 regression: derives wearerCacheKey and deduplicates Qwen expansion per (caseId, armId)', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+    const dummyPng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const costumeCase = {
+      id: 'ref-costume-1',
+      title: 'Costume case 1',
+      fixtureId: 'fx-costume-1',
+      contentHash: 'd'.repeat(64),
+      entityKind: 'costume' as const,
+      entityLabel: 'rain jacket',
+      stratum: 'clean' as const,
+      bbox: [400, 100, 900, 700] as const,
+      wearerBBox: [10, 50, 950, 750] as const,
+      sourceSettingSummary: 'corridor',
+      targetSettingSummary: 'alpine meadow',
+      targetBBox: [140, 260, 940, 740] as const,
+      targetPrompt: '{"high_level_description":"test","style_description":{"photo":"35mm"},"compositional_deconstruction":{"background":"bg","elements":[]}}',
+    };
+
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-ref-costume-reg',
+      trackKind: 'reference-fidelity',
+      suites: [
+        {
+          id: 'reference-fidelity-v1',
+          title: '12. ReferenceMultiLatent Fidelity Shootout',
+          category: 'harvest',
+          trackKind: 'reference-fidelity',
+          summary: 'costume regression',
+          cases: [
+            {
+              id: costumeCase.id,
+              suiteId: 'reference-fidelity-v1',
+              title: costumeCase.title,
+              description: 'costume test',
+              topology: 'strategy-shootout',
+              targetAssertions: ['garment fidelity'],
+              strategies: [
+                {
+                  id: 'raw-bbox-qwen',
+                  label: 'Raw BBox (Qwen)',
+                  description: 'raw-bbox qwen',
+                  stimulus: 'static-json',
+                  usesReferenceMultiLatent: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 2,
+        targetK: 2,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'preflight-only',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'test',
+      strategyLabels: { 'raw-bbox-qwen': 'Raw BBox (Qwen)' },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {
+        'fx-costume-1': { fixtureId: 'fx-costume-1', normalizedWidth: 1024, normalizedHeight: 1024 },
+      },
+      referenceCases: [costumeCase],
+      createdAt: new Date().toISOString(),
+    };
+
+    let qwenExpandCalls = 0;
+    const wearerKeysPassedToProbe: (string | undefined)[] = [];
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      deriveReferencePlate: async (req) => ({
+        cacheKey: req.entityLabel.includes('wearer') ? 'wearer-key-1' : 'source-key-1',
+        cropKey: req.entityLabel.includes('wearer') ? 'wearer-crop-1' : 'source-crop-1',
+        artifactUrl: '/api/evals/derived/k.png',
+        cacheHit: false,
+        mode: req.mode,
+        width: 512,
+        height: 512,
+        durationMs: 4,
+      }),
+      readDerivedPlateBytes: async () => dummyPng,
+      expandPromptToDraft: async () => {
+        qwenExpandCalls += 1;
+        return { compactJson: costumeCase.targetPrompt, schemaValid: true, durationMs: 5 };
+      },
+      submitAndWaitImageRender: async (_prompt, opts) => ({
+        promptId: `p-${opts.seed}`,
+        pngBytes: dummyPng,
+        seed: opts.seed,
+      }),
+      probeReferenceFidelity: async (req) => {
+        wearerKeysPassedToProbe.push(req.wearerCacheKey);
+        return {
+          available: true,
+          model: 'd1-omni:2b',
+          garmentFidelityNoul: 0.85,
+          wearerFaceBleedNoul: 0.1,
+          backgroundBleedNoul: 0.1,
+          framingBleedNoul: 0.1,
+          layoutLeakageNoul: 0.1,
+          oklabChromaDrift: 0.02,
+          oklabFullDeltaE: 0.04,
+          sourceSwatches: ['#112233'],
+          targetSwatches: ['#112233'],
+          imagesSentToJudge: { identity: 2, wearerFaceBleed: 2, bleed: 1 },
+          durationMs: 6,
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 80; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    orch.shutdownImmediate();
+    // Deduped once per (caseId, armId) across n=2 seeds!
+    expect(qwenExpandCalls).toBe(1);
+    expect(wearerKeysPassedToProbe).toEqual(['wearer-key-1', 'wearer-key-1']);
+  });
+
+  it('executes Suite 13 reference-multi-fidelity 5-wave plan with 2-ref remix and unified 3-image probe', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+    const dummyPng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const mrfCase = {
+      id: 'mrf-test-cross',
+      title: 'Cross test',
+      bindingMode: 'cross-subject' as const,
+      slots: [
+        {
+          slotIndex: 1 as const,
+          role: 'character' as const,
+          entityLabel: 'older man',
+          fixtureId: 'fx-c1',
+          contentHash: '1'.repeat(64),
+          bbox: [10, 10, 900, 700] as const,
+          sourceSettingSummary: 'hallway',
+          targetElementIndex: 0,
+          targetBBox: [150, 100, 940, 470] as const,
+        },
+        {
+          slotIndex: 2 as const,
+          role: 'costume' as const,
+          entityLabel: 'daisy top',
+          fixtureId: 'fx-c2',
+          contentHash: '2'.repeat(64),
+          bbox: [500, 250, 980, 720] as const,
+          wearerBBox: [40, 200, 990, 750] as const,
+          sourceSettingSummary: 'study',
+          targetElementIndex: 1,
+          targetBBox: [160, 530, 940, 900] as const,
+        },
+      ],
+      targetSettingSummary: 'snowy plaza',
+      targetPrompt:
+        '{"high_level_description":"two people","style_description":{"photo":"35mm"},"compositional_deconstruction":{"background":"snow","elements":[{"type":"obj","bbox":[150,100,940,470],"desc":"man"},{"type":"obj","bbox":[160,530,940,900],"desc":"woman"}]}}',
+    };
+
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-mrf-server',
+      trackKind: 'reference-multi-fidelity',
+      suites: [
+        {
+          id: 'reference-multi-fidelity-v1',
+          title: '13. Combined Multi-Reference Shootout',
+          category: 'harvest',
+          trackKind: 'reference-multi-fidelity',
+          summary: 'mrf test',
+          cases: [
+            {
+              id: mrfCase.id,
+              suiteId: 'reference-multi-fidelity-v1',
+              title: mrfCase.title,
+              description: 'cross-subject test',
+              topology: 'strategy-shootout',
+              targetAssertions: ['character identity', 'garment fidelity'],
+              strategies: [
+                {
+                  id: 'no-ref',
+                  label: 'No Ref',
+                  description: 'control',
+                  stimulus: 'static-json',
+                  usesReferenceMultiLatent: false,
+                },
+                {
+                  id: 'raw-bbox-qwen',
+                  label: 'Raw BBox (Qwen)',
+                  description: 'raw-bbox qwen',
+                  stimulus: 'static-json',
+                  usesReferenceMultiLatent: true,
+                },
+                {
+                  id: 'cutout-qwen',
+                  label: 'Cutout (Qwen)',
+                  description: 'cutout qwen',
+                  stimulus: 'static-json',
+                  usesReferenceMultiLatent: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'preflight-only',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'test',
+      strategyLabels: {
+        'no-ref': 'No Ref',
+        'raw-bbox-qwen': 'Raw BBox (Qwen)',
+        'cutout-qwen': 'Cutout (Qwen)',
+      },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {
+        'fx-c1': { fixtureId: 'fx-c1', normalizedWidth: 1024, normalizedHeight: 1024 },
+        'fx-c2': { fixtureId: 'fx-c2', normalizedWidth: 1024, normalizedHeight: 1024 },
+      },
+      multiRefCases: [mrfCase],
+      createdAt: new Date().toISOString(),
+    };
+
+    const refCounts: Record<string, number> = {};
+    let probeCalls = 0;
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      deriveReferencePlate: async (req) => ({
+        cacheKey: `${req.mode}:${req.fixtureId}:${req.entityLabel.includes('wearer') ? 'w' : 's'}`,
+        cropKey: `${req.fixtureId}-crop`,
+        artifactUrl: `/api/evals/derived/${req.fixtureId}.png`,
+        cacheHit: false,
+        mode: req.mode,
+        width: 512,
+        height: 512,
+        durationMs: 3,
+      }),
+      readDerivedPlateBytes: async () => dummyPng,
+      expandMultiReferencePrompt: async () => ({
+        expandedPromptJson: mrfCase.targetPrompt,
+        compactChars: mrfCase.targetPrompt.length,
+        estimatedTokens: 60,
+        patchedElements: [
+          { targetElementId: 'el_0', targetElementIndex: 0, boundSlots: [1] },
+          { targetElementId: 'el_1', targetElementIndex: 1, boundSlots: [2] },
+        ],
+        model: 'qwen4:latest',
+        durationMs: 10,
+      }),
+      submitAndWaitImageRender: async (_prompt, opts) => {
+        const key = opts.operation ?? 'generate';
+        refCounts[key] = opts.referencePngBytes?.length ?? 0;
+        return { promptId: `p-${opts.seed}-${key}`, pngBytes: dummyPng, seed: opts.seed };
+      },
+      probeMultiReferenceFidelity: async (req) => {
+        probeCalls += 1;
+        const isNoRef = req.renderFileName.includes('no-ref');
+        return {
+          available: true,
+          model: 'd1-omni:2b',
+          imageCount: 3,
+          scores: {
+            promptBoundImage1: isNoRef ? 0 : 1,
+            promptBoundImage2: isNoRef ? 0 : 1,
+            promptDisambiguatedSlots: isNoRef ? 0 : 1,
+            characterIdentity: isNoRef ? 0.3 : 0.9,
+            garmentFidelity: isNoRef ? 0.3 : 0.85,
+            costumeBleedOntoChar: 0.05,
+            charFaceBleedOntoCostumeWearer: 0.05,
+            wearerFaceBleed: 0.05,
+            backgroundBleed: 0.1,
+            framingBleed: 0.05,
+            layoutLeakage: 0.05,
+          },
+          slotDrift: [
+            { slotIndex: 1, oklabChromaDrift: 0.02, oklabFullDeltaE: 0.04, sourceSwatches: [], targetSwatches: [] },
+            { slotIndex: 2, oklabChromaDrift: 0.03, oklabFullDeltaE: 0.05, sourceSwatches: [], targetSwatches: [] },
+          ],
+          estimatedPromptTokens: 420,
+          durationMs: 12,
+          errors: [],
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 80; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const finalRun = await resultsStorage.readRun('run-mrf-server');
+    orch.shutdownImmediate();
+    expect(finalRun?.status).toBe('completed');
+    expect(finalRun?.trials.length).toBe(3);
+    expect(refCounts.generate).toBe(0);
+    expect(refCounts.remix).toBe(2);
+    expect(probeCalls).toBe(3);
+    const cutout = finalRun?.trials.find((t) => t.strategyId === 'cutout-qwen');
+    expect(cutout?.multiRefAudit?.workflowKind).toBe('ReferenceMultiLatent');
+    expect(cutout?.multiRefAudit?.referenceImageCount).toBe(2);
+    expect(cutout?.multiRefAudit?.imageCountSentToJudge).toBe(3);
+    expect(cutout?.multiRefAudit?.bindingLiftVsNoRef).toBeCloseTo(0.575, 3);
+  });
 });

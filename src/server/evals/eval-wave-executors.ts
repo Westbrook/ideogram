@@ -20,6 +20,9 @@ import { compileAndValidateFormDraft } from '../../schema/ideogram-validator.js'
 import {
   HARVEST_PROMPT_VERSION,
   type HarvestEvalFixtureEntry,
+  type MultiRefArmId,
+  type MultiRefManifestCase,
+  type MultiRefSlotAudit,
   type ReferenceDerivationMode,
   type ReferenceFidelityArmId,
   type ReferenceFidelityManifestCase,
@@ -48,6 +51,13 @@ import {
   REFERENCE_FIDELITY_SUITE_ID,
   scoreReferenceFidelityTrial,
 } from '../../state/reference-fidelity-eval-suite.js';
+import {
+  attachMultiRefLiftAcrossTrials,
+  getMultiRefArmSpec,
+  MULTI_REF_ARMS,
+  MULTI_REF_SUITE_ID,
+  scoreMultiRefTrial,
+} from '../../state/reference-multi-fidelity-eval-suite.js';
 import { buildBlendedSeedMergeScoring } from '../../state/seed-merge-eval-runner.js';
 import {
   SEED_MERGE_EVAL_FIXTURES,
@@ -151,7 +161,9 @@ export function buildEvalWavePlan(
         const finalTrials =
           bundle.trackKind === 'reference-fidelity'
             ? attachLiftAcrossTrials([...rescored])
-            : rescored;
+            : bundle.trackKind === 'reference-multi-fidelity'
+              ? attachMultiRefLiftAcrossTrials([...rescored])
+              : rescored;
         return { trials: finalTrials, dirtyTrialIds: dirty };
       },
     };
@@ -1069,7 +1081,7 @@ export function buildEvalWavePlan(
       new Map(work.map((w) => [w.caseId, w.manifestCase])).values(),
     );
 
-    // Wave 1/5 (CPU): derive raw-bbox source crop once per case
+    // Wave 1/5 (CPU): derive raw-bbox source crop (+ optional wearer crop) once per case
     for (const mc of uniqueCases) {
       steps.push({
         stepKey: buildStepKey(0, `ref-raw-bbox:${mc.id}`),
@@ -1094,9 +1106,28 @@ export function buildEvalWavePlan(
           );
           const entry = { cacheKey: derived.cacheKey, artifactUrl: derived.artifactUrl };
           derivedCacheMap.set(`raw-bbox:${mc.id}`, entry);
+          const patch: Record<string, unknown> = { [`raw-bbox:${mc.id}`]: entry };
+          if (mc.wearerBBox) {
+            const wearerDerived = await port.deriveReferencePlate(
+              {
+                fixtureId: mc.fixtureId,
+                bbox: mc.wearerBBox,
+                mode: 'raw-bbox',
+                entityKind: 'character',
+                entityLabel: `${mc.entityLabel} wearer`,
+              },
+              ctx,
+            );
+            const wearerEntry = {
+              cacheKey: wearerDerived.cacheKey,
+              artifactUrl: wearerDerived.artifactUrl,
+            };
+            derivedCacheMap.set(`wearer:${mc.id}`, wearerEntry);
+            patch[`wearer:${mc.id}`] = wearerEntry;
+          }
           return {
             trials: initialRun.trials,
-            waveIntermediatesPatch: { [`raw-bbox:${mc.id}`]: entry },
+            waveIntermediatesPatch: patch,
           };
         },
       });
@@ -1144,27 +1175,31 @@ export function buildEvalWavePlan(
       }
     }
 
-    // Wave 3/5 (Ollama): expand input prompt with "image 1" reference for -qwen arms
-    const promptByTrialId = new Map<string, string>();
+    // Wave 3/5 (Ollama): expand input prompt with "image 1" reference once per (caseId, armId) for -qwen arms
+    const promptByCaseArm = new Map<string, string>();
+    const seenPromptKeys = new Set<string>();
     for (const item of work) {
       const arm = getReferenceFidelityArmSpec(item.armId);
       if (arm?.promptMode !== 'qwen-json') continue;
+      const caseArmKey = `${item.caseId}:${item.armId}`;
+      if (seenPromptKeys.has(caseArmKey)) continue;
+      seenPromptKeys.add(caseArmKey);
       steps.push({
-        stepKey: buildStepKey(2, `ref-qwen:${item.trialId}`),
-        stepKind: 'trial',
+        stepKey: buildStepKey(2, `ref-qwen:${caseArmKey}`),
+        stepKind: 'shared-derivation',
         waveIndex: 2,
         waveLabel: 'Wave 3/5 (Ollama): Expanding reference-bound JSON prompts',
-        affectedTrialIds: [item.trialId],
-        seed: item.seed,
+        affectedTrialIds: [],
+        seed: 0,
         runtimeTag: 'ollama:qwen4:latest',
         domain: 'ollama',
         async run(ctx, currentRun) {
           const shortPrompt = `Bind image 1 (${item.manifestCase.entityLabel}, ${item.manifestCase.entityKind}) into this target scene JSON prompt while preserving all target setting, lighting, and framing: ${item.manifestCase.targetPrompt}`;
           const expanded = await port.expandPromptToDraft(shortPrompt, undefined, ctx);
-          promptByTrialId.set(item.trialId, expanded.compactJson);
+          promptByCaseArm.set(caseArmKey, expanded.compactJson);
           return {
             trials: currentRun.trials,
-            waveIntermediatesPatch: { [`prompt:${item.trialId}`]: expanded.compactJson },
+            waveIntermediatesPatch: { [`prompt:${caseArmKey}`]: expanded.compactJson },
           };
         },
       });
@@ -1195,6 +1230,7 @@ export function buildEvalWavePlan(
                 | { cacheKey: string; artifactUrl?: string }
                 | undefined)
             : undefined;
+          const caseArmKey = `${item.caseId}:${item.armId}`;
           const prompt =
             arm.promptMode === 'control'
               ? item.manifestCase.targetPrompt
@@ -1203,8 +1239,8 @@ export function buildEvalWavePlan(
                     item.manifestCase,
                     arm.referenceMode ?? 'raw-bbox',
                   )
-                : promptByTrialId.get(item.trialId) ??
-                  (currentJob.waveIntermediates?.[`prompt:${item.trialId}`] as
+                : promptByCaseArm.get(caseArmKey) ??
+                  (currentJob.waveIntermediates?.[`prompt:${caseArmKey}`] as
                     | string
                     | undefined) ??
                   item.manifestCase.targetPrompt;
@@ -1325,7 +1361,7 @@ export function buildEvalWavePlan(
           seed: item.seed,
           runtimeTag: 'ollama:d1-omni:2b',
           domain: 'ollama',
-          async run(ctx, currentRun) {
+          async run(ctx, currentRun, currentJob) {
             const existing = currentRun.trials.find((t) => t.id === item.trialId);
             const audit = existing?.referenceFidelityAudit;
             if (
@@ -1336,10 +1372,16 @@ export function buildEvalWavePlan(
             ) {
               return { trials: currentRun.trials };
             }
+            const wearerInter =
+              derivedCacheMap.get(`wearer:${item.caseId}`) ??
+              (currentJob.waveIntermediates?.[`wearer:${item.caseId}`] as
+                | { cacheKey: string; artifactUrl?: string }
+                | undefined);
             const probe = await port.probeReferenceFidelity(
               {
                 evalRunId: currentRun.runId,
                 sourceCacheKey: audit.sourceCacheKey,
+                ...(wearerInter?.cacheKey ? { wearerCacheKey: wearerInter.cacheKey } : {}),
                 runId: currentRun.runId,
                 renderFileName: audit.renderFileName,
                 targetBBox: audit.targetBBox,
@@ -1384,6 +1426,469 @@ export function buildEvalWavePlan(
     }
 
     return { totalWaves: port.probeReferenceFidelity ? 5 : 4, steps };
+  }
+
+  // Suite 13: Combined Multi-Reference Fidelity (5-wave shootout: raw-bbox -> cutout -> dedup Qwen expand -> 2-ref remix render -> unified 3-image d1-omni probe)
+  if (bundle.trackKind === 'reference-multi-fidelity') {
+    const manifestCases = bundle.multiRefCases ?? [];
+    const caseById = new Map<string, MultiRefManifestCase>(
+      manifestCases.map((c) => [c.id, c]),
+    );
+    const derivedCacheMap = new Map<
+      string,
+      { readonly cacheKey: string; readonly artifactUrl?: string }
+    >();
+    const promptByCaseArm = new Map<string, string>();
+
+    const getSeed = (trialIndex: number): number =>
+      CANONICAL_SEED_BANK[trialIndex % CANONICAL_SEED_BANK.length] ?? 1001 + trialIndex * 997;
+
+    interface MultiRefWorkItem {
+      readonly trialId: string;
+      readonly suiteId: string;
+      readonly caseId: string;
+      readonly manifestCase: MultiRefManifestCase;
+      readonly armId: MultiRefArmId;
+      readonly trialIndex: number;
+      readonly seed: number;
+    }
+
+    const work: MultiRefWorkItem[] = [];
+    for (const suite of bundle.suites) {
+      if (suite.trackKind !== 'reference-multi-fidelity' && suite.id !== MULTI_REF_SUITE_ID) {
+        continue;
+      }
+      for (const c of suite.cases) {
+        const mc = caseById.get(c.id);
+        if (!mc) continue;
+        const arms = c.strategies
+          .map((s) => getMultiRefArmSpec(s.id as MultiRefArmId))
+          .filter((a): a is NonNullable<typeof a> => Boolean(a));
+        const activeArms = arms.length > 0 ? arms : MULTI_REF_ARMS;
+        for (let t = 0; t < Math.max(1, bundle.config.trialsN); t += 1) {
+          const seed = getSeed(t);
+          for (const arm of activeArms) {
+            const trialId = `${bundle.runId}_${mc.id}_${arm.id}_t${t}`;
+            if (targetSet && !targetSet.has(trialId)) continue;
+            if (job.kind === 'eval-retry-trials' && !targetSet) {
+              const existing = initialRun.trials.find((tr) => tr.id === trialId);
+              if (existing && !isExecutionErrorTrialStatus(existing.status)) continue;
+            }
+            work.push({
+              trialId,
+              suiteId: suite.id,
+              caseId: mc.id,
+              manifestCase: mc,
+              armId: arm.id,
+              trialIndex: t,
+              seed,
+            });
+          }
+        }
+      }
+    }
+
+    const steps: PlannedWaveStep[] = [];
+    const uniqueCases = Array.from(
+      new Map(work.map((w) => [w.caseId, w.manifestCase])).values(),
+    );
+
+    // Wave 1/5 (CPU): derive raw-bbox source crops for both slots (+ optional costume wearer crop)
+    for (const mc of uniqueCases) {
+      for (const slot of mc.slots) {
+        steps.push({
+          stepKey: buildStepKey(0, `mrf-raw-bbox:${mc.id}:s${slot.slotIndex}`),
+          stepKind: 'shared-derivation',
+          waveIndex: 0,
+          waveLabel: 'Wave 1/5 (CPU): Cropping multi-ref source plates',
+          affectedTrialIds: [],
+          seed: 0,
+          runtimeTag: 'cpu:raw-bbox',
+          domain: 'cpu',
+          async run(ctx) {
+            if (!port.deriveReferencePlate) return { trials: initialRun.trials };
+            const derived = await port.deriveReferencePlate(
+              {
+                fixtureId: slot.fixtureId,
+                bbox: slot.bbox,
+                mode: 'raw-bbox',
+                entityKind: slot.role,
+                entityLabel: slot.entityLabel,
+                ...(slot.paddingPct !== undefined ? { paddingPct: slot.paddingPct } : {}),
+              },
+              ctx,
+            );
+            const key = `mrf:raw-bbox:${mc.id}:s${slot.slotIndex}`;
+            const entry = { cacheKey: derived.cacheKey, artifactUrl: derived.artifactUrl };
+            derivedCacheMap.set(key, entry);
+            const patch: Record<string, unknown> = { [key]: entry };
+
+            if (slot.wearerBBox) {
+              const wearerDerived = await port.deriveReferencePlate(
+                {
+                  fixtureId: slot.fixtureId,
+                  bbox: slot.wearerBBox,
+                  mode: 'raw-bbox',
+                  entityKind: 'character',
+                  entityLabel: `${slot.entityLabel} wearer`,
+                },
+                ctx,
+              );
+              const wKey = `mrf:wearer:${mc.id}:s${slot.slotIndex}`;
+              const wEntry = {
+                cacheKey: wearerDerived.cacheKey,
+                artifactUrl: wearerDerived.artifactUrl,
+              };
+              derivedCacheMap.set(wKey, wEntry);
+              patch[wKey] = wEntry;
+            }
+
+            return { trials: initialRun.trials, waveIntermediatesPatch: patch };
+          },
+        });
+      }
+    }
+
+    // Wave 2/5 (ComfyUI): derive BiRefNet cutout plates for both slots when cutout-qwen is active
+    const needsCutout = work.some((w) => getMultiRefArmSpec(w.armId)?.referenceMode === 'cutout');
+    if (needsCutout) {
+      for (const mc of uniqueCases) {
+        for (const slot of mc.slots) {
+          steps.push({
+            stepKey: buildStepKey(1, `mrf-cutout:${mc.id}:s${slot.slotIndex}`),
+            stepKind: 'shared-derivation',
+            waveIndex: 1,
+            waveLabel: 'Wave 2/5 (ComfyUI): Deriving BiRefNet cutout plates',
+            affectedTrialIds: [],
+            seed: 0,
+            runtimeTag: 'comfy:cutout',
+            domain: 'comfy',
+            async run(ctx, currentRun) {
+              if (!port.deriveReferencePlate) return { trials: currentRun.trials };
+              const derived = await port.deriveReferencePlate(
+                {
+                  fixtureId: slot.fixtureId,
+                  bbox: slot.bbox,
+                  mode: 'cutout',
+                  entityKind: slot.role,
+                  entityLabel: slot.entityLabel,
+                  ...(slot.paddingPct !== undefined ? { paddingPct: slot.paddingPct } : {}),
+                },
+                ctx,
+              );
+              const key = `mrf:cutout:${mc.id}:s${slot.slotIndex}`;
+              const entry = { cacheKey: derived.cacheKey, artifactUrl: derived.artifactUrl };
+              derivedCacheMap.set(key, entry);
+              return {
+                trials: currentRun.trials,
+                waveIntermediatesPatch: { [key]: entry },
+              };
+            },
+          });
+        }
+      }
+    }
+
+    // Wave 3/5 (Ollama): deduplicated Qwen4 multi-ref JSON expansion once per (caseId, armId)
+    const seenExpandKeys = new Set<string>();
+    for (const item of work) {
+      const arm = getMultiRefArmSpec(item.armId);
+      if (arm?.promptMode !== 'qwen-json' || !arm.referenceMode) continue;
+      const caseArmKey = `${item.caseId}:${item.armId}`;
+      if (seenExpandKeys.has(caseArmKey)) continue;
+      seenExpandKeys.add(caseArmKey);
+      const refMode = arm.referenceMode;
+      steps.push({
+        stepKey: buildStepKey(2, `mrf-qwen:${caseArmKey}`),
+        stepKind: 'shared-derivation',
+        waveIndex: 2,
+        waveLabel: 'Wave 3/5 (Ollama): Expanding multi-ref JSON prompts',
+        affectedTrialIds: [],
+        seed: 0,
+        runtimeTag: 'ollama:qwen4:latest',
+        domain: 'ollama',
+        async run(ctx, currentRun) {
+          if (!port.expandMultiReferencePrompt) {
+            const fallback = item.manifestCase.targetPrompt;
+            promptByCaseArm.set(caseArmKey, fallback);
+            return {
+              trials: currentRun.trials,
+              waveIntermediatesPatch: { [`mrf:prompt:${caseArmKey}`]: fallback },
+            };
+          }
+          const expanded = await port.expandMultiReferencePrompt(
+            {
+              inputPromptJson: item.manifestCase.targetPrompt,
+              bindingMode: item.manifestCase.bindingMode,
+              references: item.manifestCase.slots.map((slot) => ({
+                slotIndex: slot.slotIndex,
+                role: slot.role,
+                entityLabel: slot.entityLabel,
+                targetElementIndex: slot.targetElementIndex,
+                referenceMode: refMode,
+                sourceSettingSummary: slot.sourceSettingSummary,
+              })),
+              targetSettingSummary: item.manifestCase.targetSettingSummary,
+              evalRunId: currentRun.runId,
+            },
+            ctx,
+          );
+          promptByCaseArm.set(caseArmKey, expanded.expandedPromptJson);
+          return {
+            trials: currentRun.trials,
+            waveIntermediatesPatch: { [`mrf:prompt:${caseArmKey}`]: expanded.expandedPromptJson },
+          };
+        },
+      });
+    }
+
+    // Wave 4/5 (ComfyUI): render target images (generate for no-ref, remix with 2 positional refs for qwen arms)
+    for (const item of work) {
+      const arm = getMultiRefArmSpec(item.armId);
+      if (!arm) continue;
+      steps.push({
+        stepKey: buildStepKey(3, `mrf-render:${item.trialId}`),
+        stepKind: 'trial',
+        waveIndex: 3,
+        waveLabel: 'Wave 4/5 (ComfyUI): Rendering multi-ref matrix',
+        affectedTrialIds: [item.trialId],
+        seed: item.seed,
+        runtimeTag: 'comfy:ideogram',
+        domain: 'comfy',
+        async run(ctx, currentRun, currentJob) {
+          const caseArmKey = `${item.caseId}:${item.armId}`;
+          const prompt =
+            arm.promptMode === 'control'
+              ? item.manifestCase.targetPrompt
+              : promptByCaseArm.get(caseArmKey) ??
+                (currentJob.waveIntermediates?.[`mrf:prompt:${caseArmKey}`] as
+                  | string
+                  | undefined) ??
+                item.manifestCase.targetPrompt;
+
+          const orderedSlots = [...item.manifestCase.slots].sort(
+            (a, b) => a.slotIndex - b.slotIndex,
+          );
+          const referencePngBytes: Uint8Array[] = [];
+          const slotAudits: MultiRefSlotAudit[] = [];
+
+          for (const slot of orderedSlots) {
+            const rawKey = `mrf:raw-bbox:${item.caseId}:s${slot.slotIndex}`;
+            const rawInter =
+              derivedCacheMap.get(rawKey) ??
+              (currentJob.waveIntermediates?.[rawKey] as
+                | { cacheKey: string; artifactUrl?: string }
+                | undefined);
+            const wearerKey = `mrf:wearer:${item.caseId}:s${slot.slotIndex}`;
+            const wearerInter =
+              derivedCacheMap.get(wearerKey) ??
+              (currentJob.waveIntermediates?.[wearerKey] as
+                | { cacheKey: string; artifactUrl?: string }
+                | undefined);
+            const derivedKey = arm.referenceMode
+              ? `mrf:${arm.referenceMode}:${item.caseId}:s${slot.slotIndex}`
+              : undefined;
+            const refInter = derivedKey
+              ? derivedCacheMap.get(derivedKey) ??
+                (currentJob.waveIntermediates?.[derivedKey] as
+                  | { cacheKey: string; artifactUrl?: string }
+                  | undefined)
+              : undefined;
+
+            if (arm.usesReferenceMultiLatent) {
+              if (!refInter?.cacheKey || !port.readDerivedPlateBytes) {
+                throw new Error(
+                  `Expected derived plate bytes for arm "${arm.id}" slot ${slot.slotIndex} on case "${item.caseId}".`,
+                );
+              }
+              const plateBytes = await port.readDerivedPlateBytes(refInter.cacheKey, 'rgb.png');
+              if (!plateBytes) {
+                throw new Error(
+                  `Derived plate missing in cache (${refInter.cacheKey}) for arm "${arm.id}" slot ${slot.slotIndex}.`,
+                );
+              }
+              referencePngBytes.push(plateBytes);
+            }
+
+            slotAudits.push({
+              slotIndex: slot.slotIndex,
+              role: slot.role,
+              entityLabel: slot.entityLabel,
+              fixtureId: slot.fixtureId,
+              ...(arm.referenceMode ? { mode: arm.referenceMode } : {}),
+              sourceCacheKey: rawInter?.cacheKey ?? '',
+              ...(refInter?.cacheKey ? { derivedCacheKey: refInter.cacheKey } : {}),
+              ...(wearerInter?.cacheKey ? { wearerCacheKey: wearerInter.cacheKey } : {}),
+              ...(rawInter?.artifactUrl ? { sourceCropUrl: rawInter.artifactUrl } : {}),
+              ...(refInter?.artifactUrl ? { derivedRefUrl: refInter.artifactUrl } : {}),
+              targetElementIndex: slot.targetElementIndex,
+              targetBBox: slot.targetBBox,
+            });
+          }
+
+          const renderRes = await port.submitAndWaitImageRender(
+            prompt,
+            {
+              width: item.manifestCase.width ?? 1024,
+              height: item.manifestCase.height ?? 1024,
+              steps: 12,
+              seed: item.seed,
+              operation: arm.usesReferenceMultiLatent ? 'remix' : 'generate',
+              ...(referencePngBytes.length > 0 ? { referencePngBytes } : {}),
+            },
+            ctx,
+          );
+          const fileName = `${item.trialId.replace(/[^a-zA-Z0-9._-]/g, '_')}.png`;
+          const artifact = await port.saveTrialArtifact(
+            currentRun.runId,
+            fileName,
+            renderRes.pngBytes,
+            currentRun.startedAt,
+          );
+
+          const trial: EvalTrialRecord = {
+            id: item.trialId,
+            runId: currentRun.runId,
+            suiteId: item.suiteId,
+            caseId: item.caseId,
+            strategyId: arm.id,
+            trialIndex: item.trialIndex,
+            seed: item.seed,
+            stimulus: arm.promptMode === 'qwen-json' ? 'ollama-qwen4' : 'static-json',
+            status: 'passed',
+            schemaValid: true,
+            coherencyConflictCount: 0,
+            compactChars: prompt.length,
+            estimatedTokens: Math.ceil(prompt.length / 3.4),
+            durationMs: 1,
+            cacheHit: false,
+            compositeScore: 0,
+            compiledPrompt: prompt,
+            upstreamJobId: renderRes.promptId,
+            ...(artifact.url ? { imageUrl: artifact.url } : {}),
+            ...(artifact.diskImagePath ? { diskImagePath: artifact.diskImagePath } : {}),
+            multiRefAudit: {
+              caseId: item.caseId,
+              bindingMode: item.manifestCase.bindingMode,
+              armId: arm.id,
+              workflowKind: arm.usesReferenceMultiLatent ? 'ReferenceMultiLatent' : 'T2I',
+              referenceImageCount: referencePngBytes.length,
+              slots: slotAudits,
+              renderFileName: fileName,
+              inputPromptJson: item.manifestCase.targetPrompt,
+              ...(arm.promptMode === 'qwen-json' ? { expandedPromptJson: prompt } : {}),
+              bindingLiftVsNoRef: null,
+            },
+            completedAt: new Date().toISOString(),
+          };
+
+          return {
+            trials: upsertTrials(currentRun.trials, [trial]),
+            dirtyTrialIds: new Set([trial.id]),
+            adoptedComfyPromptId: renderRes.promptId,
+          };
+        },
+      });
+    }
+
+    // Wave 5/5 (Ollama): unified single-call 3-image d1-omni probe + lift vs no-ref
+    if (port.probeMultiReferenceFidelity) {
+      for (const item of work) {
+        steps.push({
+          stepKey: buildStepKey(4, `mrf-probe:${item.trialId}`),
+          stepKind: 'post-run-enrichment',
+          waveIndex: 4,
+          waveLabel: 'Wave 5/5 (Ollama): Unified 3-image multi-ref probe',
+          affectedTrialIds: [],
+          seed: item.seed,
+          runtimeTag: 'ollama:d1-omni:2b',
+          domain: 'ollama',
+          async run(ctx, currentRun) {
+            const existing = currentRun.trials.find((t) => t.id === item.trialId);
+            const audit = existing?.multiRefAudit;
+            if (
+              !existing ||
+              !audit ||
+              !audit.renderFileName ||
+              audit.slots.length < 2 ||
+              !port.probeMultiReferenceFidelity
+            ) {
+              return { trials: currentRun.trials };
+            }
+            const probe = await port.probeMultiReferenceFidelity(
+              {
+                evalRunId: currentRun.runId,
+                runId: currentRun.runId,
+                renderFileName: audit.renderFileName,
+                bindingMode: audit.bindingMode,
+                inputPromptJson: audit.inputPromptJson,
+                outputPromptJson: audit.expandedPromptJson ?? existing.compiledPrompt,
+                slots: audit.slots.map((slot) => {
+                  const mcSlot = item.manifestCase.slots.find(
+                    (s) => s.slotIndex === slot.slotIndex,
+                  );
+                  return {
+                    slotIndex: slot.slotIndex,
+                    role: slot.role,
+                    entityLabel: slot.entityLabel,
+                    sourceCacheKey: slot.sourceCacheKey,
+                    ...(slot.wearerCacheKey ? { wearerCacheKey: slot.wearerCacheKey } : {}),
+                    targetBBox: slot.targetBBox,
+                    sourceSettingSummary: mcSlot?.sourceSettingSummary ?? '',
+                  };
+                }),
+                targetSettingSummary: item.manifestCase.targetSettingSummary,
+              },
+              ctx,
+            );
+            const driftParts = probe.slotDrift
+              .filter((d) => typeof d.oklabChromaDrift === 'number')
+              .map((d) => `img${d.slotIndex} Δ${(d.oklabChromaDrift ?? 0).toFixed(3)}`);
+            const scored = scoreMultiRefTrial(audit.bindingMode, probe.scores, {
+              slotDriftSummary: driftParts.length > 0 ? driftParts.join(' · ') : undefined,
+            });
+            const updatedSlots: MultiRefSlotAudit[] = audit.slots.map((slot) => {
+              const drift = probe.slotDrift.find((d) => d.slotIndex === slot.slotIndex);
+              if (!drift) return slot;
+              return {
+                ...slot,
+                oklabChromaDrift: drift.oklabChromaDrift,
+                oklabFullDeltaE: drift.oklabFullDeltaE,
+                sourceSwatches: drift.sourceSwatches,
+                targetSwatches: drift.targetSwatches,
+              };
+            });
+            const updated: EvalTrialRecord = {
+              ...existing,
+              status: scored.passed ? 'passed' : 'failed',
+              compositeScore: scored.compositeScore,
+              scoreBreakdown: scored.scoreBreakdown,
+              multiRefAudit: {
+                ...audit,
+                slots: updatedSlots,
+                scores: probe.scores,
+                estimatedPromptTokens: probe.estimatedPromptTokens,
+                imageCountSentToJudge: probe.imageCount,
+                probeErrors: probe.errors,
+                phaseDurationsMs: {
+                  ...audit.phaseDurationsMs,
+                  probeMs: probe.durationMs,
+                },
+              },
+            };
+            const withLift = attachMultiRefLiftAcrossTrials([
+              ...upsertTrials(currentRun.trials, [updated]),
+            ]);
+            return {
+              trials: withLift,
+              dirtyTrialIds: new Set([updated.id]),
+            };
+          },
+        });
+      }
+    }
+
+    return { totalWaves: port.probeMultiReferenceFidelity ? 5 : 4, steps };
   }
 
   // Initial or retry execution for generation track (Suites 1-8)

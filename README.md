@@ -130,6 +130,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `POST /api/evals/audit` — Pure-TypeScript PNG decoder & spatial/palette/Snapback outside-bbox PSNR pixel auditor.
 - `POST /api/harvest/derive-reference` — Shared stateless `ReferenceMultiLatent` derivation endpoint (`raw-bbox`, BiRefNet `cutout` alpha-composited on `#808080`, `rerender-edit`, two-stage `rerender-qwen4-ref`) backed by gitignored `evals-fixtures/.derived-cache/` (`512 MB` LRU).
 - `GET /api/evals/reference-manifest`, `POST /api/evals/reference-probe`, `POST /api/evals/vram-handoff`, `POST /api/evals/runs/:runId/artifacts`, `GET /api/evals/runs/:runId/files/:fileName`, & `GET /api/evals/derived-cache/:cacheKey/:fileName` — Phase 4A `reference-fidelity-v1` 5-wave shootout routes (`realpath`-contained, `CORP: same-origin`, incremental PNG persistence).
+- `GET /api/evals/multi-reference-manifest` & `POST /api/evals/multi-reference-probe` — Phase 4B `reference-multi-fidelity-v1` combined 2-reference shootout routes (`same-subject` and `cross-subject`, unified single-call 3-image `d1-omni:2b` judge).
 - `GET /api/ollama/status`, `POST /api/ollama/*` — Ollama `qwen4:latest` & `d1-omni:2b` endpoints.
 - `POST /api/validate` — Validates structured JSON captions against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
 - `POST /api/generate` — Executes `generate` (T2I), `edit` (Multi-Ref + `Ideogram46Snapback` + optional BBox mask), and `remix` (Multi-Ref Compose) locally on ComfyUI 0.48+.

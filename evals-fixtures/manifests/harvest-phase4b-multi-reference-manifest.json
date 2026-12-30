@@ -1,0 +1,150 @@
+{
+  "manifestKind": "reference-multi-fidelity-v1",
+  "description": "Combined multi-reference shootout manifest (character as image 1, costume as image 2) covering same-subject and cross-subject binding with strictly disjoint fixtureId/contentHash pairs and non-overlapping source vs. target setting summaries.",
+  "cases": [
+    {
+      "id": "mrf-same-patricia-rain-jacket",
+      "title": "Same-Subject: Occluded Dark-Haired Woman + Rain Jacket → Alpine Meadow Trail",
+      "bindingMode": "same-subject",
+      "slots": [
+        {
+          "slotIndex": 1,
+          "role": "character",
+          "entityLabel": "woman with straight shoulder-length dark brown hair",
+          "fixtureId": "fx-harbor-05",
+          "contentHash": "5fb53bd5af61e8b56c20f7c098d2bcce60c70c469f10bfa4d28c06e82e46e0e4",
+          "bbox": [203, 620, 1000, 817],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "dim low-key staircase entryway behind white vertical balusters",
+          "targetElementIndex": 0,
+          "targetBBox": [140, 260, 940, 740]
+        },
+        {
+          "slotIndex": 2,
+          "role": "costume",
+          "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+          "fixtureId": "fx-harbor-02",
+          "contentHash": "4cd6ef432a40befef4d8a7ceffeef6e03c3a0e031086f7a9384acf471f756356",
+          "bbox": [485, 25, 995, 705],
+          "wearerBBox": [4, 2, 1000, 735],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "cool slate-teal interior corridor worn by a bearded older man",
+          "targetElementIndex": 0,
+          "targetBBox": [140, 260, 940, 740]
+        }
+      ],
+      "targetSettingSummary": "open sunlit alpine wildflower meadow trail beneath snow-dusted mountain ridges",
+      "targetPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "id": "mrf-same-tom-daisy-top",
+      "title": "Same-Subject: Short-Haired Man Profile + Daisy Top → Desert Canyon Overlook",
+      "bindingMode": "same-subject",
+      "slots": [
+        {
+          "slotIndex": 1,
+          "role": "character",
+          "entityLabel": "short-haired man with dark wavy hair and light stubble",
+          "fixtureId": "fx-harbor-06",
+          "contentHash": "981a3da9a558179aeef6b86263916e83a34c333526358deaff1f91ea353c2b87",
+          "bbox": [43, 684, 1000, 880],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "warm tungsten wooden cabin interior with chandelier and table papers",
+          "targetElementIndex": 0,
+          "targetBBox": [140, 260, 940, 740]
+        },
+        {
+          "slotIndex": 2,
+          "role": "costume",
+          "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+          "fixtureId": "fx-harbor-03",
+          "contentHash": "94b25e5734b960aa2abcc93c2277aa722e6dfbc3eddba26adb5ddbcd9defc58c",
+          "bbox": [520, 290, 995, 725],
+          "wearerBBox": [46, 208, 1000, 753],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "indoor wood-paneled study worn by a seated dark-haired woman",
+          "targetElementIndex": 0,
+          "targetBBox": [140, 260, 940, 740]
+        }
+      ],
+      "targetSettingSummary": "open red-rock desert canyon overlook under clear late-afternoon sunshine",
+      "targetPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "id": "mrf-cross-wyck-and-daisy-top",
+      "title": "Cross-Subject: Bearded Older Man + Second Woman Wearing Daisy Top → Snowy Village Plaza",
+      "bindingMode": "cross-subject",
+      "slots": [
+        {
+          "slotIndex": 1,
+          "role": "character",
+          "entityLabel": "bearded older man with a thick grey beard",
+          "fixtureId": "fx-harbor-02",
+          "contentHash": "4cd6ef432a40befef4d8a7ceffeef6e03c3a0e031086f7a9384acf471f756356",
+          "bbox": [4, 2, 1000, 735],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "cool slate-teal interior hallway with rain droplets",
+          "targetElementIndex": 0,
+          "targetBBox": [150, 100, 940, 470]
+        },
+        {
+          "slotIndex": 2,
+          "role": "costume",
+          "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+          "fixtureId": "fx-harbor-03",
+          "contentHash": "94b25e5734b960aa2abcc93c2277aa722e6dfbc3eddba26adb5ddbcd9defc58c",
+          "bbox": [520, 290, 995, 725],
+          "wearerBBox": [46, 208, 1000, 753],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "indoor wood-paneled study worn by a seated dark-haired woman",
+          "targetElementIndex": 1,
+          "targetBBox": [160, 530, 940, 900]
+        }
+      ],
+      "targetSettingSummary": "bright crisp snowy alpine village plaza surrounded by evergreen pines and stone fountain",
+      "targetPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "id": "mrf-cross-patricia-and-rain-jacket",
+      "title": "Cross-Subject: Dark-Haired Woman + Second Man Wearing Rain Jacket → Coastal Lighthouse Pier",
+      "bindingMode": "cross-subject",
+      "slots": [
+        {
+          "slotIndex": 1,
+          "role": "character",
+          "entityLabel": "woman with straight shoulder-length dark brown hair",
+          "fixtureId": "fx-harbor-03",
+          "contentHash": "94b25e5734b960aa2abcc93c2277aa722e6dfbc3eddba26adb5ddbcd9defc58c",
+          "bbox": [46, 208, 1000, 753],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "indoor wood-paneled study with bookshelves and desk",
+          "targetElementIndex": 0,
+          "targetBBox": [150, 90, 940, 460]
+        },
+        {
+          "slotIndex": 2,
+          "role": "costume",
+          "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+          "fixtureId": "fx-harbor-02",
+          "contentHash": "4cd6ef432a40befef4d8a7ceffeef6e03c3a0e031086f7a9384acf471f756356",
+          "bbox": [485, 25, 995, 705],
+          "wearerBBox": [4, 2, 1000, 735],
+          "paddingPct": 0.04,
+          "sourceSettingSummary": "cool slate-teal interior hallway worn by a bearded older man",
+          "targetElementIndex": 1,
+          "targetBBox": [150, 540, 940, 910]
+        }
+      ],
+      "targetSettingSummary": "sunny coastal lighthouse stone pier overlooking bright turquoise ocean waves",
+      "targetPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+      "width": 1024,
+      "height": 1024
+    }
+  ]
+}

@@ -24,6 +24,8 @@ import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
 import { encodeNormalizedPng8Plate, runStage0PixelPass } from '../harvest/stage0-pixel-pass.js';
 import type {
   HarvestFixturesApiResponse,
+  MultiRefManifest,
+  MultiRefManifestCase,
   ReferenceFidelityManifest,
   ReferenceFidelityManifestCase,
   VisionQueueSnapshot,
@@ -94,6 +96,10 @@ import {
   REFERENCE_FIDELITY_SUITE_ID,
   type ReferenceFidelityArmId,
 } from './reference-fidelity-eval-suite.js';
+import {
+  buildMultiRefSuiteSpec,
+  MULTI_REF_SUITE_ID,
+} from './reference-multi-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
 export interface IdeogramEvalsBootstrap {
@@ -129,6 +135,7 @@ export interface IdeogramEvalsSnapshot {
   readonly visionQueueSnapshot: VisionQueueSnapshot | null;
   readonly fixturesResponse: HarvestFixturesApiResponse | null;
   readonly referenceManifestCases: readonly ReferenceFidelityManifestCase[];
+  readonly multiRefManifestCases: readonly MultiRefManifestCase[];
   readonly matchedBlobCount: number;
   readonly customVisionModelId: string;
   readonly promptOverrides: Readonly<Record<string, string>>;
@@ -209,6 +216,7 @@ export class IdeogramEvalsStore {
   readonly #visionQueueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
   readonly #fixturesResponse = new Signal.State<HarvestFixturesApiResponse | null>(null);
   readonly #referenceManifestCases = new Signal.State<readonly ReferenceFidelityManifestCase[]>([]);
+  readonly #multiRefManifestCases = new Signal.State<readonly MultiRefManifestCase[]>([]);
   readonly #matchedBlobCount = new Signal.State<number>(0);
   readonly #customVisionModelId = new Signal.State<string>('');
   readonly #promptOverrides = new Signal.State<Readonly<Record<string, string>>>({});
@@ -326,6 +334,7 @@ export class IdeogramEvalsStore {
       visionQueueSnapshot: this.#visionQueueSnapshot.get(),
       fixturesResponse: this.#fixturesResponse.get(),
       referenceManifestCases: this.#referenceManifestCases.get(),
+      multiRefManifestCases: this.#multiRefManifestCases.get(),
       matchedBlobCount: this.#matchedBlobCount.get(),
       customVisionModelId: this.#customVisionModelId.get(),
       promptOverrides: this.#promptOverrides.get(),
@@ -768,6 +777,8 @@ export class IdeogramEvalsStore {
         trackKind === 'harvest-extraction' ? (this.#fixturesResponse.get()?.fixtures ?? []) : [];
       const referenceCases =
         trackKind === 'reference-fidelity' ? this.#referenceManifestCases.get() : [];
+      const multiRefCases =
+        trackKind === 'reference-multi-fidelity' ? this.#multiRefManifestCases.get() : [];
 
       const inputBundle: EvalRunInputBundle = {
         version: 1,
@@ -788,6 +799,7 @@ export class IdeogramEvalsStore {
         fixturesById: staged.fixturesById,
         ...(harvestFixtures.length > 0 ? { harvestFixtures } : {}),
         ...(referenceCases.length > 0 ? { referenceCases } : {}),
+        ...(multiRefCases.length > 0 ? { multiRefCases } : {}),
         createdAt: nowIso,
       };
 
@@ -858,6 +870,7 @@ export class IdeogramEvalsStore {
         });
       }
       void this.refreshReferenceManifest();
+      void this.refreshMultiRefManifest();
     }
   }
 
@@ -876,6 +889,24 @@ export class IdeogramEvalsStore {
       return cases;
     } catch {
       return this.#referenceManifestCases.get();
+    }
+  }
+
+  async refreshMultiRefManifest(): Promise<readonly MultiRefManifestCase[]> {
+    if (typeof fetch === 'undefined') return this.#multiRefManifestCases.get();
+    try {
+      const res = await fetch('/api/evals/multi-reference-manifest', { cache: 'no-store' });
+      if (!res.ok) return this.#multiRefManifestCases.get();
+      const data = (await res.json()) as MultiRefManifest;
+      const cases = Array.isArray(data.cases) ? data.cases : [];
+      this.#multiRefManifestCases.set(cases);
+      const updatedSuite = buildMultiRefSuiteSpec(cases);
+      this.#suites.set(
+        this.#suites.get().map((s) => (s.id === MULTI_REF_SUITE_ID ? updatedSuite : s)),
+      );
+      return cases;
+    } catch {
+      return this.#multiRefManifestCases.get();
     }
   }
 

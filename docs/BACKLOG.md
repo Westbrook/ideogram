@@ -40,7 +40,7 @@ Moving orchestration into a durable server-side job queue (for local standalone 
 
 - **Phase 4A.1 — Live `visualRefs` Wiring:** Hydrate promoted `character`, `costume`, `location`, and `composition` `visualRefs` into live `ReferenceMultiLatent` attachments across `/canvas-pro`, `/boards`, and `/boards-pro` using the winning derivation mode selected by Phase 4A benchmarks.
 - **Phase 4B — Curated Multi-Image Ontology Clustering:** Curate multi-image fixture sets, add clustering evals in `/evals`, and land `/harvest` clustering refinements.
-- **Combined Multi-Reference Shootouts:** Extend Suite 12 (`reference-fidelity-v1`) with simultaneous `character + costume` multi-reference cases once single-reference defaults are pinned.
+- **Combined Multi-Reference Shootouts:** Implemented as isolated Suite 13 (`reference-multi-fidelity-v1`, see [reference-multi-fidelity.md](designs/reference-multi-fidelity.md)) with 3 arms (`no-ref`, `raw-bbox-qwen`, `cutout-qwen`), `same-subject` / `cross-subject` modes, and a unified 3-image `d1-omni:2b` judge. Next: live `n=1` smoke run and baseline pin.
 - **Location Object-Removal Cleanup Pass:** Optional pre-processing workflow to remove foreground subjects/props from harvested `location` plates for clean background reuse.
 
 ---

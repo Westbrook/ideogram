@@ -35,6 +35,10 @@ import type {
   CandidateConfirmationRequest,
   CandidateConfirmationResult,
   HarvestObservation,
+  MultiRefProbeRequest,
+  MultiRefProbeResult,
+  MultiRefPromptExpandRequest,
+  MultiRefPromptExpandResponse,
   ReferenceDerivationRequest,
   ReferenceDerivationResponse,
   ReferenceFidelityProbeRequest,
@@ -42,6 +46,8 @@ import type {
   SingleImageExtractionRequest,
 } from '../../schema/harvest-types.js';
 import { runReferenceFidelityProbe } from '../reference-fidelity-probe.js';
+import { runMultiReferenceProbe } from '../reference-multi-probe.js';
+import { expandMultiReferencePromptWithQwen } from '../reference-prompt-expander.js';
 import type { LocalVisionExtractor } from '../vision-extractor.js';
 import type { EvalStagingStore } from './eval-staging-store.js';
 
@@ -184,6 +190,16 @@ export interface EvalExecutionPort {
     req: ReferenceFidelityProbeRequest,
     ctx: EvalStepContext,
   ): Promise<ReferenceFidelityProbeResult>;
+
+  expandMultiReferencePrompt?(
+    req: MultiRefPromptExpandRequest,
+    ctx: EvalStepContext,
+  ): Promise<MultiRefPromptExpandResponse>;
+
+  probeMultiReferenceFidelity?(
+    req: MultiRefProbeRequest,
+    ctx: EvalStepContext,
+  ): Promise<MultiRefProbeResult>;
 
   runSidecarEquivalenceCheck?(
     bundle: EvalRunInputBundle,
@@ -560,6 +576,33 @@ export function createLocalEvalExecutionPort(
         throw new Error('Reference deriver is not configured on this server.');
       }
       return runReferenceFidelityProbe(
+        req,
+        {
+          deriver: deps.referenceDeriver,
+          evalStorage: deps.resultsStorage,
+          ollamaClient: deps.ollamaClient,
+        },
+        ctx.signal,
+      );
+    },
+
+    async expandMultiReferencePrompt(req, ctx) {
+      return expandMultiReferencePromptWithQwen(
+        req,
+        {
+          baseUrl: deps.ollamaClient.baseUrl,
+          normalizeModel: deps.ollamaClient.normalizeModel,
+          apiKey: process.env.OLLAMA_API_KEY,
+        },
+        ctx.signal,
+      );
+    },
+
+    async probeMultiReferenceFidelity(req, ctx) {
+      if (!deps.referenceDeriver) {
+        throw new Error('Reference deriver is not configured on this server.');
+      }
+      return runMultiReferenceProbe(
         req,
         {
           deriver: deps.referenceDeriver,
