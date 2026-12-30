@@ -452,7 +452,10 @@ export function renderMultiRefMatrix(
                                 src=${trial.imageUrl}
                                 alt=${`${caseId} ${arm.label} render`}
                               >
-                                ${renderMultiBBoxOverlay(audit.slots)}
+                                ${renderMultiBBoxOverlay(
+                                  audit.slots,
+                                  audit.expandedPromptJson ?? trial.compiledPrompt ?? audit.inputPromptJson,
+                                )}
                               </ideogram-expandable-image>
                             </div>
                           `
