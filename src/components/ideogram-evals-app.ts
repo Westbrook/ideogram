@@ -1035,6 +1035,7 @@ export class IdeogramEvalsApp extends LitElement {
       }
       await Promise.all([
         this.#store.refreshReferenceManifest(),
+        this.#store.refreshMultiRefManifest(),
         this.#store.reattachActiveHarvestRun(),
       ]);
     } catch {
@@ -1792,7 +1793,9 @@ export class IdeogramEvalsApp extends LitElement {
             </div>
 
             ${
-              trackFilter !== 'generation' && trackFilter !== 'reference-fidelity'
+              trackFilter !== 'generation' &&
+              trackFilter !== 'reference-fidelity' &&
+              trackFilter !== 'reference-multi-fidelity'
                 ? html`
                   <div class="runner-field">
                     <en-text-field

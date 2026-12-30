@@ -870,6 +870,17 @@ export class IdeogramEvalsStore {
         });
       }
       void this.refreshReferenceManifest();
+    } else if (track === 'reference-multi-fidelity') {
+      const cfg = this.#config.get();
+      if (cfg.presetId !== 'smoke' || cfg.trialsN !== 1 || cfg.targetK !== 1) {
+        this.#config.set({
+          ...cfg,
+          presetId: 'smoke',
+          trialsN: 1,
+          targetK: 1,
+          seedPolicy: 'canonical-bank',
+        });
+      }
       void this.refreshMultiRefManifest();
     }
   }
