@@ -1024,7 +1024,11 @@ export class EvalJobOrchestrator {
           lastDomain = step.domain;
         }
 
+        const wasHandoff = this.#gpuState === 'handoff';
         this.#gpuState = 'running';
+        if (wasHandoff) {
+          this.#emitQueueUpdated();
+        }
         const prevAttempts =
           job.activeStep?.stepKey === step.stepKey ? job.activeStep.stepAttemptCount : 0;
         const nextAttempt =
