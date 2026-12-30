@@ -1,0 +1,70 @@
+{
+  "id": "prompt-quality::dive-bar-lowkey-type::dive-bar-golden::0_seed-1104",
+  "runId": "run_my8ol9ul_exs1",
+  "suiteId": "prompt-quality",
+  "caseId": "dive-bar-lowkey-type",
+  "strategyId": "dive-bar-golden",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1276,
+  "estimatedTokens": 365,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "gen_schema",
+      "label": "Schema validity",
+      "earned": 35,
+      "max": 35,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 JSON structure.",
+      "kind": "gate"
+    },
+    {
+      "id": "gen_budget",
+      "label": "Character budget",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "1276 / 6200 chars.",
+      "kind": "points"
+    },
+    {
+      "id": "gen_coherency",
+      "label": "Prompt coherency",
+      "earned": 25,
+      "max": 25,
+      "passed": true,
+      "reason": "0 conflict(s) (max 0).",
+      "kind": "points"
+    },
+    {
+      "id": "gen_pixel",
+      "label": "Render pixel audit",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "Pixel audit ok.",
+      "kind": "points"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Low-key 35mm three-quarter photograph inside a wood-paneled dive bar: two friends sit on the left customer side of a dark counter with two pint glasses while a bartender stands behind brass taps.\",\"style_description\":{\"aesthetics\":\"Gritty nocturnal 35mm documentary realism, warm amber tungsten glow, heavy shadows.\",\"lighting\":\"Low-key overhead amber pendant pool with deep unlit barroom corners and red neon spill.\",\"photo\":\"35mm Kodak Vision3 500T film, 35mm f/1.4 lens, shallow depth of field.\",\"medium\":\"photograph\",\"color_palette\":[\"#0E0907\",\"#1F140E\",\"#6B3A1E\",\"#D98B2B\",\"#E63946\",\"#F2E8D5\"]},\"compositional_deconstruction\":{\"background\":\"Dimly lit wood-paneled neighborhood bar interior with backlit bottle shelves and a warm red neon sign reading \\\"COLD BEER\\\" on the upper-right wall.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,70,940,480],\"desc\":\"Two friends in worn denim and wool jackets seated side-by-side on the left customer side of the counter, laughing over two half-full amber pint glasses.\",\"color_palette\":[\"#1F140E\",\"#6B3A1E\",\"#D98B2B\"]},{\"type\":\"text\",\"bbox\":[90,670,230,930],\"text\":\"COLD BEER\",\"desc\":\"Glowing crimson neon tube sign reading \\\"COLD BEER\\\" mounted on the dark wood wall.\",\"color_palette\":[\"#E63946\",\"#0E0907\"]}]}}",
+  "completedAt": "2026-12-29T12:37:30.806Z",
+  "upstreamJobId": "3920a5fa-5f5e-41b2-b6da-6b4633c11b6d",
+  "imageUrl": "/api/evals/runs/run_my8ol9ul_exs1/files/prompt-quality__dive-bar-lowkey-type__dive-bar-golden__0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-29T12-27-22_run_my8ol9ul_exs1/trials/prompt-quality__dive-bar-lowkey-type__dive-bar-golden__0_seed-1104.png",
+  "pixelAudit": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuminance": 35.1,
+    "deepShadowLt40Pct": 73.3,
+    "highlightGt200Pct": 1.3,
+    "globalPaletteHitPct": null,
+    "perBBoxHitPct": []
+  }
+}

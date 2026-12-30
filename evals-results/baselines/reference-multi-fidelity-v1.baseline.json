@@ -1,0 +1,33 @@
+{
+  "suiteId": "reference-multi-fidelity-v1",
+  "pinnedAt": "2026-12-30T04:00:44.799Z",
+  "sourceRunId": "run_my9gtbxd_l14j",
+  "strategyPassPowK": {
+    "mrf-same-patricia-rain-jacket::no-ref": 0,
+    "mrf-same-patricia-rain-jacket::raw-bbox-qwen": 1,
+    "mrf-same-patricia-rain-jacket::cutout-qwen": 0,
+    "mrf-same-tom-daisy-top::no-ref": 0,
+    "mrf-same-tom-daisy-top::raw-bbox-qwen": 1,
+    "mrf-same-tom-daisy-top::cutout-qwen": 1,
+    "mrf-cross-wyck-and-daisy-top::no-ref": 0,
+    "mrf-cross-wyck-and-daisy-top::raw-bbox-qwen": 1,
+    "mrf-cross-wyck-and-daisy-top::cutout-qwen": 1,
+    "mrf-cross-patricia-and-rain-jacket::no-ref": 0,
+    "mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": 1,
+    "mrf-cross-patricia-and-rain-jacket::cutout-qwen": 1
+  },
+  "strategyComposite": {
+    "mrf-same-patricia-rain-jacket::no-ref": 50.7,
+    "mrf-same-patricia-rain-jacket::raw-bbox-qwen": 82.5,
+    "mrf-same-patricia-rain-jacket::cutout-qwen": 73.7,
+    "mrf-same-tom-daisy-top::no-ref": 66.4,
+    "mrf-same-tom-daisy-top::raw-bbox-qwen": 86.4,
+    "mrf-same-tom-daisy-top::cutout-qwen": 86.1,
+    "mrf-cross-wyck-and-daisy-top::no-ref": 70.7,
+    "mrf-cross-wyck-and-daisy-top::raw-bbox-qwen": 87.7,
+    "mrf-cross-wyck-and-daisy-top::cutout-qwen": 84.8,
+    "mrf-cross-patricia-and-rain-jacket::no-ref": 61.4,
+    "mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": 80.4,
+    "mrf-cross-patricia-and-rain-jacket::cutout-qwen": 81.6
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "id": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0",
+  "runId": "run_my9esyn3_jt2c",
+  "suiteId": "reference-multi-fidelity-v1",
+  "caseId": "mrf-same-tom-daisy-top",
+  "strategyId": "cutout-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2074,
+  "estimatedTokens": 610,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 85.5,
+  "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2, standing at a sunlit red-rock desert canyon overlook. The man's facial identity, dark wavy hair, light stubble, and facial structure are taken from image 1; the garment's dark navy knit fabric, short-sleeve cut, collar shape, and blue-and-white daisy embroidery pattern are taken from image 2. Discard the flat #808080 matte backgrounds from both cutout references and integrate the subject naturally into the desert canyon scene under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1, wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 paired with khaki shorts. Preserve the facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, and age from image 1. Preserve the garment's dark navy knit fabric, weave texture, short-sleeve cut, collar, and blue-and-white daisy embroidery pattern from image 2; do NOT retain the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 matte backgrounds from both cutout references. The man stands relaxed facing the camera at a red-rock desert canyon overlook under clear late-afternoon sunshine, with warm natural light illuminating his face and the knit top's embroidered details.\"}]}}",
+  "upstreamJobId": "420b8bd3-e7eb-4926-9976-ac301d6b9927",
+  "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+  "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+  "multiRefAudit": {
+    "caseId": "mrf-same-tom-daisy-top",
+    "bindingMode": "same-subject",
+    "armId": "cutout-qwen",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 2,
+    "slots": [
+      {
+        "slotIndex": 1,
+        "role": "character",
+        "entityLabel": "short-haired man with dark wavy hair and light stubble",
+        "fixtureId": "fx-harbor-06",
+        "mode": "cutout",
+        "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+        "derivedCacheKey": "f215e7d2238b85bf25cf536a",
+        "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/f215e7d2238b85bf25cf536a/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          140,
+          260,
+          940,
+          740
+        ],
+        "oklabChromaDrift": 0.0259,
+        "oklabFullDeltaE": 0.0661,
+        "sourceSwatches": [
+          "#0F0C04",
+          "#2E1F0F",
+          "#513A25",
+          "#7D5B3C",
+          "#C08C51"
+        ],
+        "targetSwatches": [
+          "#151727",
+          "#3E2F2F",
+          "#CBC7C7",
+          "#C28B72",
+          "#78584C"
+        ]
+      },
+      {
+        "slotIndex": 2,
+        "role": "costume",
+        "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+        "fixtureId": "fx-harbor-03",
+        "mode": "cutout",
+        "sourceCacheKey": "77829584ad4f509dbc3580da",
+        "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+        "wearerCacheKey": "632a99f4233eefba1982c36a",
+        "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          140,
+          260,
+          940,
+          740
+        ],
+        "oklabChromaDrift": 0.0213,
+        "oklabFullDeltaE": 0.0616,
+        "sourceSwatches": [
+          "#060D10",
+          "#171D21",
+          "#3F372B",
+          "#63605A",
+          "#908B85"
+        ],
+        "targetSwatches": [
+          "#151727",
+          "#3E2F2F",
+          "#CBC7C7",
+          "#C28B72",
+          "#78584C"
+        ]
+      }
+    ],
+    "renderFileName": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+    "inputPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+    "expandedPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2, standing at a sunlit red-rock desert canyon overlook. The man's facial identity, dark wavy hair, light stubble, and facial structure are taken from image 1; the garment's dark navy knit fabric, short-sleeve cut, collar shape, and blue-and-white daisy embroidery pattern are taken from image 2. Discard the flat #808080 matte backgrounds from both cutout references and integrate the subject naturally into the desert canyon scene under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1, wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 paired with khaki shorts. Preserve the facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, and age from image 1. Preserve the garment's dark navy knit fabric, weave texture, short-sleeve cut, collar, and blue-and-white daisy embroidery pattern from image 2; do NOT retain the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 matte backgrounds from both cutout references. The man stands relaxed facing the camera at a red-rock desert canyon overlook under clear late-afternoon sunshine, with warm natural light illuminating his face and the knit top's embroidered details.\"}]}}",
+    "bindingLiftVsNoRef": 0.2471,
+    "scores": {
+      "promptBoundImage1": 0.825185779515122,
+      "promptBoundImage2": 0.9293821555694564,
+      "promptDisambiguatedSlots": 0.9530862851342661,
+      "characterIdentity": 0.9141016170594872,
+      "garmentFidelity": 0.9001150329554498,
+      "wearerFaceBleed": 0.08809946090250248,
+      "backgroundBleed": 0.20308287339028627,
+      "framingBleed": 0.22805297012402076,
+      "layoutLeakage": 0.5092363583157187
+    },
+    "estimatedPromptTokens": 1918,
+    "imageCountSentToJudge": 3,
+    "probeErrors": [],
+    "phaseDurationsMs": {
+      "probeMs": 2059
+    }
+  },
+  "completedAt": "2026-12-30T01:03:22.004Z",
+  "scoreBreakdown": [
+    {
+      "id": "prompt_bound_image1",
+      "label": "Prompt Bound \"image 1\"",
+      "earned": 4.13,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.825"
+    },
+    {
+      "id": "prompt_bound_image2",
+      "label": "Prompt Bound \"image 2\"",
+      "earned": 4.65,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.929"
+    },
+    {
+      "id": "prompt_disambiguated_slots",
+      "label": "Prompt Disambiguated Slots",
+      "earned": 4.77,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.953"
+    },
+    {
+      "id": "character_identity",
+      "label": "Character Identity (image 1)",
+      "earned": 22.85,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.914"
+    },
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity (image 2)",
+      "earned": 22.5,
+      "max": 25,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.900"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 9.12,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.088) = 0.912"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 7.97,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.203) = 0.797"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 5.79,
+      "max": 7.5,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.228) = 0.772"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 3.68,
+      "max": 7.5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.509) = 0.491"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "img1 Δ0.026 · img2 Δ0.021"
+    },
+    {
+      "id": "binding-lift-vs-noref",
+      "label": "Binding Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.247 vs no-ref control"
+    }
+  ]
+}

@@ -1,7 +1,91 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-28T12:17:16.621Z",
+  "updatedAt": "2026-12-30T04:00:44.815Z",
   "runs": [
+    {
+      "runId": "run_my9gtbxd_l14j",
+      "dirName": "2026-12-30T01-37-27_run_my9gtbxd_l14j",
+      "startedAt": "2026-12-30T01:37:27.461Z",
+      "completedAt": "2026-12-30T02:24:11.439Z",
+      "status": "completed",
+      "suiteIds": [
+        "reference-multi-fidelity-v1"
+      ],
+      "trialCount": 12,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my9esyn3_jt2c",
+      "dirName": "2026-12-30T00-41-11_run_my9esyn3_jt2c",
+      "startedAt": "2026-12-30T00:41:11.012Z",
+      "completedAt": "2026-12-30T01:26:26.335Z",
+      "status": "completed",
+      "suiteIds": [
+        "reference-multi-fidelity-v1"
+      ],
+      "trialCount": 12,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my8p9a9x_ornk",
+      "dirName": "2026-12-29T12-46-02_run_my8p9a9x_ornk",
+      "startedAt": "2026-12-29T12:46:02.568Z",
+      "completedAt": "2026-12-29T13:03:33.551Z",
+      "status": "completed",
+      "suiteIds": [
+        "element-scaling"
+      ],
+      "trialCount": 6,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my8ol9ul_exs1",
+      "dirName": "2026-12-29T12-27-22_run_my8ol9ul_exs1",
+      "startedAt": "2026-12-29T12:27:22.276Z",
+      "completedAt": "2026-12-29T12:37:30.824Z",
+      "status": "completed",
+      "suiteIds": [
+        "prompt-quality"
+      ],
+      "trialCount": 3,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my8nzhxr_6azk",
+      "dirName": "2026-12-29T12-10-26_run_my8nzhxr_6azk",
+      "startedAt": "2026-12-29T12:10:26.322Z",
+      "completedAt": "2026-12-29T12:20:29.772Z",
+      "status": "completed",
+      "suiteIds": [
+        "prompt-quality"
+      ],
+      "trialCount": 3,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my8n8qzw_qyuy",
+      "dirName": "2026-12-29T11-49-38_run_my8n8qzw_qyuy",
+      "startedAt": "2026-12-29T11:49:38.353Z",
+      "completedAt": "2026-12-29T11:54:32.284Z",
+      "status": "completed",
+      "suiteIds": [
+        "prompt-quality"
+      ],
+      "trialCount": 3,
+      "modelLabel": "qwen4:latest"
+    },
+    {
+      "runId": "run_my8mylgz_ni4h",
+      "dirName": "2026-12-29T11-41-44_run_my8mylgz_ni4h",
+      "startedAt": "2026-12-29T11:41:44.633Z",
+      "completedAt": "2026-12-29T11:47:44.911Z",
+      "status": "completed",
+      "suiteIds": [
+        "prompt-quality"
+      ],
+      "trialCount": 3,
+      "modelLabel": "qwen4:latest"
+    },
     {
       "runId": "run_my6lw2gp_fj03",
       "dirName": "2026-12-28T01-36-14_run_my6lw2gp_fj03",
@@ -322,6 +406,54 @@
         "rf-costume-rain-jacket::cutout-edit": 85.06666666666666,
         "rf-costume-rain-jacket::rerender-isolate-qwen": 66.3,
         "rf-costume-rain-jacket::rerender-isolate-edit": 78.10000000000001
+      }
+    },
+    "prompt-quality": {
+      "suiteId": "prompt-quality",
+      "pinnedAt": "2026-12-29T12:40:47.126Z",
+      "sourceRunId": "run_my8ol9ul_exs1",
+      "strategyPassPowK": {
+        "ceramics-editorial::static-1mp": 1,
+        "ceramics-editorial::static-2mp": 1,
+        "dive-bar-lowkey-type::dive-bar-golden": 1
+      },
+      "strategyComposite": {
+        "ceramics-editorial::static-1mp": 100,
+        "ceramics-editorial::static-2mp": 100,
+        "dive-bar-lowkey-type::dive-bar-golden": 100
+      }
+    },
+    "reference-multi-fidelity-v1": {
+      "suiteId": "reference-multi-fidelity-v1",
+      "pinnedAt": "2026-12-30T04:00:44.799Z",
+      "sourceRunId": "run_my9gtbxd_l14j",
+      "strategyPassPowK": {
+        "mrf-same-patricia-rain-jacket::no-ref": 0,
+        "mrf-same-patricia-rain-jacket::raw-bbox-qwen": 1,
+        "mrf-same-patricia-rain-jacket::cutout-qwen": 0,
+        "mrf-same-tom-daisy-top::no-ref": 0,
+        "mrf-same-tom-daisy-top::raw-bbox-qwen": 1,
+        "mrf-same-tom-daisy-top::cutout-qwen": 1,
+        "mrf-cross-wyck-and-daisy-top::no-ref": 0,
+        "mrf-cross-wyck-and-daisy-top::raw-bbox-qwen": 1,
+        "mrf-cross-wyck-and-daisy-top::cutout-qwen": 1,
+        "mrf-cross-patricia-and-rain-jacket::no-ref": 0,
+        "mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": 1,
+        "mrf-cross-patricia-and-rain-jacket::cutout-qwen": 1
+      },
+      "strategyComposite": {
+        "mrf-same-patricia-rain-jacket::no-ref": 50.7,
+        "mrf-same-patricia-rain-jacket::raw-bbox-qwen": 82.5,
+        "mrf-same-patricia-rain-jacket::cutout-qwen": 73.7,
+        "mrf-same-tom-daisy-top::no-ref": 66.4,
+        "mrf-same-tom-daisy-top::raw-bbox-qwen": 86.4,
+        "mrf-same-tom-daisy-top::cutout-qwen": 86.1,
+        "mrf-cross-wyck-and-daisy-top::no-ref": 70.7,
+        "mrf-cross-wyck-and-daisy-top::raw-bbox-qwen": 87.7,
+        "mrf-cross-wyck-and-daisy-top::cutout-qwen": 84.8,
+        "mrf-cross-patricia-and-rain-jacket::no-ref": 61.4,
+        "mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": 80.4,
+        "mrf-cross-patricia-and-rain-jacket::cutout-qwen": 81.6
       }
     }
   }

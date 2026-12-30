@@ -1,0 +1,71 @@
+{
+  "id": "element-scaling::scale-goal-4::goal4-ollama-iterative::0_seed-1104",
+  "runId": "run_my8p9a9x_ornk",
+  "suiteId": "element-scaling",
+  "caseId": "scale-goal-4",
+  "strategyId": "goal4-ollama-iterative",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2554,
+  "estimatedTokens": 730,
+  "durationMs": 22188,
+  "llmDurationMs": 22188,
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "gen_schema",
+      "label": "Schema validity",
+      "earned": 35,
+      "max": 35,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 JSON structure.",
+      "kind": "gate"
+    },
+    {
+      "id": "gen_budget",
+      "label": "Character budget",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "2554 / 6200 chars.",
+      "kind": "points"
+    },
+    {
+      "id": "gen_coherency",
+      "label": "Prompt coherency",
+      "earned": 25,
+      "max": 25,
+      "passed": true,
+      "reason": "0 conflict(s) (max 0).",
+      "kind": "points"
+    },
+    {
+      "id": "gen_pixel",
+      "label": "Render pixel audit",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "Pixel audit ok.",
+      "kind": "points"
+    }
+  ],
+  "compiledPrompt": "{\"highLevelDescription\":\"A top-down macro photograph of a clean matte walnut desk surface showing four distinct printed cards laid out in a loose grid, each card depicting a different colored abstract geometric shape, with soft studio lighting casting gentle shadows to the lower right.\",\"styleEnabled\":true,\"styleBranch\":\"photo\",\"aesthetics\":\"Tactile documentary realism, subtle film grain, authentic surface patina\",\"lighting\":\"Directional golden natural key light casting soft grounded shadows with natural falloff\",\"photo\":\"35mm documentary lens at f/2.8, sharp focal plane on primary subjects, gentle background bokeh\",\"medium\":\"photograph\",\"artStyle\":\"\",\"colorPalette\":[\"#121417\",\"#3E4A3D\",\"#8C6D4F\",\"#D4B483\",\"#F2E9DC\"],\"background\":\"Dark walnut wood desk with visible fine grain texture extending across the full frame, subtle warm ambient light gradient from upper-left to lower-right, no walls or sky visible due to the flat-lay overhead camera angle, shallow depth-of-field softening the outer edges of the desk surface.\",\"elements\":[{\"id\":\"card_red_circle\",\"type\":\"obj\",\"bboxEnabled\":true,\"yMin\":\"80\",\"xMin\":\"60\",\"yMax\":\"420\",\"xMax\":\"400\",\"text\":\"\",\"desc\":\"A printed composition card showing a vivid red circle on thick white cardstock, photographed from directly above with soft shadow offset to the right, paper texture visible under raking light.\",\"colorPalette\":[\"#FFFFFF\",\"#D42B2B\",\"#F2EDED\",\"#3A2218\"]},{\"id\":\"card_blue_triangle\",\"type\":\"obj\",\"bboxEnabled\":true,\"yMin\":\"80\",\"xMin\":\"500\",\"yMax\":\"420\",\"xMax\":\"850\",\"text\":\"\",\"desc\":\"A clean white card bearing a saturated blue triangle, its straight edges creating sharp contrast with the organic wood grain of the desk, positioned in the upper-right quadrant of the layout.\",\"colorPalette\":[\"#FFFFFF\",\"#1A3FA6\",\"#E8EEFF\",\"#2E1A0F\"]},{\"id\":\"card_green_square\",\"type\":\"obj\",\"bboxEnabled\":true,\"yMin\":\"540\",\"xMin\":\"120\",\"yMax\":\"900\",\"xMax\":\"480\",\"text\":\"\",\"desc\":\"A white cardstock square with a rounded green geometric shape printed centrally, resting on walnut wood with a faint pencil guide line nearby suggesting iterative placement methodology.\",\"colorPalette\":[\"#FFFFFF\",\"#2D8C4E\",\"#D6E8D9\",\"#3D2B1A\"]},{\"id\":\"card_yellow_diamond\",\"type\":\"obj\",\"bboxEnabled\":true,\"yMin\":\"540\",\"xMin\":\"550\",\"yMax\":\"900\",\"xMax\":\"920\",\"text\":\"\",\"desc\":\"A white card presenting a warm golden-yellow diamond shape, mounted slightly raised from the desk surface with a visible thin shadow gap, positioned in the lower-right of the four-card grid.\",\"colorPalette\":[\"#FFFFFF\",\"#DAA520\",\"#FFF8DC\",\"#4A3520\"]}]}",
+  "completedAt": "2026-12-29T12:55:40.303Z",
+  "upstreamJobId": "7dae823b-ab7b-45a6-8fd9-f114f6511621",
+  "imageUrl": "/api/evals/runs/run_my8p9a9x_ornk/files/element-scaling__scale-goal-4__goal4-ollama-iterative__0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-29T12-46-02_run_my8p9a9x_ornk/trials/element-scaling__scale-goal-4__goal4-ollama-iterative__0_seed-1104.png",
+  "pixelAudit": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuminance": 124.6,
+    "deepShadowLt40Pct": 18.8,
+    "highlightGt200Pct": 32.1,
+    "globalPaletteHitPct": null,
+    "perBBoxHitPct": []
+  }
+}

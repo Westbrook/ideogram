@@ -1,0 +1,15 @@
+{
+  "suiteId": "prompt-quality",
+  "pinnedAt": "2026-12-29T12:40:47.126Z",
+  "sourceRunId": "run_my8ol9ul_exs1",
+  "strategyPassPowK": {
+    "ceramics-editorial::static-1mp": 1,
+    "ceramics-editorial::static-2mp": 1,
+    "dive-bar-lowkey-type::dive-bar-golden": 1
+  },
+  "strategyComposite": {
+    "ceramics-editorial::static-1mp": 100,
+    "ceramics-editorial::static-2mp": 100,
+    "dive-bar-lowkey-type::dive-bar-golden": 100
+  }
+}

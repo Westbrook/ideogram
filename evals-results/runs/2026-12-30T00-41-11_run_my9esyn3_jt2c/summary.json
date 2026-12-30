@@ -1,0 +1,3006 @@
+{
+  "runId": "run_my9esyn3_jt2c",
+  "trackKind": "reference-multi-fidelity",
+  "startedAt": "2026-12-30T00:41:11.012Z",
+  "status": "completed",
+  "suiteIds": [
+    "reference-multi-fidelity-v1"
+  ],
+  "config": {
+    "presetId": "smoke",
+    "trialsN": 1,
+    "targetK": 1,
+    "seedPolicy": "canonical-bank",
+    "batchMode": "vram-two-phase",
+    "megapixelTier": "1mp",
+    "criteria": {
+      "minCompositeScore": 70,
+      "requireSchemaValid": true,
+      "maxCoherencyConflicts": 0,
+      "maxChars": 6200
+    }
+  },
+  "modelLabel": "qwen4:latest",
+  "trials": [
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_no-ref_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "no-ref",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 957,
+      "estimatedTokens": 282,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 51.3,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+      "upstreamJobId": "e1995440-725a-40af-b3e1-b63df428e7c2",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_no-ref_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_no-ref_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-patricia-rain-jacket",
+        "bindingMode": "same-subject",
+        "armId": "no-ref",
+        "workflowKind": "T2I",
+        "referenceImageCount": 0,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-05",
+            "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+            "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0191,
+            "oklabFullDeltaE": 0.1107,
+            "sourceSwatches": [
+              "#070402",
+              "#181009",
+              "#271E14",
+              "#553525",
+              "#75665B"
+            ],
+            "targetSwatches": [
+              "#171D26",
+              "#2B343D",
+              "#E3EBED",
+              "#6B635E",
+              "#AFA986"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0128,
+            "oklabFullDeltaE": 0.0965,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#171D26",
+              "#2B343D",
+              "#E3EBED",
+              "#6B635E",
+              "#AFA986"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_no-ref_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+        "bindingLiftVsNoRef": 0,
+        "scores": {
+          "promptBoundImage1": 0.05602308653323747,
+          "promptBoundImage2": 0.06098101532862553,
+          "promptDisambiguatedSlots": 0.609067845373022,
+          "characterIdentity": 0.6265150089762718,
+          "garmentFidelity": 0.32322444497676306,
+          "wearerFaceBleed": 0.06479052055957213,
+          "backgroundBleed": 0.2586370398333496,
+          "framingBleed": 0.5138525677836226,
+          "layoutLeakage": 0.5276838861211791
+        },
+        "estimatedPromptTokens": 1619,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 10541
+        }
+      },
+      "completedAt": "2026-12-30T00:46:57.733Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 0.28,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.056"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 0.3,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.061"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 3.05,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.609"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 15.66,
+          "max": 25,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.627"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 8.08,
+          "max": 25,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.323"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.35,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.065) = 0.935"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 7.41,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.259) = 0.741"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 3.65,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.514) = 0.486"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 3.54,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.528) = 0.472"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.019 · img2 Δ0.013"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.000 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "raw-bbox-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2342,
+      "estimatedTokens": 689,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 75.8,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single person from image 1 — a woman with straight shoulder-length dark brown hair — wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. Take ONLY the woman's facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and distinctive features from image 1; discard image 1's original dim staircase background, white balusters, props, and low-key lighting. Take ONLY the dark hooded waterproof rain jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim from image 2; do NOT keep the original wearer's face, head, hair, hands, or body from image 2, nor image 2's original slate-teal corridor background, props, or lighting. Render the woman in the target alpine meadow scene with bright morning mountain sunlight and soft natural sky fill.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded single woman from image 1 with straight shoulder-length dark brown hair, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair texture and length, age, and all distinctive features from image 1. She wears the dark hooded waterproof rain jacket from image 2, preserving its exact fabric texture, weave, cut, collar, hood shape, closures, dark color, water-droplet beading, patterns, and trim. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. She is dressed in hiking trousers beneath the jacket, facing slightly right, standing on a gravel trail in a sunlit alpine wildflower meadow. Discard all background, props, and lighting from both source images; render only the woman and her garment within the target scene.\"}]}}",
+      "upstreamJobId": "2dc03666-2b32-4d06-95ac-7ac2a0e5ae8a",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-patricia-rain-jacket",
+        "bindingMode": "same-subject",
+        "armId": "raw-bbox-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-05",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+            "derivedCacheKey": "8e56e5aadc7514c2464f289b",
+            "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0186,
+            "oklabFullDeltaE": 0.106,
+            "sourceSwatches": [
+              "#070402",
+              "#181009",
+              "#271E14",
+              "#553525",
+              "#75665B"
+            ],
+            "targetSwatches": [
+              "#181C23",
+              "#E2EBF1",
+              "#31343B",
+              "#6B6461",
+              "#A7A690"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "derivedCacheKey": "a3181780a662969b593ce1fe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0108,
+            "oklabFullDeltaE": 0.0953,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#181C23",
+              "#E2EBF1",
+              "#31343B",
+              "#6B6461",
+              "#A7A690"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_raw-bbox-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single person from image 1 — a woman with straight shoulder-length dark brown hair — wearing the dark hooded waterproof rain jacket beaded with water droplets from image 2, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. Take ONLY the woman's facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and distinctive features from image 1; discard image 1's original dim staircase background, white balusters, props, and low-key lighting. Take ONLY the dark hooded waterproof rain jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim from image 2; do NOT keep the original wearer's face, head, hair, hands, or body from image 2, nor image 2's original slate-teal corridor background, props, or lighting. Render the woman in the target alpine meadow scene with bright morning mountain sunlight and soft natural sky fill.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded single woman from image 1 with straight shoulder-length dark brown hair, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair texture and length, age, and all distinctive features from image 1. She wears the dark hooded waterproof rain jacket from image 2, preserving its exact fabric texture, weave, cut, collar, hood shape, closures, dark color, water-droplet beading, patterns, and trim. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. She is dressed in hiking trousers beneath the jacket, facing slightly right, standing on a gravel trail in a sunlit alpine wildflower meadow. Discard all background, props, and lighting from both source images; render only the woman and her garment within the target scene.\"}]}}",
+        "bindingLiftVsNoRef": 0.1968,
+        "scores": {
+          "promptBoundImage1": 0.7998906991830943,
+          "promptBoundImage2": 0.9426182447108284,
+          "promptDisambiguatedSlots": 0.9682574936797477,
+          "characterIdentity": 0.8478914358349857,
+          "garmentFidelity": 0.49538142679658714,
+          "wearerFaceBleed": 0.037770961917972905,
+          "backgroundBleed": 0.16696253234377326,
+          "framingBleed": 0.2184430873503794,
+          "layoutLeakage": 0.3521347064559981
+        },
+        "estimatedPromptTokens": 1965,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 3270
+        }
+      },
+      "completedAt": "2026-12-30T00:50:49.480Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.800"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.71,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.943"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.84,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.968"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 21.2,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.848"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 12.38,
+          "max": 25,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.495"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.62,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.038) = 0.962"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 8.33,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.167) = 0.833"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 5.86,
+          "max": 7.5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.218) = 0.782"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 4.86,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.352) = 0.648"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.019 · img2 Δ0.011"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.197 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_cutout-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "cutout-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2175,
+      "estimatedTokens": 640,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 73.3,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single woman from image 1 (straight shoulder-length dark brown hair, natural facial structure, calm expression) wearing the dark hooded waterproof rain jacket from image 2 (beaded with water droplets, dark waterproof fabric, structured collar, hood up), standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. The flat #808080 matte backgrounds from both image 1 and image 2 are discarded; the woman's identity and facial features come from image 1, the jacket's fabric, cut, closures, and water-droplet texture come from image 2. Do not retain the original wearer's face, head, hair, hands, or body from image 2. Bright morning mountain sunlight with soft natural sky fill illuminates the scene. Background: green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, clear blue sky.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded single woman from image 1 with straight shoulder-length dark brown hair, preserving her exact facial identity, eyes, nose, mouth, age, and features, wearing the dark hooded waterproof rain jacket from image 2 with its beaded water droplets, dark waterproof fabric weave, structured collar, hood pulled up, and front closure visible. Jacket is worn over hiking trousers. She faces slightly right in a calm standing pose. Discard the flat #808080 matte backgrounds from both image 1 and image 2; do not keep the original wearer's face, head, hair, hands, or body from image 2. Integrate naturally into the sunlit alpine meadow scene with bright morning mountain sunlight and soft sky fill.\"}]}}",
+      "upstreamJobId": "839411ed-8743-4e8c-b0ac-e7f4447e0f29",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_cutout-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_cutout-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-patricia-rain-jacket",
+        "bindingMode": "same-subject",
+        "armId": "cutout-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-05",
+            "mode": "cutout",
+            "sourceCacheKey": "8e56e5aadc7514c2464f289b",
+            "derivedCacheKey": "280743fff8bab471f70a1155",
+            "sourceCropUrl": "/api/evals/derived-cache/8e56e5aadc7514c2464f289b/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/280743fff8bab471f70a1155/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0175,
+            "oklabFullDeltaE": 0.106,
+            "sourceSwatches": [
+              "#070402",
+              "#181009",
+              "#271E14",
+              "#553525",
+              "#75665B"
+            ],
+            "targetSwatches": [
+              "#101319",
+              "#20252D",
+              "#E7EEF4",
+              "#615854",
+              "#A1A08A"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "mode": "cutout",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "derivedCacheKey": "2bf3db7f6a0b0c379dd37dbe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/2bf3db7f6a0b0c379dd37dbe/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0112,
+            "oklabFullDeltaE": 0.0923,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#101319",
+              "#20252D",
+              "#E7EEF4",
+              "#615854",
+              "#A1A08A"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-patricia-rain-jacket_cutout-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the woman with straight shoulder-length dark brown hair wearing the dark hooded waterproof rain jacket, standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant peaks.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded woman with straight shoulder-length dark brown hair wearing a dark hooded waterproof rain jacket over hiking trousers, facing slightly right.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Eye-level 35mm documentary photograph of the single woman from image 1 (straight shoulder-length dark brown hair, natural facial structure, calm expression) wearing the dark hooded waterproof rain jacket from image 2 (beaded with water droplets, dark waterproof fabric, structured collar, hood up), standing calmly on a sunlit alpine wildflower meadow trail beneath crisp distant snow-dusted peaks. The flat #808080 matte backgrounds from both image 1 and image 2 are discarded; the woman's identity and facial features come from image 1, the jacket's fabric, cut, closures, and water-droplet texture come from image 2. Do not retain the original wearer's face, head, hair, hands, or body from image 2. Bright morning mountain sunlight with soft natural sky fill illuminates the scene. Background: green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, clear blue sky.\",\"style_description\":{\"aesthetics\":\"Clean outdoor editorial realism, natural skin texture, crisp fabric weave\",\"lighting\":\"Bright morning mountain sunlight with soft natural sky fill\",\"photo\":\"35mm lens at f/4, sharp subject focus, open panoramic depth\",\"color_palette\":[\"#D8E8F4\",\"#7A9B57\",\"#2F3A40\",\"#E8D9B5\",\"#1F2428\"]},\"compositional_deconstruction\":{\"background\":\"Green grassy ridge, scattered wildflowers, gravel hiking trail, distant snow-dusted peaks, and clear blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Unoccluded single woman from image 1 with straight shoulder-length dark brown hair, preserving her exact facial identity, eyes, nose, mouth, age, and features, wearing the dark hooded waterproof rain jacket from image 2 with its beaded water droplets, dark waterproof fabric weave, structured collar, hood pulled up, and front closure visible. Jacket is worn over hiking trousers. She faces slightly right in a calm standing pose. Discard the flat #808080 matte backgrounds from both image 1 and image 2; do not keep the original wearer's face, head, hair, hands, or body from image 2. Integrate naturally into the sunlit alpine meadow scene with bright morning mountain sunlight and soft sky fill.\"}]}}",
+        "bindingLiftVsNoRef": 0.1612,
+        "scores": {
+          "promptBoundImage1": 0.8753477448558498,
+          "promptBoundImage2": 0.9431158496911729,
+          "promptDisambiguatedSlots": 0.9530862851342661,
+          "characterIdentity": 0.7305943583487671,
+          "garmentFidelity": 0.5414728357510938,
+          "wearerFaceBleed": 0.03231526702069449,
+          "backgroundBleed": 0.1857318961506892,
+          "framingBleed": 0.2586370398333496,
+          "layoutLeakage": 0.43569622251112405
+        },
+        "estimatedPromptTokens": 1923,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 2820
+        }
+      },
+      "completedAt": "2026-12-30T00:54:22.591Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.38,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.875"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.72,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.943"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.77,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.953"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 18.26,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.731"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 13.54,
+          "max": 25,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.541"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.68,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.032) = 0.968"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 8.14,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.186) = 0.814"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 5.56,
+          "max": 7.5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.259) = 0.741"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 4.23,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.436) = 0.564"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.018 · img2 Δ0.011"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.161 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_no-ref_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "no-ref",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1016,
+      "estimatedTokens": 299,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 63.2,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+      "upstreamJobId": "554448c4-ace1-4d2a-b5d8-d8c961b7d5df",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_no-ref_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_no-ref_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-tom-daisy-top",
+        "bindingMode": "same-subject",
+        "armId": "no-ref",
+        "workflowKind": "T2I",
+        "referenceImageCount": 0,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "short-haired man with dark wavy hair and light stubble",
+            "fixtureId": "fx-harbor-06",
+            "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+            "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0312,
+            "oklabFullDeltaE": 0.0801,
+            "sourceSwatches": [
+              "#0F0C04",
+              "#2E1F0F",
+              "#513A25",
+              "#7D5B3C",
+              "#C08C51"
+            ],
+            "targetSwatches": [
+              "#161527",
+              "#423643",
+              "#C49888",
+              "#E0DBD9",
+              "#805C58"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0213,
+            "oklabFullDeltaE": 0.0755,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#161527",
+              "#423643",
+              "#C49888",
+              "#E0DBD9",
+              "#805C58"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_no-ref_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+        "bindingLiftVsNoRef": 0,
+        "scores": {
+          "promptBoundImage1": 0.08129953031461143,
+          "promptBoundImage2": 0.09188130864985314,
+          "promptDisambiguatedSlots": 0.6966438596813583,
+          "characterIdentity": 0.635119796847518,
+          "garmentFidelity": 0.6848049431130693,
+          "wearerFaceBleed": 0.07498129434059957,
+          "backgroundBleed": 0.2030828733902863,
+          "framingBleed": 0.2730574241179862,
+          "layoutLeakage": 0.5823789059128922
+        },
+        "estimatedPromptTokens": 1653,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 2198
+        }
+      },
+      "completedAt": "2026-12-30T00:56:47.904Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 0.41,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.081"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 0.46,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.092"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 3.48,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.697"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 15.88,
+          "max": 25,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.635"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 17.12,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.685"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.25,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.075) = 0.925"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 7.97,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.203) = 0.797"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 5.45,
+          "max": 7.5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.273) = 0.727"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 3.13,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.582) = 0.418"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.031 · img2 Δ0.021"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_raw-bbox-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "raw-bbox-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2264,
+      "estimatedTokens": 666,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 84.3,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 (take only his face, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, age, and distinctive features; discard image 1's original warm tungsten wooden cabin background, chandelier, table papers, props, and lighting) wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 (take only the garment's dark navy knit fabric, weave, short-sleeve cut, collar shape, any closures, blue and white daisy embroidery pattern, and trim; do NOT keep the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original wood-paneled study background, props, and lighting), standing at a sunlit open red-rock desert canyon overlook under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, age, and all distinctive features; discard image 1's original warm tungsten cabin background, chandelier, table papers, props, and source lighting) wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 (preserve the dark navy knit fabric, weave texture, short-sleeve cut, collar, any closures, blue and white daisy embroidery pattern, and trim; do NOT retain the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original wood-paneled study background, props, and source lighting), paired with khaki shorts, standing relaxed facing the camera at a red-rock desert canyon overlook.\"}]}}",
+      "upstreamJobId": "26e0321a-5744-4eba-8198-d3de40217667",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_raw-bbox-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_raw-bbox-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-tom-daisy-top",
+        "bindingMode": "same-subject",
+        "armId": "raw-bbox-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "short-haired man with dark wavy hair and light stubble",
+            "fixtureId": "fx-harbor-06",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+            "derivedCacheKey": "6b5a6b1fe410571d2cdbea95",
+            "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0289,
+            "oklabFullDeltaE": 0.0832,
+            "sourceSwatches": [
+              "#0F0C04",
+              "#2E1F0F",
+              "#513A25",
+              "#7D5B3C",
+              "#C08C51"
+            ],
+            "targetSwatches": [
+              "#1B1D2C",
+              "#544245",
+              "#946F62",
+              "#C39A89",
+              "#CFD3D7"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "derivedCacheKey": "77829584ad4f509dbc3580da",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0199,
+            "oklabFullDeltaE": 0.0829,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#1B1D2C",
+              "#544245",
+              "#946F62",
+              "#C39A89",
+              "#CFD3D7"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_raw-bbox-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 (take only his face, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, age, and distinctive features; discard image 1's original warm tungsten wooden cabin background, chandelier, table papers, props, and lighting) wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 (take only the garment's dark navy knit fabric, weave, short-sleeve cut, collar shape, any closures, blue and white daisy embroidery pattern, and trim; do NOT keep the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original wood-paneled study background, props, and lighting), standing at a sunlit open red-rock desert canyon overlook under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, age, and all distinctive features; discard image 1's original warm tungsten cabin background, chandelier, table papers, props, and source lighting) wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 (preserve the dark navy knit fabric, weave texture, short-sleeve cut, collar, any closures, blue and white daisy embroidery pattern, and trim; do NOT retain the original wearer's face, head, hair, hands, or body from image 2; discard image 2's original wood-paneled study background, props, and source lighting), paired with khaki shorts, standing relaxed facing the camera at a red-rock desert canyon overlook.\"}]}}",
+        "bindingLiftVsNoRef": 0.2327,
+        "scores": {
+          "promptBoundImage1": 0.8393630170182403,
+          "promptBoundImage2": 0.9329342724948614,
+          "promptDisambiguatedSlots": 0.9492258165734276,
+          "characterIdentity": 0.9281599749273869,
+          "garmentFidelity": 0.857179331287941,
+          "wearerFaceBleed": 0.12977989398231618,
+          "backgroundBleed": 0.17481422048487805,
+          "framingBleed": 0.31122100173206346,
+          "layoutLeakage": 0.4769228845172507
+        },
+        "estimatedPromptTokens": 1965,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 2271
+        }
+      },
+      "completedAt": "2026-12-30T01:00:03.891Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.2,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.839"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.66,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.933"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.75,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.949"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 23.2,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.928"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 21.43,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.857"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 8.7,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.130) = 0.870"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 8.25,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.175) = 0.825"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 5.17,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.311) = 0.689"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 3.92,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.477) = 0.523"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.029 · img2 Δ0.020"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.233 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "cutout-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2074,
+      "estimatedTokens": 610,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 85.5,
+      "compiledPrompt": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2, standing at a sunlit red-rock desert canyon overlook. The man's facial identity, dark wavy hair, light stubble, and facial structure are taken from image 1; the garment's dark navy knit fabric, short-sleeve cut, collar shape, and blue-and-white daisy embroidery pattern are taken from image 2. Discard the flat #808080 matte backgrounds from both cutout references and integrate the subject naturally into the desert canyon scene under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1, wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 paired with khaki shorts. Preserve the facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, and age from image 1. Preserve the garment's dark navy knit fabric, weave texture, short-sleeve cut, collar, and blue-and-white daisy embroidery pattern from image 2; do NOT retain the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 matte backgrounds from both cutout references. The man stands relaxed facing the camera at a red-rock desert canyon overlook under clear late-afternoon sunshine, with warm natural light illuminating his face and the knit top's embroidered details.\"}]}}",
+      "upstreamJobId": "420b8bd3-e7eb-4926-9976-ac301d6b9927",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-same-tom-daisy-top",
+        "bindingMode": "same-subject",
+        "armId": "cutout-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "short-haired man with dark wavy hair and light stubble",
+            "fixtureId": "fx-harbor-06",
+            "mode": "cutout",
+            "sourceCacheKey": "6b5a6b1fe410571d2cdbea95",
+            "derivedCacheKey": "f215e7d2238b85bf25cf536a",
+            "sourceCropUrl": "/api/evals/derived-cache/6b5a6b1fe410571d2cdbea95/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/f215e7d2238b85bf25cf536a/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0259,
+            "oklabFullDeltaE": 0.0661,
+            "sourceSwatches": [
+              "#0F0C04",
+              "#2E1F0F",
+              "#513A25",
+              "#7D5B3C",
+              "#C08C51"
+            ],
+            "targetSwatches": [
+              "#151727",
+              "#3E2F2F",
+              "#CBC7C7",
+              "#C28B72",
+              "#78584C"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "mode": "cutout",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              140,
+              260,
+              940,
+              740
+            ],
+            "oklabChromaDrift": 0.0213,
+            "oklabFullDeltaE": 0.0616,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#151727",
+              "#3E2F2F",
+              "#CBC7C7",
+              "#C28B72",
+              "#78584C"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-same-tom-daisy-top_cutout-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble wearing the short-sleeve dark navy knit top with blue and white daisy embroidery, standing at a sunlit red-rock desert canyon overlook.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble wearing a short-sleeve dark navy knit top embroidered with blue and white daisies and khaki shorts, standing relaxed facing the camera.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Eye-level 50mm photograph of the short-haired man with dark wavy hair and light stubble from image 1 wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2, standing at a sunlit red-rock desert canyon overlook. The man's facial identity, dark wavy hair, light stubble, and facial structure are taken from image 1; the garment's dark navy knit fabric, short-sleeve cut, collar shape, and blue-and-white daisy embroidery pattern are taken from image 2. Discard the flat #808080 matte backgrounds from both cutout references and integrate the subject naturally into the desert canyon scene under clear late-afternoon sunshine.\",\"style_description\":{\"aesthetics\":\"Crisp travel editorial photography, vivid sandstone texture, sharp knit stitch detail\",\"lighting\":\"Clear late-afternoon desert sunshine casting clean natural shadows across sandstone\",\"photo\":\"50mm lens at f/4, sharp subject and deep canyon horizon\",\"color_palette\":[\"#C97A4A\",\"#E8C69D\",\"#1F2A44\",\"#7FA6C9\",\"#2A221C\"]},\"compositional_deconstruction\":{\"background\":\"Layered terracotta sandstone cliffs, expansive arid canyon basin, sparse sagebrush, and clear pale blue sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[140,260,940,740],\"desc\":\"Short-haired man with dark wavy hair and light stubble from image 1, wearing the short-sleeve dark navy knit top with blue and white daisy embroidery from image 2 paired with khaki shorts. Preserve the facial identity, facial structure, eyes, nose, mouth, dark wavy hair, light stubble, and age from image 1. Preserve the garment's dark navy knit fabric, weave texture, short-sleeve cut, collar, and blue-and-white daisy embroidery pattern from image 2; do NOT retain the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 matte backgrounds from both cutout references. The man stands relaxed facing the camera at a red-rock desert canyon overlook under clear late-afternoon sunshine, with warm natural light illuminating his face and the knit top's embroidered details.\"}]}}",
+        "bindingLiftVsNoRef": 0.2471,
+        "scores": {
+          "promptBoundImage1": 0.825185779515122,
+          "promptBoundImage2": 0.9293821555694564,
+          "promptDisambiguatedSlots": 0.9530862851342661,
+          "characterIdentity": 0.9141016170594872,
+          "garmentFidelity": 0.9001150329554498,
+          "wearerFaceBleed": 0.08809946090250248,
+          "backgroundBleed": 0.20308287339028627,
+          "framingBleed": 0.22805297012402076,
+          "layoutLeakage": 0.5092363583157187
+        },
+        "estimatedPromptTokens": 1918,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 2059
+        }
+      },
+      "completedAt": "2026-12-30T01:03:22.004Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.13,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.825"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.65,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.929"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.77,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.953"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 22.85,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.914"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 22.5,
+          "max": 25,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.900"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.12,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.088) = 0.912"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 7.97,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.203) = 0.797"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 5.79,
+          "max": 7.5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.228) = 0.772"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 3.68,
+          "max": 7.5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.509) = 0.491"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.026 · img2 Δ0.021"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.247 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_no-ref_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "no-ref",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1276,
+      "estimatedTokens": 376,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 71.6,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+      "upstreamJobId": "115ed55b-cd0f-4d71-94cb-dd839f790b41",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_no-ref_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_no-ref_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-wyck-and-daisy-top",
+        "bindingMode": "cross-subject",
+        "armId": "no-ref",
+        "workflowKind": "T2I",
+        "referenceImageCount": 0,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "bearded older man with a thick grey beard",
+            "fixtureId": "fx-harbor-02",
+            "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              100,
+              940,
+              470
+            ],
+            "oklabChromaDrift": 0.0166,
+            "oklabFullDeltaE": 0.1045,
+            "sourceSwatches": [
+              "#101112",
+              "#212422",
+              "#353A32",
+              "#615138",
+              "#897045"
+            ],
+            "targetSwatches": [
+              "#E0E1E1",
+              "#34373D",
+              "#BAA7A3",
+              "#807573",
+              "#51504E"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              160,
+              530,
+              940,
+              900
+            ],
+            "oklabChromaDrift": 0.0198,
+            "oklabFullDeltaE": 0.0942,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#1D243C",
+              "#809FC0",
+              "#C3A598",
+              "#D9DFE3",
+              "#6A656D"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_no-ref_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+        "bindingLiftVsNoRef": 0,
+        "scores": {
+          "promptBoundImage1": 0.10805655424872664,
+          "promptBoundImage2": 0.08164516877392458,
+          "promptDisambiguatedSlots": 0.9081186913501468,
+          "characterIdentity": 0.8525958793746765,
+          "garmentFidelity": 0.6308278015877136,
+          "wearerFaceBleed": 0.06313147690248719,
+          "backgroundBleed": 0.19426041233355298,
+          "framingBleed": 0.3272789451779945,
+          "layoutLeakage": 0.635119796847518,
+          "costumeBleedOntoChar": 0.22161361572317706,
+          "charFaceBleedOntoCostumeWearer": 0.0934344982292551
+        },
+        "estimatedPromptTokens": 1999,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 4037
+        }
+      },
+      "completedAt": "2026-12-30T01:05:59.114Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 0.54,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.108"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 0.41,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.082"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.54,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.908"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 12.79,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.853"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 9.46,
+          "max": 15,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.631"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 11.68,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.222) = 0.778"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 13.6,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.093) = 0.907"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.37,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.063) = 0.937"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 4.03,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.194) = 0.806"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 3.36,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.327) = 0.673"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 1.82,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.635) = 0.365"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.017 · img2 Δ0.020"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_raw-bbox-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "raw-bbox-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2718,
+      "estimatedTokens": 800,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 84.9,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two distinct people standing apart in a bright snowy alpine village plaza. On the left, the bearded older man from image 1 — preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features — placed into the target scene's pose and lighting; discard image 1's original background, props, and lighting, taking ONLY the bearded older man with a thick grey beard. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers. On the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 — preserve the fabric, weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; discard image 2's original wearer's face, head, hair, hands, body, background, props, and lighting, taking ONLY the short-sleeve dark navy knit top with blue and white daisy embroidery. The blonde woman has curly shoulder-length hair and light blue jeans. The two characters are entirely separate individuals; do NOT transfer image 1's face onto image 2's wearer or image 2's costume onto image 1's character.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard image 1's original background, props, and lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers, standing in the snowy alpine plaza under even cool daylight.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the fabric, weave, cut, collar, closures, colors, blue and white embroidered daisy patterns, and trim exactly as shown in image 2. Do NOT keep image 2's original wearer's face, head, hair, hands, or body. Discard image 2's original background, props, and lighting. She pairs the top with light blue jeans in the snowy alpine plaza setting.\"}]}}",
+      "upstreamJobId": "517804a4-78b6-4af0-a28a-12f197edb2bc",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_raw-bbox-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_raw-bbox-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-wyck-and-daisy-top",
+        "bindingMode": "cross-subject",
+        "armId": "raw-bbox-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "bearded older man with a thick grey beard",
+            "fixtureId": "fx-harbor-02",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+            "derivedCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              100,
+              940,
+              470
+            ],
+            "oklabChromaDrift": 0.0155,
+            "oklabFullDeltaE": 0.107,
+            "sourceSwatches": [
+              "#101112",
+              "#212422",
+              "#353A32",
+              "#615138",
+              "#897045"
+            ],
+            "targetSwatches": [
+              "#D8DAD9",
+              "#B1B1B1",
+              "#2B2D33",
+              "#8C8181",
+              "#515256"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "derivedCacheKey": "77829584ad4f509dbc3580da",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              160,
+              530,
+              940,
+              900
+            ],
+            "oklabChromaDrift": 0.0158,
+            "oklabFullDeltaE": 0.0808,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#1F273B",
+              "#B69C95",
+              "#7693AC",
+              "#676162",
+              "#D5DAE1"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_raw-bbox-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two distinct people standing apart in a bright snowy alpine village plaza. On the left, the bearded older man from image 1 — preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features — placed into the target scene's pose and lighting; discard image 1's original background, props, and lighting, taking ONLY the bearded older man with a thick grey beard. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers. On the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 — preserve the fabric, weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; discard image 2's original wearer's face, head, hair, hands, body, background, props, and lighting, taking ONLY the short-sleeve dark navy knit top with blue and white daisy embroidery. The blonde woman has curly shoulder-length hair and light blue jeans. The two characters are entirely separate individuals; do NOT transfer image 1's face onto image 2's wearer or image 2's costume onto image 1's character.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard image 1's original background, props, and lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers, standing in the snowy alpine plaza under even cool daylight.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the fabric, weave, cut, collar, closures, colors, blue and white embroidered daisy patterns, and trim exactly as shown in image 2. Do NOT keep image 2's original wearer's face, head, hair, hands, or body. Discard image 2's original background, props, and lighting. She pairs the top with light blue jeans in the snowy alpine plaza setting.\"}]}}",
+        "bindingLiftVsNoRef": 0.156,
+        "scores": {
+          "promptBoundImage1": 0.8211520820592298,
+          "promptBoundImage2": 0.8878713165225337,
+          "promptDisambiguatedSlots": 0.9704518500911584,
+          "characterIdentity": 0.9210828071404006,
+          "garmentFidelity": 0.874336313861759,
+          "wearerFaceBleed": 0.030763721010272544,
+          "backgroundBleed": 0.36488020315248193,
+          "framingBleed": 0.5460561216148463,
+          "layoutLeakage": 0.5597561926592944,
+          "costumeBleedOntoChar": 0.12364781361559316,
+          "charFaceBleedOntoCostumeWearer": 0.06423304604322017
+        },
+        "estimatedPromptTokens": 2360,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 4015
+        }
+      },
+      "completedAt": "2026-12-30T01:10:07.303Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.11,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.821"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.44,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.888"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.85,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.970"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 13.82,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.921"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 13.12,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.874"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 13.15,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.124) = 0.876"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 14.04,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.064) = 0.936"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.69,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.031) = 0.969"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 3.18,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.365) = 0.635"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 2.27,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.546) = 0.454"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 2.2,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.560) = 0.440"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.015 · img2 Δ0.016"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.156 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "cutout-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2629,
+      "estimatedTokens": 774,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 82,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features; discard the flat #808080 matte background from image 1 and integrate him naturally into the snowy scene) wearing a plain cream cable-knit turtleneck sweater and charcoal trousers; on the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 (preserve the fabric weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2; discard the flat #808080 matte background from image 2 and integrate the garment naturally onto the blonde woman in the snowy scene) with light blue jeans. The two subjects are distinct individuals—image 1's character is separate from image 2's costume wearer.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard the flat #808080 gray matte background from image 1 and integrate him naturally into the snowy alpine plaza lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the exact fabric weave, cut, collar style, closures, colors, blue and white daisy embroidery patterns, and trim from image 2. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 gray matte background from image 2 and integrate the garment naturally onto this woman in the snowy scene. She pairs the top with light blue jeans.\"}]}}",
+      "upstreamJobId": "1da04dcc-1bfe-4122-b14b-ff0dd0a10520",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-wyck-and-daisy-top",
+        "bindingMode": "cross-subject",
+        "armId": "cutout-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "bearded older man with a thick grey beard",
+            "fixtureId": "fx-harbor-02",
+            "mode": "cutout",
+            "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+            "derivedCacheKey": "c5f4545c9cf2bc96a70ed19e",
+            "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              100,
+              940,
+              470
+            ],
+            "oklabChromaDrift": 0.015,
+            "oklabFullDeltaE": 0.1001,
+            "sourceSwatches": [
+              "#101112",
+              "#212422",
+              "#353A32",
+              "#615138",
+              "#897045"
+            ],
+            "targetSwatches": [
+              "#D6D7D4",
+              "#B2AFAA",
+              "#857F7C",
+              "#424649",
+              "#27272C"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+            "fixtureId": "fx-harbor-03",
+            "mode": "cutout",
+            "sourceCacheKey": "77829584ad4f509dbc3580da",
+            "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+            "wearerCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              160,
+              530,
+              940,
+              900
+            ],
+            "oklabChromaDrift": 0.013,
+            "oklabFullDeltaE": 0.0857,
+            "sourceSwatches": [
+              "#060D10",
+              "#171D21",
+              "#3F372B",
+              "#63605A",
+              "#908B85"
+            ],
+            "targetSwatches": [
+              "#1B2137",
+              "#A09DA1",
+              "#72757E",
+              "#D1D7DD",
+              "#484950"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features; discard the flat #808080 matte background from image 1 and integrate him naturally into the snowy scene) wearing a plain cream cable-knit turtleneck sweater and charcoal trousers; on the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 (preserve the fabric weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2; discard the flat #808080 matte background from image 2 and integrate the garment naturally onto the blonde woman in the snowy scene) with light blue jeans. The two subjects are distinct individuals—image 1's character is separate from image 2's costume wearer.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard the flat #808080 gray matte background from image 1 and integrate him naturally into the snowy alpine plaza lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the exact fabric weave, cut, collar style, closures, colors, blue and white daisy embroidery patterns, and trim from image 2. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 gray matte background from image 2 and integrate the garment naturally onto this woman in the snowy scene. She pairs the top with light blue jeans.\"}]}}",
+        "bindingLiftVsNoRef": 0.103,
+        "scores": {
+          "promptBoundImage1": 0.7751830753122769,
+          "promptBoundImage2": 0.9197293958237853,
+          "promptDisambiguatedSlots": 0.9709770369476616,
+          "characterIdentity": 0.8722923652454297,
+          "garmentFidelity": 0.8170459460272746,
+          "wearerFaceBleed": 0.02701136374289183,
+          "backgroundBleed": 0.38217059682001936,
+          "framingBleed": 0.647865293544002,
+          "layoutLeakage": 0.6848049431130693,
+          "costumeBleedOntoChar": 0.12364781361559316,
+          "charFaceBleedOntoCostumeWearer": 0.06764600947363321
+        },
+        "estimatedPromptTokens": 2338,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 3820
+        }
+      },
+      "completedAt": "2026-12-30T01:14:21.594Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 3.88,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.775"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.6,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.920"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.85,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.971"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 13.08,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.872"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 12.26,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.817"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 13.15,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.124) = 0.876"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 13.99,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.068) = 0.932"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.73,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.027) = 0.973"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 3.09,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.382) = 0.618"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 1.76,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.648) = 0.352"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 1.58,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.685) = 0.315"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.015 · img2 Δ0.013"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.103 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_no-ref_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "no-ref",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "failed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1224,
+      "estimatedTokens": 360,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 59.1,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+      "upstreamJobId": "95ee85da-b755-4f65-b17a-3f6cf0f4d613",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_no-ref_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_no-ref_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-patricia-and-rain-jacket",
+        "bindingMode": "cross-subject",
+        "armId": "no-ref",
+        "workflowKind": "T2I",
+        "referenceImageCount": 0,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-03",
+            "sourceCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              90,
+              940,
+              460
+            ],
+            "oklabChromaDrift": 0.0228,
+            "oklabFullDeltaE": 0.0917,
+            "sourceSwatches": [
+              "#080E0F",
+              "#443522",
+              "#241E19",
+              "#635B51",
+              "#88827A"
+            ],
+            "targetSwatches": [
+              "#9D6639",
+              "#DDD7D5",
+              "#BF9170",
+              "#212025",
+              "#754A30"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              150,
+              540,
+              940,
+              910
+            ],
+            "oklabChromaDrift": 0.0151,
+            "oklabFullDeltaE": 0.1061,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#333842",
+              "#21242C",
+              "#EAEAED",
+              "#725E5E",
+              "#AFADA9"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_no-ref_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+        "bindingLiftVsNoRef": 0,
+        "scores": {
+          "promptBoundImage1": 0.11398118160052219,
+          "promptBoundImage2": 0.0903513649831567,
+          "promptDisambiguatedSlots": 0.8812706008122806,
+          "characterIdentity": 0.6966438596813583,
+          "garmentFidelity": 0.35636089976261454,
+          "wearerFaceBleed": 0.0749812943405996,
+          "backgroundBleed": 0.4815335848713242,
+          "framingBleed": 0.5230771154827493,
+          "layoutLeakage": 0.7939107520292605,
+          "costumeBleedOntoChar": 0.42663416168594265,
+          "charFaceBleedOntoCostumeWearer": 0.06649006833318417
+        },
+        "estimatedPromptTokens": 1964,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 3584
+        }
+      },
+      "completedAt": "2026-12-30T01:16:58.979Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 0.57,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.114"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 0.45,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.090"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.41,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.881"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 10.45,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.697"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 5.35,
+          "max": 15,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.356"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 8.6,
+          "max": 15,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.427) = 0.573"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 14,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.066) = 0.934"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.25,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.075) = 0.925"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 2.59,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.482) = 0.518"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 2.38,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.523) = 0.477"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 1.03,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.794) = 0.206"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.023 · img2 Δ0.015"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "raw-bbox-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 3004,
+      "estimatedTokens": 884,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 82,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier overlooking bright turquoise ocean waves. On the left stands the woman from image 1 — preserve her exact facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features from image 1; discard image 1's original indoor wood-paneled background, props, and source lighting entirely. She wears a mustard knit cardigan over a white shirt and dark trousers. On the right stands a young South Asian man with short black hair wearing the dark hooded waterproof rain jacket from image 2 — preserve only the jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim including the visible water droplets beading on the surface; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2, and discard image 2's original slate-teal hallway background and source lighting. The two characters are distinct individuals; do not transfer image 1's face onto the man or image 2's costume onto the woman. Clear afternoon coastal sunlight with soft ocean sky bounce illuminates the scene. Background: whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman standing on the left side of the pier. Use the character from image 1: preserve her exact facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, apparent age, and all distinctive features. Discard image 1's original indoor wood-paneled study background, bookshelves, desk, and source lighting. She is placed in the sunny coastal pier scene wearing a mustard knit cardigan over a white shirt and dark trousers, lit by clear afternoon coastal sunlight.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right side of the pier. Use ONLY the costume from image 2: the dark hooded waterproof rain jacket beaded with water droplets — preserve its fabric texture, weave, cut, collar shape, closures, colors, patterns, and trim. Do NOT include the original wearer's face, head, hair, hands, or body from image 2. Discard image 2's original slate-teal hallway background and source lighting. He wears the jacket with grey pants, placed in the sunny coastal pier scene under clear afternoon coastal sunlight.\"}]}}",
+      "upstreamJobId": "0e0877be-d11f-40cd-b4f3-929d8b4296f3",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-patricia-and-rain-jacket",
+        "bindingMode": "cross-subject",
+        "armId": "raw-bbox-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-03",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "632a99f4233eefba1982c36a",
+            "derivedCacheKey": "632a99f4233eefba1982c36a",
+            "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              90,
+              940,
+              460
+            ],
+            "oklabChromaDrift": 0.0132,
+            "oklabFullDeltaE": 0.0805,
+            "sourceSwatches": [
+              "#080E0F",
+              "#443522",
+              "#241E19",
+              "#635B51",
+              "#88827A"
+            ],
+            "targetSwatches": [
+              "#88643D",
+              "#594129",
+              "#CFD5DB",
+              "#A89988",
+              "#1E1B1D"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "mode": "raw-bbox",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "derivedCacheKey": "a3181780a662969b593ce1fe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              150,
+              540,
+              940,
+              910
+            ],
+            "oklabChromaDrift": 0.0109,
+            "oklabFullDeltaE": 0.0981,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#1F2126",
+              "#34393D",
+              "#EBEAEB",
+              "#595C5C",
+              "#AAA39B"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_raw-bbox-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier overlooking bright turquoise ocean waves. On the left stands the woman from image 1 — preserve her exact facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, age, and all distinctive features from image 1; discard image 1's original indoor wood-paneled background, props, and source lighting entirely. She wears a mustard knit cardigan over a white shirt and dark trousers. On the right stands a young South Asian man with short black hair wearing the dark hooded waterproof rain jacket from image 2 — preserve only the jacket's fabric, weave, cut, collar, closures, colors, patterns, and trim including the visible water droplets beading on the surface; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2, and discard image 2's original slate-teal hallway background and source lighting. The two characters are distinct individuals; do not transfer image 1's face onto the man or image 2's costume onto the woman. Clear afternoon coastal sunlight with soft ocean sky bounce illuminates the scene. Background: whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman standing on the left side of the pier. Use the character from image 1: preserve her exact facial identity, facial structure, eyes, nose, mouth, straight shoulder-length dark brown hair, apparent age, and all distinctive features. Discard image 1's original indoor wood-paneled study background, bookshelves, desk, and source lighting. She is placed in the sunny coastal pier scene wearing a mustard knit cardigan over a white shirt and dark trousers, lit by clear afternoon coastal sunlight.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right side of the pier. Use ONLY the costume from image 2: the dark hooded waterproof rain jacket beaded with water droplets — preserve its fabric texture, weave, cut, collar shape, closures, colors, patterns, and trim. Do NOT include the original wearer's face, head, hair, hands, or body from image 2. Discard image 2's original slate-teal hallway background and source lighting. He wears the jacket with grey pants, placed in the sunny coastal pier scene under clear afternoon coastal sunlight.\"}]}}",
+        "bindingLiftVsNoRef": 0.2022,
+        "scores": {
+          "promptBoundImage1": 0.8478914358349857,
+          "promptBoundImage2": 0.9281599749273869,
+          "promptDisambiguatedSlots": 0.9704518500911584,
+          "characterIdentity": 0.857179331287941,
+          "garmentFidelity": 0.6002353914612737,
+          "wearerFaceBleed": 0.028125599433859897,
+          "backgroundBleed": 0.35636089976261454,
+          "framingBleed": 0.28796951643007024,
+          "layoutLeakage": 0.53688252124618,
+          "costumeBleedOntoChar": 0.12165977961633836,
+          "charFaceBleedOntoCostumeWearer": 0.03966145160533954
+        },
+        "estimatedPromptTokens": 2409,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 3719
+        }
+      },
+      "completedAt": "2026-12-30T01:21:19.627Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.24,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.848"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.64,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.928"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.85,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.970"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 12.86,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.857"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 9,
+          "max": 15,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.600"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 13.18,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.122) = 0.878"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 14.41,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.040) = 0.960"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.72,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.028) = 0.972"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 3.22,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.356) = 0.644"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 3.56,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.288) = 0.712"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 2.32,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.537) = 0.463"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.013 · img2 Δ0.011"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.202 vs no-ref control"
+        }
+      ]
+    },
+    {
+      "id": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_cutout-qwen_t0",
+      "runId": "run_my9esyn3_jt2c",
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "cutout-qwen",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "ollama-qwen4",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 2512,
+      "estimatedTokens": 739,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 81.2,
+      "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman from image 1 with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket from image 2. Image 1 provides the facial identity, hair, and features for el-1 only; image 2 provides the rain jacket costume for el-2 only. Do NOT transfer image 1's face onto el-2 or image 2's costume onto el-1. Both reference cutouts sit on flat #808080 gray matte backgrounds which must be discarded and ignored; integrate each subject naturally into the sunny coastal scene with clear afternoon sunlight and ocean sky bounce lighting.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman from image 1 with straight shoulder-length dark brown hair standing on the left, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair color and length, age appearance, and all distinctive features from image 1. She wears a mustard knit cardigan over a white shirt and dark trousers. Discard the flat #808080 gray matte background from image 1 and integrate her naturally into the sunny coastal pier scene with warm afternoon sunlight and soft ocean sky bounce on her face and clothing.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket from image 2 with its exact fabric texture, weave, cut, collar, closures, colors, patterns, trim, and visible water droplet beading preserved precisely. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2—only the jacket costume is referenced. The man wears grey pants. Discard the flat #808080 gray matte background from image 2 and integrate the jacket naturally onto this character in the sunny coastal pier scene with clear afternoon sunlight and ocean sky bounce.\"}]}}",
+      "upstreamJobId": "a650db1a-41e7-4a6a-bd7e-4889aacea5d0",
+      "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_cutout-qwen_t0.png",
+      "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_cutout-qwen_t0.png",
+      "multiRefAudit": {
+        "caseId": "mrf-cross-patricia-and-rain-jacket",
+        "bindingMode": "cross-subject",
+        "armId": "cutout-qwen",
+        "workflowKind": "ReferenceMultiLatent",
+        "referenceImageCount": 2,
+        "slots": [
+          {
+            "slotIndex": 1,
+            "role": "character",
+            "entityLabel": "woman with straight shoulder-length dark brown hair",
+            "fixtureId": "fx-harbor-03",
+            "mode": "cutout",
+            "sourceCacheKey": "632a99f4233eefba1982c36a",
+            "derivedCacheKey": "1ef2e2be8178fe5ebdca1f6b",
+            "sourceCropUrl": "/api/evals/derived-cache/632a99f4233eefba1982c36a/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/1ef2e2be8178fe5ebdca1f6b/rgb.png",
+            "targetElementIndex": 0,
+            "targetBBox": [
+              150,
+              90,
+              940,
+              460
+            ],
+            "oklabChromaDrift": 0.0086,
+            "oklabFullDeltaE": 0.0765,
+            "sourceSwatches": [
+              "#080E0F",
+              "#443522",
+              "#241E19",
+              "#635B51",
+              "#88827A"
+            ],
+            "targetSwatches": [
+              "#1C1715",
+              "#503B26",
+              "#816343",
+              "#B09C86",
+              "#CFD6DE"
+            ]
+          },
+          {
+            "slotIndex": 2,
+            "role": "costume",
+            "entityLabel": "dark hooded waterproof rain jacket beaded with water droplets",
+            "fixtureId": "fx-harbor-02",
+            "mode": "cutout",
+            "sourceCacheKey": "a3181780a662969b593ce1fe",
+            "derivedCacheKey": "2bf3db7f6a0b0c379dd37dbe",
+            "wearerCacheKey": "46d511fe8b0156df4bb0e07f",
+            "sourceCropUrl": "/api/evals/derived-cache/a3181780a662969b593ce1fe/rgb.png",
+            "derivedRefUrl": "/api/evals/derived-cache/2bf3db7f6a0b0c379dd37dbe/rgb.png",
+            "targetElementIndex": 1,
+            "targetBBox": [
+              150,
+              540,
+              940,
+              910
+            ],
+            "oklabChromaDrift": 0.0092,
+            "oklabFullDeltaE": 0.0864,
+            "sourceSwatches": [
+              "#0E0F11",
+              "#1D211F",
+              "#2E322B",
+              "#504E3C",
+              "#796A4A"
+            ],
+            "targetSwatches": [
+              "#14161A",
+              "#292F33",
+              "#EBEAEC",
+              "#535856",
+              "#8A8F89"
+            ]
+          }
+        ],
+        "renderFileName": "run_my9esyn3_jt2c_mrf-cross-patricia-and-rain-jacket_cutout-qwen_t0.png",
+        "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman with straight shoulder-length dark brown hair standing on the left, wearing a mustard knit cardigan over a white shirt and dark trousers.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket beaded with water droplets and grey pants.\"}]}}",
+        "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart on a sunny coastal lighthouse stone pier: on the left, the woman from image 1 with straight shoulder-length dark brown hair wearing a mustard cardigan; on the right, a young South Asian man wearing the dark hooded waterproof rain jacket from image 2. Image 1 provides the facial identity, hair, and features for el-1 only; image 2 provides the rain jacket costume for el-2 only. Do NOT transfer image 1's face onto el-2 or image 2's costume onto el-1. Both reference cutouts sit on flat #808080 gray matte backgrounds which must be discarded and ignored; integrate each subject naturally into the sunny coastal scene with clear afternoon sunlight and ocean sky bounce lighting.\",\"style_description\":{\"aesthetics\":\"Bright maritime editorial photography, crisp natural daylight and water detail\",\"lighting\":\"Clear afternoon coastal sunlight with soft ocean sky bounce\",\"photo\":\"35mm lens at f/5.6, sharp focus across both people and lighthouse horizon\",\"color_palette\":[\"#DCEBF2\",\"#3E89A6\",\"#D9A441\",\"#283238\",\"#F2EFE9\"]},\"compositional_deconstruction\":{\"background\":\"Whitewashed coastal lighthouse tower, sunlit stone pier edge, sparkling turquoise ocean waves, and bright cloudless sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,90,940,460],\"desc\":\"Woman from image 1 with straight shoulder-length dark brown hair standing on the left, preserving her exact facial identity, facial structure, eyes, nose, mouth, hair color and length, age appearance, and all distinctive features from image 1. She wears a mustard knit cardigan over a white shirt and dark trousers. Discard the flat #808080 gray matte background from image 1 and integrate her naturally into the sunny coastal pier scene with warm afternoon sunlight and soft ocean sky bounce on her face and clothing.\"},{\"type\":\"obj\",\"bbox\":[150,540,940,910],\"desc\":\"Young South Asian man with short black hair standing on the right, wearing the dark hooded waterproof rain jacket from image 2 with its exact fabric texture, weave, cut, collar, closures, colors, patterns, trim, and visible water droplet beading preserved precisely. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2—only the jacket costume is referenced. The man wears grey pants. Discard the flat #808080 gray matte background from image 2 and integrate the jacket naturally onto this character in the sunny coastal pier scene with clear afternoon sunlight and ocean sky bounce.\"}]}}",
+        "bindingLiftVsNoRef": 0.1981,
+        "scores": {
+          "promptBoundImage1": 0.8291474305214315,
+          "promptBoundImage2": 0.9400683547586841,
+          "promptDisambiguatedSlots": 0.9699174541192569,
+          "characterIdentity": 0.8803006562839998,
+          "garmentFidelity": 0.5688405703791972,
+          "wearerFaceBleed": 0.03501858636404095,
+          "backgroundBleed": 0.38654219337986817,
+          "framingBleed": 0.19426041233355298,
+          "layoutLeakage": 0.6520684603109765,
+          "costumeBleedOntoChar": 0.1383566090744389,
+          "charFaceBleedOntoCostumeWearer": 0.04001478993292761
+        },
+        "estimatedPromptTokens": 2286,
+        "imageCountSentToJudge": 3,
+        "probeErrors": [],
+        "phaseDurationsMs": {
+          "probeMs": 3684
+        }
+      },
+      "completedAt": "2026-12-30T01:25:39.732Z",
+      "scoreBreakdown": [
+        {
+          "id": "prompt_bound_image1",
+          "label": "Prompt Bound \"image 1\"",
+          "earned": 4.15,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.829"
+        },
+        {
+          "id": "prompt_bound_image2",
+          "label": "Prompt Bound \"image 2\"",
+          "earned": 4.7,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.940"
+        },
+        {
+          "id": "prompt_disambiguated_slots",
+          "label": "Prompt Disambiguated Slots",
+          "earned": 4.85,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.970"
+        },
+        {
+          "id": "character_identity",
+          "label": "Character Identity (image 1)",
+          "earned": 13.2,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.880"
+        },
+        {
+          "id": "garment_fidelity",
+          "label": "Garment Fidelity (image 2)",
+          "earned": 8.53,
+          "max": 15,
+          "passed": false,
+          "kind": "points",
+          "reason": "d1-omni:2b noul=0.569"
+        },
+        {
+          "id": "costume_bleed_onto_char",
+          "label": "No Costume Bleed Onto Char",
+          "earned": 12.92,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.138) = 0.862"
+        },
+        {
+          "id": "char_face_bleed_onto_costume_wearer",
+          "label": "No Char Face Bleed Onto Wearer",
+          "earned": 14.4,
+          "max": 15,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.040) = 0.960"
+        },
+        {
+          "id": "wearer_face_bleed",
+          "label": "No Wearer Face Bleed",
+          "earned": 9.65,
+          "max": 10,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.035) = 0.965"
+        },
+        {
+          "id": "background_bleed",
+          "label": "No Background Bleed",
+          "earned": 3.07,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.387) = 0.613"
+        },
+        {
+          "id": "framing_bleed",
+          "label": "No Framing Bleed",
+          "earned": 4.03,
+          "max": 5,
+          "passed": true,
+          "kind": "points",
+          "reason": "1 - noul(0.194) = 0.806"
+        },
+        {
+          "id": "layout_leakage",
+          "label": "No Layout Leakage",
+          "earned": 1.74,
+          "max": 5,
+          "passed": false,
+          "kind": "points",
+          "reason": "1 - noul(0.652) = 0.348"
+        },
+        {
+          "id": "oklab-chroma-drift",
+          "label": "OKLab Chroma Drift (a*, b*)",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "img1 Δ0.009 · img2 Δ0.009"
+        },
+        {
+          "id": "binding-lift-vs-noref",
+          "label": "Binding Lift vs No-Ref",
+          "earned": 0,
+          "max": 0,
+          "passed": true,
+          "kind": "info",
+          "reason": "+0.198 vs no-ref control"
+        }
+      ]
+    }
+  ],
+  "summaries": [
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "no-ref",
+      "strategyLabel": "No Ref (T2I Control)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 51.3,
+      "avgCompactChars": 957,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "loser"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "raw-bbox-qwen",
+      "strategyLabel": "Raw BBox Crop (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 75.8,
+      "avgCompactChars": 2342,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-patricia-rain-jacket",
+      "strategyId": "cutout-qwen",
+      "strategyLabel": "BiRefNet Cutout (#808080) (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 73.3,
+      "avgCompactChars": 2175,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "no-ref",
+      "strategyLabel": "No Ref (T2I Control)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 63.2,
+      "avgCompactChars": 1016,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "loser"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "raw-bbox-qwen",
+      "strategyLabel": "Raw BBox Crop (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 84.3,
+      "avgCompactChars": 2264,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-same-tom-daisy-top",
+      "strategyId": "cutout-qwen",
+      "strategyLabel": "BiRefNet Cutout (#808080) (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 85.5,
+      "avgCompactChars": 2074,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "no-ref",
+      "strategyLabel": "No Ref (T2I Control)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 71.6,
+      "avgCompactChars": 1276,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "loser"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "raw-bbox-qwen",
+      "strategyLabel": "Raw BBox Crop (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 84.9,
+      "avgCompactChars": 2718,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-wyck-and-daisy-top",
+      "strategyId": "cutout-qwen",
+      "strategyLabel": "BiRefNet Cutout (#808080) (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 82,
+      "avgCompactChars": 2629,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "no-ref",
+      "strategyLabel": "No Ref (T2I Control)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 0,
+      "targetK": 1,
+      "passAt1": 0,
+      "passAtK": 0,
+      "passPowK": 0,
+      "avgCompositeScore": 59.1,
+      "avgCompactChars": 1224,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "loser"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "raw-bbox-qwen",
+      "strategyLabel": "Raw BBox Crop (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 82,
+      "avgCompactChars": 3004,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "winner"
+    },
+    {
+      "suiteId": "reference-multi-fidelity-v1",
+      "caseId": "mrf-cross-patricia-and-rain-jacket",
+      "strategyId": "cutout-qwen",
+      "strategyLabel": "BiRefNet Cutout (#808080) (Qwen JSON)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 81.2,
+      "avgCompactChars": 2512,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    }
+  ],
+  "strategyLabels": {
+    "no-ref": "No Ref (T2I Control)",
+    "reference-multi-fidelity-v1::mrf-same-patricia-rain-jacket::no-ref": "No Ref (T2I Control)",
+    "raw-bbox-qwen": "Raw BBox Crop (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-same-patricia-rain-jacket::raw-bbox-qwen": "Raw BBox Crop (Qwen JSON)",
+    "cutout-qwen": "BiRefNet Cutout (#808080) (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-same-patricia-rain-jacket::cutout-qwen": "BiRefNet Cutout (#808080) (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-same-tom-daisy-top::no-ref": "No Ref (T2I Control)",
+    "reference-multi-fidelity-v1::mrf-same-tom-daisy-top::raw-bbox-qwen": "Raw BBox Crop (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-same-tom-daisy-top::cutout-qwen": "BiRefNet Cutout (#808080) (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-cross-wyck-and-daisy-top::no-ref": "No Ref (T2I Control)",
+    "reference-multi-fidelity-v1::mrf-cross-wyck-and-daisy-top::raw-bbox-qwen": "Raw BBox Crop (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-cross-wyck-and-daisy-top::cutout-qwen": "BiRefNet Cutout (#808080) (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-cross-patricia-and-rain-jacket::no-ref": "No Ref (T2I Control)",
+    "reference-multi-fidelity-v1::mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": "Raw BBox Crop (Qwen JSON)",
+    "reference-multi-fidelity-v1::mrf-cross-patricia-and-rain-jacket::cutout-qwen": "BiRefNet Cutout (#808080) (Qwen JSON)"
+  },
+  "inputsState": "not_required",
+  "persistedToDisk": true,
+  "diskPath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c",
+  "completedAt": "2026-12-30T01:26:26.335Z"
+}

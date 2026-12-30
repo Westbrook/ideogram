@@ -1,0 +1,70 @@
+{
+  "id": "prompt-quality::ceramics-editorial::static-2mp::0_seed-1104",
+  "runId": "run_my8n8qzw_qyuy",
+  "suiteId": "prompt-quality",
+  "caseId": "ceramics-editorial",
+  "strategyId": "static-2mp",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 1091,
+  "estimatedTokens": 312,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "gen_schema",
+      "label": "Schema validity",
+      "earned": 35,
+      "max": 35,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 JSON structure.",
+      "kind": "gate"
+    },
+    {
+      "id": "gen_budget",
+      "label": "Character budget",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "1091 / 6200 chars.",
+      "kind": "points"
+    },
+    {
+      "id": "gen_coherency",
+      "label": "Prompt coherency",
+      "earned": 25,
+      "max": 25,
+      "passed": true,
+      "reason": "0 conflict(s) (max 0).",
+      "kind": "points"
+    },
+    {
+      "id": "gen_pixel",
+      "label": "Render pixel audit",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "Pixel audit ok.",
+      "kind": "points"
+    }
+  ],
+  "compiledPrompt": "{\"high_level_description\":\"Three-quarter 35mm documentary photograph of a sunlit ceramicist workbench with a stoneware carafe and dripper cone beside a linen towel.\",\"style_description\":{\"aesthetics\":\"Tactile craft editorial realism, natural stoneware grain, subtle 35mm film texture.\",\"lighting\":\"Directional morning window light from camera-left with defined cast shadows.\",\"photo\":\"35mm color negative film, 50mm f/1.8 lens, crisp foreground focus with soft bokeh.\",\"medium\":\"photograph\",\"color_palette\":[\"#1B1613\",\"#4A382B\",\"#9E7B5B\",\"#D9C7B2\",\"#F4EFE6\",\"#3A5A40\"]},\"compositional_deconstruction\":{\"background\":\"Quiet limewashed ceramics studio with softly blurred wooden shelves and a raw oak workbench.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[290,210,840,535],\"desc\":\"Wheel-thrown speckled buff stoneware pour-over carafe with satin sage-ash glaze collar.\",\"color_palette\":[\"#D9C7B2\",\"#3A5A40\",\"#4A382B\"]},{\"type\":\"obj\",\"bbox\":[460,565,825,795],\"desc\":\"Fluted matte raw-clay V60 ceramic coffee dripper cone resting on a stoneware saucer.\",\"color_palette\":[\"#9E7B5B\",\"#D9C7B2\",\"#1B1613\"]}]}}",
+  "completedAt": "2026-12-29T11:52:00.925Z",
+  "upstreamJobId": "8aa2e222-14e9-4978-ab2f-b5f72d531d84",
+  "imageUrl": "/api/evals/runs/run_my8n8qzw_qyuy/files/prompt-quality__ceramics-editorial__static-2mp__0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-29T11-49-38_run_my8n8qzw_qyuy/trials/prompt-quality__ceramics-editorial__static-2mp__0_seed-1104.png",
+  "pixelAudit": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuminance": 124.9,
+    "deepShadowLt40Pct": 9.8,
+    "highlightGt200Pct": 16.5,
+    "globalPaletteHitPct": null,
+    "perBBoxHitPct": []
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "id": "element-scaling::scale-goal-12::goal12-ollama-iterative::0_seed-1104",
+  "runId": "run_my8p9a9x_ornk",
+  "suiteId": "element-scaling",
+  "caseId": "scale-goal-12",
+  "strategyId": "goal12-ollama-iterative",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2316,
+  "estimatedTokens": 662,
+  "durationMs": 18672,
+  "llmDurationMs": 18672,
+  "cacheHit": false,
+  "compositeScore": 100,
+  "scoreBreakdown": [
+    {
+      "id": "gen_schema",
+      "label": "Schema validity",
+      "earned": 35,
+      "max": 35,
+      "passed": true,
+      "reason": "Valid Ideogram 4.6 JSON structure.",
+      "kind": "gate"
+    },
+    {
+      "id": "gen_budget",
+      "label": "Character budget",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "2316 / 6200 chars.",
+      "kind": "points"
+    },
+    {
+      "id": "gen_coherency",
+      "label": "Prompt coherency",
+      "earned": 25,
+      "max": 25,
+      "passed": true,
+      "reason": "0 conflict(s) (max 0).",
+      "kind": "points"
+    },
+    {
+      "id": "gen_pixel",
+      "label": "Render pixel audit",
+      "earned": 20,
+      "max": 20,
+      "passed": true,
+      "reason": "Pixel audit ok.",
+      "kind": "points"
+    }
+  ],
+  "compiledPrompt": "{\"highLevelDescription\":\"An overhead-angled photograph capturing a weathered oak workbench in a warm workshop, displaying exactly twelve wooden packing crates of varying sizes arranged in three neat rows of four, each crate hand-labeled with a unique number.\",\"styleEnabled\":true,\"styleBranch\":\"photo\",\"aesthetics\":\"Tactile documentary realism, subtle film grain, authentic surface patina\",\"lighting\":\"Directional golden natural key light casting soft grounded shadows with natural falloff\",\"photo\":\"35mm documentary lens at f/2.8, sharp focal plane on primary subjects, gentle background bokeh\",\"medium\":\"photograph\",\"artStyle\":\"\",\"colorPalette\":[\"#121417\",\"#3E4A3D\",\"#8C6D4F\",\"#D4B483\",\"#F2E9DC\"],\"background\":\"The scene is set in a cozy artisan workshop with aged pine plank walls stained a deep honey brown. The workbench surface is scratched and oil-darkened oak. Soft amber light from a single overhead pendant lamp casts gentle shadows downward. The floor beneath is unseen, cropped by the overhead camera angle. Dust motes drift lazily in the warm light, giving the background a quiet atmospheric depth.\",\"elements\":[{\"id\":\"front_row_crates\",\"type\":\"text\",\"bboxEnabled\":true,\"yMin\":\"240\",\"xMin\":\"180\",\"yMax\":\"840\",\"xMax\":\"740\",\"text\":\"01  02  03  04\",\"desc\":\"Four small square wooden crates in the front row, each about 8 cm tall, with visible dovetail joints and hand-painted black numerals on their pine lids, slightly uneven kerning suggesting a craftsman's touch.\",\"colorPalette\":[\"#D4A762\",\"#8B5E3C\",\"#1A1008\",\"#C2944E\",\"#F5E6C8\"]},{\"id\":\"middle_row_crates\",\"type\":\"text\",\"bboxEnabled\":true,\"yMin\":\"110\",\"xMin\":\"540\",\"yMax\":\"620\",\"xMax\":\"930\",\"text\":\"05  06  07  08\",\"desc\":\"Four medium-height crates with reddish cedar tones, numbered in white chalk, stacked snugly side by side with tiny gaps between them, their grain patterns catching the warm pendant light.\",\"colorPalette\":[\"#A0522D\",\"#F0EDE4\",\"#6B3A2A\",\"#C8956C\"]},{\"id\":\"back_row_crates\",\"type\":\"text\",\"bboxEnabled\":true,\"yMin\":\"75\",\"xMin\":\"70\",\"yMax\":\"225\",\"xMax\":\"480\",\"text\":\"09  10  11  12\",\"desc\":\"Four taller crates in darker walnut wood at the back of the bench, labeled with a burning brand mark, their tops slightly protruding above the bench edge, showing rich grain swirls.\",\"colorPalette\":[\"#3E2723\",\"#E8DCC8\",\"#5D4037\",\"#2C1B0E\"]}]}",
+  "completedAt": "2026-12-29T13:01:05.671Z",
+  "upstreamJobId": "b6cb983a-0d6f-4560-918d-7ab3e6cdb51c",
+  "imageUrl": "/api/evals/runs/run_my8p9a9x_ornk/files/element-scaling__scale-goal-12__goal12-ollama-iterative__0_seed-1104.png",
+  "diskImagePath": "evals-results/runs/2026-12-29T12-46-02_run_my8p9a9x_ornk/trials/element-scaling__scale-goal-12__goal12-ollama-iterative__0_seed-1104.png",
+  "pixelAudit": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuminance": 82.8,
+    "deepShadowLt40Pct": 19.4,
+    "highlightGt200Pct": 4.7,
+    "globalPaletteHitPct": null,
+    "perBBoxHitPct": []
+  }
+}

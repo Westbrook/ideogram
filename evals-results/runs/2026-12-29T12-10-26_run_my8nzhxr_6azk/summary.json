@@ -1,0 +1,304 @@
+{
+  "runId": "run_my8nzhxr_6azk",
+  "trackKind": "generation",
+  "startedAt": "2026-12-29T12:10:26.322Z",
+  "status": "completed",
+  "suiteIds": [
+    "prompt-quality"
+  ],
+  "config": {
+    "presetId": "smoke",
+    "trialsN": 1,
+    "targetK": 1,
+    "seedPolicy": "canonical-bank",
+    "batchMode": "vram-two-phase",
+    "megapixelTier": "1mp",
+    "criteria": {
+      "minCompositeScore": 70,
+      "requireSchemaValid": true,
+      "maxCoherencyConflicts": 0,
+      "maxChars": 6200
+    }
+  },
+  "modelLabel": "qwen4:latest",
+  "trials": [
+    {
+      "id": "prompt-quality::ceramics-editorial::static-1mp::0_seed-1104",
+      "runId": "run_my8nzhxr_6azk",
+      "suiteId": "prompt-quality",
+      "caseId": "ceramics-editorial",
+      "strategyId": "static-1mp",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1091,
+      "estimatedTokens": 312,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "gen_schema",
+          "label": "Schema validity",
+          "earned": 35,
+          "max": 35,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 JSON structure.",
+          "kind": "gate"
+        },
+        {
+          "id": "gen_budget",
+          "label": "Character budget",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "1091 / 6200 chars.",
+          "kind": "points"
+        },
+        {
+          "id": "gen_coherency",
+          "label": "Prompt coherency",
+          "earned": 25,
+          "max": 25,
+          "passed": true,
+          "reason": "0 conflict(s) (max 0).",
+          "kind": "points"
+        },
+        {
+          "id": "gen_pixel",
+          "label": "Render pixel audit",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "Pixel audit ok.",
+          "kind": "points"
+        }
+      ],
+      "compiledPrompt": "{\"high_level_description\":\"Three-quarter 35mm documentary photograph of a sunlit ceramicist workbench with a stoneware carafe and dripper cone beside a linen towel.\",\"style_description\":{\"aesthetics\":\"Tactile craft editorial realism, natural stoneware grain, subtle 35mm film texture.\",\"lighting\":\"Directional morning window light from camera-left with defined cast shadows.\",\"photo\":\"35mm color negative film, 50mm f/1.8 lens, crisp foreground focus with soft bokeh.\",\"medium\":\"photograph\",\"color_palette\":[\"#1B1613\",\"#4A382B\",\"#9E7B5B\",\"#D9C7B2\",\"#F4EFE6\",\"#3A5A40\"]},\"compositional_deconstruction\":{\"background\":\"Quiet limewashed ceramics studio with softly blurred wooden shelves and a raw oak workbench.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[290,210,840,535],\"desc\":\"Wheel-thrown speckled buff stoneware pour-over carafe with satin sage-ash glaze collar.\",\"color_palette\":[\"#D9C7B2\",\"#3A5A40\",\"#4A382B\"]},{\"type\":\"obj\",\"bbox\":[460,565,825,795],\"desc\":\"Fluted matte raw-clay V60 ceramic coffee dripper cone resting on a stoneware saucer.\",\"color_palette\":[\"#9E7B5B\",\"#D9C7B2\",\"#1B1613\"]}]}}",
+      "completedAt": "2026-12-29T12:12:55.054Z",
+      "upstreamJobId": "24ba00c6-33f9-4da8-b132-0b7786cecaf0",
+      "imageUrl": "/api/evals/runs/run_my8nzhxr_6azk/files/prompt-quality__ceramics-editorial__static-1mp__0_seed-1104.png",
+      "diskImagePath": "evals-results/runs/2026-12-29T12-10-26_run_my8nzhxr_6azk/trials/prompt-quality__ceramics-editorial__static-1mp__0_seed-1104.png",
+      "pixelAudit": {
+        "width": 1024,
+        "height": 1024,
+        "meanLuminance": 124.9,
+        "deepShadowLt40Pct": 9.8,
+        "highlightGt200Pct": 16.5,
+        "globalPaletteHitPct": null,
+        "perBBoxHitPct": []
+      }
+    },
+    {
+      "id": "prompt-quality::ceramics-editorial::static-2mp::0_seed-1104",
+      "runId": "run_my8nzhxr_6azk",
+      "suiteId": "prompt-quality",
+      "caseId": "ceramics-editorial",
+      "strategyId": "static-2mp",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1091,
+      "estimatedTokens": 312,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "gen_schema",
+          "label": "Schema validity",
+          "earned": 35,
+          "max": 35,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 JSON structure.",
+          "kind": "gate"
+        },
+        {
+          "id": "gen_budget",
+          "label": "Character budget",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "1091 / 6200 chars.",
+          "kind": "points"
+        },
+        {
+          "id": "gen_coherency",
+          "label": "Prompt coherency",
+          "earned": 25,
+          "max": 25,
+          "passed": true,
+          "reason": "0 conflict(s) (max 0).",
+          "kind": "points"
+        },
+        {
+          "id": "gen_pixel",
+          "label": "Render pixel audit",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "Pixel audit ok.",
+          "kind": "points"
+        }
+      ],
+      "compiledPrompt": "{\"high_level_description\":\"Three-quarter 35mm documentary photograph of a sunlit ceramicist workbench with a stoneware carafe and dripper cone beside a linen towel.\",\"style_description\":{\"aesthetics\":\"Tactile craft editorial realism, natural stoneware grain, subtle 35mm film texture.\",\"lighting\":\"Directional morning window light from camera-left with defined cast shadows.\",\"photo\":\"35mm color negative film, 50mm f/1.8 lens, crisp foreground focus with soft bokeh.\",\"medium\":\"photograph\",\"color_palette\":[\"#1B1613\",\"#4A382B\",\"#9E7B5B\",\"#D9C7B2\",\"#F4EFE6\",\"#3A5A40\"]},\"compositional_deconstruction\":{\"background\":\"Quiet limewashed ceramics studio with softly blurred wooden shelves and a raw oak workbench.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[290,210,840,535],\"desc\":\"Wheel-thrown speckled buff stoneware pour-over carafe with satin sage-ash glaze collar.\",\"color_palette\":[\"#D9C7B2\",\"#3A5A40\",\"#4A382B\"]},{\"type\":\"obj\",\"bbox\":[460,565,825,795],\"desc\":\"Fluted matte raw-clay V60 ceramic coffee dripper cone resting on a stoneware saucer.\",\"color_palette\":[\"#9E7B5B\",\"#D9C7B2\",\"#1B1613\"]}]}}",
+      "completedAt": "2026-12-29T12:17:58.274Z",
+      "upstreamJobId": "3e4637ba-4eb6-4ba2-95a6-423f48c3b47c",
+      "imageUrl": "/api/evals/runs/run_my8nzhxr_6azk/files/prompt-quality__ceramics-editorial__static-2mp__0_seed-1104.png",
+      "diskImagePath": "evals-results/runs/2026-12-29T12-10-26_run_my8nzhxr_6azk/trials/prompt-quality__ceramics-editorial__static-2mp__0_seed-1104.png",
+      "pixelAudit": {
+        "width": 1408,
+        "height": 1408,
+        "meanLuminance": 116.5,
+        "deepShadowLt40Pct": 13.4,
+        "highlightGt200Pct": 14.9,
+        "globalPaletteHitPct": null,
+        "perBBoxHitPct": []
+      }
+    },
+    {
+      "id": "prompt-quality::dive-bar-lowkey-type::dive-bar-golden::0_seed-1104",
+      "runId": "run_my8nzhxr_6azk",
+      "suiteId": "prompt-quality",
+      "caseId": "dive-bar-lowkey-type",
+      "strategyId": "dive-bar-golden",
+      "trialIndex": 0,
+      "seed": 1104,
+      "stimulus": "static-json",
+      "status": "passed",
+      "schemaValid": true,
+      "coherencyConflictCount": 0,
+      "compactChars": 1276,
+      "estimatedTokens": 365,
+      "durationMs": 1,
+      "cacheHit": false,
+      "compositeScore": 100,
+      "scoreBreakdown": [
+        {
+          "id": "gen_schema",
+          "label": "Schema validity",
+          "earned": 35,
+          "max": 35,
+          "passed": true,
+          "reason": "Valid Ideogram 4.6 JSON structure.",
+          "kind": "gate"
+        },
+        {
+          "id": "gen_budget",
+          "label": "Character budget",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "1276 / 6200 chars.",
+          "kind": "points"
+        },
+        {
+          "id": "gen_coherency",
+          "label": "Prompt coherency",
+          "earned": 25,
+          "max": 25,
+          "passed": true,
+          "reason": "0 conflict(s) (max 0).",
+          "kind": "points"
+        },
+        {
+          "id": "gen_pixel",
+          "label": "Render pixel audit",
+          "earned": 20,
+          "max": 20,
+          "passed": true,
+          "reason": "Pixel audit ok.",
+          "kind": "points"
+        }
+      ],
+      "compiledPrompt": "{\"high_level_description\":\"Low-key 35mm three-quarter photograph inside a wood-paneled dive bar: two friends sit on the left customer side of a dark counter with two pint glasses while a bartender stands behind brass taps.\",\"style_description\":{\"aesthetics\":\"Gritty nocturnal 35mm documentary realism, warm amber tungsten glow, heavy shadows.\",\"lighting\":\"Low-key overhead amber pendant pool with deep unlit barroom corners and red neon spill.\",\"photo\":\"35mm Kodak Vision3 500T film, 35mm f/1.4 lens, shallow depth of field.\",\"medium\":\"photograph\",\"color_palette\":[\"#0E0907\",\"#1F140E\",\"#6B3A1E\",\"#D98B2B\",\"#E63946\",\"#F2E8D5\"]},\"compositional_deconstruction\":{\"background\":\"Dimly lit wood-paneled neighborhood bar interior with backlit bottle shelves and a warm red neon sign reading \\\"COLD BEER\\\" on the upper-right wall.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[180,70,940,480],\"desc\":\"Two friends in worn denim and wool jackets seated side-by-side on the left customer side of the counter, laughing over two half-full amber pint glasses.\",\"color_palette\":[\"#1F140E\",\"#6B3A1E\",\"#D98B2B\"]},{\"type\":\"text\",\"bbox\":[90,670,230,930],\"text\":\"COLD BEER\",\"desc\":\"Glowing crimson neon tube sign reading \\\"COLD BEER\\\" mounted on the dark wood wall.\",\"color_palette\":[\"#E63946\",\"#0E0907\"]}]}}",
+      "completedAt": "2026-12-29T12:20:29.755Z",
+      "upstreamJobId": "b6034146-46b9-4e80-bc5a-5911017a7216",
+      "imageUrl": "/api/evals/runs/run_my8nzhxr_6azk/files/prompt-quality__dive-bar-lowkey-type__dive-bar-golden__0_seed-1104.png",
+      "diskImagePath": "evals-results/runs/2026-12-29T12-10-26_run_my8nzhxr_6azk/trials/prompt-quality__dive-bar-lowkey-type__dive-bar-golden__0_seed-1104.png",
+      "pixelAudit": {
+        "width": 1024,
+        "height": 1024,
+        "meanLuminance": 35.1,
+        "deepShadowLt40Pct": 73.3,
+        "highlightGt200Pct": 1.3,
+        "globalPaletteHitPct": null,
+        "perBBoxHitPct": []
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "suiteId": "prompt-quality",
+      "caseId": "ceramics-editorial",
+      "strategyId": "static-1mp",
+      "strategyLabel": "Static Golden JSON (1 MP)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 1091,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "prompt-quality",
+      "caseId": "ceramics-editorial",
+      "strategyId": "static-2mp",
+      "strategyLabel": "Static Golden JSON (2 MP)",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 1091,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "neutral"
+    },
+    {
+      "suiteId": "prompt-quality",
+      "caseId": "dive-bar-lowkey-type",
+      "strategyId": "dive-bar-golden",
+      "strategyLabel": "Golden Low-Key JSON",
+      "stimulus": "static-json",
+      "trialsN": 1,
+      "passedC": 1,
+      "targetK": 1,
+      "passAt1": 1,
+      "passAtK": 1,
+      "passPowK": 1,
+      "avgCompositeScore": 100,
+      "avgCompactChars": 1276,
+      "avgDurationMs": 1,
+      "deltaPassPowKVsBaseline": null,
+      "verdict": "winner"
+    }
+  ],
+  "strategyLabels": {
+    "static-1mp": "Static Golden JSON (1 MP)",
+    "prompt-quality::ceramics-editorial::static-1mp": "Static Golden JSON (1 MP)",
+    "static-2mp": "Static Golden JSON (2 MP)",
+    "prompt-quality::ceramics-editorial::static-2mp": "Static Golden JSON (2 MP)",
+    "dive-bar-golden": "Golden Low-Key JSON",
+    "prompt-quality::dive-bar-lowkey-type::dive-bar-golden": "Golden Low-Key JSON"
+  },
+  "inputsState": "not_required",
+  "persistedToDisk": true,
+  "diskPath": "evals-results/runs/2026-12-29T12-10-26_run_my8nzhxr_6azk",
+  "completedAt": "2026-12-29T12:20:29.772Z"
+}

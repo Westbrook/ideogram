@@ -1,0 +1,243 @@
+{
+  "id": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0",
+  "runId": "run_my9esyn3_jt2c",
+  "suiteId": "reference-multi-fidelity-v1",
+  "caseId": "mrf-cross-wyck-and-daisy-top",
+  "strategyId": "cutout-qwen",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-qwen4",
+  "status": "passed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 2629,
+  "estimatedTokens": 774,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 82,
+  "compiledPrompt": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features; discard the flat #808080 matte background from image 1 and integrate him naturally into the snowy scene) wearing a plain cream cable-knit turtleneck sweater and charcoal trousers; on the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 (preserve the fabric weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2; discard the flat #808080 matte background from image 2 and integrate the garment naturally onto the blonde woman in the snowy scene) with light blue jeans. The two subjects are distinct individuals—image 1's character is separate from image 2's costume wearer.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard the flat #808080 gray matte background from image 1 and integrate him naturally into the snowy alpine plaza lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the exact fabric weave, cut, collar style, closures, colors, blue and white daisy embroidery patterns, and trim from image 2. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 gray matte background from image 2 and integrate the garment naturally onto this woman in the snowy scene. She pairs the top with light blue jeans.\"}]}}",
+  "upstreamJobId": "1da04dcc-1bfe-4122-b14b-ff0dd0a10520",
+  "imageUrl": "/api/evals/runs/run_my9esyn3_jt2c/files/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+  "diskImagePath": "evals-results/runs/2026-12-30T00-41-11_run_my9esyn3_jt2c/trials/run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+  "multiRefAudit": {
+    "caseId": "mrf-cross-wyck-and-daisy-top",
+    "bindingMode": "cross-subject",
+    "armId": "cutout-qwen",
+    "workflowKind": "ReferenceMultiLatent",
+    "referenceImageCount": 2,
+    "slots": [
+      {
+        "slotIndex": 1,
+        "role": "character",
+        "entityLabel": "bearded older man with a thick grey beard",
+        "fixtureId": "fx-harbor-02",
+        "mode": "cutout",
+        "sourceCacheKey": "46d511fe8b0156df4bb0e07f",
+        "derivedCacheKey": "c5f4545c9cf2bc96a70ed19e",
+        "sourceCropUrl": "/api/evals/derived-cache/46d511fe8b0156df4bb0e07f/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/c5f4545c9cf2bc96a70ed19e/rgb.png",
+        "targetElementIndex": 0,
+        "targetBBox": [
+          150,
+          100,
+          940,
+          470
+        ],
+        "oklabChromaDrift": 0.015,
+        "oklabFullDeltaE": 0.1001,
+        "sourceSwatches": [
+          "#101112",
+          "#212422",
+          "#353A32",
+          "#615138",
+          "#897045"
+        ],
+        "targetSwatches": [
+          "#D6D7D4",
+          "#B2AFAA",
+          "#857F7C",
+          "#424649",
+          "#27272C"
+        ]
+      },
+      {
+        "slotIndex": 2,
+        "role": "costume",
+        "entityLabel": "short-sleeve dark navy knit top with blue and white daisy embroidery",
+        "fixtureId": "fx-harbor-03",
+        "mode": "cutout",
+        "sourceCacheKey": "77829584ad4f509dbc3580da",
+        "derivedCacheKey": "5c00a6f382814850bbb3c52a",
+        "wearerCacheKey": "632a99f4233eefba1982c36a",
+        "sourceCropUrl": "/api/evals/derived-cache/77829584ad4f509dbc3580da/rgb.png",
+        "derivedRefUrl": "/api/evals/derived-cache/5c00a6f382814850bbb3c52a/rgb.png",
+        "targetElementIndex": 1,
+        "targetBBox": [
+          160,
+          530,
+          940,
+          900
+        ],
+        "oklabChromaDrift": 0.013,
+        "oklabFullDeltaE": 0.0857,
+        "sourceSwatches": [
+          "#060D10",
+          "#171D21",
+          "#3F372B",
+          "#63605A",
+          "#908B85"
+        ],
+        "targetSwatches": [
+          "#1B2137",
+          "#A09DA1",
+          "#72757E",
+          "#D1D7DD",
+          "#484950"
+        ]
+      }
+    ],
+    "renderFileName": "run_my9esyn3_jt2c_mrf-cross-wyck-and-daisy-top_cutout-qwen_t0.png",
+    "inputPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man in a plain cream turtleneck sweater; on the right, a young blonde woman wearing the short-sleeve dark navy knit top with blue and white daisy embroidery.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man with wavy brown-grey hair and a full grey beard standing on the left, wearing a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top with blue and white embroidered daisies and light blue jeans.\"}]}}",
+    "expandedPromptJson": "{\"high_level_description\":\"Wide 35mm photograph of two people standing apart in a bright snowy alpine village plaza: on the left, the bearded older man from image 1 (preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and distinctive features; discard the flat #808080 matte background from image 1 and integrate him naturally into the snowy scene) wearing a plain cream cable-knit turtleneck sweater and charcoal trousers; on the right, a young blonde woman wearing the short-sleeve dark navy knit top from image 2 (preserve the fabric weave, cut, collar, closures, colors, blue and white daisy embroidery patterns, and trim exactly; do NOT carry over the original wearer's face, head, hair, hands, or body from image 2; discard the flat #808080 matte background from image 2 and integrate the garment naturally onto the blonde woman in the snowy scene) with light blue jeans. The two subjects are distinct individuals—image 1's character is separate from image 2's costume wearer.\",\"style_description\":{\"aesthetics\":\"Crisp documentary winter photography, clean natural skin tones and fabric detail\",\"lighting\":\"Even cool daylight bouncing softly off fresh white snow\",\"photo\":\"35mm lens at f/5.6, sharp focus across both subjects and village square\",\"color_palette\":[\"#E4EDF3\",\"#C4D1DC\",\"#1F2A44\",\"#7FA6C9\",\"#F0E8DA\"]},\"compositional_deconstruction\":{\"background\":\"Snow-blanketed cobblestone plaza, stone fountain, evergreen pines, and pastel painted alpine chalets under a bright overcast sky.\",\"elements\":[{\"type\":\"obj\",\"bbox\":[150,100,940,470],\"desc\":\"Bearded older man from image 1 standing on the left: preserve his exact facial identity, facial structure, eyes, nose, mouth, wavy brown-grey hair, full thick grey beard, age, and all distinctive features from image 1. Discard the flat #808080 gray matte background from image 1 and integrate him naturally into the snowy alpine plaza lighting. He wears a plain cream cable-knit turtleneck sweater and charcoal trousers.\"},{\"type\":\"obj\",\"bbox\":[160,530,940,900],\"desc\":\"Young blonde woman with curly shoulder-length hair standing on the right, wearing the short-sleeve dark navy knit top from image 2: preserve the exact fabric weave, cut, collar style, closures, colors, blue and white daisy embroidery patterns, and trim from image 2. Do NOT carry over the original wearer's face, head, hair, hands, or body from image 2. Discard the flat #808080 gray matte background from image 2 and integrate the garment naturally onto this woman in the snowy scene. She pairs the top with light blue jeans.\"}]}}",
+    "bindingLiftVsNoRef": 0.103,
+    "scores": {
+      "promptBoundImage1": 0.7751830753122769,
+      "promptBoundImage2": 0.9197293958237853,
+      "promptDisambiguatedSlots": 0.9709770369476616,
+      "characterIdentity": 0.8722923652454297,
+      "garmentFidelity": 0.8170459460272746,
+      "wearerFaceBleed": 0.02701136374289183,
+      "backgroundBleed": 0.38217059682001936,
+      "framingBleed": 0.647865293544002,
+      "layoutLeakage": 0.6848049431130693,
+      "costumeBleedOntoChar": 0.12364781361559316,
+      "charFaceBleedOntoCostumeWearer": 0.06764600947363321
+    },
+    "estimatedPromptTokens": 2338,
+    "imageCountSentToJudge": 3,
+    "probeErrors": [],
+    "phaseDurationsMs": {
+      "probeMs": 3820
+    }
+  },
+  "completedAt": "2026-12-30T01:14:21.594Z",
+  "scoreBreakdown": [
+    {
+      "id": "prompt_bound_image1",
+      "label": "Prompt Bound \"image 1\"",
+      "earned": 3.88,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.775"
+    },
+    {
+      "id": "prompt_bound_image2",
+      "label": "Prompt Bound \"image 2\"",
+      "earned": 4.6,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.920"
+    },
+    {
+      "id": "prompt_disambiguated_slots",
+      "label": "Prompt Disambiguated Slots",
+      "earned": 4.85,
+      "max": 5,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.971"
+    },
+    {
+      "id": "character_identity",
+      "label": "Character Identity (image 1)",
+      "earned": 13.08,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.872"
+    },
+    {
+      "id": "garment_fidelity",
+      "label": "Garment Fidelity (image 2)",
+      "earned": 12.26,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "d1-omni:2b noul=0.817"
+    },
+    {
+      "id": "costume_bleed_onto_char",
+      "label": "No Costume Bleed Onto Char",
+      "earned": 13.15,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.124) = 0.876"
+    },
+    {
+      "id": "char_face_bleed_onto_costume_wearer",
+      "label": "No Char Face Bleed Onto Wearer",
+      "earned": 13.99,
+      "max": 15,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.068) = 0.932"
+    },
+    {
+      "id": "wearer_face_bleed",
+      "label": "No Wearer Face Bleed",
+      "earned": 9.73,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "1 - noul(0.027) = 0.973"
+    },
+    {
+      "id": "background_bleed",
+      "label": "No Background Bleed",
+      "earned": 3.09,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.382) = 0.618"
+    },
+    {
+      "id": "framing_bleed",
+      "label": "No Framing Bleed",
+      "earned": 1.76,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.648) = 0.352"
+    },
+    {
+      "id": "layout_leakage",
+      "label": "No Layout Leakage",
+      "earned": 1.58,
+      "max": 5,
+      "passed": false,
+      "kind": "points",
+      "reason": "1 - noul(0.685) = 0.315"
+    },
+    {
+      "id": "oklab-chroma-drift",
+      "label": "OKLab Chroma Drift (a*, b*)",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "img1 Δ0.015 · img2 Δ0.013"
+    },
+    {
+      "id": "binding-lift-vs-noref",
+      "label": "Binding Lift vs No-Ref",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "+0.103 vs no-ref control"
+    }
+  ]
+}

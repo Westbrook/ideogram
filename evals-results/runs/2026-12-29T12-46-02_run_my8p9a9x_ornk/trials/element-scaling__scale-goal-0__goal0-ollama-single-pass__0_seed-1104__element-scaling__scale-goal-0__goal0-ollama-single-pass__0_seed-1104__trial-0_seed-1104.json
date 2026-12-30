@@ -1,0 +1,21 @@
+{
+  "id": "element-scaling::scale-goal-0::goal0-ollama-single-pass::0_seed-1104",
+  "runId": "run_my8p9a9x_ornk",
+  "suiteId": "element-scaling",
+  "caseId": "element-scaling::scale-goal-0::goal0-ollama-single-pass::0_seed-1104",
+  "strategyId": "element-scaling::scale-goal-0::goal0-ollama-single-pass::0_seed-1104",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "static-json",
+  "status": "infra_error",
+  "schemaValid": false,
+  "coherencyConflictCount": 0,
+  "compactChars": 0,
+  "estimatedTokens": 0,
+  "durationMs": 0,
+  "cacheHit": false,
+  "compositeScore": 0,
+  "compiledPrompt": "",
+  "error": "The operation was aborted.",
+  "completedAt": "2026-12-29T12:46:30.644Z"
+}
