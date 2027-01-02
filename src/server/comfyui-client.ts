@@ -14,13 +14,13 @@ import { resolve } from 'node:path';
 import { hasValidRasterImageMagicBytes } from '../schema/harvest-types.js';
 import type {
   ComfyUiCapabilityStatus,
-  DiffusionBearModelInfo,
-  DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
   IdeogramBBox,
   IdeogramCaptionPayload,
   IdeogramIntrospectionPackage,
   IdeogramOperation,
+  LocalModelInfo,
+  LocalModelsStatus,
   PromptBudgetStats,
   SnapbackConfig,
   StyleBranch,
@@ -348,7 +348,7 @@ export class ComfyUiClient {
     }
   }
 
-  async listModels(timeoutMs = 3500): Promise<DiffusionBearModelsStatus> {
+  async listModels(timeoutMs = 3500): Promise<LocalModelsStatus> {
     const cap = await this.inspectCapabilities(timeoutMs);
     if (!cap.reachable) {
       return {
@@ -364,7 +364,7 @@ export class ComfyUiClient {
 
     const discovered =
       cap.diffusionModels.length > 0 ? cap.diffusionModels : [this.defaultModels.diffusionModel];
-    const models: DiffusionBearModelInfo[] = discovered.map((id) => ({
+    const models: LocalModelInfo[] = discovered.map((id) => ({
       id,
       label: id.includes('bf16')
         ? 'Ideogram 4.6 Dev (ComfyUI bf16)'
@@ -775,7 +775,10 @@ export class ComfyUiClient {
   async findPromptByEvalStepKey(
     stepKey: string,
     maxHistoryItems = 32,
-  ): Promise<{ readonly promptId: string; readonly state: 'running' | 'pending' | 'completed' } | null> {
+  ): Promise<{
+    readonly promptId: string;
+    readonly state: 'running' | 'pending' | 'completed';
+  } | null> {
     if (!stepKey) return null;
     try {
       const qRes = await this.#fetch(`${this.baseUrl}/queue`, {
@@ -819,10 +822,7 @@ export class ComfyUiClient {
         },
       );
       if (hRes.ok) {
-        const hist = (await hRes.json()) as Record<
-          string,
-          { prompt?: unknown[] }
-        >;
+        const hist = (await hRes.json()) as Record<string, { prompt?: unknown[] }>;
         for (const [promptId, entry] of Object.entries(hist)) {
           const extra = (entry?.prompt?.[3] ?? null) as {
             ideogramEval?: { stepKey?: string };

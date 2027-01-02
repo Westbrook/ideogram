@@ -6,7 +6,6 @@ import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
   type CompiledApiEnvelopeRecord,
-  type DiffusionBearModelsStatus,
   type GenerationJobStatusResponse,
   type IdeogramBBox,
   type IdeogramCaptionPayload,
@@ -14,6 +13,7 @@ import {
   type IdeogramIntrospectionPackage,
   type IdeogramOperation,
   type IdeogramUploadedFileMeta,
+  type LocalModelsStatus,
   type PromptBudgetStats,
   type StyleBranch,
   type ValidatedGenerationEnvelope,
@@ -1715,7 +1715,7 @@ export class IdeogramCanvasApp extends LitElement {
         try {
           const res = await fetch('/api/models', { headers: { Accept: 'application/json' } });
           if (res.ok) {
-            const status = (await res.json()) as DiffusionBearModelsStatus;
+            const status = (await res.json()) as LocalModelsStatus;
             this.#store.studioStore.setModelsStatus(status);
           }
         } catch {
@@ -3690,33 +3690,6 @@ export class IdeogramCanvasApp extends LitElement {
                 </en-accordion>
               `;
             })()}
-
-            ${
-              this.newGenOperation === 'remix'
-                ? html`
-                  <en-number-field
-                    id="new-gen-weight-input"
-                    label="Remix Image Weight (1–100)"
-                    min="1"
-                    max="100"
-                    step="1"
-                    value=${this.newGenImageWeight}
-                    @en-input=${(ev: Event) =>
-                      observeLiveDraftInput(ev, (val) => {
-                        this.newGenImageWeight = val;
-                      })}
-                    @en-change=${(ev: Event) =>
-                      observeAcceptedChange(
-                        ev,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => {
-                          this.newGenImageWeight = val;
-                        },
-                      )}
-                  ></en-number-field>
-                `
-                : nothing
-            }
           </div>
         </div>
 
@@ -4755,9 +4728,7 @@ export class IdeogramCanvasApp extends LitElement {
     const activeOperation = studio.draft.operation;
     const generateCtaLabel = isBusy
       ? 'Generating…'
-      : activeOperation === 'generate' ||
-          activeOperation === 'edit' ||
-          activeOperation === 'remix'
+      : activeOperation === 'generate' || activeOperation === 'edit' || activeOperation === 'remix'
         ? WORKFLOW_LIVE_CTA_LABELS[activeOperation]
         : 'Prepare Request';
     const topSuggestion = snap.operationSuggestions[0] ?? null;

@@ -2,21 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseIdeogramFormData } from '../form/ideogram-form-codec.js';
-import { createLocalEvalExecutionPort, type EvalExecutionPort } from './evals/eval-execution-port.js';
-import {
-  type EvalJobOrchestrator,
-  getOrCreateLocalEvalRuntime,
-} from './evals/eval-job-orchestrator.js';
-import { handleEvalsOrchestrationRoute } from './evals-api-routes.js';
 import {
   detectRasterImageMimeType,
   HARVEST_PHASE2_DEFAULTS,
   HARVEST_PROMPT_VERSION,
   isVisionBatchSplitReason,
   MAX_SIDECAR_PAIRS_PER_REQUEST,
-  type ReferenceDerivationRequest,
   type MultiRefManifest,
   type MultiRefProbeRequest,
+  type ReferenceDerivationRequest,
   type ReferenceFidelityManifest,
   type ReferenceFidelityProbeRequest,
   type ReferencePromptExpandRequest,
@@ -40,6 +34,13 @@ import {
 import type { EvalRunRecord, EvalSuiteBaseline } from '../state/eval-metrics.js';
 import { parseElementsRouteQuery } from '../state/generation-routing.js';
 import {
+  deriveGroundTruthClustersFromFixtures,
+  type HarvestClusteringManifest,
+  type HarvestClusteringManifestSet,
+  type RawManifestFixtureLike,
+  validateHarvestClusteringManifest,
+} from '../state/harvest-clustering-eval-suite.js';
+import {
   analyzePromptCoherency,
   createLedgerFromDraft,
   type PromptCoherencyAdvisory,
@@ -57,6 +58,15 @@ import {
 } from './comfyui-client.js';
 import { auditRenderedPng } from './eval-image-auditor.js';
 import { EvalResultsStorage } from './eval-results-storage.js';
+import {
+  createLocalEvalExecutionPort,
+  type EvalExecutionPort,
+} from './evals/eval-execution-port.js';
+import {
+  type EvalJobOrchestrator,
+  getOrCreateLocalEvalRuntime,
+} from './evals/eval-job-orchestrator.js';
+import { handleEvalsOrchestrationRoute } from './evals-api-routes.js';
 import {
   acquireEvalLease,
   acquireInteractiveLease,
@@ -78,13 +88,6 @@ import {
   ReferenceDerivationError,
   ReferenceDeriver,
 } from './reference-deriver.js';
-import {
-  deriveGroundTruthClustersFromFixtures,
-  type HarvestClusteringManifest,
-  type HarvestClusteringManifestSet,
-  type RawManifestFixtureLike,
-  validateHarvestClusteringManifest,
-} from '../state/harvest-clustering-eval-suite.js';
 import { runReferenceFidelityProbe } from './reference-fidelity-probe.js';
 import { runMultiReferenceProbe } from './reference-multi-probe.js';
 import {
@@ -381,14 +384,14 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
 
   const evalOrchestrator: EvalJobOrchestrator | null = !enableLocalEvalQueue
     ? null
-    : options?.evalOrchestrator ??
+    : (options?.evalOrchestrator ??
       (() => {
         const isolate = Boolean(options?.evalExecutionPort);
         const rt = getOrCreateLocalEvalRuntime({
           evalsResultsDir: evalStorage.rootDir,
           evalRuntimeDir: evalRuntimeDir ?? 'evals-fixtures/.eval-runtime',
           derivedCacheRootDir: derivedCache.rootDir,
-          port: (options?.evalExecutionPort ?? ({} as EvalExecutionPort)),
+          port: options?.evalExecutionPort ?? ({} as EvalExecutionPort),
           visionQueue,
           getLegacyComfyJobsForRun: (runId) => [...(getEvalRunComfyJobsMap().get(runId) ?? [])],
           deleteLegacyComfyJobsForRun: (runId) => {
@@ -411,7 +414,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           });
         }
         return rt.orchestrator;
-      })();
+      })());
 
   const listModelsWithCapabilities = async (timeoutMs: number) => {
     const status = await comfyClient.listModels(timeoutMs);

@@ -138,7 +138,7 @@ describe('Ideogram 4.6 Dev sequential JSON grammar & validation contracts', () =
     const tempDir = mkdtempSync(join(tmpdir(), 'ideogram-validate-'));
     const scriptPath = resolve(
       process.cwd(),
-      '.agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py',
+      '.agents/skills/ideogram-schema/scripts/ideogram_db.py',
     );
 
     try {

@@ -134,9 +134,7 @@ export interface ScoreGenerationTrialResult {
 /**
  * Pure composite scorer for Suites 1–8 (`generation`).
  */
-export function scoreGenerationTrial(
-  input: ScoreGenerationTrialInput,
-): ScoreGenerationTrialResult {
+export function scoreGenerationTrial(input: ScoreGenerationTrialInput): ScoreGenerationTrialResult {
   const criteria = input.criteria ?? DEFAULT_EVAL_SUCCESS_CRITERIA;
   const compactChars = input.compactChars;
   const estimatedTokens = Math.ceil(compactChars / 3.5);

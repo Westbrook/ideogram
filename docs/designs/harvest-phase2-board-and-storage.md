@@ -874,7 +874,7 @@ export interface HarvestArchiveManifest {
 *   `npm run typecheck` (`tsc --noEmit`, strict mode, `noUnusedLocals`/`noUnusedParameters`).
 *   `npm run lint` (`biome check`, zero explicit `any`, zero unused imports, formatting).
 *   `npx vitest run tests/unit/harvest-phase2-queue-and-lease.test.ts tests/unit/harvest-phase2-storage-and-logic.test.ts tests/unit/harvest-phase1-vision-and-evals.test.ts`
-*   Validate sample projected captions exported by `harvest-promotion.ts` against `python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate <file>`.
+*   Validate sample projected captions exported by `harvest-promotion.ts` against `python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py validate <file>`.
 
 #### Batch 2 Checkpoint (after Milestones 2C + 2D)
 *   `npm run typecheck` (`tsc --noEmit`) and `npm run lint` (`biome check`).

@@ -25,12 +25,12 @@ import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import {
   ASPECT_RATIO_PRESETS,
   type AspectRatioPreset,
-  type DiffusionBearModelsStatus,
   type ElementFormDraft,
   type GenerationJobStatusResponse,
   type IdeogramBBox,
   type IdeogramFormDraft,
   type IdeogramIntrospectionPackage,
+  type LocalModelsStatus,
   type StyleBranch,
 } from '../schema/ideogram-types.js';
 import { normalizeHexColor } from '../schema/ideogram-validator.js';
@@ -1086,7 +1086,7 @@ export class IdeogramBoardsApp extends LitElement {
         fetch('/api/ollama/status'),
       ]);
       if (modelsRes.ok) {
-        const models = (await modelsRes.json()) as DiffusionBearModelsStatus;
+        const models = (await modelsRes.json()) as LocalModelsStatus;
         this.#store.setModelsStatus(models);
       }
       if (ollamaRes.ok) {

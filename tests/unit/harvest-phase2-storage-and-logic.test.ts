@@ -336,7 +336,9 @@ describe('harvest-promotion', () => {
 
 describe('SpatialViewportController & IdeogramHarvestStore transient lenses', () => {
   it('round-trips screen/world and normalized bbox coordinates accurately', async () => {
-    const { SpatialViewportController } = await import('../../src/canvas/spatial-viewport-controller.js');
+    const { SpatialViewportController } = await import(
+      '../../src/canvas/spatial-viewport-controller.js'
+    );
     const vp = new SpatialViewportController();
     vp.setViewportSize(1280, 720);
     vp.setCamera(100, -50, 1.5);
@@ -365,8 +367,18 @@ describe('SpatialViewportController & IdeogramHarvestStore transient lenses', ()
   it('projects transient Highlight/Filtered lenses without mutating persisted card coordinates', async () => {
     const { IdeogramHarvestStore } = await import('../../src/state/ideogram-harvest-store.js');
     const store = new IdeogramHarvestStore();
-    const cardA = { ...makeCard('a', 'ha', null, ['#1E293B'], '0000000000000000'), x: 60, y: 80, title: 'Harbor Pier' };
-    const cardB = { ...makeCard('b', 'hb', null, ['#F59E0B'], 'ffffffffffffffff'), x: 340, y: 80, title: 'Desert Road' };
+    const cardA = {
+      ...makeCard('a', 'ha', null, ['#1E293B'], '0000000000000000'),
+      x: 60,
+      y: 80,
+      title: 'Harbor Pier',
+    };
+    const cardB = {
+      ...makeCard('b', 'hb', null, ['#F59E0B'], 'ffffffffffffffff'),
+      x: 340,
+      y: 80,
+      title: 'Desert Road',
+    };
     store.cards.set([cardA, cardB]);
 
     store.setFilter({ query: 'harbor', mode: 'filtered' });

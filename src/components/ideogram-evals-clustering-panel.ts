@@ -196,11 +196,13 @@ export function renderClusteringPreflightBanner(params: {
         <span>${totalSingletons} singleton decoys</span>
         <span>Arms: Harvest Default (N=4, Flag) · Batch N=6 (Flag) · Confirm Prune (N=4, Prune)</span>
       </div>
-      ${validationIssues.length > 0
-        ? html`<div class="hc-error-note">
+      ${
+        validationIssues.length > 0
+          ? html`<div class="hc-error-note">
             ${validationIssues.map((i) => `${i.setId}: ${i.message}`).join(' · ')}
           </div>`
-        : nothing}
+          : nothing
+      }
     </section>
   `;
 }
@@ -281,8 +283,9 @@ export function renderClusteringMatrix(
                     <span>${audit.falseSplits.length} false split(s)</span>
                     <span>${audit.prunedMemberCount} pruned</span>
                   </div>
-                  ${options?.onInspect
-                    ? html`
+                  ${
+                    options?.onInspect
+                      ? html`
                         <en-button
                           size="small"
                           variant="secondary"
@@ -291,7 +294,8 @@ export function renderClusteringMatrix(
                           Inspect
                         </en-button>
                       `
-                    : nothing}
+                      : nothing
+                  }
                 </div>
               `;
             })}
@@ -326,17 +330,20 @@ export function renderClusteringTrialInspectSection(
         <en-badge variant="neutral" size="small">
           flags: ${audit.conflictFlagCount} · pruned: ${audit.prunedMemberCount}
         </en-badge>
-        ${audit.truncatedConfirmProbes > 0
-          ? html`
+        ${
+          audit.truncatedConfirmProbes > 0
+            ? html`
               <en-badge variant="warning" size="small">
                 truncated probes: ${audit.truncatedConfirmProbes}
               </en-badge>
             `
-          : nothing}
+            : nothing
+        }
       </div>
 
-      ${audit.predictedClusters.length > 0
-        ? html`
+      ${
+        audit.predictedClusters.length > 0
+          ? html`
             <div class="hc-cluster-list">
               <span class="hc-set-title">
                 Predicted Clusters (${audit.predictedClusters.length})
@@ -354,17 +361,21 @@ export function renderClusteringTrialInspectSection(
                           variant=${cluster.matchedGroundTruthEntityId ? 'success' : 'warning'}
                           size="small"
                         >
-                          ${cluster.matchedGroundTruthEntityId
-                            ? `GT: ${cluster.matchedGroundTruthEntityId} (J=${cluster.jaccardToMatchedGt.toFixed(2)})`
-                            : 'Unmatched'}
+                          ${
+                            cluster.matchedGroundTruthEntityId
+                              ? `GT: ${cluster.matchedGroundTruthEntityId} (J=${cluster.jaccardToMatchedGt.toFixed(2)})`
+                              : 'Unmatched'
+                          }
                         </en-badge>
-                        ${cluster.conflictCount > 0
-                          ? html`
+                        ${
+                          cluster.conflictCount > 0
+                            ? html`
                               <en-badge variant="warning" size="small">
                                 ${cluster.conflictCount} flag(s)
                               </en-badge>
                             `
-                          : nothing}
+                            : nothing
+                        }
                       </div>
                     </div>
                     <div class="hc-member-row">
@@ -373,9 +384,7 @@ export function renderClusteringTrialInspectSection(
                         const conf = cluster.memberConfirmConfidence[fxId];
                         return html`
                           <span class="hc-meta">
-                            ${url
-                              ? html`<img class="hc-thumb" src=${url} alt=${fxId} />`
-                              : nothing}
+                            ${url ? html`<img class="hc-thumb" src=${url} alt=${fxId} />` : nothing}
                             ${fxId}
                             ${typeof conf === 'number' ? `(${conf.toFixed(2)})` : ''}
                           </span>
@@ -387,10 +396,12 @@ export function renderClusteringTrialInspectSection(
               )}
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
-      ${audit.falseMerges.length > 0
-        ? html`
+      ${
+        audit.falseMerges.length > 0
+          ? html`
             <div class="hc-table-wrap">
               <span class="hc-set-title">False Merges (${audit.falseMerges.length})</span>
               <en-table>
@@ -411,9 +422,11 @@ export function renderClusteringTrialInspectSection(
                           <td>${fm.fixtureA} ↔ ${fm.fixtureB}</td>
                           <td>${fm.predictedClusterLabel}</td>
                           <td>
-                            ${typeof fm.minConfirmConfidence === 'number'
-                              ? fm.minConfirmConfidence.toFixed(2)
-                              : '—'}
+                            ${
+                              typeof fm.minConfirmConfidence === 'number'
+                                ? fm.minConfirmConfidence.toFixed(2)
+                                : '—'
+                            }
                           </td>
                         </tr>
                       `,
@@ -423,10 +436,12 @@ export function renderClusteringTrialInspectSection(
               </en-table>
             </div>
           `
-        : nothing}
+          : nothing
+      }
 
-      ${audit.falseSplits.length > 0
-        ? html`
+      ${
+        audit.falseSplits.length > 0
+          ? html`
             <div class="hc-table-wrap">
               <span class="hc-set-title">False Splits (${audit.falseSplits.length})</span>
               <en-table>
@@ -455,7 +470,8 @@ export function renderClusteringTrialInspectSection(
               </en-table>
             </div>
           `
-        : nothing}
+          : nothing
+      }
     </div>
   `;
 }

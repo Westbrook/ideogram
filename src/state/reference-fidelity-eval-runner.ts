@@ -25,7 +25,7 @@ import type {
   ReferenceFidelityProbeResult,
   ReferencePromptExpandResponse,
 } from '../schema/harvest-types.js';
-import type { DiffusionBearModelsStatus } from '../schema/ideogram-types.js';
+import type { LocalModelsStatus } from '../schema/ideogram-types.js';
 import {
   CANONICAL_SEED_BANK,
   type EvalRunConfig,
@@ -74,7 +74,7 @@ export interface RunReferenceFidelitySuiteParams {
   readonly config: EvalRunConfig;
   readonly baselines: Readonly<Record<string, EvalSuiteBaseline>>;
   readonly manifestCases: readonly ReferenceFidelityManifestCase[];
-  readonly modelsStatus: DiffusionBearModelsStatus | null;
+  readonly modelsStatus: LocalModelsStatus | null;
   readonly existingRuns?: readonly EvalRunRecord[];
   readonly startedAtOverride?: string;
   readonly explicitSeeds?: readonly number[];

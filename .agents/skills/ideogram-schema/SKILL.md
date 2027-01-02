@@ -1,5 +1,5 @@
 ---
-name: ideogram-diffusionbear
+name: ideogram-schema
 description: >-
   Expand short natural-language prompts into validated Ideogram 4.6 Dev structured
   JSON captions, generate and iterate on images locally via the DiffusionBear HTTP
@@ -90,14 +90,14 @@ Use the zero-dependency helper [scripts/ideogram_db.py](./scripts/ideogram_db.py
 Save your pretty-printed JSON caption to `<output_stem>.prompt.json` and validate schema, key order, hex format, `bbox` bounds, and token budget:
 
 ```bash
-python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate /path/to/scene.prompt.json
+python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py validate /path/to/scene.prompt.json
 ```
 
 ### Step 2: Generate via DiffusionBear (`http://127.0.0.1:8001`)
 Either run the helper's `generate` subcommand or execute the 4-step HTTP sequence directly:
 
 ```bash
-python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py generate \
+python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py generate \
   --prompt-file /path/to/scene.prompt.json \
   --out /path/to/scene.png \
   --width 1024 --height 1024 --steps 12
@@ -115,7 +115,7 @@ python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py generate \
 Always inspect the saved image with `read_file`. When reviewing quality, debugging layout drift, or iterating, run the audit subcommand to produce `bbox` overlay PNGs plus luminance and per-box color-palette coverage metrics:
 
 ```bash
-python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py audit \
+python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py audit \
   --image /path/to/scene.png \
   --prompt-file /path/to/scene.prompt.json \
   --out-dir /path/to/audit_dir

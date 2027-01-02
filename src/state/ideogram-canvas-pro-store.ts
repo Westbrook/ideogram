@@ -7,11 +7,12 @@
 import { Signal } from 'signal-polyfill';
 import type {
   AspectRatioPreset,
-  DiffusionBearModelsStatus,
   IdeogramFormDraft,
+  LocalModelsStatus,
   PromptValidationResult,
 } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft } from '../schema/ideogram-validator.js';
+import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import {
   abstractSceneToDraft,
   draftToAbstractScene,
@@ -30,6 +31,11 @@ import type {
   CompositionZoneId,
 } from './abstract-scene-model.js';
 import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
+import {
+  extractSeedMergePayload,
+  projectDraftMergeToAbstractMeta,
+  upsertAppliedSeedLedger,
+} from './seed-propagation.js';
 import type {
   AppliedSeedLedgerEntry,
   GenerationPaletteReference,
@@ -37,12 +43,6 @@ import type {
   StoredGenerationRecord,
   StylePaletteAssetItem,
 } from './workspace-storage.js';
-import type { OllamaServiceStatus } from '../server/ollama-client.js';
-import {
-  extractSeedMergePayload,
-  projectDraftMergeToAbstractMeta,
-  upsertAppliedSeedLedger,
-} from './seed-propagation.js';
 
 export interface CanvasProTake {
   readonly id: string;
@@ -54,7 +54,7 @@ export interface CanvasProTake {
 }
 
 export interface IdeogramCanvasProBootstrap {
-  readonly modelsStatus?: DiffusionBearModelsStatus;
+  readonly modelsStatus?: LocalModelsStatus;
   readonly ollamaStatus?: OllamaServiceStatus;
   readonly initialGenerationId?: string;
   readonly initialCanvasId?: string;
@@ -90,11 +90,11 @@ export interface CanvasProSnapshot {
   readonly announcement: string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  readonly modelsStatus: DiffusionBearModelsStatus;
+  readonly modelsStatus: LocalModelsStatus;
   readonly ollamaStatus: OllamaServiceStatus;
 }
 
-const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
+const DEFAULT_MODELS_STATUS: LocalModelsStatus = Object.freeze({
   reachable: false,
   baseUrl: 'http://127.0.0.1:8188',
   models: [],
@@ -131,7 +131,7 @@ export class IdeogramCanvasProStore {
   readonly #seedMergeBusy = new Signal.State<boolean>(false);
   readonly #errorMessage = new Signal.State<string | null>(null);
   readonly #announcement = new Signal.State<string>('');
-  readonly #modelsStatus: Signal.State<DiffusionBearModelsStatus>;
+  readonly #modelsStatus: Signal.State<LocalModelsStatus>;
   readonly #ollamaStatus: Signal.State<OllamaServiceStatus>;
   readonly #undoStack = new Signal.State<readonly HistorySnapshot[]>([]);
   readonly #redoStack = new Signal.State<readonly HistorySnapshot[]>([]);
@@ -144,7 +144,7 @@ export class IdeogramCanvasProStore {
     const starter = IDEOGRAM_STARTER_PRESETS[0]!;
     this.#title.set(starter.label);
     this.#draft = new Signal.State<IdeogramFormDraft>(starter.createDraft());
-    this.#modelsStatus = new Signal.State<DiffusionBearModelsStatus>(
+    this.#modelsStatus = new Signal.State<LocalModelsStatus>(
       bootstrap?.modelsStatus ?? DEFAULT_MODELS_STATUS,
     );
     this.#ollamaStatus = new Signal.State<OllamaServiceStatus>(
@@ -239,7 +239,7 @@ export class IdeogramCanvasProStore {
     this.#paletteItems.set(items);
   }
 
-  setModelsStatus(status: DiffusionBearModelsStatus): void {
+  setModelsStatus(status: LocalModelsStatus): void {
     this.#modelsStatus.set(status);
   }
 
@@ -575,10 +575,7 @@ export class IdeogramCanvasProStore {
     }
   }
 
-  applySeedMergeResult(
-    mergedDraft: IdeogramFormDraft,
-    ledgerEntry: AppliedSeedLedgerEntry,
-  ): void {
+  applySeedMergeResult(mergedDraft: IdeogramFormDraft, ledgerEntry: AppliedSeedLedgerEntry): void {
     const prev = this.#undoStack.get();
     this.#undoStack.set([
       ...prev.slice(-39),

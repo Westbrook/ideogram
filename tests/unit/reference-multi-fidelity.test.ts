@@ -29,11 +29,7 @@ function loadRepoManifest(): MultiRefManifest {
 describe('reference-multi-fidelity-v1 suite spec & scoring', () => {
   it('defines exactly 3 arms (no-ref, raw-bbox-qwen, cutout-qwen)', () => {
     expect(MULTI_REF_SUITE_ID).toBe('reference-multi-fidelity-v1');
-    expect(MULTI_REF_ARMS.map((a) => a.id)).toEqual([
-      'no-ref',
-      'raw-bbox-qwen',
-      'cutout-qwen',
-    ]);
+    expect(MULTI_REF_ARMS.map((a) => a.id)).toEqual(['no-ref', 'raw-bbox-qwen', 'cutout-qwen']);
   });
 
   it('has declarative weight tables summing to exactly 100 for both binding modes', () => {

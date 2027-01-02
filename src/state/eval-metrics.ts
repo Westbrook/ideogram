@@ -390,7 +390,13 @@ export interface EvalRunRecord {
   readonly trackKind?: EvalTrackKind;
   readonly startedAt: string;
   readonly completedAt?: string;
-  readonly status: 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'halted_crash_loop';
+  readonly status:
+    | 'queued'
+    | 'running'
+    | 'paused'
+    | 'completed'
+    | 'cancelled'
+    | 'halted_crash_loop';
   readonly suiteIds: readonly string[];
   readonly config: EvalRunConfig;
   readonly modelLabel: string;

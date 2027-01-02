@@ -118,9 +118,7 @@ export function serializeUiPrefsCookieValue(state: UiPrefsCookieState): string {
         ? { bp: clampInt(c.inspectorBottomSplitPct, 32, 82) }
         : {}),
       ...(typeof c.inspectorCollapsed === 'boolean' ? { ic: c.inspectorCollapsed ? 1 : 0 } : {}),
-      ...(c.inspectorTab === 'design' ||
-      c.inspectorTab === 'envelope' ||
-      c.inspectorTab === 'json'
+      ...(c.inspectorTab === 'design' || c.inspectorTab === 'envelope' || c.inspectorTab === 'json'
         ? { it: c.inspectorTab }
         : {}),
       ...(typeof c.debugUiEnabled === 'boolean' ? { db: c.debugUiEnabled ? 1 : 0 } : {}),
@@ -149,9 +147,7 @@ export function parseUiPrefsCookieValue(rawValue: string | null | undefined): Ui
     if (!parsed || typeof parsed !== 'object') return {};
 
     const appearance =
-      parsed.ap === 'auto' || parsed.ap === 'light' || parsed.ap === 'dark'
-        ? parsed.ap
-        : undefined;
+      parsed.ap === 'auto' || parsed.ap === 'light' || parsed.ap === 'dark' ? parsed.ap : undefined;
 
     let boards: Partial<BoardsUiPreferences> | undefined;
     let boardsZoom: number | undefined;
@@ -228,7 +224,10 @@ export function parseUiPrefsCookieValue(rawValue: string | null | undefined): Ui
   }
 }
 
-export function extractCookieValue(cookieHeader: string | null | undefined, name: string): string | null {
+export function extractCookieValue(
+  cookieHeader: string | null | undefined,
+  name: string,
+): string | null {
   if (!cookieHeader) return null;
   const parts = cookieHeader.split(';');
   const prefix = `${name}=`;
@@ -241,7 +240,9 @@ export function extractCookieValue(cookieHeader: string | null | undefined, name
   return null;
 }
 
-export function parseUiPrefsCookieHeader(cookieHeader: string | null | undefined): UiPrefsCookieState {
+export function parseUiPrefsCookieHeader(
+  cookieHeader: string | null | undefined,
+): UiPrefsCookieState {
   const raw = extractCookieValue(cookieHeader, UI_PREFS_COOKIE_NAME);
   return parseUiPrefsCookieValue(raw);
 }

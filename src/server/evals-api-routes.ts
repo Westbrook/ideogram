@@ -201,11 +201,17 @@ export async function handleEvalsOrchestrationRoute(
     if (method === 'POST' && isStagingPreflight) {
       const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
       if (!contentType.includes('application/json')) {
-        return jsonResponse({ code: 'invalid_content_type', message: 'Expected application/json.' }, 415);
+        return jsonResponse(
+          { code: 'invalid_content_type', message: 'Expected application/json.' },
+          415,
+        );
       }
       const body = (await request.json()) as StagingPreflightRequest;
       if (!body || !Array.isArray(body.items)) {
-        return jsonResponse({ code: 'invalid_request', message: 'Expected { items: [...] }.' }, 400);
+        return jsonResponse(
+          { code: 'invalid_request', message: 'Expected { items: [...] }.' },
+          400,
+        );
       }
       const res = await orchestrator.stagingStore.preflight(body.items);
       return jsonResponse(res, 200);
@@ -217,7 +223,11 @@ export async function handleEvalsOrchestrationRoute(
       const role = url.searchParams.get('role');
       if (!isValidRole(role)) {
         return jsonResponse(
-          { code: 'invalid_role', message: 'Query parameter role must be measure_png8, vision_webp1024, or compare_webp512.' },
+          {
+            code: 'invalid_role',
+            message:
+              'Query parameter role must be measure_png8, vision_webp1024, or compare_webp512.',
+          },
           400,
         );
       }
@@ -266,7 +276,10 @@ export async function handleEvalsOrchestrationRoute(
     if (method === 'POST' && isJobsRoot) {
       const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
       if (!contentType.includes('application/json')) {
-        return jsonResponse({ code: 'invalid_content_type', message: 'Expected application/json.' }, 415);
+        return jsonResponse(
+          { code: 'invalid_content_type', message: 'Expected application/json.' },
+          415,
+        );
       }
       const body = (await request.json()) as EvalCreateJobRequest;
       if (!body || typeof body.kind !== 'string') {
@@ -287,7 +300,10 @@ export async function handleEvalsOrchestrationRoute(
             ? await orchestrator.resumeJob(jobId)
             : await orchestrator.cancelJob(jobId);
       if (!job) {
-        return jsonResponse({ code: 'job_not_found', message: `Job "${jobId}" not found or already terminal.` }, 404);
+        return jsonResponse(
+          { code: 'job_not_found', message: `Job "${jobId}" not found or already terminal.` },
+          404,
+        );
       }
       const snapshot = await orchestrator.getQueueSnapshot(true);
       return jsonResponse({ seq: snapshot.seq, job }, 200);
@@ -297,35 +313,43 @@ export async function handleEvalsOrchestrationRoute(
     if (method === 'PATCH' && voteMatch) {
       const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
       if (!contentType.includes('application/json')) {
-        return jsonResponse({ code: 'invalid_content_type', message: 'Expected application/json.' }, 415);
+        return jsonResponse(
+          { code: 'invalid_content_type', message: 'Expected application/json.' },
+          415,
+        );
       }
       const runId = decodeURIComponent(voteMatch[1] ?? '');
       const trialId = decodeURIComponent(voteMatch[2] ?? '');
       const body = (await request.json()) as { humanVote?: 'pass' | 'fail' | null };
       const humanVote = body.humanVote ?? null;
       if (humanVote !== 'pass' && humanVote !== 'fail' && humanVote !== null) {
-        return jsonResponse({ code: 'invalid_vote', message: 'humanVote must be pass, fail, or null.' }, 400);
+        return jsonResponse(
+          { code: 'invalid_vote', message: 'humanVote must be pass, fail, or null.' },
+          400,
+        );
       }
-      const updated = await orchestrator.resultsStorage.mutateRun(runId, (current: EvalRunRecord) => {
-        const idx = current.trials.findIndex((t) => t.id === trialId);
-        if (idx < 0) return null;
-        const prev = current.trials[idx]!;
-        const nextStatus: EvalTrialRecord['status'] =
-          humanVote === 'pass'
-            ? 'passed'
-            : humanVote === 'fail'
-              ? 'failed'
-              : prev.status;
-        const nextTrial: EvalTrialRecord = { ...prev, humanVote, status: nextStatus };
-        const nextTrials = [...current.trials];
-        nextTrials[idx] = nextTrial;
-        return {
-          run: { ...current, trials: nextTrials },
-          dirtyTrialIds: new Set([trialId]),
-        };
-      });
+      const updated = await orchestrator.resultsStorage.mutateRun(
+        runId,
+        (current: EvalRunRecord) => {
+          const idx = current.trials.findIndex((t) => t.id === trialId);
+          if (idx < 0) return null;
+          const prev = current.trials[idx]!;
+          const nextStatus: EvalTrialRecord['status'] =
+            humanVote === 'pass' ? 'passed' : humanVote === 'fail' ? 'failed' : prev.status;
+          const nextTrial: EvalTrialRecord = { ...prev, humanVote, status: nextStatus };
+          const nextTrials = [...current.trials];
+          nextTrials[idx] = nextTrial;
+          return {
+            run: { ...current, trials: nextTrials },
+            dirtyTrialIds: new Set([trialId]),
+          };
+        },
+      );
       if (!updated) {
-        return jsonResponse({ code: 'not_found', message: `Run "${runId}" or trial "${trialId}" not found.` }, 404);
+        return jsonResponse(
+          { code: 'not_found', message: `Run "${runId}" or trial "${trialId}" not found.` },
+          404,
+        );
       }
       return jsonResponse({ run: updated }, 200);
     }

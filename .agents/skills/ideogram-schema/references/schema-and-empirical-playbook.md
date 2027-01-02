@@ -1,6 +1,6 @@
 # Ideogram 4.6 Dev Schema Reference & Empirical Playbook
 
-Deep reference for the `ideogram-diffusionbear` skill: complete Text-to-Image and Image-Editing JSON schemas, DiffusionBear HTTP contract details, empirical failure modes discovered across multi-pass testing, and a full worked expansion example.
+Deep reference for the `ideogram-schema` skill: complete Text-to-Image and Image-Editing JSON schemas, DiffusionBear HTTP contract details, empirical failure modes discovered across multi-pass testing, and a full worked expansion example.
 
 ---
 

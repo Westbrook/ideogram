@@ -252,7 +252,7 @@ function evaluateBudgetIssues(
 
 /**
  * Validates any raw parsed JSON object against Ideogram 4.6 Dev's sequential JSON grammar
- * (exact parity with `.agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate`).
+ * (exact parity with `.agents/skills/ideogram-schema/scripts/ideogram_db.py validate`).
  */
 export function validateCaptionPayload(raw: unknown): PromptValidationResult {
   const errors: ValidationIssue[] = [];

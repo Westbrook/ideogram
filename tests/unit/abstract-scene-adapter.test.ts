@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compileAndValidateFormDraft } from '../../src/schema/ideogram-validator.js';
 import {
+  ABSTRACT_LOOK_PRESETS,
+  findLookPresetById,
+} from '../../src/state/abstract-look-presets.js';
+import {
   abstractSceneToDraft,
   computeBoardInsights,
   crossPollinateScenes,
@@ -10,7 +14,6 @@ import {
   planVariationMatrix,
   zoneToBounds,
 } from '../../src/state/abstract-scene-adapter.js';
-import { ABSTRACT_LOOK_PRESETS, findLookPresetById } from '../../src/state/abstract-look-presets.js';
 import { createDefaultMultiBoardCanvas } from '../../src/state/ideogram-boards-store.js';
 import { IDEOGRAM_STARTER_PRESETS } from '../../src/state/ideogram-presets.js';
 

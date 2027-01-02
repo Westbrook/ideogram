@@ -38,10 +38,7 @@ import {
   type VisionProviderId,
   type VisionQueueSnapshot,
 } from '../schema/harvest-types.js';
-import type {
-  DiffusionBearModelsStatus,
-  IdeogramCaptionPayload,
-} from '../schema/ideogram-types.js';
+import type { IdeogramCaptionPayload, LocalModelsStatus } from '../schema/ideogram-types.js';
 import { validateCaptionPayload } from '../schema/ideogram-validator.js';
 import type { ComfyUiClient } from './comfyui-client.js';
 import { readNdjsonResponseLines } from './ndjson-stream.js';
@@ -681,7 +678,7 @@ export class LocalVisionExtractor implements VisionExtractorAdapter {
 
   async probeCapabilities(
     timeoutMs: number = VISION_QUEUE_LIMITS.upstreamProbeTimeoutMs,
-    preFetchedComfyStatus?: DiffusionBearModelsStatus | null,
+    preFetchedComfyStatus?: LocalModelsStatus | null,
   ): Promise<readonly VisionModelCapability[]> {
     const capabilities: VisionModelCapability[] = [];
     const installedOllama = await this.listInstalledOllamaModels(timeoutMs);

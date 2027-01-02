@@ -2,9 +2,9 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import type {
   AspectRatioPreset,
-  DiffusionBearModelsStatus,
   IdeogramFormDraft,
   IdeogramOperation,
+  LocalModelsStatus,
   MegapixelTier,
 } from '../../schema/ideogram-types.js';
 import {
@@ -24,10 +24,6 @@ export interface GenerationSectionCallbacks {
   readonly onStepsChange: (steps: string) => void;
   readonly onSeedChange: (seed: string) => void;
   readonly onMagicPromptChange: (enabled: boolean) => void;
-  readonly onExtendedFieldChange: (
-    field: 'renderingSpeed' | 'numImages' | 'negativePrompt' | 'apiStyleType' | 'imageWeight',
-    value: string,
-  ) => void;
 }
 
 export interface GenerationSectionOptions {
@@ -36,7 +32,7 @@ export interface GenerationSectionOptions {
 
 export function renderGenerationSection(
   draft: IdeogramFormDraft,
-  modelsStatus: DiffusionBearModelsStatus,
+  modelsStatus: LocalModelsStatus,
   formRevision: number,
   seedRevision: number,
   callbacks: GenerationSectionCallbacks,
@@ -419,119 +415,6 @@ export function renderGenerationSection(
           `,
         )}
       </section>
-
-      <en-accordion id="extended-api-accordion">
-        <en-accordion-item value="extended-ideogram-api">
-          <span slot="label">Additional Render &amp; Remix Options</span>
-          <div class="accordion-body">
-            <p class="helper-note">
-              Used for cloud Edit, Remix, Reframe, and Upscale renders or exported requests.
-            </p>
-            ${keyed(
-              formRevision,
-              html`
-                <div class="field-row-3 prop-grid-auto">
-                  <en-select
-                    id="field-rendering-speed"
-                    name="rendering_speed"
-                    label="Render Speed"
-                    value=${draft.generation.renderingSpeed}
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => callbacks.onExtendedFieldChange('renderingSpeed', val),
-                      )}
-                  >
-                    <en-select-option value="DEFAULT">Balanced</en-select-option>
-                    <en-select-option value="TURBO">Fast (Turbo)</en-select-option>
-                    <en-select-option value="QUALITY">Highest Quality</en-select-option>
-                  </en-select>
-
-                  <en-select
-                    id="field-api-style-type"
-                    name="style_type"
-                    label="Style Preset"
-                    value=${draft.generation.apiStyleType}
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => callbacks.onExtendedFieldChange('apiStyleType', val),
-                      )}
-                  >
-                    <en-select-option value="AUTO">Auto</en-select-option>
-                    <en-select-option value="GENERAL">General</en-select-option>
-                    <en-select-option value="REALISTIC">Realistic</en-select-option>
-                    <en-select-option value="DESIGN">Design</en-select-option>
-                    <en-select-option value="RENDER_3D">3D Render</en-select-option>
-                    <en-select-option value="ANIME">Anime</en-select-option>
-                  </en-select>
-
-                  <en-number-field
-                    id="field-generation-num-images"
-                    name="num_images"
-                    label="Variations"
-                    min="1"
-                    max="8"
-                    step="1"
-                    value=${draft.generation.numImages}
-                    decrement-label="Decrease variations"
-                    increment-label="Increase variations"
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => callbacks.onExtendedFieldChange('numImages', val),
-                      )}
-                  ></en-number-field>
-                </div>
-
-                <div class="field-row-2 prop-grid-auto">
-                  <en-text-field
-                    id="field-negative-prompt"
-                    name="negative_prompt"
-                    label="Things to Avoid (Optional)"
-                    autocomplete="off"
-                    placeholder="Optional terms to exclude when supported…"
-                    value=${draft.generation.negativePrompt}
-                    description="For best results on all models, also describe exclusions directly in Lighting and Background."
-                    @en-input=${(event: Event) =>
-                      observeLiveDraftInput(event, (val) =>
-                        callbacks.onExtendedFieldChange('negativePrompt', val),
-                      )}
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => callbacks.onExtendedFieldChange('negativePrompt', val),
-                      )}
-                  ></en-text-field>
-
-                  <en-number-field
-                    id="field-image-weight"
-                    name="image_weight"
-                    label="Source Image Influence (1–100)"
-                    min="1"
-                    max="100"
-                    step="1"
-                    value=${draft.generation.imageWeight}
-                    description="Controls how closely Remix follows the original image."
-                    decrement-label="Decrease source influence"
-                    increment-label="Increase source influence"
-                    @en-change=${(event: Event) =>
-                      observeAcceptedChange(
-                        event,
-                        (host: HTMLElement & { value: string }) => host.value,
-                        (val) => callbacks.onExtendedFieldChange('imageWeight', val),
-                      )}
-                  ></en-number-field>
-                </div>
-              `,
-            )}
-          </div>
-        </en-accordion-item>
-      </en-accordion>
     </div>
   `;
 

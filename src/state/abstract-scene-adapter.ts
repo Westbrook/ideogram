@@ -10,7 +10,6 @@ import {
   type IdeogramFormDraft,
 } from '../schema/ideogram-types.js';
 import { ABSTRACT_LOOK_PRESETS, findLookPresetById } from './abstract-look-presets.js';
-import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 import type {
   AbstractCraftLevel,
   AbstractFrameMeta,
@@ -23,6 +22,7 @@ import type {
   BoardRecipeInsight,
   CompositionZoneId,
 } from './abstract-scene-model.js';
+import { IDEOGRAM_STARTER_PRESETS } from './ideogram-presets.js';
 import { summarizeElementLabel } from './prompt-coherency.js';
 import type { BoardArtboardRecord } from './workspace-storage.js';
 
@@ -67,7 +67,9 @@ export function boundsToBBoxStrings(bounds: AbstractRegionBounds): {
   };
 }
 
-export function bboxStringsToBounds(el: Pick<ElementFormDraft, 'yMin' | 'xMin' | 'yMax' | 'xMax'>): AbstractRegionBounds {
+export function bboxStringsToBounds(
+  el: Pick<ElementFormDraft, 'yMin' | 'xMin' | 'yMax' | 'xMax'>,
+): AbstractRegionBounds {
   const yMin = Number.parseInt(el.yMin, 10);
   const xMin = Number.parseInt(el.xMin, 10);
   const yMax = Number.parseInt(el.yMax, 10);
@@ -129,7 +131,10 @@ export function lookPresetToSpec(preset: AbstractLookPreset): AbstractLookSpec {
   };
 }
 
-function inferLookFromDraft(draft: IdeogramFormDraft, preferredPresetId?: string): AbstractLookSpec {
+function inferLookFromDraft(
+  draft: IdeogramFormDraft,
+  preferredPresetId?: string,
+): AbstractLookSpec {
   const cap = draft.caption;
   const signature = cap.styleBranch === 'photo' ? cap.photo : cap.artStyle;
 
@@ -217,7 +222,9 @@ export function abstractIdeaToElementDraft(idea: AbstractIdeaRegion): ElementFor
     yMax: bbox.yMax,
     xMax: bbox.xMax,
     text: idea.kind === 'copy' ? idea.copyText : '',
-    desc: idea.description.trim() || (idea.kind === 'copy' ? `Crisp legible lettering reading "${idea.copyText}"` : idea.label),
+    desc:
+      idea.description.trim() ||
+      (idea.kind === 'copy' ? `Crisp legible lettering reading "${idea.copyText}"` : idea.label),
     colorPalette: [...idea.colors],
     ...(idea.typography ? { typography: idea.typography } : {}),
     ...(idea.sourceElementId ? { sourcePaletteItemId: idea.sourceElementId } : {}),
@@ -287,7 +294,9 @@ export function abstractSceneToDraft(
       width: String(width),
       height: String(height),
       steps: String(craftToSteps(scene.craft)),
-      seed: scene.lockVariation ? scene.variationSeed.trim() || String(Math.floor(Math.random() * 1_000_000)) : '',
+      seed: scene.lockVariation
+        ? scene.variationSeed.trim() || String(Math.floor(Math.random() * 1_000_000))
+        : '',
       magicPrompt: false,
     },
     caption: {
@@ -323,7 +332,10 @@ export function diffAbstractScenes(
 ): readonly AbstractSceneDiffItem[] {
   const diffs: AbstractSceneDiffItem[] = [];
 
-  if (baseline.look.name !== candidate.look.name || baseline.look.lighting !== candidate.look.lighting) {
+  if (
+    baseline.look.name !== candidate.look.name ||
+    baseline.look.lighting !== candidate.look.lighting
+  ) {
     const detail =
       baseline.look.name !== candidate.look.name
         ? candidate.look.name
@@ -359,7 +371,11 @@ export function diffAbstractScenes(
 
   if (baseline.craft !== candidate.craft) {
     const craftLabel =
-      candidate.craft === 'draft' ? 'Draft' : candidate.craft === 'high' ? 'High Craft' : 'Balanced';
+      candidate.craft === 'draft'
+        ? 'Draft'
+        : candidate.craft === 'high'
+          ? 'High Craft'
+          : 'Balanced';
     diffs.push({ dimension: 'craft', label: 'Craft', summary: craftLabel });
   }
 
@@ -393,7 +409,9 @@ export function diffAbstractScenes(
     diffs.push({
       dimension: 'ideas',
       label: 'Ideas',
-      summary: ideaChanges.slice(0, 3).join(' · ') + (ideaChanges.length > 3 ? ` (+${ideaChanges.length - 3})` : ''),
+      summary:
+        ideaChanges.slice(0, 3).join(' · ') +
+        (ideaChanges.length > 3 ? ` (+${ideaChanges.length - 3})` : ''),
     });
   }
 
@@ -492,7 +510,11 @@ export function planVariationMatrix(
  * Cross-pollinates traits from 2+ frames into a new hybrid frame.
  */
 export function crossPollinateScenes(params: {
-  readonly subjectsSource: { readonly title: string; readonly scene: AbstractScene; readonly draft: IdeogramFormDraft };
+  readonly subjectsSource: {
+    readonly title: string;
+    readonly scene: AbstractScene;
+    readonly draft: IdeogramFormDraft;
+  };
   readonly lookSource: { readonly title: string; readonly scene: AbstractScene };
   readonly paletteSource: { readonly title: string; readonly scene: AbstractScene };
   readonly backdropSource: { readonly title: string; readonly scene: AbstractScene };
@@ -532,7 +554,10 @@ export function computeBoardInsights(
   if (starred.length === 0) return [];
 
   const lookCounts = new Map<string, string[]>();
-  const paletteCounts = new Map<string, { readonly colors: readonly string[]; readonly ids: string[] }>();
+  const paletteCounts = new Map<
+    string,
+    { readonly colors: readonly string[]; readonly ids: string[] }
+  >();
   const backdropCounts = new Map<string, string[]>();
   const ideaCounts = new Map<string, string[]>();
 

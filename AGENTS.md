@@ -11,8 +11,8 @@ These rules apply to the `ideogram` repository—a tool for building, validating
 
 ## Ideogram prompts & local skills
 
-- **Prompt schema & validator:** Follow `.agents/skills/ideogram-diffusionbear/SKILL.md` (and `references/schema-and-empirical-playbook.md`) for all Ideogram 4.6 Dev JSON caption generation and validation, and use local ComfyUI (`http://127.0.0.1:8188`) for image generation/auditing.
-  - Preserve strict sequential JSON key order (`high_level_description` → `style_description` → `compositional_deconstruction`), keep `photo` and `art_style` mutually exclusive, serialize compactly (`≤ 6,200` chars / `2,048` token cap), keep `magic_prompt: false`, and validate with `python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate <file>`.
+- **Prompt schema & validator:** Follow `.agents/skills/ideogram-schema/SKILL.md` (and `references/schema-and-empirical-playbook.md`) for all Ideogram 4.6 Dev JSON caption generation and validation, and use local ComfyUI (`http://127.0.0.1:8188`) for image generation/auditing.
+  - Preserve strict sequential JSON key order (`high_level_description` → `style_description` → `compositional_deconstruction`), keep `photo` and `art_style` mutually exclusive, serialize compactly (`≤ 6,200` chars / `2,048` token cap), keep `magic_prompt: false`, and validate with `python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py validate <file>`.
   - Never put generation parameters (`model`, `width`, `height`, `steps`, `seed`, `aspect_ratio`) inside the JSON caption itself.
 - **UI, design & motion skills:** Use the project-local skills in `.agents/skills/` (`en-reve-app`, `en-reve-consume`, `en-reve-theme`, `en-reve-accessibility`, `design-taste-frontend`, `impeccable`, `make-interfaces-feel-better`, `web-design-guidelines`, and the Emil Kowalski design-engineering/motion suite) when designing, building, auditing, or polishing any studio interface.
 

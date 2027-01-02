@@ -9,16 +9,7 @@
  *   while `runId` remains in `EvalResultsStorage`'s index so reattached tabs render Trial Inspector previews.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  stat,
-  unlink,
-} from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, realpath, rename, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import {
   ERROR_RETRY_TTL_MS,
@@ -125,7 +116,9 @@ export class EvalStagingStore {
 
   constructor(options?: EvalStagingStoreOptions) {
     this.runtimeDir = resolve(
-      options?.runtimeDir ?? process.env.IDEOGRAM_EVAL_RUNTIME_DIR ?? 'evals-fixtures/.eval-runtime',
+      options?.runtimeDir ??
+        process.env.IDEOGRAM_EVAL_RUNTIME_DIR ??
+        'evals-fixtures/.eval-runtime',
     );
     this.#nowMs = options?.nowMs ?? (() => Date.now());
   }
@@ -209,7 +202,11 @@ export class EvalStagingStore {
     readonly ext: 'png' | 'webp';
   } | null> {
     if (!isValidSha256Hex(sha256)) {
-      throw new EvalStagingError(400, 'invalid_sha256', 'SHA-256 hash must be 64 lowercase hex characters.');
+      throw new EvalStagingError(
+        400,
+        'invalid_sha256',
+        'SHA-256 hash must be 64 lowercase hex characters.',
+      );
     }
     const found = await this.#findBlobOnDisk(sha256);
     if (!found) return null;
@@ -269,7 +266,11 @@ export class EvalStagingStore {
     uploadSessionId?: string,
   ): Promise<{ readonly sha256: string; readonly bytes: number; readonly leaseExpiresAt: string }> {
     if (!isValidSha256Hex(sha256)) {
-      throw new EvalStagingError(400, 'invalid_sha256', 'SHA-256 hash must be 64 lowercase hex characters.');
+      throw new EvalStagingError(
+        400,
+        'invalid_sha256',
+        'SHA-256 hash must be 64 lowercase hex characters.',
+      );
     }
     const actualHash = sha256Hex(bytes);
     if (actualHash !== sha256) {
@@ -401,7 +402,10 @@ export class EvalStagingStore {
     readonly missingInputHashes?: readonly string[];
   }> {
     const bundle = await this.readRunInputBundle(run.runId);
-    if (!bundle || (bundle.referencedBlobHashes.length === 0 && bundle.previewBlobHashes.length === 0)) {
+    if (
+      !bundle ||
+      (bundle.referencedBlobHashes.length === 0 && bundle.previewBlobHashes.length === 0)
+    ) {
       return { inputsState: 'not_required' };
     }
     if (bundle.referencedBlobHashes.length === 0) {

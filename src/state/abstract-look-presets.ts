@@ -85,7 +85,8 @@ export const ABSTRACT_LOOK_PRESETS: readonly AbstractLookPreset[] = Object.freez
     tagline: 'Precision grid, bold typographic contrast',
     swatches: ['#111214', '#2563EB', '#F6F6F4'],
     branch: 'art_style',
-    aesthetics: 'disciplined international typographic style, crisp edges, high-contrast negative space',
+    aesthetics:
+      'disciplined international typographic style, crisp edges, high-contrast negative space',
     lighting: 'even flat graphic studio lighting',
     medium: 'modernist vector graphic design',
     signature: 'Swiss modernist graphic poster design, clean geometric forms',
@@ -104,39 +105,42 @@ export const ABSTRACT_LOOK_PRESETS: readonly AbstractLookPreset[] = Object.freez
   },
 ]);
 
-export const LIGHTING_MOOD_CHIPS: readonly { readonly id: string; readonly label: string; readonly value: string }[] =
-  Object.freeze([
-    {
-      id: 'morning-sun',
-      label: 'Morning Sun',
-      value: 'warm raking morning sunlight with crisp soft-edged shadows',
-    },
-    {
-      id: 'overcast-soft',
-      label: 'Soft Overcast',
-      value: 'even diffused overcast daylight with gentle shadow transitions',
-    },
-    {
-      id: 'golden-hour',
-      label: 'Golden Hour',
-      value: 'low amber golden-hour sun with long warm rim highlights',
-    },
-    {
-      id: 'studio-key',
-      label: 'Studio Softbox',
-      value: 'controlled overhead studio softbox key with clean fill',
-    },
-    {
-      id: 'dramatic-chiaroscuro',
-      label: 'Dramatic Shadow',
-      value: 'high-contrast directional side key light with deep moody shadows',
-    },
-    {
-      id: 'neon-night',
-      label: 'Neon Night',
-      value: 'glowing practical neon and warm tungsten against deep night ambient',
-    },
-  ]);
+export const LIGHTING_MOOD_CHIPS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+}[] = Object.freeze([
+  {
+    id: 'morning-sun',
+    label: 'Morning Sun',
+    value: 'warm raking morning sunlight with crisp soft-edged shadows',
+  },
+  {
+    id: 'overcast-soft',
+    label: 'Soft Overcast',
+    value: 'even diffused overcast daylight with gentle shadow transitions',
+  },
+  {
+    id: 'golden-hour',
+    label: 'Golden Hour',
+    value: 'low amber golden-hour sun with long warm rim highlights',
+  },
+  {
+    id: 'studio-key',
+    label: 'Studio Softbox',
+    value: 'controlled overhead studio softbox key with clean fill',
+  },
+  {
+    id: 'dramatic-chiaroscuro',
+    label: 'Dramatic Shadow',
+    value: 'high-contrast directional side key light with deep moody shadows',
+  },
+  {
+    id: 'neon-night',
+    label: 'Neon Night',
+    value: 'glowing practical neon and warm tungsten against deep night ambient',
+  },
+]);
 
 export function findLookPresetById(id: string | null | undefined): AbstractLookPreset | undefined {
   if (!id) return undefined;

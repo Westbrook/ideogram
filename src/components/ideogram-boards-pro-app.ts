@@ -16,9 +16,9 @@ import { canApplySeedKind } from '../schema/elements-registry.js';
 import type { HarvestDrawerSource } from '../schema/harvest-types.js';
 import type {
   AspectRatioPreset,
-  DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
   IdeogramIntrospectionPackage,
+  LocalModelsStatus,
 } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import type { SeedMergeKind } from '../server/seed-merge-engine.js';
@@ -778,7 +778,7 @@ export class IdeogramBoardsProApp extends LitElement {
     try {
       const res = await fetch('/api/models');
       if (res.ok) {
-        const status = (await res.json()) as DiffusionBearModelsStatus;
+        const status = (await res.json()) as LocalModelsStatus;
         this.#store.setModelsStatus(status);
       }
     } catch {

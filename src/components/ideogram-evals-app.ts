@@ -17,7 +17,7 @@ import {
   type VisionQueueSnapshot,
   type VisionStatusResponse,
 } from '../schema/harvest-types.js';
-import type { DiffusionBearModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
+import type { LocalModelsStatus, MegapixelTier } from '../schema/ideogram-types.js';
 import type { OllamaServiceStatus } from '../server/ollama-client.js';
 import {
   DEFAULT_EVAL_SUCCESS_CRITERIA,
@@ -40,30 +40,30 @@ import { SEED_MERGE_EVAL_FIXTURES } from '../state/seed-merge-eval-suite.js';
 import { saveActiveCanvasSession } from '../state/workspace-storage.js';
 import { observeAcceptedChange, observeLiveDraftInput } from './change-events.js';
 import {
+  clusteringPanelStyles,
+  renderClusteringMatrix,
+  renderClusteringPreflightBanner,
+  renderClusteringTrialInspectSection,
+} from './ideogram-evals-clustering-panel.js';
+import {
   renderHarvestFixturesBanner,
   renderHarvestRollupTable,
   renderHarvestTrialInspectSection,
   renderVisionQueueStrip,
 } from './ideogram-evals-harvest-panel.js';
 import {
-  referenceFidelityPanelStyles,
-  renderReferenceFidelityMatrix,
-  renderReferenceFidelityPreflightBanner,
-  renderReferenceFidelityTrialInspectSection,
-} from './ideogram-evals-ref-panel.js';
-import {
   multiRefPanelStyles,
   renderMultiRefMatrix,
   renderMultiRefPreflightBanner,
   renderMultiRefTrialInspectSection,
 } from './ideogram-evals-multi-ref-panel.js';
-import {
-  clusteringPanelStyles,
-  renderClusteringMatrix,
-  renderClusteringPreflightBanner,
-  renderClusteringTrialInspectSection,
-} from './ideogram-evals-clustering-panel.js';
 import { formatQueueGpuStateLabel } from './ideogram-evals-queue-strip.js';
+import {
+  referenceFidelityPanelStyles,
+  renderReferenceFidelityMatrix,
+  renderReferenceFidelityPreflightBanner,
+  renderReferenceFidelityTrialInspectSection,
+} from './ideogram-evals-ref-panel.js';
 import './ideogram-expandable-image.js';
 
 const STUDIO_OUTBOUND_LINKS: readonly { readonly href: string; readonly label: string }[] = [
@@ -1019,7 +1019,7 @@ export class IdeogramEvalsApp extends LitElement {
           fetch('/api/evals/harvest-fixtures').catch(() => null),
         ]);
       if (modelsRes?.ok) {
-        this.#store.setModelsStatus((await modelsRes.json()) as DiffusionBearModelsStatus);
+        this.#store.setModelsStatus((await modelsRes.json()) as LocalModelsStatus);
       }
       if (ollamaRes?.ok) {
         this.#store.setOllamaStatus((await ollamaRes.json()) as OllamaServiceStatus);
@@ -1609,29 +1609,30 @@ export class IdeogramEvalsApp extends LitElement {
         ></ideogram-evals-queue-strip>
         ${
           this.queueStripOffscreen && activeServerJobs.length > 0
-            ? (() => {
-                const job =
-                  activeServerJobs.find((j) => j.status === 'running') ??
-                  activeServerJobs.find((j) => j.status === 'paused') ??
-                  activeServerJobs[0]!;
-                const isRunning = job.status === 'running';
-                const isPaused = job.status === 'paused';
-                const isInspecting = (selectedRunId ?? activeRun?.runId ?? '') === job.runId;
-                const badgeVariant = isRunning ? 'accent' : isPaused ? 'warning' : 'neutral';
-                const queueIdx = activeServerJobs.indexOf(job);
-                const statusBanner = isRunning
-                  ? 'Running on server — safe to close tab'
-                  : isPaused
-                    ? 'Paused on server (GPU lease released)'
-                    : `Queued on server (#${queueIdx + 1} in FIFO queue) — safe to close tab`;
-                const gpuWaitText = formatQueueGpuStateLabel(queueGpuState, queueActiveRouteTags);
-                const pct =
-                  job.totalWaves > 0
-                    ? Math.round(
-                        ((job.currentWaveIndex + (isRunning ? 0.5 : 0)) / job.totalWaves) * 100,
-                      )
-                    : 0;
-                return html`
+            ? (
+                () => {
+                  const job =
+                    activeServerJobs.find((j) => j.status === 'running') ??
+                    activeServerJobs.find((j) => j.status === 'paused') ??
+                    activeServerJobs[0]!;
+                  const isRunning = job.status === 'running';
+                  const isPaused = job.status === 'paused';
+                  const isInspecting = (selectedRunId ?? activeRun?.runId ?? '') === job.runId;
+                  const badgeVariant = isRunning ? 'accent' : isPaused ? 'warning' : 'neutral';
+                  const queueIdx = activeServerJobs.indexOf(job);
+                  const statusBanner = isRunning
+                    ? 'Running on server — safe to close tab'
+                    : isPaused
+                      ? 'Paused on server (GPU lease released)'
+                      : `Queued on server (#${queueIdx + 1} in FIFO queue) — safe to close tab`;
+                  const gpuWaitText = formatQueueGpuStateLabel(queueGpuState, queueActiveRouteTags);
+                  const pct =
+                    job.totalWaves > 0
+                      ? Math.round(
+                          ((job.currentWaveIndex + (isRunning ? 0.5 : 0)) / job.totalWaves) * 100,
+                        )
+                      : 0;
+                  return html`
                   <div
                     class="queue-sticky-bar"
                     role="status"
@@ -1671,9 +1672,11 @@ export class IdeogramEvalsApp extends LitElement {
                           variant="secondary"
                           ?disabled=${!isPaused && Boolean(job.pauseRequested)}
                           @click=${() =>
-                            void (isPaused
-                              ? this.#store.resumeServerJob(job.jobId)
-                              : this.#store.pauseServerJob(job.jobId))}
+                            void (
+                              isPaused
+                                ? this.#store.resumeServerJob(job.jobId)
+                                : this.#store.pauseServerJob(job.jobId)
+                            )}
                         >
                           ${isPaused ? 'Resume' : job.pauseRequested ? 'Pausing…' : 'Pause'}
                         </en-button>
@@ -1688,7 +1691,8 @@ export class IdeogramEvalsApp extends LitElement {
                     </div>
                   </div>
                 `;
-              })()
+                }
+              )()
             : nothing
         }
         <en-card>
@@ -2027,8 +2031,8 @@ export class IdeogramEvalsApp extends LitElement {
                     sets: snap.clusteringManifestSets,
                     validationIssues: snap.clusteringValidationIssues,
                   })
-              : trackFilter !== 'generation'
-              ? html`
+                : trackFilter !== 'generation'
+                  ? html`
                 ${renderVisionQueueStrip({
                   queueSnapshot: visionQueueSnapshot,
                   visionStatus,
@@ -2043,7 +2047,7 @@ export class IdeogramEvalsApp extends LitElement {
                   onFilesDropped: (files) => void this.#store.attachFixtureFiles(files),
                 })}
               `
-              : nothing
+                  : nothing
         }
 
         ${

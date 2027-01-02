@@ -139,8 +139,9 @@ export class IdeogramEvalsQueueStrip extends LitElement {
 
     return html`
       <section class="queue-strip" aria-label="Background evaluation queue">
-        ${hasUpload
-          ? html`
+        ${
+          hasUpload
+            ? html`
               <div class="queue-strip-row queue-strip-upload" role="status" aria-live="polite">
                 <div class="queue-strip-meta">
                   <en-badge variant="warning">Uploading</en-badge>
@@ -165,7 +166,8 @@ export class IdeogramEvalsQueueStrip extends LitElement {
                 </div>
               </div>
             `
-          : nothing}
+            : nothing
+        }
         ${activeJobs.map((job, idx) => {
           const isRunning = job.status === 'running';
           const isPaused = job.status === 'paused';
@@ -189,9 +191,11 @@ export class IdeogramEvalsQueueStrip extends LitElement {
                 <span class="queue-strip-detail">
                   ${job.waveLabel}${job.completedSteps > 0 ? ` · ${job.completedSteps} step(s)` : ''}
                 </span>
-                ${isRunning && gpuWaitText
-                  ? html`<en-badge variant="warning">${gpuWaitText}</en-badge>`
-                  : nothing}
+                ${
+                  isRunning && gpuWaitText
+                    ? html`<en-badge variant="warning">${gpuWaitText}</en-badge>`
+                    : nothing
+                }
               </div>
               <div class="queue-strip-progress">
                 <en-progress-bar
@@ -231,8 +235,9 @@ export class IdeogramEvalsQueueStrip extends LitElement {
             </div>
           `;
         })}
-        ${activeJobs.length > 0
-          ? html`
+        ${
+          activeJobs.length > 0
+            ? html`
               <div class="queue-strip-row">
                 <en-switch
                   id="evals-follow-live-switch"
@@ -251,13 +256,16 @@ export class IdeogramEvalsQueueStrip extends LitElement {
                   }}
                 ></en-switch>
                 <span class="queue-strip-detail">
-                  ${this.followLiveRun
-                    ? 'Following active run — updates History Run automatically.'
-                    : 'Paused on a historical run — switch on to jump back to live.'}
+                  ${
+                    this.followLiveRun
+                      ? 'Following active run — updates History Run automatically.'
+                      : 'Paused on a historical run — switch on to jump back to live.'
+                  }
                 </span>
               </div>
             `
-          : nothing}
+            : nothing
+        }
       </section>
     `;
   }

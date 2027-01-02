@@ -5,10 +5,7 @@
  * Uses greedy best-first Jaccard cluster-to-GT alignment (mirroring `matchBoundingBoxes`
  * in `harvest-eval-scoring.ts`) so multi-entity fixtures do not mask false merges/splits.
  */
-import type {
-  HarvestEntity,
-  HarvestEvalFixtureEntry,
-} from '../schema/harvest-types.js';
+import type { HarvestEntity, HarvestEvalFixtureEntry } from '../schema/harvest-types.js';
 import type {
   EvalCaseSpec,
   EvalScoreCheck,
@@ -208,7 +205,7 @@ export function deriveGroundTruthClustersFromFixtures(
         const entry = grouped.get(e.entityId) ?? {
           entityId: e.entityId,
           kind: e.kind,
-          canonicalLabel: (e.identityName?.trim() || e.visualDescriptor?.trim() || e.entityId),
+          canonicalLabel: e.identityName?.trim() || e.visualDescriptor?.trim() || e.entityId,
           fixtureIds: new Set<string>(),
         };
         entry.fixtureIds.add(fx.fixtureId);
@@ -365,7 +362,10 @@ function unorderedPairs(ids: readonly string[]): Map<string, readonly [string, s
   return out;
 }
 
-function fixtureSetJaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): {
+function fixtureSetJaccard(
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>,
+): {
   readonly jaccard: number;
   readonly intersection: number;
 } {
@@ -377,7 +377,11 @@ function fixtureSetJaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): {
   return { jaccard: union > 0 ? intersection / union : 0, intersection };
 }
 
-function computePrf(tp: number, fp: number, fn: number): {
+function computePrf(
+  tp: number,
+  fp: number,
+  fn: number,
+): {
   readonly precision: number;
   readonly recall: number;
   readonly f1: number;
@@ -402,7 +406,9 @@ export interface ScoreHarvestClusteringInput {
   readonly arm: HarvestClusteringArmSpec;
   readonly predictedEntities: readonly HarvestEntity[];
   readonly groundTruthClusters: readonly HarvestGroundTruthCluster[];
-  readonly confirmConfidenceByClusterHash?: Readonly<Record<string, Readonly<Record<string, number | null>>>>;
+  readonly confirmConfidenceByClusterHash?: Readonly<
+    Record<string, Readonly<Record<string, number | null>>>
+  >;
   readonly compareBatchCount: number;
   readonly uncomparedPairCount: number;
   readonly conflictFlagCount: number;
@@ -528,8 +534,7 @@ export function scoreHarvestClusteringTrial(
         const minConfVals = Object.values(memberConfByFixture).filter(
           (v): v is number => typeof v === 'number' && Number.isFinite(v),
         );
-        const minConfirmConfidence =
-          minConfVals.length > 0 ? Math.min(...minConfVals) : null;
+        const minConfirmConfidence = minConfVals.length > 0 ? Math.min(...minConfVals) : null;
 
         for (const [key, [fxA, fxB]] of pPairs.entries()) {
           if (gPairs.has(key)) {
@@ -567,8 +572,7 @@ export function scoreHarvestClusteringTrial(
         const minConfVals = Object.values(memberConfByFixture).filter(
           (v): v is number => typeof v === 'number' && Number.isFinite(v),
         );
-        const minConfirmConfidence =
-          minConfVals.length > 0 ? Math.min(...minConfVals) : null;
+        const minConfirmConfidence = minConfVals.length > 0 ? Math.min(...minConfVals) : null;
         for (const [, [fxA, fxB]] of pPairs.entries()) {
           kindFp += 1;
           falseMerges.push({
@@ -639,8 +643,7 @@ export function scoreHarvestClusteringTrial(
   }
 
   const micro = computePrf(totalTp, totalFp, totalFn);
-  const macroF1 =
-    byKind.length > 0 ? byKind.reduce((acc, k) => acc + k.f1, 0) / byKind.length : 1;
+  const macroF1 = byKind.length > 0 ? byKind.reduce((acc, k) => acc + k.f1, 0) / byKind.length : 1;
   const singletonDecoyResistance =
     singletonTotal > 0 ? Math.max(0, Math.min(1, 1 - singletonLinked / singletonTotal)) : 1;
 

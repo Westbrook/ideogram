@@ -1253,7 +1253,6 @@ export class IdeogramPromptForm extends LitElement {
           onStepsChange: (steps) => this.#store.setSteps(steps),
           onSeedChange: (seed) => this.#store.setSeed(seed),
           onMagicPromptChange: (enabled) => this.#store.setMagicPrompt(enabled),
-          onExtendedFieldChange: (field, val) => this.#store.setExtendedApiField(field, val),
         })}
 
         ${renderMediaAttachmentsSection(draft, {
