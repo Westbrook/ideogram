@@ -17,9 +17,21 @@ import {
   scoreGenerationTrial,
 } from '../../evals/generation-eval-scorer.js';
 import { compileAndValidateFormDraft } from '../../schema/ideogram-validator.js';
+import { packComparisonBatches } from '../../harvest/candidate-gating.js';
+import {
+  applyCompareLinksToClusters,
+  applyConfirmOutcomesToClusters,
+} from '../../harvest/harvest-clustering.js';
+import { computeDHashHex64, extractOkLabPalette } from '../../harvest/oklab-color.js';
 import {
   HARVEST_PROMPT_VERSION,
+  type BatchComparisonResult,
+  type CandidateConfirmationOutcome,
+  type HarvestEntity,
   type HarvestEvalFixtureEntry,
+  type HarvestObservation,
+  type HarvestObservationRecord,
+  type HarvestReferenceCard,
   type MultiRefArmId,
   type MultiRefManifestCase,
   type MultiRefSlotAudit,
@@ -27,6 +39,7 @@ import {
   type ReferenceFidelityArmId,
   type ReferenceFidelityManifestCase,
   type VisionProviderId,
+  VISION_QUEUE_LIMITS,
 } from '../../schema/harvest-types.js';
 import { applySuggestedBboxAdjustmentsToDraft } from '../../state/draft-field-diff.js';
 import {
@@ -37,6 +50,15 @@ import {
   type EvalTrialRecord,
   summarizeEvalTrials,
 } from '../../state/eval-metrics.js';
+import {
+  getHarvestClusteringArmSpec,
+  HARVEST_CLUSTERING_ARMS,
+  HARVEST_CLUSTERING_SUITE_ID,
+  type HarvestClusteringArmId,
+  type HarvestClusteringManifestSet,
+  MAX_CLUSTERING_CONFIRM_PROBES_PER_SET,
+  scoreHarvestClusteringTrial,
+} from '../../state/harvest-clustering-eval-suite.js';
 import {
   computeStage0NearestNeighborHitRate,
   scoreBatchCooccurrenceHarvestTrial,
@@ -64,6 +86,7 @@ import {
   SEED_MERGE_SUITE_ID,
   scoreSeedMergeTrial,
 } from '../../state/seed-merge-eval-suite.js';
+import { decodePngToRgba } from '../png-codec.js';
 import type { EvalExecutionPort, EvalStepContext } from './eval-execution-port.js';
 
 export interface PlannedWaveStep {
@@ -133,6 +156,74 @@ export function buildEvalWavePlan(
         const rescored = currentRun.trials.map((trial) => {
           if (trial.status === 'infra_error' || trial.status === 'skipped') {
             return trial;
+          }
+          if (trial.clusteringAudit && bundle.trackKind === 'harvest-clustering') {
+            const arm = getHarvestClusteringArmSpec(trial.clusteringAudit.armId);
+            const set = (bundle.clusteringSets ?? []).find(
+              (s) => s.setId === trial.clusteringAudit?.setId,
+            );
+            const savedCmp = job.waveIntermediates?.[
+              `hc:cmp:${trial.clusteringAudit.setId}:${trial.seed}:n${trial.clusteringAudit.batchSize}`
+            ] as
+              | {
+                  batchCount: number;
+                  uncomparedPairCount: number;
+                  clusters: readonly HarvestEntity[];
+                }
+              | undefined;
+            const savedCfm = job.waveIntermediates?.[
+              `hc:cfm:${trial.clusteringAudit.setId}:${trial.seed}`
+            ] as Record<string, CandidateConfirmationOutcome> | undefined;
+            if (arm && set && savedCmp) {
+              const outcomesByEntityId: Record<string, CandidateConfirmationOutcome[]> = {};
+              const confByClusterHash: Record<string, Record<string, number | null>> = {};
+              for (const entity of savedCmp.clusters) {
+                const queryLabel = entity.visualDescriptor || entity.canonicalName;
+                const list: CandidateConfirmationOutcome[] = [];
+                const hashMap: Record<string, number | null> = {};
+                for (const member of entity.memberRefs) {
+                  const key = `${queryLabel}::${entity.kind}::${member.itemId}`;
+                  const out = savedCfm?.[key];
+                  if (out) {
+                    list.push(out);
+                    hashMap[member.contentHash] = out.confidence;
+                  }
+                }
+                outcomesByEntityId[entity.entityId] = list;
+                confByClusterHash[entity.entityId] = hashMap;
+              }
+              const confirmed = applyConfirmOutcomesToClusters(
+                savedCmp.clusters,
+                outcomesByEntityId,
+                {
+                  confirmThreshold: arm.confirmThreshold,
+                  pruneConflicts: arm.pruneConflicts,
+                  nowIso: new Date().toISOString(),
+                },
+              );
+              const rescoredCluster = scoreHarvestClusteringTrial({
+                setId: set.setId,
+                arm,
+                predictedEntities: confirmed.entities,
+                groundTruthClusters: set.groundTruthClusters ?? [],
+                confirmConfidenceByClusterHash: confByClusterHash,
+                compareBatchCount: savedCmp.batchCount,
+                uncomparedPairCount: savedCmp.uncomparedPairCount,
+                conflictFlagCount: confirmed.conflictFlagCount,
+                prunedMemberCount: confirmed.prunedMemberCount,
+                nullConfirmOutcomeCount: confirmed.nullConfirmOutcomeCount,
+                truncatedConfirmProbes: trial.clusteringAudit.truncatedConfirmProbes,
+              });
+              dirty.add(trial.id);
+              const updated: EvalTrialRecord = {
+                ...trial,
+                status: rescoredCluster.passed ? 'passed' : 'failed',
+                compositeScore: rescoredCluster.compositeScore,
+                scoreBreakdown: rescoredCluster.scoreBreakdown,
+                clusteringAudit: rescoredCluster.audit,
+              };
+              return updated;
+            }
           }
           if (
             currentRun.trackKind === 'generation' ||
@@ -1889,6 +1980,540 @@ export function buildEvalWavePlan(
     }
 
     return { totalWaves: port.probeMultiReferenceFidelity ? 5 : 4, steps };
+  }
+
+  // Suite 14: Multi-Image Ontology Clustering (3-wave: qwen4 extract -> qwen4 compare + reduce -> d1-omni confirm + score)
+  if (bundle.trackKind === 'harvest-clustering') {
+    const sets = bundle.clusteringSets ?? [];
+    const setById = new Map<string, HarvestClusteringManifestSet>(sets.map((s) => [s.setId, s]));
+    const fixtureById = new Map<string, HarvestEvalFixtureEntry>(
+      (bundle.harvestFixtures ?? []).map((f) => [f.fixtureId, f]),
+    );
+    const getSeed = (trialIndex: number): number =>
+      CANONICAL_SEED_BANK[trialIndex % CANONICAL_SEED_BANK.length] ?? 1104 + trialIndex * 1009;
+
+    const resolveFixtureAsset = (fixtureId: string) =>
+      bundle.fixturesById[fixtureId] ?? { fixtureId, diskFixtureId: fixtureId };
+
+    interface ClusteringSetSeedWork {
+      readonly suiteId: string;
+      readonly set: HarvestClusteringManifestSet;
+      readonly trialIndex: number;
+      readonly seed: number;
+      readonly arms: readonly { readonly armId: HarvestClusteringArmId; readonly trialId: string }[];
+    }
+
+    const workBySetSeed: ClusteringSetSeedWork[] = [];
+    for (const suite of bundle.suites) {
+      if (suite.trackKind !== 'harvest-clustering' && suite.id !== HARVEST_CLUSTERING_SUITE_ID) {
+        continue;
+      }
+      for (const c of suite.cases) {
+        const set = setById.get(c.id);
+        if (!set) continue;
+        const activeArms = c.strategies
+          .map((s) => getHarvestClusteringArmSpec(s.id as HarvestClusteringArmId))
+          .filter((a): a is NonNullable<typeof a> => Boolean(a));
+        const armsList = activeArms.length > 0 ? activeArms : HARVEST_CLUSTERING_ARMS;
+
+        for (let t = 0; t < Math.max(1, bundle.config.trialsN); t += 1) {
+          const seed = getSeed(t);
+          const arms: { armId: HarvestClusteringArmId; trialId: string }[] = [];
+          for (const arm of armsList) {
+            const trialId = `${bundle.runId}_${set.setId}_${arm.id}_t${t}`;
+            if (targetSet && !targetSet.has(trialId)) continue;
+            if (job.kind === 'eval-retry-trials' && !targetSet) {
+              const existing = initialRun.trials.find((tr) => tr.id === trialId);
+              if (existing && !isExecutionErrorTrialStatus(existing.status)) continue;
+            }
+            arms.push({ armId: arm.id, trialId });
+          }
+          if (arms.length > 0) {
+            workBySetSeed.push({ suiteId: suite.id, set, trialIndex: t, seed, arms });
+          }
+        }
+      }
+    }
+
+    const steps: PlannedWaveStep[] = [];
+    const obsCache = new Map<string, HarvestObservation>();
+    const cardCache = new Map<string, HarvestReferenceCard>();
+
+    const makeSyntheticCard = async (
+      fixtureId: string,
+      bytes: Uint8Array | null,
+    ): Promise<HarvestReferenceCard> => {
+      const existing = cardCache.get(fixtureId);
+      if (existing) return existing;
+      const asset = bundle.fixturesById[fixtureId];
+      const fxMeta = fixtureById.get(fixtureId);
+      let globalPalette: readonly string[] =
+        asset?.stage0Report?.globalPalette ?? fxMeta?.expectedPalette ?? [];
+      let dHashHex64 = asset?.stage0Report?.dHashHex64 ?? '';
+      let width = asset?.normalizedWidth ?? fxMeta?.normalizedWidth ?? 1024;
+      let height = asset?.normalizedHeight ?? fxMeta?.normalizedHeight ?? 1024;
+
+      if ((!dHashHex64 || globalPalette.length === 0) && bytes) {
+        try {
+          const decoded = decodePngToRgba(bytes);
+          width = decoded.width;
+          height = decoded.height;
+          if (globalPalette.length === 0) {
+            globalPalette = extractOkLabPalette(decoded.rgba, decoded.width, decoded.height, {
+              maxColors: 8,
+            }).palette;
+          }
+          if (!dHashHex64) {
+            dHashHex64 = computeDHashHex64(decoded.rgba, decoded.width, decoded.height);
+          }
+        } catch {
+          // Non-PNG or unreadable buffer; keep fallback palette/dHash
+        }
+      }
+
+      const card: HarvestReferenceCard = {
+        itemId: fixtureId,
+        projectId: bundle.runId,
+        collectionId: null,
+        contentHash: fxMeta?.contentHash || fixtureId,
+        x: 0,
+        y: 0,
+        width,
+        height,
+        title: fxMeta?.filename || `${fixtureId}.png`,
+        stage0Report: {
+          contentHash: fxMeta?.contentHash || fixtureId,
+          mimeType: 'image/png',
+          normalizedWidth: width,
+          normalizedHeight: height,
+          aspectRatioPreset: '1:1',
+          globalPalette,
+          temperatureBand: 'neutral',
+          chromaSpread: 0,
+          hueHistogram12: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          meanLuminance: 0.5,
+          p5: 0,
+          p50: 128,
+          p95: 255,
+          deepShadowLt40Pct: 0,
+          highlightGt200Pct: 0,
+          dHashHex64: dHashHex64 || '0000000000000000',
+          aHashHex64: '0000000000000000',
+          edgeGrid3x3: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+          negativeSpaceRatio: 0,
+          laplacianSharpness: 0,
+          computeDurationMs: 0,
+        },
+        embeddedMeta: null,
+        createdAt: bundle.createdAt,
+      };
+      cardCache.set(fixtureId, card);
+      return card;
+    };
+
+    // Wave 1/3 (Ollama qwen4:latest): shared single-image extract once per (setId, fixtureId, seed)
+    for (const ss of workBySetSeed) {
+      for (const fixtureId of ss.set.fixtureIds) {
+        const obsKey = `hc:obs:${ss.set.setId}:${ss.seed}:${fixtureId}`;
+        steps.push({
+          stepKey: buildStepKey(0, obsKey),
+          stepKind: 'shared-derivation',
+          waveIndex: 0,
+          waveLabel: 'Wave 1/3 (Ollama qwen4:latest): Extracting per-image observations',
+          affectedTrialIds: [],
+          seed: ss.seed,
+          runtimeTag: 'ollama:qwen4:latest',
+          domain: 'ollama',
+          async run(ctx, currentRun) {
+            if (!port.extractVisionSingle) {
+              return { trials: currentRun.trials };
+            }
+            const asset = resolveFixtureAsset(fixtureId);
+            const pngBytes = await port.loadFixtureBytes(asset, 'measure_png8');
+            if (!pngBytes) {
+              return {
+                trials: currentRun.trials,
+                waveIntermediatesPatch: { [obsKey]: null },
+              };
+            }
+            const card = await makeSyntheticCard(fixtureId, pngBytes);
+            const obs = await port.extractVisionSingle(
+              {
+                imageBytes: pngBytes,
+                mimeType: 'image/png',
+                contentHash: card.contentHash,
+                width: card.stage0Report.normalizedWidth,
+                height: card.stage0Report.normalizedHeight,
+                provider: 'ollama-chat',
+                modelId: 'qwen4:latest',
+                promptVersion: HARVEST_PROMPT_VERSION,
+                measuredPalette: card.stage0Report.globalPalette,
+                seed: ss.seed,
+              },
+              ctx,
+            );
+            obsCache.set(obsKey, obs);
+            return {
+              trials: currentRun.trials,
+              waveIntermediatesPatch: { [obsKey]: obs },
+            };
+          },
+        });
+      }
+    }
+
+    // Wave 2/3 (Ollama qwen4:latest): packComparisonBatches + compareBatch once per (setId, batchSize, seed)
+    interface SavedCompareWave {
+      readonly batchCount: number;
+      readonly uncomparedPairCount: number;
+      readonly entityLinks: BatchComparisonResult['entityLinks'];
+      readonly clusters: readonly HarvestEntity[];
+    }
+
+    for (const ss of workBySetSeed) {
+      const uniqueBatchSizes = [
+        ...new Set(
+          ss.arms
+            .map((a) => getHarvestClusteringArmSpec(a.armId)?.batchSize)
+            .filter((n): n is 4 | 6 => n === 4 || n === 6),
+        ),
+      ].sort((a, b) => a - b);
+
+      for (const batchSize of uniqueBatchSizes) {
+        const cmpKey = `hc:cmp:${ss.set.setId}:${ss.seed}:n${batchSize}`;
+        steps.push({
+          stepKey: buildStepKey(1, cmpKey),
+          stepKind: 'shared-derivation',
+          waveIndex: 1,
+          waveLabel: `Wave 2/3 (Ollama qwen4:latest): Comparing batches (N=${batchSize})`,
+          affectedTrialIds: [],
+          seed: ss.seed,
+          runtimeTag: 'ollama:qwen4:latest',
+          domain: 'ollama',
+          async run(ctx, currentRun, currentJob) {
+            const cards: HarvestReferenceCard[] = [];
+            const bytesById = new Map<string, Uint8Array>();
+            const obsByHash = new Map<string, HarvestObservationRecord>();
+
+            for (const fixtureId of ss.set.fixtureIds) {
+              const asset = resolveFixtureAsset(fixtureId);
+              const bytes = await port.loadFixtureBytes(asset, 'measure_png8');
+              if (!bytes) continue;
+              bytesById.set(fixtureId, bytes);
+              const card = await makeSyntheticCard(fixtureId, bytes);
+              cards.push(card);
+              const obsKey = `hc:obs:${ss.set.setId}:${ss.seed}:${fixtureId}`;
+              const obs =
+                obsCache.get(obsKey) ??
+                (currentJob.waveIntermediates?.[obsKey] as HarvestObservation | null | undefined);
+              if (obs) {
+                obsByHash.set(card.contentHash, {
+                  observationId: obs.observationId,
+                  contentHash: card.contentHash,
+                  jobId: currentJob.jobId,
+                  promptHash: obs.inferenceParams.promptHash,
+                  observation: obs,
+                  measuredElementPalettes: [],
+                  cropQualityByIndex: {},
+                  createdAt: obs.createdAt,
+                });
+              }
+            }
+
+            const packed = packComparisonBatches(cards, obsByHash, {
+              scope: 'project',
+              batchSize,
+              batchCap: 6,
+              minAffinityScore: 0.35,
+            });
+
+            const allLinks: BatchComparisonResult['entityLinks'][number][] = [];
+            let uncomparedPairCount = 0;
+            const cardsByHash = new Map(cards.map((c) => [c.contentHash, c]));
+            const cardsById = new Map(cards.map((c) => [c.itemId, c]));
+
+            if (port.compareVisionBatch) {
+              for (let bIdx = 0; bIdx < packed.length; bIdx += 1) {
+                const batch = packed[bIdx]!;
+                const images = batch.cards.map((c) => ({
+                  imageBytes: bytesById.get(c.itemId) ?? new Uint8Array(),
+                  mimeType: 'image/png',
+                  imageId: c.itemId,
+                  label: `IMG_${c.itemId}`,
+                }));
+                const cmp = await port.compareVisionBatch(
+                  {
+                    images,
+                    provider: 'ollama-chat',
+                    modelId: 'qwen4:latest',
+                    promptVersion: HARVEST_PROMPT_VERSION,
+                    seed: ss.seed + bIdx,
+                  },
+                  ctx,
+                );
+                uncomparedPairCount += cmp.uncomparedPairs.length;
+                for (const link of cmp.entityLinks) {
+                  // Map returned fixtureIds to contentHash for applyCompareLinksToClusters
+                  const mappedIds = link.imageIds.map((id) => cardsById.get(id)?.contentHash ?? id);
+                  allLinks.push({ ...link, imageIds: mappedIds });
+                }
+              }
+            }
+
+            let seq = 0;
+            const reduced = applyCompareLinksToClusters([], allLinks, {
+              cardsByHash,
+              projectId: currentRun.runId,
+              nowIso: bundle.createdAt,
+              idFactory: () => {
+                seq += 1;
+                return `ent_${ss.set.setId}_n${batchSize}_${seq}`;
+              },
+            });
+
+            const saved: SavedCompareWave = {
+              batchCount: packed.length,
+              uncomparedPairCount,
+              entityLinks: allLinks,
+              clusters: reduced.entities,
+            };
+            return {
+              trials: currentRun.trials,
+              waveIntermediatesPatch: { [cmpKey]: saved },
+            };
+          },
+        });
+      }
+    }
+
+    // Wave 3/3 (Ollama d1-omni:2b): deduplicated confirmCandidates + applyConfirmOutcomesToClusters + score (all 3 arms)
+    for (const ss of workBySetSeed) {
+      const affectedTrialIds = ss.arms.map((a) => a.trialId);
+      const cfmKey = `hc:cfm:${ss.set.setId}:${ss.seed}`;
+      steps.push({
+        stepKey: buildStepKey(2, cfmKey),
+        stepKind: 'trial',
+        waveIndex: 2,
+        waveLabel: 'Wave 3/3 (Ollama d1-omni:2b): Confirming & scoring clusters',
+        affectedTrialIds,
+        seed: ss.seed,
+        runtimeTag: 'ollama:d1-omni:2b',
+        domain: 'ollama',
+        async run(ctx, currentRun, currentJob) {
+          const missingFixtures: string[] = [];
+          const bytesById = new Map<string, Uint8Array>();
+          const hashById = new Map<string, string>();
+          for (const fxId of ss.set.fixtureIds) {
+            const bytes = await port.loadFixtureBytes(resolveFixtureAsset(fxId), 'measure_png8');
+            if (!bytes) {
+              missingFixtures.push(fxId);
+            } else {
+              bytesById.set(fxId, bytes);
+              hashById.set(fxId, fixtureById.get(fxId)?.contentHash || fxId);
+            }
+          }
+
+          if (missingFixtures.length > 0) {
+            const skippedTrials: EvalTrialRecord[] = ss.arms.map((a) => ({
+              id: a.trialId,
+              runId: currentRun.runId,
+              suiteId: ss.suiteId,
+              caseId: ss.set.setId,
+              strategyId: a.armId,
+              trialIndex: ss.trialIndex,
+              seed: ss.seed,
+              stimulus: 'ollama-vision',
+              status: 'skipped',
+              schemaValid: true,
+              coherencyConflictCount: 0,
+              compactChars: 0,
+              estimatedTokens: 0,
+              durationMs: 0,
+              cacheHit: false,
+              compositeScore: 0,
+              compiledPrompt: '',
+              errorMessage: `Missing fixture(s) on disk: ${missingFixtures.join(', ')}`,
+              completedAt: new Date().toISOString(),
+            }));
+            return {
+              trials: upsertTrials(currentRun.trials, skippedTrials),
+              dirtyTrialIds: new Set(skippedTrials.map((t) => t.id)),
+            };
+          }
+
+          const compareBySize = new Map<4 | 6, SavedCompareWave>();
+          for (const size of [4, 6] as const) {
+            const saved = currentJob.waveIntermediates?.[
+              `hc:cmp:${ss.set.setId}:${ss.seed}:n${size}`
+            ] as SavedCompareWave | undefined;
+            if (saved) compareBySize.set(size, saved);
+          }
+
+          // Deduplicate confirmation items by (queryLabel, kind, fixtureId) using live /harvest query string
+          interface ConfirmQueryItem {
+            readonly key: string;
+            readonly pairId: string;
+            readonly queryLabel: string;
+            readonly kind: string;
+            readonly fixtureId: string;
+            readonly contentHash: string;
+          }
+          const uniqueItems: ConfirmQueryItem[] = [];
+          const seenKeys = new Set<string>();
+          let truncatedConfirmProbes = 0;
+
+          for (const saved of compareBySize.values()) {
+            for (const entity of saved.clusters) {
+              const queryLabel = entity.visualDescriptor || entity.canonicalName;
+              for (const member of entity.memberRefs) {
+                const key = `${queryLabel}::${entity.kind}::${member.itemId}`;
+                if (seenKeys.has(key)) continue;
+                seenKeys.add(key);
+                if (uniqueItems.length >= MAX_CLUSTERING_CONFIRM_PROBES_PER_SET) {
+                  truncatedConfirmProbes += 1;
+                  continue;
+                }
+                uniqueItems.push({
+                  key,
+                  pairId: `hc_${uniqueItems.length}`,
+                  queryLabel,
+                  kind: entity.kind,
+                  fixtureId: member.itemId,
+                  contentHash: member.contentHash,
+                });
+              }
+            }
+          }
+
+          const outcomeByQueryKey = new Map<string, CandidateConfirmationOutcome>();
+          if (port.confirmVisionCandidates && uniqueItems.length > 0) {
+            const chunkSize = VISION_QUEUE_LIMITS.maxConfirmItems;
+            for (let i = 0; i < uniqueItems.length; i += chunkSize) {
+              const chunk = uniqueItems.slice(i, i + chunkSize);
+              const res = await port.confirmVisionCandidates(
+                {
+                  provider: 'ollama-systemone',
+                  modelId: 'd1-omni:2b',
+                  items: chunk.map((it) => ({
+                    pairId: it.pairId,
+                    imageId: it.fixtureId,
+                    queryLabel: it.queryLabel,
+                    kind: (it.kind === 'character' ||
+                    it.kind === 'costume' ||
+                    it.kind === 'location' ||
+                    it.kind === 'text'
+                      ? it.kind
+                      : 'character') as 'character' | 'costume' | 'location' | 'text',
+                    imageBytes: bytesById.get(it.fixtureId) ?? new Uint8Array(),
+                    mimeType: 'image/png',
+                  })),
+                },
+                ctx,
+              );
+              for (const outcome of res.outcomes) {
+                const match = chunk.find((it) => it.pairId === outcome.pairId);
+                if (match) {
+                  outcomeByQueryKey.set(match.key, {
+                    ...outcome,
+                    imageId: match.contentHash,
+                  });
+                }
+              }
+            }
+          }
+
+          const gtClusters = ss.set.groundTruthClusters ?? [];
+          const outTrials: EvalTrialRecord[] = [];
+          const confirmCacheObj: Record<string, CandidateConfirmationOutcome> = {};
+          for (const [k, v] of outcomeByQueryKey.entries()) confirmCacheObj[k] = v;
+
+          for (const armRef of ss.arms) {
+            const arm = getHarvestClusteringArmSpec(armRef.armId);
+            if (!arm) continue;
+            const savedCmp = compareBySize.get(arm.batchSize) ?? {
+              batchCount: 0,
+              uncomparedPairCount: 0,
+              entityLinks: [],
+              clusters: [],
+            };
+
+            const outcomesByEntityId: Record<string, CandidateConfirmationOutcome[]> = {};
+            const confByClusterHash: Record<string, Record<string, number | null>> = {};
+
+            for (const entity of savedCmp.clusters) {
+              const queryLabel = entity.visualDescriptor || entity.canonicalName;
+              const list: CandidateConfirmationOutcome[] = [];
+              const hashMap: Record<string, number | null> = {};
+              for (const member of entity.memberRefs) {
+                const key = `${queryLabel}::${entity.kind}::${member.itemId}`;
+                const out = outcomeByQueryKey.get(key);
+                if (out) {
+                  list.push(out);
+                  hashMap[member.contentHash] = out.confidence;
+                }
+              }
+              outcomesByEntityId[entity.entityId] = list;
+              confByClusterHash[entity.entityId] = hashMap;
+            }
+
+            const confirmed = applyConfirmOutcomesToClusters(
+              savedCmp.clusters,
+              outcomesByEntityId,
+              {
+                confirmThreshold: arm.confirmThreshold,
+                pruneConflicts: arm.pruneConflicts,
+                nowIso: new Date().toISOString(),
+              },
+            );
+
+            const scored = scoreHarvestClusteringTrial({
+              setId: ss.set.setId,
+              arm,
+              predictedEntities: confirmed.entities,
+              groundTruthClusters: gtClusters,
+              confirmConfidenceByClusterHash: confByClusterHash,
+              compareBatchCount: savedCmp.batchCount,
+              uncomparedPairCount: savedCmp.uncomparedPairCount,
+              conflictFlagCount: confirmed.conflictFlagCount,
+              prunedMemberCount: confirmed.prunedMemberCount,
+              nullConfirmOutcomeCount: confirmed.nullConfirmOutcomeCount,
+              truncatedConfirmProbes,
+            });
+
+            outTrials.push({
+              id: armRef.trialId,
+              runId: currentRun.runId,
+              suiteId: ss.suiteId,
+              caseId: ss.set.setId,
+              strategyId: arm.id,
+              trialIndex: ss.trialIndex,
+              seed: ss.seed,
+              stimulus: 'ollama-vision',
+              status: scored.passed ? 'passed' : 'failed',
+              schemaValid: true,
+              coherencyConflictCount: 0,
+              compactChars: 0,
+              estimatedTokens: 0,
+              durationMs: 1,
+              cacheHit: false,
+              compositeScore: scored.compositeScore,
+              scoreBreakdown: scored.scoreBreakdown,
+              compiledPrompt: JSON.stringify(scored.audit.predictedClusters),
+              clusteringAudit: scored.audit,
+              completedAt: new Date().toISOString(),
+            });
+          }
+
+          return {
+            trials: upsertTrials(currentRun.trials, outTrials),
+            dirtyTrialIds: new Set(outTrials.map((t) => t.id)),
+            waveIntermediatesPatch: { [cfmKey]: confirmCacheObj },
+          };
+        },
+      });
+    }
+
+    return { totalWaves: 3, steps };
   }
 
   // Initial or retry execution for generation track (Suites 1-8)

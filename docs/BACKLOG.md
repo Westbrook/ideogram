@@ -39,8 +39,8 @@ Moving orchestration into a durable server-side job queue (for local standalone 
 ## Planned Feature Phases
 
 - **Phase 4A.1 — Live `visualRefs` Wiring:** Hydrate promoted `character`, `costume`, `location`, and `composition` `visualRefs` into live `ReferenceMultiLatent` attachments across `/canvas-pro`, `/boards`, and `/boards-pro` using the winning derivation mode selected by Phase 4A benchmarks.
-- **Phase 4B — Curated Multi-Image Ontology Clustering:** Curate multi-image fixture sets, add clustering evals in `/evals`, and land `/harvest` clustering refinements.
-- **Combined Multi-Reference Shootouts:** Implemented as isolated Suite 13 (`reference-multi-fidelity-v1`, see [reference-multi-fidelity.md](designs/reference-multi-fidelity.md)) with 3 arms (`no-ref`, `raw-bbox-qwen`, `cutout-qwen`), `same-subject` / `cross-subject` modes, and a unified 3-image `d1-omni:2b` judge. Next: live `n=1` smoke run and baseline pin.
+- **Phase 4B — Curated Multi-Image Ontology Clustering:** Suite 14 (`harvest-clustering-v1`, see [harvest-clustering.md](designs/harvest-clustering.md)) implemented over the shared `/harvest` reducer (`src/harvest/harvest-clustering.ts`) with Set 1 Harbor manifest, 3-wave server executor, and `/evals` UI. Next: live `n=1` smoke run, baseline pin, and curating Sets 2–5.
+- **Combined Multi-Reference Shootouts:** Suite 13 (`reference-multi-fidelity-v1`, see [reference-multi-fidelity.md](designs/reference-multi-fidelity.md)) pinned at `n=3` (`run_my9myode_lwdb`, `raw-bbox-qwen` `4/4` `pass^3`, `cutout-qwen` leads `cross-subject`).
 - **Location Object-Removal Cleanup Pass:** Optional pre-processing workflow to remove foreground subjects/props from harvested `location` plates for clean background reuse.
 
 ---

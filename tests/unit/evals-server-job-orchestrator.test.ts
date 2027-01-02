@@ -1539,4 +1539,305 @@ describe('evals server job orchestration', () => {
     expect(cutout?.multiRefAudit?.imageCountSentToJudge).toBe(3);
     expect(cutout?.multiRefAudit?.bindingLiftVsNoRef).toBeCloseTo(0.575, 3);
   });
+
+  it('executes Suite 14 harvest-clustering 3-wave plan with shared extract, shared N=4 compare, separate N=6 compare, and d1-omni confirm', async () => {
+    const resultsStorage = new EvalResultsStorage(resultsDir);
+    const stagingStore = new EvalStagingStore({ runtimeDir });
+    const dummyPng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    const clusteringSet = {
+      setId: 'set-test',
+      title: 'Test clustering set',
+      description: '2 fixtures',
+      fixtureIds: ['fx-1', 'fx-2'],
+      groundTruthClusters: [
+        {
+          entityId: 'char-a',
+          kind: 'character',
+          canonicalLabel: 'Hero',
+          fixtureIds: ['fx-1', 'fx-2'],
+          recurring: true,
+        },
+      ],
+    };
+
+    const bundle: EvalRunInputBundle = {
+      version: 1,
+      runId: 'run-hc-server',
+      trackKind: 'harvest-clustering',
+      suites: [
+        {
+          id: 'harvest-clustering-v1',
+          title: '14. Multi-Image Ontology Clustering',
+          category: 'harvest',
+          trackKind: 'harvest-clustering',
+          summary: 'hc test',
+          cases: [
+            {
+              id: clusteringSet.setId,
+              suiteId: 'harvest-clustering-v1',
+              title: clusteringSet.title,
+              description: clusteringSet.description,
+              topology: 'strategy-shootout',
+              targetAssertions: ['pairwise F1'],
+              strategies: [
+                {
+                  id: 'harvest-default',
+                  label: 'Harvest Default (N=4, Flag)',
+                  description: 'default',
+                  stimulus: 'ollama-vision',
+                },
+                {
+                  id: 'batch-n6',
+                  label: 'Batch N=6 (Flag)',
+                  description: 'n6',
+                  stimulus: 'ollama-vision',
+                },
+                {
+                  id: 'confirm-prune',
+                  label: 'Confirm Prune (N=4, Prune)',
+                  description: 'prune',
+                  stimulus: 'ollama-vision',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      config: {
+        presetId: 'smoke',
+        trialsN: 1,
+        targetK: 1,
+        seedPolicy: 'canonical-bank',
+        megapixelTier: '1mp',
+        batchMode: 'preflight-only',
+      },
+      criteria: DEFAULT_EVAL_SUCCESS_CRITERIA,
+      modelLabel: 'qwen4:latest + d1-omni:2b',
+      strategyLabels: {
+        'harvest-default': 'Harvest Default',
+        'batch-n6': 'Batch N=6',
+        'confirm-prune': 'Confirm Prune',
+      },
+      seedsByTrialKey: {},
+      referencedBlobHashes: [],
+      previewBlobHashes: [],
+      fixturesById: {
+        'fx-1': {
+          fixtureId: 'fx-1',
+          diskFixtureId: 'fx-1',
+          stage0Report: {
+            contentHash: 'aaaa',
+            mimeType: 'image/png',
+            normalizedWidth: 512,
+            normalizedHeight: 512,
+            aspectRatioPreset: '1:1',
+            globalPalette: ['#112233'],
+            temperatureBand: 'cool',
+            chromaSpread: 0.1,
+            hueHistogram12: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            meanLuminance: 0.4,
+            p5: 10,
+            p50: 100,
+            p95: 220,
+            deepShadowLt40Pct: 10,
+            highlightGt200Pct: 5,
+            dHashHex64: '0000000000000000',
+            aHashHex64: '0000000000000000',
+            edgeGrid3x3: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+            negativeSpaceRatio: 0.2,
+            laplacianSharpness: 10,
+            computeDurationMs: 1,
+          },
+        },
+        'fx-2': {
+          fixtureId: 'fx-2',
+          diskFixtureId: 'fx-2',
+          stage0Report: {
+            contentHash: 'bbbb',
+            mimeType: 'image/png',
+            normalizedWidth: 512,
+            normalizedHeight: 512,
+            aspectRatioPreset: '1:1',
+            globalPalette: ['#112233'],
+            temperatureBand: 'cool',
+            chromaSpread: 0.1,
+            hueHistogram12: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            meanLuminance: 0.4,
+            p5: 10,
+            p50: 100,
+            p95: 220,
+            deepShadowLt40Pct: 10,
+            highlightGt200Pct: 5,
+            dHashHex64: '0000000000000000',
+            aHashHex64: '0000000000000000',
+            edgeGrid3x3: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+            negativeSpaceRatio: 0.2,
+            laplacianSharpness: 10,
+            computeDurationMs: 1,
+          },
+        },
+      },
+      harvestFixtures: [
+        {
+          fixtureId: 'fx-1',
+          filename: 'fx-1.png',
+          contentHash: 'aaaa',
+          isPlaceholderHash: false,
+          normalizedWidth: 512,
+          normalizedHeight: 512,
+          licenseNote: 'test',
+          expectedPalette: ['#112233'],
+          groundTruthBoxes: [],
+          groundTruthSidecar: {
+            characters: [],
+            costumes: [],
+            locations: [],
+            timeOfDay: null,
+            season: null,
+            composition: null,
+          },
+          entityClusters: [],
+        },
+        {
+          fixtureId: 'fx-2',
+          filename: 'fx-2.png',
+          contentHash: 'bbbb',
+          isPlaceholderHash: false,
+          normalizedWidth: 512,
+          normalizedHeight: 512,
+          licenseNote: 'test',
+          expectedPalette: ['#112233'],
+          groundTruthBoxes: [],
+          groundTruthSidecar: {
+            characters: [],
+            costumes: [],
+            locations: [],
+            timeOfDay: null,
+            season: null,
+            composition: null,
+          },
+          entityClusters: [],
+        },
+      ],
+      clusteringSets: [clusteringSet],
+      createdAt: new Date().toISOString(),
+    };
+
+    let extractCalls = 0;
+    let compareCalls = 0;
+    let confirmCalls = 0;
+    const basePort = makeFakePort();
+    const port: EvalExecutionPort = {
+      ...basePort,
+      loadFixtureBytes: async () => dummyPng,
+      extractVisionSingle: async (req) => {
+        extractCalls += 1;
+        return {
+          observationId: `obs-${req.contentHash}`,
+          contentHash: req.contentHash,
+          extractorId: 'qwen4:latest',
+          createdAt: new Date().toISOString(),
+          provider: 'ollama-chat',
+          modelId: 'qwen4:latest',
+          promptHash: 'ph',
+          promptVersion: 'p2-v2',
+          outputKind: 't2i-caption',
+          captionPayload: null,
+          rawText: '{}',
+          validationErrors: [],
+          repaired: false,
+          fallbackUsed: false,
+          sidecar: {
+            elements: [],
+            characters: ['older man'],
+            costumes: [],
+            locations: [],
+            timeOfDay: null,
+            season: null,
+            composition: null,
+          },
+          inferenceParams: {
+            promptHash: 'ph',
+            temperature: 0.1,
+            think: false,
+            numPredict: 2560,
+            seed: req.seed ?? 1104,
+          },
+          inputMeta: { sentWidth: 512, sentHeight: 512, byteLength: 8, mimeType: 'image/png' },
+          tokenUsage: { promptTokens: 10, evalTokens: 10 },
+          loadDurationMs: 1,
+          inferenceDurationMs: 1,
+        };
+      },
+      compareVisionBatch: async () => {
+        compareCalls += 1;
+        return {
+          modelId: 'qwen4:latest',
+          promptHash: 'ph',
+          promptVersion: 'p2-v2',
+          entityLinks: [
+            {
+              label: 'older man',
+              kind: 'character',
+              imageIds: ['fx-1', 'fx-2'],
+              evidence: 'grey beard older man',
+            },
+          ],
+          uncomparedPairs: [],
+          bisectCount: 0,
+          rawText: '[]',
+          loadDurationMs: 1,
+          inferenceDurationMs: 1,
+        };
+      },
+      confirmVisionCandidates: async (req) => {
+        confirmCalls += 1;
+        return {
+          modelId: 'd1-omni:2b',
+          outcomes: req.items.map((it) => ({
+            pairId: it.pairId,
+            imageId: it.imageId,
+            queryLabel: it.queryLabel,
+            kind: it.kind,
+            confirmed: it.imageId === 'fx-1',
+            confidence: it.imageId === 'fx-1' ? 0.92 : 0.42,
+          })),
+          loadDurationMs: 1,
+          inferenceDurationMs: 1,
+        };
+      },
+    };
+
+    const orch = new EvalJobOrchestrator({
+      resultsStorage,
+      stagingStore,
+      port,
+      derivedCacheRootDir: derivedDir,
+    });
+    await orch.enqueueJob({ kind: 'eval-initial-run', inputBundle: bundle });
+
+    for (let i = 0; i < 80; i += 1) {
+      const snap = await orch.getQueueSnapshot(true);
+      if (snap.jobs.length === 1 && snap.jobs[0]?.status === 'completed') break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const finalRun = await resultsStorage.readRun('run-hc-server');
+    orch.shutdownImmediate();
+    expect(finalRun?.status).toBe('completed');
+    expect(finalRun?.trials.length).toBe(3);
+    // 2 shared extracts, 2 compare waves (N=4 shared + N=6 separate), 1 deduplicated confirm call
+    expect(extractCalls).toBe(2);
+    expect(compareCalls).toBe(2);
+    expect(confirmCalls).toBe(1);
+
+    const defTrial = finalRun?.trials.find((t) => t.strategyId === 'harvest-default');
+    const pruneTrial = finalRun?.trials.find((t) => t.strategyId === 'confirm-prune');
+    expect(defTrial?.compositeScore).toBe(100);
+    expect(defTrial?.clusteringAudit?.conflictFlagCount).toBe(1);
+    expect(pruneTrial?.clusteringAudit?.prunedMemberCount).toBe(1);
+    expect(pruneTrial?.clusteringAudit?.predictedClusters.length).toBe(0);
+    expect(pruneTrial?.compositeScore).toBeLessThan(defTrial?.compositeScore ?? 0);
+  });
 });

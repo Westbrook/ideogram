@@ -89,6 +89,13 @@ import {
   ReferenceDerivationError,
   ReferenceDeriver,
 } from './reference-deriver.js';
+import {
+  deriveGroundTruthClustersFromFixtures,
+  type HarvestClusteringManifest,
+  type HarvestClusteringManifestSet,
+  type RawManifestFixtureLike,
+  validateHarvestClusteringManifest,
+} from '../state/harvest-clustering-eval-suite.js';
 import { runReferenceFidelityProbe } from './reference-fidelity-probe.js';
 import { runMultiReferenceProbe } from './reference-multi-probe.js';
 import {
@@ -1058,6 +1065,86 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             manifestKind: 'reference-multi-fidelity-v1',
             description: 'Phase 4B multi-reference fidelity manifest not found on disk.',
             cases: [],
+          },
+          200,
+        );
+      }
+    }
+
+    // 1i-d. Phase 4B Multi-Image Ontology Clustering Manifest (Suite 14)
+    if (method === 'GET' && pathname === '/api/evals/clustering-manifest') {
+      try {
+        const manifestsDir = fixturesStorage.manifestsDir;
+        const manifestPath = join(manifestsDir, 'harvest-phase4b-clustering-manifest.json');
+        const raw = await readFile(manifestPath, 'utf8');
+        const parsed = JSON.parse(raw) as HarvestClusteringManifest;
+        const fixturesInfo = await fixturesStorage.listFixtures();
+        const availMap = new Map(
+          fixturesInfo.fixtures.map((item) => [item.fixtureId, Boolean(item.availableOnDisk)]),
+        );
+
+        const resolvedSets: HarvestClusteringManifestSet[] = [];
+        const allKnownFixtureIds = new Set<string>();
+        const sourceCache = new Map<string, readonly RawManifestFixtureLike[]>();
+
+        for (const set of parsed.sets ?? []) {
+          const sourceName = (set.sourceManifest?.trim() || 'harvest-phase1-manifest.json').replace(
+            /^\/+/,
+            '',
+          );
+          if (sourceName.includes('..') || sourceName.includes('\\')) {
+            continue;
+          }
+          let sourceFixtures = sourceCache.get(sourceName);
+          if (!sourceFixtures) {
+            try {
+              const sourceRaw = await readFile(join(manifestsDir, sourceName), 'utf8');
+              const sourceParsed = JSON.parse(sourceRaw) as {
+                fixtures?: readonly RawManifestFixtureLike[];
+              };
+              sourceFixtures = Array.isArray(sourceParsed.fixtures) ? sourceParsed.fixtures : [];
+            } catch {
+              sourceFixtures = [];
+            }
+            sourceCache.set(sourceName, sourceFixtures);
+          }
+          for (const fx of sourceFixtures) allKnownFixtureIds.add(fx.fixtureId);
+
+          const derivedGt = deriveGroundTruthClustersFromFixtures(sourceFixtures, set.fixtureIds);
+          const availableFixtureIds = set.fixtureIds.filter((id) => availMap.get(id) ?? false);
+          const missingFixtureIds = set.fixtureIds.filter((id) => !(availMap.get(id) ?? false));
+
+          resolvedSets.push({
+            ...set,
+            sourceManifest: sourceName,
+            groundTruthClusters: derivedGt,
+            availableFixtureIds,
+            missingFixtureIds,
+            availableOnDisk: missingFixtureIds.length === 0 && set.fixtureIds.length > 0,
+          });
+        }
+
+        const validationIssues = validateHarvestClusteringManifest(
+          resolvedSets,
+          allKnownFixtureIds.size > 0 ? allKnownFixtureIds : undefined,
+        );
+
+        return jsonResponse(
+          {
+            manifestKind: 'harvest-clustering-v1',
+            description: parsed.description ?? '',
+            sets: resolvedSets,
+            validationIssues,
+          },
+          200,
+        );
+      } catch {
+        return jsonResponse(
+          {
+            manifestKind: 'harvest-clustering-v1',
+            description: 'Phase 4B clustering manifest not found on disk.',
+            sets: [],
+            validationIssues: [],
           },
           200,
         );

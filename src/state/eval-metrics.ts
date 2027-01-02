@@ -13,6 +13,10 @@ import type {
 } from '../schema/harvest-types.js';
 import type { IdeogramBBox, MegapixelTier } from '../schema/ideogram-types.js';
 
+import {
+  buildHarvestClusteringSuiteSpec,
+  type HarvestClusteringAuditMetrics,
+} from './harvest-clustering-eval-suite.js';
 import { buildReferenceFidelitySuiteSpec } from './reference-fidelity-eval-suite.js';
 import { buildMultiRefSuiteSpec } from './reference-multi-fidelity-eval-suite.js';
 import { buildSeedMergeEvalCases, SEED_MERGE_SUITE_ID } from './seed-merge-eval-suite.js';
@@ -22,7 +26,8 @@ export type EvalTrackKind =
   | 'harvest-extraction'
   | 'seed-merge'
   | 'reference-fidelity'
-  | 'reference-multi-fidelity';
+  | 'reference-multi-fidelity'
+  | 'harvest-clustering';
 
 export type EvalStimulusMode =
   | 'static-json'
@@ -318,6 +323,7 @@ export interface EvalTrialRecord {
   readonly harvestAudit?: HarvestExtractionAuditMetrics | null;
   readonly referenceFidelityAudit?: ReferenceFidelityAuditMetrics | null;
   readonly multiRefAudit?: MultiRefAuditMetrics | null;
+  readonly clusteringAudit?: HarvestClusteringAuditMetrics | null;
   readonly seedMergeMeta?: {
     readonly fixtureId: string;
     readonly fixtureTitle: string;
@@ -1365,4 +1371,5 @@ export const SEEDED_EVAL_SUITES: readonly EvalSuiteSpec[] = Object.freeze([
   },
   buildReferenceFidelitySuiteSpec(),
   buildMultiRefSuiteSpec(),
+  buildHarvestClusteringSuiteSpec(),
 ]);

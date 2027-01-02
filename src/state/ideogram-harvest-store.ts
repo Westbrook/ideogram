@@ -25,6 +25,10 @@ import {
   resolveImageUrlToValidatedBlob,
   sendSourceToHarvestBoard,
 } from '../harvest/harvest-board-ingest.js';
+import {
+  applyCompareLinksToClusters,
+  applyConfirmOutcomesToClusters,
+} from '../harvest/harvest-clustering.js';
 import { reconcileGenerationSnapshots } from '../harvest/harvest-generation-sync.js';
 import { computeMeanMinPaletteDeltaE, hammingDistanceHex64 } from '../harvest/oklab-color.js';
 import {
@@ -39,7 +43,6 @@ import {
   HARVEST_PHASE2_DEFAULTS,
   type HarvestCollectionRecord,
   type HarvestEntity,
-  type HarvestEntityKind,
   type HarvestJobRecord,
   type HarvestObservation,
   type HarvestObservationRecord,
@@ -1530,57 +1533,23 @@ export class IdeogramHarvestStore {
       this.activeProject.set(nextProj);
     }
 
-    const nextEntities = [...this.entities.get()];
     const cardsByHash = new Map(this.cards.get().map((c) => [c.contentHash, c]));
     const now = new Date().toISOString();
+    const reduced = applyCompareLinksToClusters(this.entities.get(), result.entityLinks, {
+      cardsByHash,
+      projectId: job.projectId,
+      nowIso: now,
+      idFactory: () => createId('ent'),
+    });
 
-    for (const link of result.entityLinks) {
-      const normLabel = normalizeText(link.label);
-      const existingIdx = nextEntities.findIndex(
-        (e) =>
-          e.mergedIntoId === null &&
-          e.kind === link.kind &&
-          (normalizeText(e.canonicalName) === normLabel ||
-            e.aliases.some((al) => normalizeText(al) === normLabel)),
-      );
-
-      const newRefs = link.imageIds
-        .map((hash) => cardsByHash.get(hash))
-        .filter((c): c is HarvestReferenceCard => Boolean(c))
-        .map((c) => ({ itemId: c.itemId, contentHash: c.contentHash }));
-      if (newRefs.length === 0) continue;
-
-      if (existingIdx >= 0) {
-        const existing = nextEntities[existingIdx]!;
-        const seen = new Set(existing.memberRefs.map((m) => m.itemId));
-        const mergedRefs = [...existing.memberRefs, ...newRefs.filter((r) => !seen.has(r.itemId))];
-        const updated: HarvestEntity = {
-          ...existing,
-          memberRefs: mergedRefs,
-          updatedAt: now,
-        };
-        nextEntities[existingIdx] = updated;
-        await saveHarvestEntity(updated);
-      } else {
-        const created: HarvestEntity = {
-          entityId: createId('ent'),
-          projectId: job.projectId,
-          kind: link.kind as HarvestEntityKind,
-          canonicalName: link.label.trim(),
-          visualDescriptor: link.evidence?.trim() || link.label.trim(),
-          aliases: [],
-          status: 'tentative',
-          memberRefs: newRefs,
-          mergedIntoId: null,
-          conflictFlags: [],
-          updatedAt: now,
-        };
-        nextEntities.push(created);
-        await saveHarvestEntity(created);
+    const dirtyIds = new Set([...reduced.createdIds, ...reduced.updatedIds]);
+    for (const entity of reduced.entities) {
+      if (dirtyIds.has(entity.entityId)) {
+        await saveHarvestEntity(entity);
       }
     }
 
-    this.entities.set(nextEntities);
+    this.entities.set([...reduced.entities]);
   }
 
   async verifyEntityWithD1Omni(entityId: string): Promise<void> {
@@ -1619,32 +1588,19 @@ export class IdeogramHarvestStore {
     if (!entity) return;
 
     const now = new Date().toISOString();
-    const nextFlags = [...entity.conflictFlags];
-    for (const outcome of result.outcomes) {
-      const isConflict =
-        outcome.confirmed === false ||
-        (outcome.confidence !== null && outcome.confidence < SIDECAR_EQUIVALENCE_THRESHOLD);
-      if (!isConflict) continue;
-      const member = entity.memberRefs.find((m) => m.contentHash === outcome.imageId);
-      if (!member) continue;
-      nextFlags.push({
-        itemId: member.itemId,
-        source: 'd1-omni',
-        confirmed: outcome.confirmed,
-        confidence: outcome.confidence,
-        checkedAt: now,
-      });
-    }
-
-    const updated: HarvestEntity = {
-      ...entity,
-      conflictFlags: nextFlags,
-      updatedAt: now,
-    };
-    await saveHarvestEntity(updated);
-    this.entities.set(
-      this.entities.get().map((e) => (e.entityId === updated.entityId ? updated : e)),
+    const reduced = applyConfirmOutcomesToClusters(
+      this.entities.get(),
+      { [entity.entityId]: result.outcomes },
+      {
+        confirmThreshold: SIDECAR_EQUIVALENCE_THRESHOLD,
+        pruneConflicts: false,
+        nowIso: now,
+      },
     );
+    const updated = reduced.entities.find((e) => e.entityId === entity.entityId);
+    if (!updated) return;
+    await saveHarvestEntity(updated);
+    this.entities.set([...reduced.entities]);
   }
 
   async setQueuePaused(paused: boolean): Promise<void> {

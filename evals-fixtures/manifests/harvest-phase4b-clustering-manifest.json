@@ -1,0 +1,21 @@
+{
+  "manifestKind": "harvest-clustering-v1",
+  "description": "Multi-set ontology clustering evaluation manifest. Set 1 references the 7 Harbor fixtures in harvest-phase1-manifest.json and derives ground-truth clusters directly from that manifest without duplicating entity annotations.",
+  "sets": [
+    {
+      "setId": "set-01-harbor",
+      "title": "Set 1 — Harbor (7 fixtures)",
+      "description": "Bootstrap multi-image clustering set with 3 recurring characters, 3 recurring costumes, 1 recurring location, and singleton negative decoys.",
+      "sourceManifest": "harvest-phase1-manifest.json",
+      "fixtureIds": [
+        "fx-harbor-01",
+        "fx-harbor-02",
+        "fx-harbor-03",
+        "fx-harbor-04",
+        "fx-harbor-05",
+        "fx-harbor-06",
+        "fx-harbor-07"
+      ]
+    }
+  ]
+}

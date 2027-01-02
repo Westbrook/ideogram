@@ -97,6 +97,13 @@ import {
   type ReferenceFidelityArmId,
 } from './reference-fidelity-eval-suite.js';
 import {
+  buildHarvestClusteringSuiteSpec,
+  HARVEST_CLUSTERING_SUITE_ID,
+  type HarvestClusteringManifest,
+  type HarvestClusteringManifestSet,
+  type HarvestClusteringValidationIssue,
+} from './harvest-clustering-eval-suite.js';
+import {
   buildMultiRefSuiteSpec,
   MULTI_REF_SUITE_ID,
 } from './reference-multi-fidelity-eval-suite.js';
@@ -136,6 +143,8 @@ export interface IdeogramEvalsSnapshot {
   readonly fixturesResponse: HarvestFixturesApiResponse | null;
   readonly referenceManifestCases: readonly ReferenceFidelityManifestCase[];
   readonly multiRefManifestCases: readonly MultiRefManifestCase[];
+  readonly clusteringManifestSets: readonly HarvestClusteringManifestSet[];
+  readonly clusteringValidationIssues: readonly HarvestClusteringValidationIssue[];
   readonly matchedBlobCount: number;
   readonly customVisionModelId: string;
   readonly promptOverrides: Readonly<Record<string, string>>;
@@ -217,6 +226,10 @@ export class IdeogramEvalsStore {
   readonly #fixturesResponse = new Signal.State<HarvestFixturesApiResponse | null>(null);
   readonly #referenceManifestCases = new Signal.State<readonly ReferenceFidelityManifestCase[]>([]);
   readonly #multiRefManifestCases = new Signal.State<readonly MultiRefManifestCase[]>([]);
+  readonly #clusteringManifestSets = new Signal.State<readonly HarvestClusteringManifestSet[]>([]);
+  readonly #clusteringValidationIssues = new Signal.State<
+    readonly HarvestClusteringValidationIssue[]
+  >([]);
   readonly #matchedBlobCount = new Signal.State<number>(0);
   readonly #customVisionModelId = new Signal.State<string>('');
   readonly #promptOverrides = new Signal.State<Readonly<Record<string, string>>>({});
@@ -335,6 +348,8 @@ export class IdeogramEvalsStore {
       fixturesResponse: this.#fixturesResponse.get(),
       referenceManifestCases: this.#referenceManifestCases.get(),
       multiRefManifestCases: this.#multiRefManifestCases.get(),
+      clusteringManifestSets: this.#clusteringManifestSets.get(),
+      clusteringValidationIssues: this.#clusteringValidationIssues.get(),
       matchedBlobCount: this.#matchedBlobCount.get(),
       customVisionModelId: this.#customVisionModelId.get(),
       promptOverrides: this.#promptOverrides.get(),
@@ -774,11 +789,26 @@ export class IdeogramEvalsStore {
       this.#clientSubmissionProgress.set(98);
 
       const harvestFixtures =
-        trackKind === 'harvest-extraction' ? (this.#fixturesResponse.get()?.fixtures ?? []) : [];
+        trackKind === 'harvest-extraction' || trackKind === 'harvest-clustering'
+          ? (this.#fixturesResponse.get()?.fixtures ?? [])
+          : [];
       const referenceCases =
         trackKind === 'reference-fidelity' ? this.#referenceManifestCases.get() : [];
       const multiRefCases =
         trackKind === 'reference-multi-fidelity' ? this.#multiRefManifestCases.get() : [];
+      const clusteringSets =
+        trackKind === 'harvest-clustering' ? this.#clusteringManifestSets.get() : [];
+
+      const mergedFixturesById = { ...staged.fixturesById };
+      if (trackKind === 'harvest-clustering') {
+        for (const set of clusteringSets) {
+          for (const fxId of set.fixtureIds) {
+            if (!mergedFixturesById[fxId]) {
+              mergedFixturesById[fxId] = { fixtureId: fxId, diskFixtureId: fxId };
+            }
+          }
+        }
+      }
 
       const inputBundle: EvalRunInputBundle = {
         version: 1,
@@ -796,10 +826,11 @@ export class IdeogramEvalsStore {
         seedsByTrialKey: {},
         referencedBlobHashes: staged.referencedBlobHashes,
         previewBlobHashes: staged.previewBlobHashes,
-        fixturesById: staged.fixturesById,
+        fixturesById: mergedFixturesById,
         ...(harvestFixtures.length > 0 ? { harvestFixtures } : {}),
         ...(referenceCases.length > 0 ? { referenceCases } : {}),
         ...(multiRefCases.length > 0 ? { multiRefCases } : {}),
+        ...(clusteringSets.length > 0 ? { clusteringSets } : {}),
         createdAt: nowIso,
       };
 
@@ -882,6 +913,18 @@ export class IdeogramEvalsStore {
         });
       }
       void this.refreshMultiRefManifest();
+    } else if (track === 'harvest-clustering') {
+      const cfg = this.#config.get();
+      if (cfg.presetId !== 'smoke' || cfg.trialsN !== 1 || cfg.targetK !== 1) {
+        this.#config.set({
+          ...cfg,
+          presetId: 'smoke',
+          trialsN: 1,
+          targetK: 1,
+          seedPolicy: 'canonical-bank',
+        });
+      }
+      void this.refreshClusteringManifest();
     }
   }
 
@@ -918,6 +961,28 @@ export class IdeogramEvalsStore {
       return cases;
     } catch {
       return this.#multiRefManifestCases.get();
+    }
+  }
+
+  async refreshClusteringManifest(): Promise<readonly HarvestClusteringManifestSet[]> {
+    if (typeof fetch === 'undefined') return this.#clusteringManifestSets.get();
+    try {
+      const res = await fetch('/api/evals/clustering-manifest', { cache: 'no-store' });
+      if (!res.ok) return this.#clusteringManifestSets.get();
+      const data = (await res.json()) as HarvestClusteringManifest & {
+        readonly validationIssues?: readonly HarvestClusteringValidationIssue[];
+      };
+      const sets = Array.isArray(data.sets) ? data.sets : [];
+      const issues = Array.isArray(data.validationIssues) ? data.validationIssues : [];
+      this.#clusteringManifestSets.set(sets);
+      this.#clusteringValidationIssues.set(issues);
+      const updatedSuite = buildHarvestClusteringSuiteSpec(sets);
+      this.#suites.set(
+        this.#suites.get().map((s) => (s.id === HARVEST_CLUSTERING_SUITE_ID ? updatedSuite : s)),
+      );
+      return sets;
+    } catch {
+      return this.#clusteringManifestSets.get();
     }
   }
 

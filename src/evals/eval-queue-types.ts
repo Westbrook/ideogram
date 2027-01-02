@@ -19,6 +19,7 @@ import type {
   EvalTrackKind,
   EvalTrialRecord,
 } from '../state/eval-metrics.js';
+import type { HarvestClusteringManifestSet } from '../state/harvest-clustering-eval-suite.js';
 
 export const MAX_QUEUED_EVAL_JOBS = 8;
 export const MAX_TERMINAL_JOB_HISTORY = 64;
@@ -155,6 +156,7 @@ export interface EvalRunInputBundle {
   readonly harvestFixtures?: readonly HarvestEvalFixtureEntry[];
   readonly referenceCases?: readonly ReferenceFidelityManifestCase[];
   readonly multiRefCases?: readonly MultiRefManifestCase[];
+  readonly clusteringSets?: readonly HarvestClusteringManifestSet[];
   readonly deriveOptions?: {
     readonly includeBiRefNet?: boolean;
     readonly rerenderEdit?: boolean;

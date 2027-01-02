@@ -57,6 +57,12 @@ import {
   renderMultiRefPreflightBanner,
   renderMultiRefTrialInspectSection,
 } from './ideogram-evals-multi-ref-panel.js';
+import {
+  clusteringPanelStyles,
+  renderClusteringMatrix,
+  renderClusteringPreflightBanner,
+  renderClusteringTrialInspectSection,
+} from './ideogram-evals-clustering-panel.js';
 import { formatQueueGpuStateLabel } from './ideogram-evals-queue-strip.js';
 import './ideogram-expandable-image.js';
 
@@ -787,6 +793,7 @@ export class IdeogramEvalsApp extends LitElement {
   `,
     referenceFidelityPanelStyles,
     multiRefPanelStyles,
+    clusteringPanelStyles,
   ];
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
@@ -1036,6 +1043,7 @@ export class IdeogramEvalsApp extends LitElement {
       await Promise.all([
         this.#store.refreshReferenceManifest(),
         this.#store.refreshMultiRefManifest(),
+        this.#store.refreshClusteringManifest(),
         this.#store.reattachActiveHarvestRun(),
       ]);
     } catch {
@@ -1705,6 +1713,7 @@ export class IdeogramEvalsApp extends LitElement {
                   { value: 'seed-merge', label: 'Seed Merge' },
                   { value: 'reference-fidelity', label: 'Reference Fidelity' },
                   { value: 'reference-multi-fidelity', label: 'Multi-Ref Fidelity' },
+                  { value: 'harvest-clustering', label: 'Clustering' },
                 ]}
                 .value=${[trackFilter]}
                 @en-change=${(e: CustomEvent<{ readonly proposed?: readonly string[] }>) => {
@@ -1795,7 +1804,8 @@ export class IdeogramEvalsApp extends LitElement {
             ${
               trackFilter !== 'generation' &&
               trackFilter !== 'reference-fidelity' &&
-              trackFilter !== 'reference-multi-fidelity'
+              trackFilter !== 'reference-multi-fidelity' &&
+              trackFilter !== 'harvest-clustering'
                 ? html`
                   <div class="runner-field">
                     <en-text-field
@@ -2012,6 +2022,11 @@ export class IdeogramEvalsApp extends LitElement {
               ? renderMultiRefPreflightBanner({
                   cases: multiRefManifestCases,
                 })
+              : trackFilter === 'harvest-clustering'
+                ? renderClusteringPreflightBanner({
+                    sets: snap.clusteringManifestSets,
+                    validationIssues: snap.clusteringValidationIssues,
+                  })
               : trackFilter !== 'generation'
               ? html`
                 ${renderVisionQueueStrip({
@@ -2392,6 +2407,18 @@ export class IdeogramEvalsApp extends LitElement {
                 })
               : nothing
           }
+          ${
+            activeRun?.trials.some((t) => Boolean(t.clusteringAudit))
+              ? renderClusteringMatrix(activeRun.trials, {
+                  onInspect: (trial) => {
+                    this.inspectedTrialId = trial.id;
+                    this.#store.setInspectedKey(
+                      `${trial.suiteId}::${trial.caseId}::${trial.strategyId}::${trial.modelId ?? ''}`,
+                    );
+                  },
+                })
+              : nothing
+          }
         </section>
       </main>
 
@@ -2606,6 +2633,10 @@ export class IdeogramEvalsApp extends LitElement {
                       )}
                       ${renderReferenceFidelityTrialInspectSection(t)}
                       ${renderMultiRefTrialInspectSection(t)}
+                      ${renderClusteringTrialInspectSection(t, {
+                        getFixturePreview: (fxId) =>
+                          this.#store.getFixturePreview(fxId).fixtureImageUrl ?? undefined,
+                      })}
                       ${
                         t.scoreBreakdown && t.scoreBreakdown.length > 0
                           ? html`
