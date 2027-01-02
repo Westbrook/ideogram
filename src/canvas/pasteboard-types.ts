@@ -48,12 +48,34 @@ export interface HarvestStageNode {
   readonly evicted?: boolean;
 }
 
+export interface HarvestStageEdgeMemberLink {
+  readonly itemId: string;
+  readonly elementIndex?: number;
+  readonly elementLabel?: string;
+}
+
+export interface HarvestStageEdgeEntity {
+  readonly entityId: string;
+  readonly kind: string;
+  readonly canonicalName: string;
+  readonly visualDescriptor: string;
+  readonly aliases: readonly string[];
+  readonly status: 'tentative' | 'confirmed' | 'rejected';
+  readonly conflictCount: number;
+  readonly memberCount: number;
+  readonly fromMember?: HarvestStageEdgeMemberLink;
+  readonly toMember?: HarvestStageEdgeMemberLink;
+  readonly allMemberItemIds: readonly string[];
+}
+
 export interface HarvestStageEdge {
   readonly id: string;
   readonly fromNodeId: string;
   readonly toNodeId: string;
   readonly color: string;
   readonly dashed?: boolean;
+  readonly entities: readonly HarvestStageEdgeEntity[];
+  readonly summary: string;
 }
 
 export interface PasteboardSpotlightConfig {

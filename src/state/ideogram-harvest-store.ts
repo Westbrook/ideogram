@@ -29,6 +29,11 @@ import {
   applyCompareLinksToClusters,
   applyConfirmOutcomesToClusters,
 } from '../harvest/harvest-clustering.js';
+import {
+  buildAggregatedStageEdges,
+  buildSharedConnectionsForSelection,
+  type HarvestSharedConnectionItem,
+} from '../harvest/harvest-connections.js';
 import { reconcileGenerationSnapshots } from '../harvest/harvest-generation-sync.js';
 import { computeMeanMinPaletteDeltaE, hammingDistanceHex64 } from '../harvest/oklab-color.js';
 import {
@@ -181,6 +186,7 @@ export class IdeogramHarvestStore {
   readonly queueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
   readonly selectedCardIds = new Signal.State<ReadonlySet<string>>(new Set());
   readonly selectedElementRef = new Signal.State<HarvestStageElementSelection | null>(null);
+  readonly selectedEdgeId = new Signal.State<string | null>(null);
   readonly filter = new Signal.State<HarvestFilterState>(DEFAULT_FILTER_STATE);
   readonly addedJustNowIds = new Signal.State<readonly string[]>([]);
   readonly alerts = new Signal.State<
@@ -609,28 +615,24 @@ export class IdeogramHarvestStore {
   });
 
   readonly projectedEdges = new Signal.Computed<readonly HarvestStageEdge[]>(() => {
-    const visibleIds = new Set(this.projectedNodes.get().map((n) => n.id));
-    const edges: HarvestStageEdge[] = [];
-    for (const entity of this.activeEntities.get()) {
-      if (entity.status === 'rejected') continue;
-      const memberItemIds = entity.memberRefs
-        .map((m) => m.itemId)
-        .filter((id) => visibleIds.has(id));
-      const uniqueIds = [...new Set(memberItemIds)];
-      for (let i = 0; i < uniqueIds.length - 1; i += 1) {
-        const fromNodeId = uniqueIds[i]!;
-        const toNodeId = uniqueIds[i + 1]!;
-        edges.push({
-          id: `${entity.entityId}:${fromNodeId}:${toNodeId}`,
-          fromNodeId,
-          toNodeId,
-          color: entity.status === 'confirmed' ? '#10b981' : '#f59e0b',
-          dashed: entity.status !== 'confirmed',
-        });
-      }
-    }
-    return edges;
+    const visibleNodeIds = new Set(this.projectedNodes.get().map((n) => n.id));
+    return buildAggregatedStageEdges({
+      entities: this.activeEntities.get(),
+      visibleNodeIds,
+      cards: this.cards.get(),
+      observationsByHash: this.observationsByHash.get(),
+    });
   });
+
+  readonly selectedSharedConnections = new Signal.Computed<readonly HarvestSharedConnectionItem[]>(
+    () =>
+      buildSharedConnectionsForSelection({
+        selectedIds: this.selectedCardIds.get(),
+        entities: this.activeEntities.get(),
+        cards: this.cards.get(),
+        observationsByHash: this.observationsByHash.get(),
+      }),
+  );
 
   constructor(bootstrap?: HarvestInitialBootstrap) {
     if (bootstrap?.visionStatus) {

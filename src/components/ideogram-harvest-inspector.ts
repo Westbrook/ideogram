@@ -7,8 +7,12 @@
  * Command-Click-capable `<a href="/canvas-pro">` / `<a href="/canvas">` links.
  */
 import { css, html, LitElement, nothing, type TemplateResult } from 'lit';
-import type { HarvestStageElementSelection } from '../canvas/pasteboard-types.js';
+import type {
+  HarvestStageEdge,
+  HarvestStageElementSelection,
+} from '../canvas/pasteboard-types.js';
 import { buildRawBBoxCropRecipe } from '../harvest/crop-quality.js';
+import type { HarvestSharedConnectionItem } from '../harvest/harvest-connections.js';
 import { prepareHarvestCanvasSession } from '../harvest/harvest-promotion.js';
 import type {
   GenerationSnapshotRecord,
@@ -24,12 +28,18 @@ export class IdeogramHarvestInspector extends LitElement {
     obsRec: { attribute: false },
     selectedElementRef: { attribute: false },
     generationSnapshot: { attribute: false },
+    selectedEdge: { attribute: false },
+    selectedCards: { attribute: false },
+    sharedConnections: { attribute: false },
   };
 
   declare card: HarvestReferenceCard | null;
   declare obsRec: HarvestObservationRecord | null;
   declare selectedElementRef: HarvestStageElementSelection | null;
   declare generationSnapshot: GenerationSnapshotRecord | null;
+  declare selectedEdge: HarvestStageEdge | null;
+  declare selectedCards: readonly HarvestReferenceCard[];
+  declare sharedConnections: readonly HarvestSharedConnectionItem[];
 
   constructor() {
     super();
@@ -37,6 +47,9 @@ export class IdeogramHarvestInspector extends LitElement {
     this.obsRec = null;
     this.selectedElementRef = null;
     this.generationSnapshot = null;
+    this.selectedEdge = null;
+    this.selectedCards = [];
+    this.sharedConnections = [];
   }
 
   static override styles = css`
@@ -140,6 +153,73 @@ export class IdeogramHarvestInspector extends LitElement {
       flex-wrap: wrap;
       gap: 0.25rem;
     }
+
+    .conn-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .conn-summary {
+      margin: 0.35rem 0 0.7rem;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--en-color-text, #0f172a);
+    }
+
+    .conn-card {
+      border: 1px solid var(--en-color-line, #cbd5e1);
+      border-radius: var(--en-radius-control, 6px);
+      padding: 0.55rem;
+      margin-bottom: 0.55rem;
+      background: var(--en-color-surface, #fff);
+    }
+
+    .conn-card[data-status='tentative'] {
+      border-left: 3px solid #f59e0b;
+    }
+
+    .conn-card[data-status='confirmed'] {
+      border-left: 3px solid #10b981;
+    }
+
+    .conn-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin: 0 0 0.25rem;
+    }
+
+    .conn-desc {
+      margin: 0.3rem 0 0.4rem;
+      font-size: 0.73rem;
+      line-height: 1.4;
+      color: var(--en-color-text-muted, #475569);
+    }
+
+    .conn-member-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin-top: 0.35rem;
+    }
+
+    .conn-member-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.3rem;
+      padding: 0.22rem 0.35rem;
+      border-radius: var(--en-radius-control, 4px);
+      background: var(--en-color-surface-subtle, #f8fafc);
+      font-size: 0.72rem;
+    }
+
+    .conn-member-row[data-selected='true'] {
+      background: color-mix(in srgb, var(--en-color-action, #2563eb) 10%, transparent);
+    }
   `;
 
   #emit(name: string, detail: unknown): void {
@@ -154,7 +234,187 @@ export class IdeogramHarvestInspector extends LitElement {
     prepareHarvestCanvasSession(this.obsRec, this.card);
   }
 
+  #renderConnectionsView(): TemplateResult {
+    const isEdgeView = Boolean(this.selectedEdge);
+    const title = isEdgeView
+      ? 'Image Connection'
+      : `Shared Connections (${this.selectedCards.length})`;
+    const items = this.sharedConnections;
+    const namesList = items.map((i) => `${i.entity.canonicalName} (${i.entity.kind})`);
+    const formattedNames =
+      namesList.length === 1
+        ? namesList[0]!
+        : namesList.length === 2
+          ? `${namesList[0]} and ${namesList[1]}`
+          : namesList.length > 2
+            ? `${namesList.slice(0, -1).join(', ')}, and ${namesList[namesList.length - 1]}`
+            : '';
+
+    return html`
+      <div class="conn-header">
+        <h3>${title}</h3>
+        ${
+          isEdgeView
+            ? html`
+              <en-button
+                size="small"
+                variant="ghost"
+                @click=${() => this.#emit('inspector-clear-edge', {})}
+              >
+                Close
+              </en-button>
+            `
+            : nothing
+        }
+      </div>
+
+      ${
+        this.selectedCards.length > 0
+          ? html`
+            <div class="tag-list" role="group" aria-label="Selected images">
+              ${this.selectedCards.map(
+                (c) => html`
+                  <en-button
+                    size="small"
+                    variant="secondary"
+                    @click=${() => this.#emit('inspector-navigate-card', { cardId: c.itemId })}
+                  >
+                    ${c.title}
+                  </en-button>
+                `,
+              )}
+            </div>
+          `
+          : nothing
+      }
+
+      ${
+        items.length === 0
+          ? html`
+            <p class="conn-summary muted">
+              No shared entity links found among these ${this.selectedCards.length || 2} images yet.
+              Run comparison or check cluster status to discover connections.
+            </p>
+          `
+          : html`
+            <p class="conn-summary" data-connection-summary>
+              The ${items.length === 1 ? 'connection' : 'connections'} between these images
+              ${items.length === 1 ? 'is' : 'are'}
+              <strong>${formattedNames}</strong>.
+            </p>
+
+            ${items.map((item) => {
+              const e = item.entity;
+              const conflicts = e.conflictFlags.filter((f) => f.confirmed === false);
+              return html`
+                <div class="conn-card" data-status=${e.status} data-entity-id=${e.entityId}>
+                  <div class="conn-title">${e.canonicalName}</div>
+                  <div class="tag-list">
+                    <en-badge size="small" variant="neutral">${e.kind}</en-badge>
+                    <en-badge
+                      size="small"
+                      variant=${e.status === 'confirmed' ? 'success' : 'warning'}
+                    >
+                      ${e.status}
+                    </en-badge>
+                    ${
+                      this.selectedCards.length > 2 && item.isSharedByAllSelected
+                        ? html`<en-badge size="small" variant="accent">Shared by all</en-badge>`
+                        : nothing
+                    }
+                    ${
+                      conflicts.length > 0
+                        ? html`<en-badge size="small" variant="danger">${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}</en-badge>`
+                        : nothing
+                    }
+                  </div>
+                  ${
+                    e.visualDescriptor
+                      ? html`<p class="conn-desc">${e.visualDescriptor}</p>`
+                      : nothing
+                  }
+                  ${
+                    e.aliases.length > 0
+                      ? html`<p class="muted">Aliases: ${e.aliases.join(', ')}</p>`
+                      : nothing
+                  }
+
+                  <h4>Appears in (${item.memberLinks.length})</h4>
+                  <div class="conn-member-list">
+                    ${item.memberLinks.map(
+                      (m) => html`
+                        <div class="conn-member-row" data-selected=${m.isSelected ? 'true' : 'false'}>
+                          <span>${m.title}</span>
+                          <div class="actions" style="margin-top:0">
+                            ${
+                              m.elementIndex !== undefined
+                                ? html`
+                                  <en-button
+                                    size="small"
+                                    variant="ghost"
+                                    title=${m.elementLabel ?? `Element #${m.elementIndex + 1}`}
+                                    @click=${() =>
+                                      this.#emit('pasteboard-select-element', {
+                                        cardId: m.itemId,
+                                        elementIndex: m.elementIndex,
+                                      })}
+                                  >
+                                    El #${m.elementIndex + 1}
+                                  </en-button>
+                                `
+                                : nothing
+                            }
+                            <en-button
+                              size="small"
+                              variant="ghost"
+                              @click=${() =>
+                                this.#emit('inspector-navigate-card', { cardId: m.itemId })}
+                            >
+                              Focus →
+                            </en-button>
+                          </div>
+                        </div>
+                      `,
+                    )}
+                  </div>
+
+                  <div class="actions">
+                    ${
+                      e.status !== 'confirmed'
+                        ? html`
+                          <en-button
+                            size="small"
+                            variant="primary"
+                            @click=${() =>
+                              this.#emit('inspector-confirm-entity', { entityId: e.entityId })}
+                          >
+                            Confirm
+                          </en-button>
+                        `
+                        : nothing
+                    }
+                    <en-button
+                      size="small"
+                      variant="ghost"
+                      @click=${() =>
+                        this.#emit('inspector-reject-entity', { entityId: e.entityId })}
+                    >
+                      Reject
+                    </en-button>
+                  </div>
+                </div>
+              `;
+            })}
+          `
+      }
+    `;
+  }
+
   protected override render(): TemplateResult {
+    if (this.selectedEdge || this.selectedCards.length >= 2) {
+      return this.#renderConnectionsView();
+    }
+
     if (this.generationSnapshot && !this.card) {
       const snap = this.generationSnapshot;
       const unavailableOffline =

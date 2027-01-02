@@ -33,11 +33,14 @@ export class IdeogramPasteboardStage extends LitElement {
     edges: { attribute: false },
     selectedCardIds: { attribute: false },
     selectedElementRef: { attribute: false },
+    selectedEdgeId: { attribute: false },
     spotlight: { attribute: false },
     imageSource: { attribute: false },
     isDarkTheme: { type: Boolean },
     gpuIdle: { type: Boolean },
     _hoveredCardId: { state: true },
+    _hoveredEdgeId: { state: true },
+    _edgeTooltipPos: { state: true },
     _backend: { state: true },
     _waitingForIdleRebuild: { state: true },
     _zoomPct: { state: true },
@@ -50,12 +53,15 @@ export class IdeogramPasteboardStage extends LitElement {
   declare edges: readonly HarvestStageEdge[];
   declare selectedCardIds: ReadonlySet<string>;
   declare selectedElementRef: HarvestStageElementSelection | null;
+  declare selectedEdgeId: string | null;
   declare spotlight: PasteboardSpotlightConfig | null;
   declare imageSource: PasteboardImageSource | null;
   declare isDarkTheme: boolean;
   declare gpuIdle: boolean;
 
   declare _hoveredCardId: string | null;
+  declare _hoveredEdgeId: string | null;
+  declare _edgeTooltipPos: { readonly x: number; readonly y: number } | null;
   declare _backend: PasteboardRenderBackend;
   declare _waitingForIdleRebuild: boolean;
   declare _zoomPct: number;
@@ -88,11 +94,14 @@ export class IdeogramPasteboardStage extends LitElement {
     this.edges = [];
     this.selectedCardIds = new Set();
     this.selectedElementRef = null;
+    this.selectedEdgeId = null;
     this.spotlight = null;
     this.imageSource = null;
     this.isDarkTheme = false;
     this.gpuIdle = true;
     this._hoveredCardId = null;
+    this._hoveredEdgeId = null;
+    this._edgeTooltipPos = null;
     this._backend = 'uninitialized';
     this._waitingForIdleRebuild = false;
     this._zoomPct = 100;
@@ -120,6 +129,34 @@ export class IdeogramPasteboardStage extends LitElement {
       inline-size: 100%;
       block-size: 100%;
       pointer-events: auto;
+    }
+
+    canvas[data-hover-edge='true'] {
+      cursor: pointer;
+    }
+
+    .edge-tooltip {
+      position: absolute;
+      z-index: 30;
+      pointer-events: none;
+      max-inline-size: 320px;
+      padding: 0.4rem 0.6rem;
+      border-radius: var(--en-radius-control, 6px);
+      background: var(--en-color-surface-raised, #fff);
+      border: 1px solid var(--en-color-line, #cbd5e1);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+      font-family: var(--en-font-ui-family, system-ui, sans-serif);
+      font-size: 0.74rem;
+      line-height: 1.35;
+      color: var(--en-color-text, #0f172a);
+      transform: translate(12px, 12px);
+    }
+
+    .edge-tooltip-hint {
+      display: block;
+      margin-top: 0.15rem;
+      font-size: 0.67rem;
+      color: var(--en-color-text-muted, #64748b);
     }
 
     .overlay-layer {
@@ -348,10 +385,12 @@ export class IdeogramPasteboardStage extends LitElement {
       changed.has('edges') ||
       changed.has('selectedCardIds') ||
       changed.has('selectedElementRef') ||
+      changed.has('selectedEdgeId') ||
       changed.has('spotlight') ||
       changed.has('isDarkTheme') ||
       changed.has('gpuIdle') ||
-      changed.has('_hoveredCardId')
+      changed.has('_hoveredCardId') ||
+      changed.has('_hoveredEdgeId')
     ) {
       this.#scheduleRender();
     }
@@ -453,6 +492,8 @@ export class IdeogramPasteboardStage extends LitElement {
         edges: this.edges,
         selectedCardIds: this.selectedCardIds,
         hoveredCardId: this._hoveredCardId,
+        selectedEdgeId: this.selectedEdgeId,
+        hoveredEdgeId: this._hoveredEdgeId,
         spotlight: this.spotlight,
         isDarkTheme: this.isDarkTheme,
         gpuIdle: this.gpuIdle,
@@ -540,6 +581,68 @@ export class IdeogramPasteboardStage extends LitElement {
       }
     }
     return null;
+  }
+
+  #hitTestEdge(clientX: number, clientY: number): HarvestStageEdge | null {
+    if (this.edges.length === 0) return null;
+    const rect = this.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const { panX, panY, zoom } = this.viewport.snapshot.get();
+    const nodeById = new Map<string, HarvestStageNode>();
+    for (const n of this.nodes) nodeById.set(n.id, n);
+
+    const hitRadiusSq = 9 * 9;
+    const steps = 24;
+    let bestEdge: HarvestStageEdge | null = null;
+    let bestDistSq = hitRadiusSq;
+
+    for (let i = this.edges.length - 1; i >= 0; i -= 1) {
+      const edge = this.edges[i]!;
+      const from = nodeById.get(edge.fromNodeId);
+      const to = nodeById.get(edge.toNodeId);
+      if (!from || !to) continue;
+      const x1 = (from.x + from.width / 2) * zoom + panX;
+      const y1 = (from.y + from.height / 2) * zoom + panY;
+      const x2 = (to.x + to.width / 2) * zoom + panX;
+      const y2 = (to.y + to.height / 2) * zoom + panY;
+      const cx1 = (x1 + x2) / 2;
+      const cy1 = y1;
+      const cx2 = (x1 + x2) / 2;
+      const cy2 = y2;
+
+      let prevX = x1;
+      let prevY = y1;
+      for (let s = 1; s <= steps; s += 1) {
+        const t = s / steps;
+        const mt = 1 - t;
+        const bx =
+          mt * mt * mt * x1 +
+          3 * mt * mt * t * cx1 +
+          3 * mt * t * t * cx2 +
+          t * t * t * x2;
+        const by =
+          mt * mt * mt * y1 +
+          3 * mt * mt * t * cy1 +
+          3 * mt * t * t * cy2 +
+          t * t * t * y2;
+        const dx = bx - prevX;
+        const dy = by - prevY;
+        const lenSq = dx * dx + dy * dy;
+        const proj =
+          lenSq > 0 ? Math.max(0, Math.min(1, ((px - prevX) * dx + (py - prevY) * dy) / lenSq)) : 0;
+        const nearX = prevX + proj * dx;
+        const nearY = prevY + proj * dy;
+        const dSq = (px - nearX) * (px - nearX) + (py - nearY) * (py - nearY);
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          bestEdge = edge;
+        }
+        prevX = bx;
+        prevY = by;
+      }
+    }
+    return bestEdge;
   }
 
   readonly #onWindowKeyDown = (event: KeyboardEvent): void => {
@@ -714,6 +817,23 @@ export class IdeogramPasteboardStage extends LitElement {
 
     const hit = this.#hitTestNode(event.clientX, event.clientY);
     if (!hit) {
+      const edgeHit = this.#hitTestEdge(event.clientX, event.clientY);
+      if (edgeHit) {
+        this._hoveredEdgeId = edgeHit.id;
+        this.dispatchEvent(
+          new CustomEvent('pasteboard-select-edge', {
+            detail: {
+              edgeId: edgeHit.id,
+              fromNodeId: edgeHit.fromNodeId,
+              toNodeId: edgeHit.toNodeId,
+              entityIds: edgeHit.entities.map((e) => e.entityId),
+            },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+        return;
+      }
       this.#panning = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
       this.#capturePointer(event.currentTarget, event.pointerId);
       this.dispatchEvent(
@@ -792,6 +912,30 @@ export class IdeogramPasteboardStage extends LitElement {
     if (nextHover !== this._hoveredCardId) {
       this._hoveredCardId = nextHover;
     }
+
+    if (hit) {
+      if (this._hoveredEdgeId !== null) this._hoveredEdgeId = null;
+      if (this._edgeTooltipPos !== null) this._edgeTooltipPos = null;
+    } else {
+      const edgeHit = this.#hitTestEdge(event.clientX, event.clientY);
+      if (edgeHit) {
+        const rect = this.getBoundingClientRect();
+        this._hoveredEdgeId = edgeHit.id;
+        this._edgeTooltipPos = {
+          x: Math.min(Math.max(8, event.clientX - rect.left), Math.max(8, rect.width - 280)),
+          y: Math.min(Math.max(8, event.clientY - rect.top), Math.max(8, rect.height - 64)),
+        };
+      } else {
+        if (this._hoveredEdgeId !== null) this._hoveredEdgeId = null;
+        if (this._edgeTooltipPos !== null) this._edgeTooltipPos = null;
+      }
+    }
+  }
+
+  #onPointerLeave(): void {
+    if (this._hoveredCardId !== null) this._hoveredCardId = null;
+    if (this._hoveredEdgeId !== null) this._hoveredEdgeId = null;
+    if (this._edgeTooltipPos !== null) this._edgeTooltipPos = null;
   }
 
   #onPointerUp(event: PointerEvent): void {
@@ -864,8 +1008,10 @@ export class IdeogramPasteboardStage extends LitElement {
     return html`
       <canvas
         aria-hidden="true"
+        data-hover-edge=${this._hoveredEdgeId ? 'true' : 'false'}
         @pointerdown=${this.#onPointerDown}
         @pointermove=${this.#onPointerMove}
+        @pointerleave=${this.#onPointerLeave}
         @pointerup=${this.#onPointerUp}
         @pointercancel=${this.#onPointerUp}
         @lostpointercapture=${this.#onLostPointerCapture}
@@ -1021,6 +1167,23 @@ export class IdeogramPasteboardStage extends LitElement {
           @zoom-fit=${() => this.fitAll()}
         ></ideogram-zoom-controls>
       </div>
+
+      ${(() => {
+        if (!this._hoveredEdgeId || !this._edgeTooltipPos) return nothing;
+        const hoveredEdge = this.edges.find((e) => e.id === this._hoveredEdgeId);
+        if (!hoveredEdge) return nothing;
+        return html`
+          <div
+            class="edge-tooltip"
+            role="tooltip"
+            data-edge-tooltip
+            style=${`left:${this._edgeTooltipPos.x}px;top:${this._edgeTooltipPos.y}px;`}
+          >
+            <span>${hoveredEdge.summary}</span>
+            <span class="edge-tooltip-hint">Click line to inspect connections</span>
+          </div>
+        `;
+      })()}
 
       ${
         this._dropHover

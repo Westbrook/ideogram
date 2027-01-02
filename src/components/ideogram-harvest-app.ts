@@ -74,6 +74,7 @@ interface HarvestViewSnapshot {
   readonly queueSnapshot: VisionQueueSnapshot | null;
   readonly selectedCardIds: ReadonlySet<string>;
   readonly selectedElementRef: HarvestStageElementSelection | null;
+  readonly selectedEdgeId: string | null;
   readonly filter: HarvestFilterState;
   readonly addedJustNowIds: readonly string[];
   readonly alerts: readonly {
@@ -87,6 +88,9 @@ interface HarvestViewSnapshot {
   readonly projectedGroups: readonly HarvestStageGroup[];
   readonly projectedNodes: readonly HarvestStageNode[];
   readonly projectedEdges: readonly HarvestStageEdge[];
+  readonly selectedSharedConnections: ReturnType<
+    IdeogramHarvestStore['selectedSharedConnections']['get']
+  >;
   readonly isTransientLensActive: boolean;
   readonly matchedGenerationCount: number;
   readonly selectedGenerationSnapshot: ReturnType<
@@ -154,6 +158,7 @@ export class IdeogramHarvestApp extends LitElement {
       queueSnapshot: this.#store.queueSnapshot.get(),
       selectedCardIds: this.#store.selectedCardIds.get(),
       selectedElementRef: this.#store.selectedElementRef.get(),
+      selectedEdgeId: this.#store.selectedEdgeId.get(),
       filter: this.#store.filter.get(),
       addedJustNowIds: this.#store.addedJustNowIds.get(),
       alerts: this.#store.alerts.get(),
@@ -161,6 +166,7 @@ export class IdeogramHarvestApp extends LitElement {
       projectedGroups: this.#store.projectedGroups.get(),
       projectedNodes: this.#store.projectedNodes.get(),
       projectedEdges: this.#store.projectedEdges.get(),
+      selectedSharedConnections: this.#store.selectedSharedConnections.get(),
       isTransientLensActive: this.#store.isTransientLensActive.get(),
       matchedGenerationCount: this.#store.matchedGenerationSnapshots.get().length,
       selectedGenerationSnapshot: this.#store.selectedGenerationSnapshot.get(),
@@ -723,6 +729,10 @@ export class IdeogramHarvestApp extends LitElement {
     const selectedObsRec = selectedCard
       ? (snap.observationsByHash.get(selectedCard.contentHash) ?? null)
       : null;
+    const selectedCards = snap.cards.filter((c) => snap.selectedCardIds.has(c.itemId));
+    const selectedEdge = snap.selectedEdgeId
+      ? (snap.projectedEdges.find((e) => e.id === snap.selectedEdgeId) ?? null)
+      : null;
     const f = snap.filter;
     const cardTitleById = new Map(snap.cards.map((c) => [c.itemId, c.title]));
 
@@ -1078,6 +1088,7 @@ export class IdeogramHarvestApp extends LitElement {
           .edges=${snap.projectedEdges}
           .selectedCardIds=${snap.selectedCardIds}
           .selectedElementRef=${snap.selectedElementRef}
+          .selectedEdgeId=${snap.selectedEdgeId}
           .spotlight=${snap.spotlightConfig}
           .imageSource=${this.#store.imageSource}
           ?isDarkTheme=${this._isDarkTheme}
@@ -1085,13 +1096,28 @@ export class IdeogramHarvestApp extends LitElement {
           @pasteboard-select=${(e: CustomEvent<{ cardIds: readonly string[] }>) => {
             const ids = e.detail.cardIds ?? [];
             this.#store.selectedCardIds.set(new Set(ids));
+            this.#store.selectedEdgeId.set(null);
             if (ids.length !== 1) {
               this.#store.selectedElementRef.set(null);
             }
           }}
+          @pasteboard-select-edge=${(
+            e: CustomEvent<{
+              edgeId: string;
+              fromNodeId: string;
+              toNodeId: string;
+              entityIds: readonly string[];
+            }>,
+          ) => {
+            const { edgeId, fromNodeId, toNodeId } = e.detail;
+            this.#store.selectedEdgeId.set(edgeId);
+            this.#store.selectedCardIds.set(new Set([fromNodeId, toNodeId]));
+            this.#store.selectedElementRef.set(null);
+          }}
           @pasteboard-select-element=${(e: CustomEvent<HarvestStageElementSelection | null>) => {
             this.#store.selectedElementRef.set(e.detail);
             if (e.detail) {
+              this.#store.selectedEdgeId.set(null);
               this.#store.selectedCardIds.set(new Set([e.detail.cardId]));
             }
           }}
@@ -1111,8 +1137,34 @@ export class IdeogramHarvestApp extends LitElement {
           .card=${selectedCard}
           .obsRec=${selectedObsRec}
           .selectedElementRef=${snap.selectedElementRef}
+          .selectedEdge=${selectedEdge}
+          .selectedCards=${selectedCards}
+          .sharedConnections=${snap.selectedSharedConnections}
           @pasteboard-select-element=${(e: CustomEvent<HarvestStageElementSelection>) => {
+            this.#store.selectedEdgeId.set(null);
+            this.#store.selectedCardIds.set(new Set([e.detail.cardId]));
             this.#store.selectedElementRef.set(e.detail);
+          }}
+          @inspector-clear-edge=${() => {
+            this.#store.selectedEdgeId.set(null);
+            const firstId = selectedCards[0]?.itemId ?? null;
+            this.#store.selectedCardIds.set(firstId ? new Set([firstId]) : new Set());
+          }}
+          @inspector-navigate-card=${(e: CustomEvent<{ cardId: string }>) => {
+            const cardId = e.detail.cardId;
+            this.#store.selectedEdgeId.set(null);
+            this.#store.selectedElementRef.set(null);
+            this.#store.selectedCardIds.set(new Set([cardId]));
+            const stage = this.renderRoot.querySelector('ideogram-pasteboard-stage') as
+              | IdeogramPasteboardStage
+              | null;
+            stage?.focusCard(cardId);
+          }}
+          @inspector-confirm-entity=${(e: CustomEvent<{ entityId: string }>) => {
+            void this.#store.confirmEntity(e.detail.entityId);
+          }}
+          @inspector-reject-entity=${(e: CustomEvent<{ entityId: string }>) => {
+            void this.#store.rejectEntity(e.detail.entityId);
           }}
           @inspector-promote-palette=${(
             e: CustomEvent<{ card: HarvestReferenceCard; obsRec: HarvestObservationRecord | null }>,

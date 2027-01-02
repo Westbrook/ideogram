@@ -29,6 +29,8 @@ export interface PasteboardPlaneRenderParams {
   readonly edges: readonly HarvestStageEdge[];
   readonly selectedCardIds: ReadonlySet<string>;
   readonly hoveredCardId: string | null;
+  readonly selectedEdgeId?: string | null;
+  readonly hoveredEdgeId?: string | null;
   readonly spotlight: PasteboardSpotlightConfig | null;
   readonly isDarkTheme: boolean;
   readonly gpuIdle: boolean;
@@ -655,14 +657,52 @@ export class PasteboardGpuPlane {
       const y1 = (from.y + from.height / 2) * zoom + panY;
       const x2 = (to.x + to.width / 2) * zoom + panX;
       const y2 = (to.y + to.height / 2) * zoom + panY;
+      const cx1 = (x1 + x2) / 2;
+      const cy1 = y1;
+      const cx2 = (x1 + x2) / 2;
+      const cy2 = y2;
+      const isSelected = params.selectedEdgeId === edge.id;
+      const isHovered = params.hoveredEdgeId === edge.id;
       ctx.save();
+      if (isSelected || isHovered) {
+        ctx.strokeStyle = isSelected
+          ? 'rgba(59, 130, 246, 0.32)'
+          : 'rgba(59, 130, 246, 0.18)';
+        ctx.lineWidth = isSelected ? 8 : 6;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
+        ctx.stroke();
+      }
       ctx.strokeStyle = edge.color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = isSelected ? 3 : isHovered ? 2.5 : edge.entities.length > 1 ? 2 : 1.5;
       if (edge.dashed) ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.moveTo(x1, y1);
-      ctx.bezierCurveTo((x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2);
+      ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
       ctx.stroke();
+
+      // Midpoint count pill for multi-entity or active edges
+      if (edge.entities.length > 1 || isHovered || isSelected) {
+        const mx = 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2;
+        const my = 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2;
+        const label = String(edge.entities.length);
+        ctx.setLineDash([]);
+        ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+        const r = 9;
+        ctx.fillStyle = params.isDarkTheme ? '#0f172a' : '#ffffff';
+        ctx.strokeStyle = isSelected ? '#3b82f6' : edge.color;
+        ctx.lineWidth = isSelected ? 2 : 1.5;
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = params.isDarkTheme ? '#f8fafc' : '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my + 0.5);
+      }
       ctx.restore();
     }
 
