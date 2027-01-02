@@ -1725,7 +1725,7 @@ export class IdeogramCanvasApp extends LitElement {
             this.#store.studioStore.setModelsStatus(status);
           }
         } catch {
-          // Offline DiffusionBear handled cleanly
+          // Offline ComfyUI handled cleanly
         }
       })(),
       (async () => {
@@ -2356,7 +2356,7 @@ export class IdeogramCanvasApp extends LitElement {
 
       const jobId = payload.jobId;
       if (!jobId) {
-        const msg = 'Server did not return a DiffusionBear job ID.';
+        const msg = 'Server did not return a ComfyUI job ID.';
         this.#store.recordDiagnosticTrace({
           kind: 'generate',
           method: 'POST',
@@ -2386,12 +2386,12 @@ export class IdeogramCanvasApp extends LitElement {
         endpoint: '/api/generate',
         httpStatus: response.status,
         durationMs,
-        summary: `Accepted DiffusionBear job ${jobId} (${payload.width}×${payload.height}, ${payload.steps} steps)`,
+        summary: `Accepted ComfyUI job ${jobId} (${payload.width}×${payload.height}, ${payload.steps} steps)`,
       });
 
       this.#store.studioStore.setRunState(
         { phase: 'polling', jobId, progress: null, errorMessage: null },
-        `DiffusionBear job ${jobId} started.`,
+        `ComfyUI job ${jobId} started.`,
       );
 
       while (runToken === this.#activeRunToken && !abortController.signal.aborted) {
@@ -4272,7 +4272,7 @@ export class IdeogramCanvasApp extends LitElement {
             storedGenerations.length === 0
               ? html`
                 <p class="empty-note">
-                  No archived generations yet. Click Generate to render via DiffusionBear, or load the sample plate on the canvas toolbar.
+                  No archived generations yet. Click Generate to render via ComfyUI, or load the sample plate on the canvas toolbar.
                 </p>
               `
               : html`
@@ -4639,7 +4639,7 @@ export class IdeogramCanvasApp extends LitElement {
               Phase: ${snap.studio.runState.phase}
             </en-badge>
             <en-badge variant=${snap.studio.modelsStatus.reachable ? 'success' : 'warning'}>
-              DiffusionBear: ${snap.studio.modelsStatus.reachable ? 'Online' : 'Offline'}
+              ComfyUI: ${snap.studio.modelsStatus.reachable ? 'Online' : 'Offline'}
             </en-badge>
             <en-badge variant=${snap.ollamaStatus.reachable ? 'success' : 'neutral'}>
               Ollama: ${snap.ollamaStatus.reachable ? 'Online' : 'Fallback'}
@@ -4787,7 +4787,10 @@ export class IdeogramCanvasApp extends LitElement {
     const ideogramApiConfigured = Boolean(studio.modelsStatus.ideogramApiConfigured);
     const generateCtaLabel = isBusy
       ? 'Generating…'
-      : activeOperation === 'generate' || ideogramApiConfigured
+      : activeOperation === 'generate' ||
+          activeOperation === 'edit' ||
+          activeOperation === 'remix' ||
+          ideogramApiConfigured
         ? WORKFLOW_LIVE_CTA_LABELS[activeOperation]
         : 'Prepare Request';
     const topSuggestion = snap.operationSuggestions[0] ?? null;

@@ -5,10 +5,14 @@ import {
   splitterPctToStripHeight,
   stripHeightToSplitterPct,
 } from '../../src/components/ideogram-canvas-app.js';
+import { serializeDraftToFormData } from '../../src/form/ideogram-form-codec.js';
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
 import { IdeogramApiClient } from '../../src/server/ideogram-api-client.js';
 import { IdeogramCanvasStore } from '../../src/state/ideogram-canvas-store.js';
-import { IDEOGRAM_STARTER_PRESETS } from '../../src/state/ideogram-presets.js';
+import {
+  createFocusedPhotoStudioDraft,
+  IDEOGRAM_STARTER_PRESETS,
+} from '../../src/state/ideogram-presets.js';
 import { hydrateFormDataAttachments } from '../../src/state/reference-hydration.js';
 import { buildTypographyPreviewCss } from '../../src/state/typography-helpers.js';
 import type { StoredGenerationRecord } from '../../src/state/workspace-storage.js';
@@ -22,7 +26,7 @@ const TINY_PNG = new Uint8Array([
 ]);
 
 describe('IdeogramApiClient & extended server execution', () => {
-  it('executes edit end-to-end when IDEOGRAM_API_KEY is configured and proxies cached PNG bytes', async () => {
+  it('executes cloud-only upscale end-to-end when IDEOGRAM_API_KEY is configured and proxies cached PNG bytes', async () => {
     const seenUrls: string[] = [];
     let seenApiKey = '';
     let seenImageSize = 0;
@@ -31,23 +35,23 @@ describe('IdeogramApiClient & extended server execution', () => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       seenUrls.push(url);
 
-      if (url.endsWith('/v1/ideogram-v3/edit')) {
+      if (url.endsWith('/v1/ideogram-v3/upscale')) {
         const headers = new Headers(init?.headers);
         seenApiKey = headers.get('Api-Key') ?? '';
         const body = init?.body as FormData;
-        const img = body.get('image');
+        const img = body.get('image_file') ?? body.get('image');
         if (img instanceof File) {
           seenImageSize = img.size;
         }
         return new Response(
           JSON.stringify({
-            data: [{ url: 'https://cdn.ideogram.mock/edited-result.png', seed: 987654 }],
+            data: [{ url: 'https://cdn.ideogram.mock/upscaled-result.png', seed: 987654 }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
 
-      if (url === 'https://cdn.ideogram.mock/edited-result.png') {
+      if (url === 'https://cdn.ideogram.mock/upscaled-result.png') {
         return new Response(TINY_PNG, {
           status: 200,
           headers: { 'Content-Type': 'image/png' },
@@ -58,9 +62,9 @@ describe('IdeogramApiClient & extended server execution', () => {
     };
 
     const handler = createIdeogramRequestHandler({
-      diffusionBear: {
+      comfyUi: {
         baseUrl: 'http://127.0.0.1:59999',
-        fetchImpl: async () => new Response('[]', { status: 200 }),
+        fetchImpl: async () => new Response('{}', { status: 503 }),
       },
       ideogramApi: {
         apiKey: 'test-ideogram-key-123',
@@ -75,16 +79,13 @@ describe('IdeogramApiClient & extended server execution', () => {
     const modelsJson = (await modelsRes.json()) as { ideogramApiConfigured?: boolean };
     expect(modelsJson.ideogramApiConfigured).toBe(true);
 
-    // POST /api/generate with operation=edit and real PNG bytes executes live
-    const formData = new FormData();
-    formData.set('operation', 'edit');
-    formData.set('model', 'ideogram-4.6-dev-fp8');
-    formData.set('width', '1024');
-    formData.set('height', '1024');
-    formData.set('steps', '12');
-    formData.set('high_level_instruction', 'Change the sign to glowing emerald green.');
-    formData.set('content_changes[0].type', 'object_replace');
-    formData.set('content_changes[0].desc', 'Replace neon sign with emerald green glass tubing.');
+    // POST /api/generate with cloud-only operation=upscale and real PNG bytes executes via Ideogram API
+    const upscaleDraft = {
+      ...createFocusedPhotoStudioDraft(),
+      operation: 'upscale' as const,
+    };
+    const formData = serializeDraftToFormData(upscaleDraft, { wait: true });
+    formData.set('model', 'ideogram_4.6_int8_convrot.safetensors');
     formData.append(
       'reference_images',
       new File([TINY_PNG], 'source-bar.png', { type: 'image/png' }),
@@ -108,7 +109,7 @@ describe('IdeogramApiClient & extended server execution', () => {
     expect(genJson.result.sourceProvider).toBe('ideogram-api');
     expect(seenApiKey).toBe('test-ideogram-key-123');
     expect(seenImageSize).toBe(TINY_PNG.byteLength);
-    expect(seenUrls).toContain('https://api.ideogram.mock/v1/ideogram-v3/edit');
+    expect(seenUrls).toContain('https://api.ideogram.mock/v1/ideogram-v3/upscale');
 
     // Same-origin image proxy serves the cached PNG bytes cleanly
     const imgRes = await handler(new Request(`http://localhost${genJson.result.imageUrl}`));

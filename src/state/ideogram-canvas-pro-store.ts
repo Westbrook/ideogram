@@ -96,9 +96,10 @@ export interface CanvasProSnapshot {
 
 const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
   reachable: false,
-  baseUrl: 'http://127.0.0.1:8001',
+  baseUrl: 'http://127.0.0.1:8188',
   models: [],
-  recommendedModel: 'ideogram-4.6-dev-fp8',
+  recommendedModel: 'ideogram_4.6_int8_convrot.safetensors',
+  activeBackend: 'comfyui',
   ideogramApiConfigured: false,
 });
 

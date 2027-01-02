@@ -55,11 +55,6 @@ import {
   type ComfyUiClientConfig,
   decodeComfyImageId,
 } from './comfyui-client.js';
-import {
-  DiffusionBearApiError,
-  DiffusionBearClient,
-  type DiffusionBearClientConfig,
-} from './diffusionbear-client.js';
 import { auditRenderedPng } from './eval-image-auditor.js';
 import { EvalResultsStorage } from './eval-results-storage.js';
 import {
@@ -125,9 +120,7 @@ import {
 } from './vision-queue.js';
 
 export interface IdeogramServerOptions {
-  readonly localBackend?: 'comfyui' | 'diffusionbear';
   readonly comfyUi?: ComfyUiClientConfig;
-  readonly diffusionBear?: DiffusionBearClientConfig;
   readonly ideogramApi?: IdeogramApiClientConfig;
   readonly ollama?: OllamaClientConfig;
   readonly enableAsyncVisionQueue?: boolean;
@@ -300,19 +293,7 @@ function trackEvalRunComfyJob(runId: string, promptId: string): void {
  * compatible with Netlify Functions v2, Vite dev/preview middleware, and Node HTTP.
  */
 export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
-  const explicitEnvBackend = (process.env.LOCAL_IMAGE_BACKEND ?? '').trim().toLowerCase();
-  const activeBackend: 'comfyui' | 'diffusionbear' =
-    options?.localBackend ??
-    (explicitEnvBackend === 'diffusionbear'
-      ? 'diffusionbear'
-      : explicitEnvBackend === 'comfyui'
-        ? 'comfyui'
-        : options?.diffusionBear && !options?.comfyUi
-          ? 'diffusionbear'
-          : 'comfyui');
-
   const comfyClient = new ComfyUiClient(options?.comfyUi);
-  const client = new DiffusionBearClient(options?.diffusionBear);
   const ideogramApiClient = new IdeogramApiClient(options?.ideogramApi);
   const ollamaClient = new OllamaClient(options?.ollama);
   const evalStorage = new EvalResultsStorage(options?.evalsResultsDir);
@@ -427,13 +408,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       })();
 
   const listModelsWithCapabilities = async (timeoutMs: number) => {
-    const status =
-      activeBackend === 'comfyui'
-        ? await comfyClient.listModels(timeoutMs)
-        : await client.listModels(timeoutMs);
+    const status = await comfyClient.listModels(timeoutMs);
     return {
       ...status,
-      activeBackend,
+      activeBackend: 'comfyui' as const,
       ideogramApiConfigured: ideogramApiClient.isConfigured,
     };
   };
@@ -1897,7 +1875,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       }
     }
 
-    // 2. Local DiffusionBear + Hosted Ideogram API Capability Discovery (`GET /api/models`)
+    // 2. Local ComfyUI + Hosted Ideogram API Capability Discovery (`GET /api/models`)
     if (method === 'GET' && pathname === '/api/models') {
       const status = await listModelsWithCapabilities(3500);
       return jsonResponse(status, 200);
@@ -2541,13 +2519,12 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
 
       const isDryRun = String(formData.get('dry_run') ?? '').toLowerCase() === 'true';
       const comfySupportsOp =
-        activeBackend === 'comfyui' &&
-        (submission.draft.operation === 'generate' ||
-          submission.draft.operation === 'edit' ||
-          submission.draft.operation === 'remix');
+        submission.draft.operation === 'generate' ||
+        submission.draft.operation === 'edit' ||
+        submission.draft.operation === 'remix';
 
-      // Operations not handled locally (reframe, upscale, describe, or edit/remix on DiffusionBear)
-      if (!comfySupportsOp && submission.draft.operation !== 'generate') {
+      // Operations not handled locally (reframe, upscale, describe)
+      if (!comfySupportsOp) {
         if (ideogramApiClient.isConfigured && !isDryRun) {
           try {
             const files = extractAttachmentFiles(formData);
@@ -2690,77 +2667,58 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         ? acquireEvalLease('/api/generate', evalRunIdForGenerate)
         : acquireInteractiveLease('/api/generate');
       try {
-        let jobId: string;
-        let model: string;
-        let snapbackUsed = false;
-        let workflowKind: 'ReferenceMultiLatent' | 'T2I' = 'T2I';
-        let referenceImageCount = 0;
+        const isNetNewGenerate = submission.draft.operation === 'generate';
+        const files = isNetNewGenerate ? null : extractAttachmentFiles(formData);
+        const orderedRefFiles = files
+          ? [
+              ...files.referenceImages,
+              ...files.characterReferenceImages,
+              ...files.styleReferenceImages,
+            ]
+          : [];
+        const refAttachments = await filesToComfyAttachments(orderedRefFiles);
+        if (evalRunIdForGenerate && !isNetNewGenerate && refAttachments.length === 0) {
+          return jsonResponse(
+            {
+              status: 'error',
+              code: 'missing_reference_image',
+              error:
+                'Reference image is required for non-generate eval submissions (refusing silent T2I fallback).',
+            },
+            400,
+          );
+        }
+        const maskAttachment = files?.maskImage
+          ? ((await filesToComfyAttachments([files.maskImage]))[0] ?? null)
+          : null;
+        const elementBBoxes = submission.draft.caption.elements
+          .map((el) => parseElementBBox(el))
+          .filter((bbox): bbox is IdeogramBBox => bbox !== null);
 
-        if (activeBackend === 'comfyui') {
-          const isNetNewGenerate = submission.draft.operation === 'generate';
-          const files = isNetNewGenerate ? null : extractAttachmentFiles(formData);
-          const orderedRefFiles = files
-            ? [
-                ...files.referenceImages,
-                ...files.characterReferenceImages,
-                ...files.styleReferenceImages,
-              ]
-            : [];
-          const refAttachments = await filesToComfyAttachments(orderedRefFiles);
-          if (evalRunIdForGenerate && !isNetNewGenerate && refAttachments.length === 0) {
-            return jsonResponse(
-              {
-                status: 'error',
-                code: 'missing_reference_image',
-                error:
-                  'Reference image is required for non-generate eval submissions (refusing silent T2I fallback).',
-              },
-              400,
-            );
-          }
-          const maskAttachment = files?.maskImage
-            ? ((await filesToComfyAttachments([files.maskImage]))[0] ?? null)
-            : null;
-          const elementBBoxes = submission.draft.caption.elements
-            .map((el) => parseElementBBox(el))
-            .filter((bbox): bbox is IdeogramBBox => bbox !== null);
+        const snapbackUsed =
+          refAttachments.length > 0 &&
+          submission.draft.operation !== 'remix' &&
+          (validation.generation.snapback?.enabled ?? true);
 
-          snapbackUsed =
-            refAttachments.length > 0 &&
-            submission.draft.operation !== 'remix' &&
-            (validation.generation.snapback?.enabled ?? true);
-
-          const submitted = await comfyClient.submitGenerateJob({
-            model: validation.generation.model,
-            compactPrompt: validation.compactPrompt,
-            width: validation.generation.width,
-            height: validation.generation.height,
-            steps: validation.generation.steps,
-            seed: validation.generation.seed,
-            operation: submission.draft.operation,
-            referenceImages: refAttachments,
-            maskImage: maskAttachment,
-            maskBBoxes: elementBBoxes,
-            snapback: validation.generation.snapback,
-          });
-          jobId = submitted.jobId;
-          model = submitted.model;
-          workflowKind = submitted.workflowKind;
-          referenceImageCount = submitted.referenceImageCount;
-          if (evalRunIdForGenerate) {
-            trackEvalRunComfyJob(evalRunIdForGenerate, jobId);
-          }
-        } else {
-          const submitted = await client.submitGenerateJob({
-            model: validation.generation.model,
-            compactPrompt: validation.compactPrompt,
-            width: validation.generation.width,
-            height: validation.generation.height,
-            steps: validation.generation.steps,
-            seed: validation.generation.seed,
-          });
-          jobId = submitted.jobId;
-          model = submitted.model;
+        const submitted = await comfyClient.submitGenerateJob({
+          model: validation.generation.model,
+          compactPrompt: validation.compactPrompt,
+          width: validation.generation.width,
+          height: validation.generation.height,
+          steps: validation.generation.steps,
+          seed: validation.generation.seed,
+          operation: submission.draft.operation,
+          referenceImages: refAttachments,
+          maskImage: maskAttachment,
+          maskBBoxes: elementBBoxes,
+          snapback: validation.generation.snapback,
+        });
+        const jobId = submitted.jobId;
+        const model = submitted.model;
+        const workflowKind = submitted.workflowKind;
+        const referenceImageCount = submitted.referenceImageCount;
+        if (evalRunIdForGenerate) {
+          trackEvalRunComfyJob(evalRunIdForGenerate, jobId);
         }
 
         if (!submission.waitForCompletion && !wantsHtml) {
@@ -2774,7 +2732,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
               status: 'accepted',
               jobId,
               model,
-              provider: activeBackend,
+              provider: 'comfyui',
               operation: submission.draft.operation,
               workflowKind,
               referenceImageCount,
@@ -2792,37 +2750,21 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           );
         }
 
-        const result =
-          activeBackend === 'comfyui'
-            ? await comfyClient.waitForCompletionAndBuildPackage({
-                jobId,
-                model,
-                width: validation.generation.width,
-                height: validation.generation.height,
-                steps: validation.generation.steps,
-                operation: submission.draft.operation,
-                styleBranch: submission.draft.caption.styleBranch,
-                caption: validation.caption,
-                prettyPrompt: validation.prettyPrompt,
-                compactPrompt: validation.compactPrompt,
-                stats: validation.stats,
-                warnings: validation.warnings,
-                snapbackUsed,
-              })
-            : await client.waitForCompletionAndBuildPackage({
-                jobId,
-                model,
-                width: validation.generation.width,
-                height: validation.generation.height,
-                steps: validation.generation.steps,
-                operation: submission.draft.operation,
-                styleBranch: submission.draft.caption.styleBranch,
-                caption: validation.caption,
-                prettyPrompt: validation.prettyPrompt,
-                compactPrompt: validation.compactPrompt,
-                stats: validation.stats,
-                warnings: validation.warnings,
-              });
+        const result = await comfyClient.waitForCompletionAndBuildPackage({
+          jobId,
+          model,
+          width: validation.generation.width,
+          height: validation.generation.height,
+          steps: validation.generation.steps,
+          operation: submission.draft.operation,
+          styleBranch: submission.draft.caption.styleBranch,
+          caption: validation.caption,
+          prettyPrompt: validation.prettyPrompt,
+          compactPrompt: validation.compactPrompt,
+          stats: validation.stats,
+          warnings: validation.warnings,
+          snapbackUsed,
+        });
 
         if (wantsHtml) {
           const modelsStatus = await listModelsWithCapabilities(800);
@@ -2844,18 +2786,11 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
           200,
         );
       } catch (error) {
-        const statusCode =
-          error instanceof ComfyUiApiError
-            ? error.statusCode
-            : error instanceof DiffusionBearApiError
-              ? error.statusCode
-              : 502;
+        const statusCode = error instanceof ComfyUiApiError ? error.statusCode : 502;
         const message =
           error instanceof Error
             ? error.message
-            : activeBackend === 'comfyui'
-              ? 'Unexpected error communicating with local ComfyUI API.'
-              : 'Unexpected error communicating with local DiffusionBear API.';
+            : 'Unexpected error communicating with local ComfyUI API.';
 
         if (wantsHtml) {
           const modelsStatus = await listModelsWithCapabilities(800);
@@ -2889,18 +2824,10 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       const jobId = matchPathParam(pathname, '/api/jobs/');
       if (jobId) {
         try {
-          const status =
-            activeBackend === 'comfyui'
-              ? await comfyClient.getJobStatus(jobId)
-              : await client.getJobStatus(jobId);
+          const status = await comfyClient.getJobStatus(jobId);
           return jsonResponse(status, 200);
         } catch (error) {
-          const code =
-            error instanceof ComfyUiApiError
-              ? error.statusCode
-              : error instanceof DiffusionBearApiError
-                ? error.statusCode
-                : 502;
+          const code = error instanceof ComfyUiApiError ? error.statusCode : 502;
           return jsonResponse(
             {
               jobId,
@@ -2950,25 +2877,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
             );
           }
         }
-        try {
-          const file = await client.fetchImageFile(imageId);
-          return new Response(new Uint8Array(file.bytes), {
-            status: 200,
-            headers: {
-              'Content-Type': file.contentType,
-              'Cache-Control': 'public, max-age=31536000, immutable',
-            },
-          });
-        } catch (error) {
-          const code = error instanceof DiffusionBearApiError ? error.statusCode : 502;
-          return jsonResponse(
-            {
-              error:
-                error instanceof Error ? error.message : `Could not retrieve image ${imageId}.`,
-            },
-            code,
-          );
-        }
+        return jsonResponse({ error: `Image not found: ${imageId}` }, 404);
       }
     }
 

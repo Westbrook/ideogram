@@ -45,17 +45,14 @@ export function renderGenerationSection(
   const bare = options?.bare ?? false;
   const currentOp =
     IDEOGRAM_OPERATIONS.find((item) => item.id === draft.operation) ?? DEFAULT_IDEOGRAM_OPERATION;
-  const isComfyBackend = modelsStatus.activeBackend !== 'diffusionbear';
 
   const modelChoices =
     modelsStatus.models.length > 0
       ? modelsStatus.models
       : [
           {
-            id: isComfyBackend ? 'ideogram_4.6_int8_convrot.safetensors' : 'ideogram-4.6-dev-fp8',
-            label: isComfyBackend
-              ? 'Ideogram 4.6 Dev (ComfyUI int8 convrot)'
-              : 'Ideogram 4.6 Dev Q4 8.7B',
+            id: 'ideogram_4.6_int8_convrot.safetensors',
+            label: 'Ideogram 4.6 Dev (ComfyUI int8 convrot)',
             installed: true,
             defaultSteps: 12,
             maxSteps: 48,
@@ -69,14 +66,11 @@ export function renderGenerationSection(
   const hasCurrentModel = modelChoices.some((m) => m.id === draft.generation.model);
 
   const runsLive =
-    (isComfyBackend
-      ? currentOp.localComfyUiSupport === 'full'
-      : currentOp.localDiffusionBearSupport === 'full') ||
-    Boolean(modelsStatus.ideogramApiConfigured);
+    currentOp.localComfyUiSupport === 'full' || Boolean(modelsStatus.ideogramApiConfigured);
 
   const statusBadge = html`
     <en-badge variant=${runsLive ? 'success' : 'accent'}>
-      ${runsLive ? (isComfyBackend ? 'ComfyUI local' : 'Direct generation') : 'Export only'}
+      ${runsLive ? 'ComfyUI local' : 'Export only'}
     </en-badge>
   `;
 

@@ -1,106 +1,25 @@
-import { createServer, type Server } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
+import {
+  extractComfyPromptSubmission,
+  type MockComfyUiServerHandle,
+  startMockComfyUiServer,
+} from '../helpers/mock-comfyui-server.js';
 
-// Valid 1x1 RGBA PNG binary fixture
-const VALID_PNG = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
-  0x42, 0x60, 0x82,
-]);
-
-let mockDiffusionBear: Server;
-let lastDiffusionBearPayloads: Record<string, unknown>[] = [];
+let mockComfy: MockComfyUiServerHandle;
 let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
 
 test.beforeAll(async () => {
-  let jobCounter = 0;
-  const jobPolls = new Map<string, number>();
-
-  mockDiffusionBear = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-
-    if (req.method === 'GET' && url.pathname === '/api/models') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify([
-          {
-            id: 'ideogram-4.6-dev-fp8',
-            label: 'Ideogram 4.6 Dev Q4 8.7B',
-            installed: true,
-            default_steps: 12,
-            max_steps: 48,
-            default_width: 1024,
-            default_height: 1024,
-            supports_bounding_box: true,
-            supports_magic_prompt: true,
-          },
-        ]),
-      );
-      return;
-    }
-
-    if (req.method === 'POST' && url.pathname === '/api/generate') {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
-      lastDiffusionBearPayloads.push(parsed);
-      jobCounter += 1;
-      const jobId = `job_e2e_${jobCounter}`;
-      jobPolls.set(jobId, 0);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ job_id: jobId }));
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.startsWith('/api/jobs/')) {
-      const jobId = url.pathname.slice('/api/jobs/'.length);
-      const count = (jobPolls.get(jobId) ?? 0) + 1;
-      jobPolls.set(jobId, count);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (count === 1) {
-        res.end(
-          JSON.stringify({
-            status: 'running',
-            progress: { step: 6, steps: 12, eta_seconds: 1.5 },
-          }),
-        );
-      } else {
-        res.end(
-          JSON.stringify({
-            status: 'done',
-            last_result: { id: `img_${jobId}`, seed: 818283 },
-          }),
-        );
-      }
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.endsWith('/file')) {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      res.end(VALID_PNG);
-      return;
-    }
-
-    res.writeHead(404);
-    res.end();
+  mockComfy = await startMockComfyUiServer({
+    jobIdPrefix: 'job_e2e',
+    pendingPollsBeforeDone: 1,
   });
-
-  await new Promise<void>((resolveListen) => {
-    mockDiffusionBear.listen(0, '127.0.0.1', () => resolveListen());
-  });
-  const dbAddr = mockDiffusionBear.address();
-  const dbPort = typeof dbAddr === 'object' && dbAddr ? dbAddr.port : 8001;
 
   studioServer = await startIdeogramNodeServer({
     port: 0,
-    diffusionBear: {
-      baseUrl: `http://127.0.0.1:${dbPort}`,
+    comfyUi: {
+      baseUrl: mockComfy.baseUrl,
       pollIntervalMs: 30,
     },
   });
@@ -108,13 +27,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await studioServer?.close();
-  await new Promise<void>((resolveClose) => {
-    mockDiffusionBear?.close(() => resolveClose());
-  });
+  await mockComfy?.close();
 });
 
 test.beforeEach(() => {
-  lastDiffusionBearPayloads = [];
+  mockComfy.reset();
 });
 
 test('hydrates SSR document cleanly, passes axe accessibility audit, and renders sequential JSON', async ({
@@ -217,7 +134,7 @@ test('updates JSON grammar across style branch toggles, dynamic typography eleme
   expect(Object.keys(movedEl ?? {})).toEqual(['type', 'bbox', 'text', 'desc']);
 });
 
-test('submits multipart/form-data to local server, completes DiffusionBear job polling, renders image, and locks seed', async ({
+test('submits multipart/form-data to local server, completes ComfyUI job polling, renders image, and locks seed', async ({
   page,
 }) => {
   let postedContentType = '';
@@ -234,13 +151,17 @@ test('submits multipart/form-data to local server, completes DiffusionBear job p
   await expect(pkg).toBeVisible({ timeout: 10000 });
 
   expect(postedContentType.startsWith('multipart/form-data')).toBe(true);
-  expect(lastDiffusionBearPayloads.length).toBe(1);
-  expect(Object.keys(lastDiffusionBearPayloads[0] ?? {}).sort()).toEqual([
-    'height',
-    'model',
-    'prompt',
-    'steps',
-    'width',
+  expect(mockComfy.submittedPrompts.length).toBe(1);
+  const submitted = extractComfyPromptSubmission(mockComfy.submittedPrompts[0]?.graph ?? {});
+  expect(submitted.model).toBe('ideogram_4.6_int8_convrot.safetensors');
+  expect(submitted.steps).toBeGreaterThan(0);
+  expect(submitted.width).toBeGreaterThan(0);
+  expect(submitted.height).toBeGreaterThan(0);
+  const caption = JSON.parse(submitted.prompt) as Record<string, unknown>;
+  expect(Object.keys(caption)).toEqual([
+    'high_level_description',
+    'style_description',
+    'compositional_deconstruction',
   ]);
 
   const renderedImg = pkg.locator('img');
@@ -253,7 +174,7 @@ test('submits multipart/form-data to local server, completes DiffusionBear job p
   // Lock the returned seed into the form control
   await page.locator('#lock-seed-button').locator('button').click();
   const seedInputVal = await page.locator('#field-generation-seed').locator('input').inputValue();
-  expect(seedInputVal).toBe('818283');
+  expect(seedInputVal).toBe(String(submitted.seed));
 
   const postGenAxe = await new AxeBuilder({ page }).analyze();
   expect(postGenAxe.violations).toEqual([]);
@@ -278,7 +199,7 @@ test('blocks invalid submission and displays validation summary when required fi
     .locator('#prompt-validation-summary')
     .evaluate((el: HTMLElement & { items?: unknown[] }) => el.items?.length ?? 0);
   expect(itemCount).toBeGreaterThan(0);
-  expect(lastDiffusionBearPayloads.length).toBe(0);
+  expect(mockComfy.submittedPrompts.length).toBe(0);
 });
 
 test('expands form to Reference Edit operation with instruction_caption and multipart file controls', async ({

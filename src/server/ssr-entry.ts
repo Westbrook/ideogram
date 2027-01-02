@@ -168,7 +168,7 @@ export async function renderStudioHtmlDocument(options?: RenderDocumentOptions):
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131416" />
     <meta
       name="description"
-      content="Form-based Ideogram 4.6 Dev structured JSON prompt builder and local DiffusionBear image generation server."
+      content="Form-based Ideogram 4.6 Dev structured JSON prompt builder and local ComfyUI image generation server."
     />
     <title>Ideogram 4.6 Dev Prompt &amp; Generation Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

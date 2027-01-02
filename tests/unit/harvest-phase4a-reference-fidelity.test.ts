@@ -2149,7 +2149,6 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
     });
 
     const handler = createIdeogramRequestHandler({
-      localBackend: 'comfyui',
       evalsResultsDir: resultsDir,
       derivedCacheDir: derivedDir,
       harvestFixturesDir: fixturesDir,
@@ -2513,7 +2512,6 @@ describe('Harvest Phase 4A — ReferenceDeriver, EvalDerivedCacheStore, probes &
       };
 
       const handler = createIdeogramRequestHandler({
-        localBackend: 'comfyui',
         evalsResultsDir: tmpDir,
         comfyUi: {
           baseUrl: 'http://127.0.0.1:8188',

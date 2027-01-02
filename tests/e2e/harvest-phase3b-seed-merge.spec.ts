@@ -27,7 +27,7 @@ const OLLAMA_OFFLINE = {
 test.beforeAll(async () => {
   studioServer = await startIdeogramNodeServer({
     port: 0,
-    diffusionBear: { baseUrl: 'http://127.0.0.1:1' },
+    comfyUi: { baseUrl: 'http://127.0.0.1:1' },
     ollama: { baseUrl: 'http://127.0.0.1:1' },
   });
 });

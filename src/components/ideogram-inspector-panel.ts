@@ -431,7 +431,7 @@ export class IdeogramInspectorPanel extends LitElement {
             <div>
               <h2 class="panel-heading">Generation Stage &amp; Artifacts</h2>
               <p class="panel-subtitle">
-                Local DiffusionBear render output, seed lock, and sidecar downloads.
+                Local ComfyUI render output, seed lock, and sidecar downloads.
               </p>
             </div>
             ${
@@ -470,14 +470,14 @@ export class IdeogramInspectorPanel extends LitElement {
                       <span>
                         ${
                           runState.phase === 'submitting'
-                            ? 'Submitting compact JSON prompt to DiffusionBear…'
+                            ? 'Submitting compact JSON prompt to ComfyUI…'
                             : stepProgress
                               ? `Sampling step ${stepProgress.step} of ${stepProgress.steps}${
                                   stepProgress.etaSeconds !== null
                                     ? ` · ~${Math.ceil(stepProgress.etaSeconds)}s remaining`
                                     : ''
                                 }`
-                              : `Polling DiffusionBear job ${runState.jobId ?? ''}…`
+                              : `Polling ComfyUI job ${runState.jobId ?? ''}…`
                         }
                       </span>
                       <en-button
@@ -491,7 +491,7 @@ export class IdeogramInspectorPanel extends LitElement {
                     <en-progress-bar
                       .value=${progressValue}
                       .max=${100}
-                      label="DiffusionBear image generation progress"
+                      label="ComfyUI image generation progress"
                     ></en-progress-bar>
                   </div>
                 `

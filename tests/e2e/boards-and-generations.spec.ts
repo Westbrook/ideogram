@@ -2,84 +2,20 @@ import { createServer, type Server } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
+import {
+  extractComfyPromptSubmission,
+  type MockComfyUiServerHandle,
+  startMockComfyUiServer,
+} from '../helpers/mock-comfyui-server.js';
 
-// Valid 1x1 opaque terracotta RGBA PNG binary fixture
-const VALID_PNG = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x38, 0x53, 0x66, 0xf7,
-  0x1f, 0x00, 0x06, 0x12, 0x02, 0x80, 0x92, 0x82, 0xb5, 0x8d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
-  0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-]);
-
-let mockDiffusionBear: Server;
+let mockComfy: MockComfyUiServerHandle;
 let mockOllama: Server;
 let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
-let diffusionBearGeneratePayloads: Record<string, unknown>[] = [];
 let ollamaSystemOneRequests: Record<string, unknown>[] = [];
 let ollamaChatRequests: Record<string, unknown>[] = [];
 
 test.beforeAll(async () => {
-  let jobSeq = 0;
-
-  mockDiffusionBear = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-
-    if (req.method === 'GET' && url.pathname === '/api/models') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify([
-          {
-            id: 'ideogram-4.6-dev-fp8',
-            label: 'Ideogram 4.6 Dev Q4 8.7B',
-            installed: true,
-            default_steps: 12,
-            max_steps: 48,
-            default_width: 1024,
-            default_height: 1024,
-            supports_bounding_box: true,
-            supports_magic_prompt: true,
-          },
-        ]),
-      );
-      return;
-    }
-
-    if (req.method === 'POST' && url.pathname === '/api/generate') {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
-      diffusionBearGeneratePayloads.push(parsed);
-      jobSeq += 1;
-      const jobId = `job_boards_${jobSeq}`;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ job_id: jobId }));
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.startsWith('/api/jobs/')) {
-      const jobId = url.pathname.slice('/api/jobs/'.length);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'done',
-          last_result: { id: `img_${jobId}`, seed: 882244 + jobSeq },
-        }),
-      );
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.endsWith('/file')) {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      res.end(VALID_PNG);
-      return;
-    }
-
-    res.writeHead(404);
-    res.end();
-  });
+  mockComfy = await startMockComfyUiServer({ jobIdPrefix: 'job_boards' });
 
   mockOllama = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -180,30 +116,27 @@ test.beforeAll(async () => {
     res.end();
   });
 
-  await new Promise<void>((resolve) => mockDiffusionBear.listen(0, '127.0.0.1', resolve));
   await new Promise<void>((resolve) => mockOllama.listen(0, '127.0.0.1', resolve));
 
-  const dbAddr = mockDiffusionBear.address();
-  const dbPort = typeof dbAddr === 'object' && dbAddr ? dbAddr.port : 0;
   const olAddr = mockOllama.address();
   const olPort = typeof olAddr === 'object' && olAddr ? olAddr.port : 0;
 
   studioServer = await startIdeogramNodeServer({
     port: 0,
     host: '127.0.0.1',
-    diffusionBear: { baseUrl: `http://127.0.0.1:${dbPort}` },
+    comfyUi: { baseUrl: mockComfy.baseUrl, pollIntervalMs: 30 },
     ollama: { baseUrl: `http://127.0.0.1:${olPort}` },
   });
 });
 
 test.afterAll(async () => {
   await studioServer?.close();
-  await new Promise<void>((resolve) => mockDiffusionBear?.close(() => resolve()));
+  await mockComfy?.close();
   await new Promise<void>((resolve) => mockOllama?.close(() => resolve()));
 });
 
 test.beforeEach(() => {
-  diffusionBearGeneratePayloads = [];
+  mockComfy.reset();
   ollamaSystemOneRequests = [];
   ollamaChatRequests = [];
 });
@@ -372,14 +305,13 @@ test('Multi-Canvas supports cross-artboard element copy, Shared Palette reuse, A
   await expect(
     page.locator('[data-artboard-id="ab_starter_poster"] .artboard-rendered-img'),
   ).toBeVisible();
-  expect(diffusionBearGeneratePayloads.length).toBe(2);
+  expect(mockComfy.submittedPrompts.length).toBe(2);
 
-  // Confirm strict DiffusionBear wire contract & Ideogram 4.6 Dev JSON key order on generated payloads
-  for (const payload of diffusionBearGeneratePayloads) {
-    expect(payload.model).toBe('ideogram-4.6-dev-fp8');
-    expect('base_model' in payload).toBe(false);
-    expect('magic_prompt' in payload).toBe(false);
-    const caption = JSON.parse(String(payload.prompt)) as Record<string, unknown>;
+  // Confirm strict ComfyUI graph contract & Ideogram 4.6 Dev JSON key order on generated payloads
+  for (const submitted of mockComfy.submittedPrompts) {
+    const payload = extractComfyPromptSubmission(submitted.graph);
+    expect(payload.model).toBe('ideogram_4.6_int8_convrot.safetensors');
+    const caption = JSON.parse(payload.prompt) as Record<string, unknown>;
     expect(Object.keys(caption)).toEqual([
       'high_level_description',
       'style_description',
@@ -459,7 +391,7 @@ test('/elements Boards tab carousels board generations, backlinks listings both 
     page.locator('[data-artboard-id="ab_starter_poster"] .artboard-rendered-img'),
   ).toBeVisible();
   await page.locator('#boards-primary-generate-btn').click();
-  await expect.poll(() => diffusionBearGeneratePayloads.length).toBe(2);
+  await expect.poll(() => mockComfy.submittedPrompts.length).toBe(2);
 
   await page.goto(`${studioServer.url}/elements?tab=boards`, { waitUntil: 'networkidle' });
   await expect(page.locator('[data-elements-tab="boards"]')).toHaveAttribute(
