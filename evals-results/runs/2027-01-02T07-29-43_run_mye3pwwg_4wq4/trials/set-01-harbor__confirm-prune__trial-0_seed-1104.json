@@ -1,0 +1,504 @@
+{
+  "id": "run_mye3pwwg_4wq4_set-01-harbor_confirm-prune_t0",
+  "runId": "run_mye3pwwg_4wq4",
+  "suiteId": "harvest-clustering-v1",
+  "caseId": "set-01-harbor",
+  "strategyId": "confirm-prune",
+  "trialIndex": 0,
+  "seed": 1104,
+  "stimulus": "ollama-vision",
+  "status": "failed",
+  "schemaValid": true,
+  "coherencyConflictCount": 0,
+  "compactChars": 0,
+  "estimatedTokens": 0,
+  "durationMs": 1,
+  "cacheHit": false,
+  "compositeScore": 51,
+  "scoreBreakdown": [
+    {
+      "id": "micro_f1",
+      "label": "Micro Pairwise F1",
+      "earned": 22.86,
+      "max": 50,
+      "passed": false,
+      "kind": "points",
+      "reason": "F1=0.457 (TP=8, FP=10, FN=9)"
+    },
+    {
+      "id": "micro_precision",
+      "label": "Micro Pairwise Precision",
+      "earned": 11.11,
+      "max": 25,
+      "passed": false,
+      "kind": "points",
+      "reason": "P=0.444 (10 false merges)"
+    },
+    {
+      "id": "micro_recall",
+      "label": "Micro Pairwise Recall",
+      "earned": 7.06,
+      "max": 15,
+      "passed": false,
+      "kind": "points",
+      "reason": "R=0.471 (9 false splits)"
+    },
+    {
+      "id": "singleton_decoy_resistance",
+      "label": "Singleton Decoy Resistance",
+      "earned": 10,
+      "max": 10,
+      "passed": true,
+      "kind": "points",
+      "reason": "8/8 singleton-only decoys unlinked"
+    },
+    {
+      "id": "compare-batch-summary",
+      "label": "Compare Batches",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "5 batch(es), 0 uncompared pair(s)"
+    },
+    {
+      "id": "cross-batch-splits",
+      "label": "Cross-Batch Splits",
+      "earned": 0,
+      "max": 0,
+      "passed": false,
+      "kind": "info",
+      "reason": "5 unmatched overlapping cluster(s)"
+    },
+    {
+      "id": "confirm-diagnostics",
+      "label": "d1-omni:2b Confirm Diagnostics",
+      "earned": 0,
+      "max": 0,
+      "passed": true,
+      "kind": "info",
+      "reason": "18 flag(s), 18 pruned, 0 null, 0 truncated"
+    }
+  ],
+  "compiledPrompt": "[{\"entityId\":\"ent_set-01-harbor_n4_1\",\"kind\":\"character\",\"canonicalName\":\"man with a grey beard\",\"visualDescriptor\":\"The same man with a grey beard and distinct facial features is present in all three images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-02\",\"fx-harbor-04\"],\"matchedGroundTruthEntityId\":\"char-wyck-crawford\",\"jaccardToMatchedGt\":0.75,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.7877995107705603,\"fx-harbor-02\":0.8393630170182403,\"fx-harbor-04\":0.8170459460272746},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_2\",\"kind\":\"character\",\"canonicalName\":\"woman with dark hair\",\"visualDescriptor\":\"The same woman with shoulder-length dark hair is visible in the first and third images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-03\"],\"matchedGroundTruthEntityId\":null,\"jaccardToMatchedGt\":0,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.8278348594555742,\"fx-harbor-03\":0.9197293958237853},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_5\",\"kind\":\"character\",\"canonicalName\":\"man with a grey beard and curly hair\",\"visualDescriptor\":\"The same man with a grey beard and curly hair is present in all three images, identifiable by his consistent facial features.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-02\",\"fx-harbor-06\"],\"matchedGroundTruthEntityId\":null,\"jaccardToMatchedGt\":0,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.9141016170594872,\"fx-harbor-06\":0.8114578176632061,\"fx-harbor-02\":0.9250187056594005},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_6\",\"kind\":\"character\",\"canonicalName\":\"woman with dark, shoulder-length hair\",\"visualDescriptor\":\"The same woman with dark, shoulder-length hair is visible in all three images, recognizable by her consistent facial features and hairstyle.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-03\",\"fx-harbor-05\"],\"matchedGroundTruthEntityId\":null,\"jaccardToMatchedGt\":0,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.8381136039892615,\"fx-harbor-03\":0.9450659851190862,\"fx-harbor-05\":0.9224153240650307},\"conflictCount\":1},{\"entityId\":\"ent_set-01-harbor_n4_13\",\"kind\":\"character\",\"canonicalName\":\"man with a grey beard and a plaid shirt\",\"visualDescriptor\":\"The man with the grey beard and plaid shirt is the same person in both images, identifiable by his facial features, hair, and beard.\",\"memberFixtureIds\":[\"fx-harbor-04\",\"fx-harbor-06\"],\"matchedGroundTruthEntityId\":\"char-tom-loftis\",\"jaccardToMatchedGt\":0.3333,\"memberConfirmConfidence\":{\"fx-harbor-04\":0.8967435050521197,\"fx-harbor-06\":0.901763831285014},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_16\",\"kind\":\"character\",\"canonicalName\":\"man with curly graying hair and beard\",\"visualDescriptor\":\"The same man with a distinct face, curly graying hair, and a beard is shown in all three images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-02\"],\"matchedGroundTruthEntityId\":null,\"jaccardToMatchedGt\":0,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.8355912713667296,\"fx-harbor-02\":0.9081186913501468},\"conflictCount\":1},{\"entityId\":\"ent_set-01-harbor_n4_17\",\"kind\":\"character\",\"canonicalName\":\"woman with dark shoulder-length hair\",\"visualDescriptor\":\"The same woman with dark, shoulder-length hair and a specific facial structure is visible in two images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-03\",\"fx-harbor-05\"],\"matchedGroundTruthEntityId\":\"char-patricia-moyer\",\"jaccardToMatchedGt\":0.75,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.7448895683358385,\"fx-harbor-03\":0.9190447738988329,\"fx-harbor-05\":0.844282787457409},\"conflictCount\":1},{\"entityId\":\"ent_set-01-harbor_n4_20\",\"kind\":\"character\",\"canonicalName\":\"man with graying hair and beard\",\"visualDescriptor\":\"The same man with graying, curly hair and a full beard is visible in both images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-02\"],\"matchedGroundTruthEntityId\":null,\"jaccardToMatchedGt\":0,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.8681193049157802,\"fx-harbor-02\":0.8822337371698512},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_3\",\"kind\":\"costume\",\"canonicalName\":\"dark green fleece vest\",\"visualDescriptor\":\"The man is wearing the same dark green fleece vest over a plaid shirt in both images.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-04\"],\"matchedGroundTruthEntityId\":\"cost-utility-vest\",\"jaccardToMatchedGt\":1,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.8142681038493108,\"fx-harbor-04\":0.8638311695561469},\"conflictCount\":0},{\"entityId\":\"ent_set-01-harbor_n4_10\",\"kind\":\"costume\",\"canonicalName\":\"woman wearing a blue t-shirt with a daisy collar\",\"visualDescriptor\":\"The woman in the first and fourth images is wearing the same blue t-shirt with a distinct embroidered daisy collar.\",\"memberFixtureIds\":[\"fx-harbor-01\",\"fx-harbor-03\"],\"matchedGroundTruthEntityId\":\"cost-daisy-top\",\"jaccardToMatchedGt\":1,\"memberConfirmConfidence\":{\"fx-harbor-01\":0.805739587666447,\"fx-harbor-03\":0.9547110223376992},\"conflictCount\":0}]",
+  "clusteringAudit": {
+    "setId": "set-01-harbor",
+    "armId": "confirm-prune",
+    "batchSize": 4,
+    "pruneConflicts": true,
+    "compareBatchCount": 5,
+    "uncomparedPairCount": 0,
+    "crossBatchSplitCount": 5,
+    "conflictFlagCount": 18,
+    "prunedMemberCount": 18,
+    "nullConfirmOutcomeCount": 0,
+    "truncatedConfirmProbes": 0,
+    "microPrecision": 0.4444,
+    "microRecall": 0.4706,
+    "microF1": 0.4571,
+    "macroF1": 0.4046,
+    "singletonDecoyResistance": 1,
+    "byKind": [
+      {
+        "kind": "character",
+        "tp": 6,
+        "fp": 10,
+        "fn": 7,
+        "precision": 0.375,
+        "recall": 0.4615,
+        "f1": 0.4138
+      },
+      {
+        "kind": "costume",
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1,
+        "recall": 0.6667,
+        "f1": 0.8
+      },
+      {
+        "kind": "location",
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1,
+        "recall": 0,
+        "f1": 0
+      }
+    ],
+    "predictedClusters": [
+      {
+        "entityId": "ent_set-01-harbor_n4_1",
+        "kind": "character",
+        "canonicalName": "man with a grey beard",
+        "visualDescriptor": "The same man with a grey beard and distinct facial features is present in all three images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-02",
+          "fx-harbor-04"
+        ],
+        "matchedGroundTruthEntityId": "char-wyck-crawford",
+        "jaccardToMatchedGt": 0.75,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.7877995107705603,
+          "fx-harbor-02": 0.8393630170182403,
+          "fx-harbor-04": 0.8170459460272746
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_2",
+        "kind": "character",
+        "canonicalName": "woman with dark hair",
+        "visualDescriptor": "The same woman with shoulder-length dark hair is visible in the first and third images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-03"
+        ],
+        "matchedGroundTruthEntityId": null,
+        "jaccardToMatchedGt": 0,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.8278348594555742,
+          "fx-harbor-03": 0.9197293958237853
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_5",
+        "kind": "character",
+        "canonicalName": "man with a grey beard and curly hair",
+        "visualDescriptor": "The same man with a grey beard and curly hair is present in all three images, identifiable by his consistent facial features.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-02",
+          "fx-harbor-06"
+        ],
+        "matchedGroundTruthEntityId": null,
+        "jaccardToMatchedGt": 0,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.9141016170594872,
+          "fx-harbor-06": 0.8114578176632061,
+          "fx-harbor-02": 0.9250187056594005
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_6",
+        "kind": "character",
+        "canonicalName": "woman with dark, shoulder-length hair",
+        "visualDescriptor": "The same woman with dark, shoulder-length hair is visible in all three images, recognizable by her consistent facial features and hairstyle.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-03",
+          "fx-harbor-05"
+        ],
+        "matchedGroundTruthEntityId": null,
+        "jaccardToMatchedGt": 0,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.8381136039892615,
+          "fx-harbor-03": 0.9450659851190862,
+          "fx-harbor-05": 0.9224153240650307
+        },
+        "conflictCount": 1
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_13",
+        "kind": "character",
+        "canonicalName": "man with a grey beard and a plaid shirt",
+        "visualDescriptor": "The man with the grey beard and plaid shirt is the same person in both images, identifiable by his facial features, hair, and beard.",
+        "memberFixtureIds": [
+          "fx-harbor-04",
+          "fx-harbor-06"
+        ],
+        "matchedGroundTruthEntityId": "char-tom-loftis",
+        "jaccardToMatchedGt": 0.3333,
+        "memberConfirmConfidence": {
+          "fx-harbor-04": 0.8967435050521197,
+          "fx-harbor-06": 0.901763831285014
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_16",
+        "kind": "character",
+        "canonicalName": "man with curly graying hair and beard",
+        "visualDescriptor": "The same man with a distinct face, curly graying hair, and a beard is shown in all three images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-02"
+        ],
+        "matchedGroundTruthEntityId": null,
+        "jaccardToMatchedGt": 0,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.8355912713667296,
+          "fx-harbor-02": 0.9081186913501468
+        },
+        "conflictCount": 1
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_17",
+        "kind": "character",
+        "canonicalName": "woman with dark shoulder-length hair",
+        "visualDescriptor": "The same woman with dark, shoulder-length hair and a specific facial structure is visible in two images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-03",
+          "fx-harbor-05"
+        ],
+        "matchedGroundTruthEntityId": "char-patricia-moyer",
+        "jaccardToMatchedGt": 0.75,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.7448895683358385,
+          "fx-harbor-03": 0.9190447738988329,
+          "fx-harbor-05": 0.844282787457409
+        },
+        "conflictCount": 1
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_20",
+        "kind": "character",
+        "canonicalName": "man with graying hair and beard",
+        "visualDescriptor": "The same man with graying, curly hair and a full beard is visible in both images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-02"
+        ],
+        "matchedGroundTruthEntityId": null,
+        "jaccardToMatchedGt": 0,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.8681193049157802,
+          "fx-harbor-02": 0.8822337371698512
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_3",
+        "kind": "costume",
+        "canonicalName": "dark green fleece vest",
+        "visualDescriptor": "The man is wearing the same dark green fleece vest over a plaid shirt in both images.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-04"
+        ],
+        "matchedGroundTruthEntityId": "cost-utility-vest",
+        "jaccardToMatchedGt": 1,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.8142681038493108,
+          "fx-harbor-04": 0.8638311695561469
+        },
+        "conflictCount": 0
+      },
+      {
+        "entityId": "ent_set-01-harbor_n4_10",
+        "kind": "costume",
+        "canonicalName": "woman wearing a blue t-shirt with a daisy collar",
+        "visualDescriptor": "The woman in the first and fourth images is wearing the same blue t-shirt with a distinct embroidered daisy collar.",
+        "memberFixtureIds": [
+          "fx-harbor-01",
+          "fx-harbor-03"
+        ],
+        "matchedGroundTruthEntityId": "cost-daisy-top",
+        "jaccardToMatchedGt": 1,
+        "memberConfirmConfidence": {
+          "fx-harbor-01": 0.805739587666447,
+          "fx-harbor-03": 0.9547110223376992
+        },
+        "conflictCount": 0
+      }
+    ],
+    "falseMerges": [
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-03",
+        "predictedClusterLabel": "woman with dark hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8278348594555742
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-02",
+        "predictedClusterLabel": "man with a grey beard and curly hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8114578176632061
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-06",
+        "predictedClusterLabel": "man with a grey beard and curly hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8114578176632061
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-02",
+        "fixtureB": "fx-harbor-06",
+        "predictedClusterLabel": "man with a grey beard and curly hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8114578176632061
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-03",
+        "predictedClusterLabel": "woman with dark, shoulder-length hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8381136039892615
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-05",
+        "predictedClusterLabel": "woman with dark, shoulder-length hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8381136039892615
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-03",
+        "fixtureB": "fx-harbor-05",
+        "predictedClusterLabel": "woman with dark, shoulder-length hair",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8381136039892615
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-04",
+        "fixtureB": "fx-harbor-06",
+        "predictedClusterLabel": "man with a grey beard and a plaid shirt",
+        "matchedGroundTruthEntityId": "char-tom-loftis",
+        "minConfirmConfidence": 0.8967435050521197
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-02",
+        "predictedClusterLabel": "man with curly graying hair and beard",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8355912713667296
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-02",
+        "predictedClusterLabel": "man with graying hair and beard",
+        "matchedGroundTruthEntityId": null,
+        "minConfirmConfidence": 0.8681193049157802
+      }
+    ],
+    "falseSplits": [
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-wyck-crawford",
+        "splitClusterLabels": [
+          "man with a grey beard",
+          "woman with dark hair",
+          "man with a grey beard and curly hair",
+          "woman with dark, shoulder-length hair",
+          "man with a grey beard and a plaid shirt",
+          "man with curly graying hair and beard",
+          "woman with dark shoulder-length hair",
+          "man with graying hair and beard"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-02",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-wyck-crawford",
+        "splitClusterLabels": [
+          "man with a grey beard",
+          "man with a grey beard and curly hair",
+          "man with a grey beard and a plaid shirt",
+          "man with curly graying hair and beard",
+          "man with graying hair and beard"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-04",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-wyck-crawford",
+        "splitClusterLabels": [
+          "man with a grey beard",
+          "man with a grey beard and curly hair",
+          "man with a grey beard and a plaid shirt"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-06",
+        "fixtureB": "fx-harbor-07",
+        "groundTruthEntityId": "char-tom-loftis",
+        "splitClusterLabels": [
+          "man with a grey beard and curly hair",
+          "man with a grey beard and a plaid shirt"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-01",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-patricia-moyer",
+        "splitClusterLabels": [
+          "man with a grey beard",
+          "woman with dark hair",
+          "man with a grey beard and curly hair",
+          "woman with dark, shoulder-length hair",
+          "man with a grey beard and a plaid shirt",
+          "man with curly graying hair and beard",
+          "woman with dark shoulder-length hair",
+          "man with graying hair and beard"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-03",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-patricia-moyer",
+        "splitClusterLabels": [
+          "woman with dark hair",
+          "man with a grey beard and curly hair",
+          "woman with dark, shoulder-length hair",
+          "man with a grey beard and a plaid shirt",
+          "woman with dark shoulder-length hair"
+        ]
+      },
+      {
+        "kind": "character",
+        "fixtureA": "fx-harbor-05",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "char-patricia-moyer",
+        "splitClusterLabels": [
+          "man with a grey beard and curly hair",
+          "woman with dark, shoulder-length hair",
+          "man with a grey beard and a plaid shirt",
+          "woman with dark shoulder-length hair"
+        ]
+      },
+      {
+        "kind": "costume",
+        "fixtureA": "fx-harbor-04",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "cost-plaid-flannel-blue-white-red",
+        "splitClusterLabels": [
+          "dark green fleece vest"
+        ]
+      },
+      {
+        "kind": "location",
+        "fixtureA": "fx-harbor-04",
+        "fixtureB": "fx-harbor-06",
+        "groundTruthEntityId": "loc-wooden-cabin",
+        "splitClusterLabels": []
+      }
+    ],
+    "ungradedLinkCount": 0
+  },
+  "completedAt": "2027-01-02T07:39:24.975Z"
+}

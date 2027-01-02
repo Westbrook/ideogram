@@ -1,7 +1,19 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-30T06:31:21.564Z",
+  "updatedAt": "2027-01-02T08:01:42.321Z",
   "runs": [
+    {
+      "runId": "run_mye3pwwg_4wq4",
+      "dirName": "2027-01-02T07-29-43_run_mye3pwwg_4wq4",
+      "startedAt": "2027-01-02T07:29:43.892Z",
+      "completedAt": "2027-01-02T07:39:25.013Z",
+      "status": "completed",
+      "suiteIds": [
+        "harvest-clustering-v1"
+      ],
+      "trialCount": 3,
+      "modelLabel": "qwen4:latest"
+    },
     {
       "runId": "run_my9myode_lwdb",
       "dirName": "2026-12-30T04-29-34_run_my9myode_lwdb",
@@ -466,6 +478,21 @@
         "mrf-cross-patricia-and-rain-jacket::no-ref": 62.26666666666667,
         "mrf-cross-patricia-and-rain-jacket::raw-bbox-qwen": 79.46666666666665,
         "mrf-cross-patricia-and-rain-jacket::cutout-qwen": 82.26666666666667
+      }
+    },
+    "harvest-clustering-v1": {
+      "suiteId": "harvest-clustering-v1",
+      "pinnedAt": "2027-01-02T08:01:42.306Z",
+      "sourceRunId": "run_mye3pwwg_4wq4",
+      "strategyPassPowK": {
+        "set-01-harbor::harvest-default": 0,
+        "set-01-harbor::batch-n6": 0,
+        "set-01-harbor::confirm-prune": 0
+      },
+      "strategyComposite": {
+        "set-01-harbor::harvest-default": 51.8,
+        "set-01-harbor::batch-n6": 70.3,
+        "set-01-harbor::confirm-prune": 51
       }
     }
   }

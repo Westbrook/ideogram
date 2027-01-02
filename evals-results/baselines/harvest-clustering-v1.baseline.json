@@ -1,0 +1,15 @@
+{
+  "suiteId": "harvest-clustering-v1",
+  "pinnedAt": "2027-01-02T08:01:42.306Z",
+  "sourceRunId": "run_mye3pwwg_4wq4",
+  "strategyPassPowK": {
+    "set-01-harbor::harvest-default": 0,
+    "set-01-harbor::batch-n6": 0,
+    "set-01-harbor::confirm-prune": 0
+  },
+  "strategyComposite": {
+    "set-01-harbor::harvest-default": 51.8,
+    "set-01-harbor::batch-n6": 70.3,
+    "set-01-harbor::confirm-prune": 51
+  }
+}
