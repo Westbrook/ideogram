@@ -148,7 +148,7 @@ describe('Lit SSR + Declarative Shadow DOM & ComfyUI Form Server contracts', () 
     const downloadedBytes = new Uint8Array(await imageRes.arrayBuffer());
     expect(downloadedBytes.byteLength).toBe(TINY_PNG_BYTES.byteLength);
 
-    // Unknown non-cached, non-Comfy image IDs return 404 (no DiffusionBear fallthrough)
+    // Unknown non-Comfy image IDs return 404 (no legacy fallback)
     const missingImgRes = await handler(
       new Request('http://127.0.0.1:4321/api/images/img_unknown_legacy_id/file', { method: 'GET' }),
     );

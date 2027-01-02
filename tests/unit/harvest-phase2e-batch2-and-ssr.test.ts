@@ -70,14 +70,18 @@ describe('Harvest Phase 2E Batch 2: Virtual projection, guards, and SSR', () => 
 
     expect(store.isCrossReferenceViewActive.get()).toBe(false);
     expect(store.matchedGenerationSnapshots.get()).toEqual([]);
-    expect(store.projectedGroups.get().some((g) => g.id === STUDIO_GENERATIONS_GROUP_ID)).toBe(false);
+    expect(store.projectedGroups.get().some((g) => g.id === STUDIO_GENERATIONS_GROUP_ID)).toBe(
+      false,
+    );
 
     store.setFilter({ includeGenerations: true });
 
     expect(store.isCrossReferenceViewActive.get()).toBe(true);
     expect(store.matchedGenerationSnapshots.get().length).toBe(80);
 
-    const virtualGroup = store.projectedGroups.get().find((g) => g.id === STUDIO_GENERATIONS_GROUP_ID);
+    const virtualGroup = store.projectedGroups
+      .get()
+      .find((g) => g.id === STUDIO_GENERATIONS_GROUP_ID);
     expect(virtualGroup).toBeDefined();
     expect(virtualGroup?.virtual).toBe(true);
 
@@ -109,12 +113,36 @@ describe('Harvest Phase 2E Batch 2: Virtual projection, guards, and SSR', () => 
 
   it('renders Declarative Shadow DOM with ideogram-harvest-drawer registered on all wired host pages and /harvest', async () => {
     const surfaces = [
-      { name: '/canvas', render: renderCanvasStudioComponentMarkup, expectedRoot: 'ideogram-canvas-app' },
-      { name: '/canvas-pro', render: renderCanvasProComponentMarkup, expectedRoot: 'ideogram-canvas-pro-app' },
-      { name: '/boards', render: renderBoardsStudioComponentMarkup, expectedRoot: 'ideogram-boards-app' },
-      { name: '/boards-pro', render: renderBoardsProComponentMarkup, expectedRoot: 'ideogram-boards-pro-app' },
-      { name: '/generations', render: renderGenerationsComponentMarkup, expectedRoot: 'ideogram-generations-app' },
-      { name: '/harvest', render: renderHarvestComponentMarkup, expectedRoot: 'ideogram-harvest-app' },
+      {
+        name: '/canvas',
+        render: renderCanvasStudioComponentMarkup,
+        expectedRoot: 'ideogram-canvas-app',
+      },
+      {
+        name: '/canvas-pro',
+        render: renderCanvasProComponentMarkup,
+        expectedRoot: 'ideogram-canvas-pro-app',
+      },
+      {
+        name: '/boards',
+        render: renderBoardsStudioComponentMarkup,
+        expectedRoot: 'ideogram-boards-app',
+      },
+      {
+        name: '/boards-pro',
+        render: renderBoardsProComponentMarkup,
+        expectedRoot: 'ideogram-boards-pro-app',
+      },
+      {
+        name: '/generations',
+        render: renderGenerationsComponentMarkup,
+        expectedRoot: 'ideogram-generations-app',
+      },
+      {
+        name: '/harvest',
+        render: renderHarvestComponentMarkup,
+        expectedRoot: 'ideogram-harvest-app',
+      },
     ];
 
     for (const surface of surfaces) {
@@ -123,7 +151,10 @@ describe('Harvest Phase 2E Batch 2: Virtual projection, guards, and SSR', () => 
       const ast = parse(rendered.markup) as unknown as Parse5Node;
       const modes = collectShadowRootModes(ast);
       expect(modes.length, `${surface.name} shadow roots`).toBeGreaterThan(5);
-      expect(modes.every((m) => m === 'open'), `${surface.name} open shadow roots`).toBe(true);
+      expect(
+        modes.every((m) => m === 'open'),
+        `${surface.name} open shadow roots`,
+      ).toBe(true);
     }
   });
 });

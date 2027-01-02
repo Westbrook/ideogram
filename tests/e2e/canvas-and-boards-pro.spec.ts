@@ -72,7 +72,9 @@ test('Canvas Pro (/canvas-pro) hydrates cleanly with zero axe violations, JIT Id
 
   // Verify zero accessibility violations.
   const axe = await new AxeBuilder({ page }).analyze();
-  expect(axe.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.html).join('; ')})`)).toEqual([]);
+  expect(
+    axe.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.html).join('; ')})`),
+  ).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 
@@ -121,6 +123,8 @@ test('Boards Pro (/boards-pro) supports Make (Variation Matrix) -> Remix (Cross-
 
   // Verify zero accessibility violations.
   const axe = await new AxeBuilder({ page }).analyze();
-  expect(axe.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.html).join('; ')})`)).toEqual([]);
+  expect(
+    axe.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.html).join('; ')})`),
+  ).toEqual([]);
   expect(pageErrors).toEqual([]);
 });

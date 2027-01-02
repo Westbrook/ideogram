@@ -39,13 +39,7 @@ export type EvalJobKind =
   | 'eval-rescore'
   | 'eval-sidecar-pass';
 
-export type EvalJobStatus =
-  | 'queued'
-  | 'running'
-  | 'paused'
-  | 'completed'
-  | 'cancelled'
-  | 'failed';
+export type EvalJobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'failed';
 
 export type EvalActiveStepKind = 'trial' | 'shared-derivation' | 'post-run-enrichment';
 

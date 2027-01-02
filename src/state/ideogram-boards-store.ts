@@ -8,22 +8,15 @@
  * Strictly SSR-safe: never reads browser globals at module evaluation time.
  */
 import { Signal } from 'signal-polyfill';
-import {
-  canApplySeedKind,
-  computeAssetContentDedupeKey,
-} from '../schema/elements-registry.js';
-import {
-  extractSeedMergePayload,
-  upsertAppliedSeedLedger,
-} from './seed-propagation.js';
+import { canApplySeedKind, computeAssetContentDedupeKey } from '../schema/elements-registry.js';
 import type {
-  DiffusionBearModelsStatus,
   ElementFormDraft,
   ElementTypographyStyle,
   IdeogramBBox,
   IdeogramElementType,
   IdeogramFormDraft,
   IdeogramIntrospectionPackage,
+  LocalModelsStatus,
   PromptValidationResult,
 } from '../schema/ideogram-types.js';
 import { compileAndValidateFormDraft, normalizeHexColor } from '../schema/ideogram-validator.js';
@@ -42,6 +35,7 @@ import {
   type PromptMutationLedger,
   summarizeElementLabel,
 } from './prompt-coherency.js';
+import { extractSeedMergePayload, upsertAppliedSeedLedger } from './seed-propagation.js';
 import { computeTypographyBBoxUpdate, resolveElementTypography } from './typography-helpers.js';
 import {
   type AppliedSeedLedgerEntry,
@@ -92,7 +86,7 @@ export interface LivePaletteEntry {
 }
 
 export interface IdeogramBoardsInitialBootstrap {
-  readonly modelsStatus?: DiffusionBearModelsStatus;
+  readonly modelsStatus?: LocalModelsStatus;
   readonly ollamaStatus?: OllamaServiceStatus;
   readonly initialCanvasId?: string;
   readonly initialArtboardId?: string;
@@ -110,7 +104,7 @@ export interface IdeogramBoardsSnapshot {
   readonly activeTool: BoardToolMode;
   readonly inspectorTab: BoardInspectorTabId;
   readonly uiPrefs: BoardsUiPreferences;
-  readonly modelsStatus: DiffusionBearModelsStatus;
+  readonly modelsStatus: LocalModelsStatus;
   readonly ollamaStatus: OllamaServiceStatus;
   readonly savedPaletteItems: readonly SharedPaletteItem[];
   readonly livePaletteEntries: readonly LivePaletteEntry[];
@@ -141,7 +135,7 @@ interface BoardHistoryEntry {
   readonly selectedElementRef: { readonly artboardId: string; readonly elementId: string } | null;
 }
 
-const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
+const DEFAULT_MODELS_STATUS: LocalModelsStatus = Object.freeze({
   reachable: false,
   baseUrl: 'http://127.0.0.1:8188',
   models: [],
@@ -274,7 +268,7 @@ export class IdeogramBoardsStore {
   readonly #activeTool = new Signal.State<BoardToolMode>('select');
   readonly #inspectorTab = new Signal.State<BoardInspectorTabId>('design');
   readonly #uiPrefs = new Signal.State<BoardsUiPreferences>(DEFAULT_BOARDS_UI_PREFERENCES);
-  readonly #modelsStatus: Signal.State<DiffusionBearModelsStatus>;
+  readonly #modelsStatus: Signal.State<LocalModelsStatus>;
   readonly #ollamaStatus: Signal.State<OllamaServiceStatus>;
   readonly #savedPaletteItems = new Signal.State<readonly SharedPaletteItem[]>([]);
   readonly #storedGenerations = new Signal.State<readonly StoredGenerationRecord[]>([]);
@@ -343,7 +337,7 @@ export class IdeogramBoardsStore {
       readonly artboardId: string;
       readonly elementId: string;
     } | null>(null);
-    this.#modelsStatus = new Signal.State<DiffusionBearModelsStatus>(
+    this.#modelsStatus = new Signal.State<LocalModelsStatus>(
       bootstrap?.modelsStatus ?? DEFAULT_MODELS_STATUS,
     );
     this.#ollamaStatus = new Signal.State<OllamaServiceStatus>(
@@ -724,7 +718,7 @@ export class IdeogramBoardsStore {
     return result.patchedArtboardIds;
   }
 
-  setModelsStatus(status: DiffusionBearModelsStatus): void {
+  setModelsStatus(status: LocalModelsStatus): void {
     this.#modelsStatus.set(status);
   }
 

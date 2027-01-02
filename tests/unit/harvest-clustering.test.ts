@@ -181,7 +181,13 @@ describe('harvest-clustering-v1 manifest & scoring', () => {
           description: '',
           fixtureIds: ['fx-1', 'fx-2'],
           groundTruthClusters: [
-            { entityId: 'e1', kind: 'character', canonicalLabel: 'X', fixtureIds: ['fx-1'], recurring: true },
+            {
+              entityId: 'e1',
+              kind: 'character',
+              canonicalLabel: 'X',
+              fixtureIds: ['fx-1'],
+              recurring: true,
+            },
           ],
         },
         {

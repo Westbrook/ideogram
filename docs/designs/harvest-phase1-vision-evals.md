@@ -789,7 +789,7 @@ Phase 1 exposes six `/api/vision/*` endpoints (duplicate convenience endpoints `
 
 ## Additional Resources
 
-*   Ideogram 4.6 Dev schema rules: [SKILL.md](../../.agents/skills/ideogram-diffusionbear/SKILL.md)
+*   Ideogram 4.6 Dev schema rules: [SKILL.md](../../.agents/skills/ideogram-schema/SKILL.md)
 *   ComfyUI Ideogram 4.6 workflows: [comfyui-ideogram-workflows.ts](../../src/server/comfyui-ideogram-workflows.ts)
 *   Existing local-Node disk persistence: [eval-results-storage.ts](../../src/server/eval-results-storage.ts)
 *   Note on repo doc drift: `AGENTS.md` still cites DiffusionBear (`127.0.0.1:8001`), whereas `README.md:86` and `src/server/api-handler.ts:189` default to ComfyUI (`127.0.0.1:8188`).
@@ -1006,7 +1006,7 @@ This plan enumerates **only Phase 1 files** (`12` created, `17` modified, `0` de
 
 *   **Compilation & Build:** Run `npm run typecheck` (`tsc --noEmit`, zero errors) and `npm run build` (client and SSR bundles build cleanly).
 *   **Static Analysis & Formatting:** Run `npm run lint` (`biome check`, zero errors or warnings introduced).
-*   **Ideogram Caption Schema Check:** Compile sample outputs through `compileAndValidateFormDraft(projectExtractionToIdeogramDraft(sampleObservation, baseDraft)).compactPrompt` and validate with `python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate <sample.json>`, confirming key ordering (`high_level_description` → `style_description` → `compositional_deconstruction`), `magic_prompt: false`, `<= 6,200` chars / `2,048` tokens, and zero leaked sidecar keys.
+*   **Ideogram Caption Schema Check:** Compile sample outputs through `compileAndValidateFormDraft(projectExtractionToIdeogramDraft(sampleObservation, baseDraft)).compactPrompt` and validate with `python3 .agents/skills/ideogram-schema/scripts/ideogram_db.py validate <sample.json>`, confirming key ordering (`high_level_description` → `style_description` → `compositional_deconstruction`), `magic_prompt: false`, `<= 6,200` chars / `2,048` tokens, and zero leaked sidecar keys.
 *   **Targeted Iteration Tests:** Run `npx vitest run tests/unit/harvest-phase1-vision-and-evals.test.ts` and `npx playwright test tests/e2e/evals-workbench.spec.ts` while implementing Milestones 1A–1C.
 *   **Full Batched Suite (`AGENTS.md`):** Run `npm test` (`npm run build && vitest run && playwright test`) once Phase 1 is complete; confirm unit tests, Playwright flows, and `axe-core` checks pass with zero SSR hydration errors. *(Note: `/api/*` routes run under `npm run dev` or `npm start` [`src/server/standalone.ts`], not static `vite preview`.)*
 *   **Phase 1 Exit & User Confirmation Gate:** With local Ollama (`qwen4:latest`, `qwen3.8`, `inkling2-mini`, `d1-omni:2b`) running (required for Open Questions 1 & 3) and ComfyUI (`Ideogram46MagicPrompt`) running (required alongside Ollama for Open Question 2), execute `harvest-single-grounding-v1` and `harvest-batch-cooccurrence-v1` in `/evals`, review persisted `evals-results/` artifacts, and stop for explicit user confirmation before drafting the Phase 2 `/harvest` design doc. If no single-call 8B VLM achieves `>= 60%` schema survival and `>= 0.45` bbox F1, test splitting bounding-box grounding and sidecar world-building tagging into two sequential calls inside `/evals` before locking Phase 2 defaults.

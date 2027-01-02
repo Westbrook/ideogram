@@ -692,7 +692,7 @@ export class IdeogramAssetPalette extends LitElement {
                           <en-button
                             size="small"
                             variant="ghost"
-                            aria-label=${`Delete ${item.name} from saved palette`}
+                            aria-label=${`Remove ${item.name} from saved palette`}
                             title="Remove from saved palette"
                             @click=${() => this.#emit('palette-delete', { itemId: item.id })}
                           >

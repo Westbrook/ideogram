@@ -1,6 +1,6 @@
 /**
- * Domain types for Ideogram 4.6 Dev structured JSON captions, extensible Ideogram API
- * operations, local DiffusionBear generation parameters, and the Mandatory Introspection Package.
+ * Domain types for Ideogram 4.6 Dev structured JSON captions, extensible Ideogram
+ * operations, local ComfyUI generation parameters, and the Mandatory Introspection Package.
  */
 
 export type IdeogramOperation = 'generate' | 'edit' | 'remix' | 'upscale' | 'reframe' | 'describe';
@@ -9,7 +9,6 @@ export interface IdeogramOperationSpec {
   readonly id: IdeogramOperation;
   readonly label: string;
   readonly summary: string;
-  readonly localDiffusionBearSupport: 'full' | 'caption-compile';
   readonly localComfyUiSupport: 'full' | 'caption-compile';
   readonly acceptsFiles: boolean;
 }
@@ -19,7 +18,6 @@ export const DEFAULT_IDEOGRAM_OPERATION: IdeogramOperationSpec = Object.freeze({
   label: 'Create New Image',
   summary:
     'Generate a new image from your scene description, visual style, colors, and canvas boxes.',
-  localDiffusionBearSupport: 'full',
   localComfyUiSupport: 'full',
   acceptsFiles: false,
 });
@@ -31,7 +29,6 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     label: 'Precise Edit (Snapback)',
     summary:
       'Make targeted changes to a reference image (image 1) using Ideogram 4.6 instruction captions and Snapback pixel preservation.',
-    localDiffusionBearSupport: 'caption-compile',
     localComfyUiSupport: 'full',
     acceptsFiles: true,
   },
@@ -40,7 +37,6 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     label: 'Multi-Ref Compose',
     summary:
       'Combine subjects, products, or styles from one or more reference images (image 1..N) into a fresh composition.',
-    localDiffusionBearSupport: 'caption-compile',
     localComfyUiSupport: 'full',
     acceptsFiles: true,
   },
@@ -48,7 +44,6 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     id: 'reframe',
     label: 'Reframe / Expand Canvas',
     summary: 'Expand an existing image smoothly into a new width, height, or aspect ratio.',
-    localDiffusionBearSupport: 'caption-compile',
     localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
@@ -56,7 +51,6 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     id: 'upscale',
     label: 'Upscale & Sharpen',
     summary: 'Increase image resolution and refine fine details while preserving composition.',
-    localDiffusionBearSupport: 'caption-compile',
     localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
@@ -64,7 +58,6 @@ export const IDEOGRAM_OPERATIONS: readonly IdeogramOperationSpec[] = Object.free
     id: 'describe',
     label: 'Describe Image',
     summary: 'Analyze an uploaded image to draft a matching scene description.',
-    localDiffusionBearSupport: 'caption-compile',
     localComfyUiSupport: 'caption-compile',
     acceptsFiles: true,
   },
@@ -509,7 +502,7 @@ export interface PromptValidationResult {
   readonly generation?: ValidatedGenerationEnvelope;
 }
 
-export interface DiffusionBearModelInfo {
+export interface LocalModelInfo {
   readonly id: string;
   readonly label: string;
   readonly installed: boolean;
@@ -541,17 +534,17 @@ export interface ComfyUiCapabilityStatus {
   readonly biRefNetDiagnostic?: string | null;
 }
 
-export interface DiffusionBearModelsStatus {
+export interface LocalModelsStatus {
   readonly reachable: boolean;
   readonly baseUrl: string;
   readonly recommendedModel: string;
-  readonly models: readonly DiffusionBearModelInfo[];
+  readonly models: readonly LocalModelInfo[];
   readonly activeBackend?: 'comfyui';
   readonly comfyUi?: ComfyUiCapabilityStatus;
   readonly error?: string;
 }
 
-export interface DiffusionBearJobProgress {
+export interface GenerationJobProgress {
   readonly step: number;
   readonly steps: number;
   readonly etaSeconds: number | null;
@@ -560,7 +553,7 @@ export interface DiffusionBearJobProgress {
 export interface GenerationJobStatusResponse {
   readonly jobId: string;
   readonly status: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
-  readonly progress: DiffusionBearJobProgress | null;
+  readonly progress: GenerationJobProgress | null;
   readonly imageId: string | null;
   readonly imageUrl: string | null;
   readonly seed: number | null;

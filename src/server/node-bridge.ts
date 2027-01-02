@@ -39,10 +39,7 @@ export function resolveMaxBodyBytes(pathname: string): number | undefined {
   if (pathname === '/api/evals/jobs') {
     return TWO_MIB;
   }
-  if (
-    pathname === '/api/evals/staging/preflight' ||
-    pathname.startsWith('/api/evals/baselines/')
-  ) {
+  if (pathname === '/api/evals/staging/preflight' || pathname.startsWith('/api/evals/baselines/')) {
     return TWO_FIFTY_SIX_KIB;
   }
   if (

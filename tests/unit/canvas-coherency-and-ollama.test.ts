@@ -956,13 +956,13 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     });
 
     const dump = store.buildDebugStateDump({ gpuBackend: 'WebGPU' }) as {
-      workflow: { operation: string; localDiffusionBearSupport: string };
+      workflow: { operation: string; localComfyUiSupport: string };
       attachments: { syntheticPlaceholderWarning: string | null };
       lastCompiledEnvelope: { operation: string; httpStatus: number } | null;
       recentTrace: readonly { endpoint: string }[];
     };
     expect(dump.workflow.operation).toBe('edit');
-    expect(dump.workflow.localDiffusionBearSupport).toBe('caption-compile-only');
+    expect(dump.workflow.localComfyUiSupport).toBe('full-pixel-generation');
     expect(dump.attachments.syntheticPlaceholderWarning).toContain('64-byte');
     expect(dump.lastCompiledEnvelope?.operation).toBe('edit');
     expect(dump.recentTrace[0]?.endpoint).toBe('/api/generate');

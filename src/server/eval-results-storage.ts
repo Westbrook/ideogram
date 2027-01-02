@@ -506,7 +506,7 @@ export class EvalResultsStorage {
             ...(diskImagePath ? { diskImagePath } : {}),
           };
           updatedTrials.push(finalTrial);
-          if (isDirty || Boolean(b64)) {
+          if (isDirty || b64) {
             await writeFileAtomic(
               join(trialsDir, `${stem}.json`),
               `${JSON.stringify(finalTrial, null, 2)}\n`,

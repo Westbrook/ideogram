@@ -1428,7 +1428,8 @@ export async function commitSeedPropagationInStorage(
               for (const [canvasId, updates] of byCanvas.entries()) {
                 const canvas = canvasById.get(canvasId);
                 if (!canvas) {
-                  for (const u of updates) staleConflictArtboardKeys.push(`${canvasId}~${u.artboardId}`);
+                  for (const u of updates)
+                    staleConflictArtboardKeys.push(`${canvasId}~${u.artboardId}`);
                   continue;
                 }
                 const nextArtboards = [...canvas.artboards];

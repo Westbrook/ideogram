@@ -221,7 +221,9 @@ interface ParsedPromptElementOverlay {
   readonly refs: readonly number[];
 }
 
-function extractPromptElementOverlays(jsonStr: string | undefined): readonly ParsedPromptElementOverlay[] {
+function extractPromptElementOverlays(
+  jsonStr: string | undefined,
+): readonly ParsedPromptElementOverlay[] {
   if (!jsonStr) return [];
   try {
     const parsed = JSON.parse(jsonStr) as {
@@ -350,11 +352,13 @@ export function renderMultiRefPreflightBanner(params: {
         <span>Arms: No Ref · Raw BBox Crop (Qwen JSON) · BiRefNet Cutout (Qwen JSON)</span>
         <span>Judge: unified 3-image d1-omni:2b (/v1/systemone)</span>
       </div>
-      ${issues.length > 0
-        ? html`<div class="mrf-error-note">
+      ${
+        issues.length > 0
+          ? html`<div class="mrf-error-note">
             ${issues.map((i) => `${i.caseId}: ${i.message}`).join(' · ')}
           </div>`
-        : nothing}
+          : nothing
+      }
     </section>
   `;
 }
@@ -407,14 +411,16 @@ export function renderMultiRefMatrix(
                       (slot) => html`
                         <div class="mrf-plate-card">
                           <span>img ${slot.slotIndex} · ${slot.role}</span>
-                          ${slot.sourceCropUrl
-                            ? html`
+                          ${
+                            slot.sourceCropUrl
+                              ? html`
                                 <ideogram-expandable-image
                                   src=${slot.sourceCropUrl}
                                   alt=${`Source crop ${slot.slotIndex} ${slot.entityLabel}`}
                                 ></ideogram-expandable-image>
                               `
-                            : html`<span>${slot.fixtureId}</span>`}
+                              : html`<span>${slot.fixtureId}</span>`
+                          }
                         </div>
                       `,
                     )}
@@ -445,8 +451,9 @@ export function renderMultiRefMatrix(
                           ${trial.compositeScore.toFixed(1)}
                         </en-badge>
                       </div>
-                      ${trial.imageUrl
-                        ? html`
+                      ${
+                        trial.imageUrl
+                          ? html`
                             <div class="mrf-stage">
                               <ideogram-expandable-image
                                 src=${trial.imageUrl}
@@ -454,12 +461,15 @@ export function renderMultiRefMatrix(
                               >
                                 ${renderMultiBBoxOverlay(
                                   audit.slots,
-                                  audit.expandedPromptJson ?? trial.compiledPrompt ?? audit.inputPromptJson,
+                                  audit.expandedPromptJson ??
+                                    trial.compiledPrompt ??
+                                    audit.inputPromptJson,
                                 )}
                               </ideogram-expandable-image>
                             </div>
                           `
-                        : nothing}
+                          : nothing
+                      }
                       <div class="mrf-badges">
                         <en-badge variant="neutral" size="small">
                           id ${fmtNoul(scores?.characterIdentity)}
@@ -473,8 +483,9 @@ export function renderMultiRefMatrix(
                         <en-badge variant="neutral" size="small">
                           layout ${fmtNoul(scores?.layoutLeakage)}
                         </en-badge>
-                        ${mode === 'cross-subject'
-                          ? html`
+                        ${
+                          mode === 'cross-subject'
+                            ? html`
                               <en-badge variant="neutral" size="small">
                                 c→char ${fmtNoul(scores?.costumeBleedOntoChar)}
                               </en-badge>
@@ -482,9 +493,11 @@ export function renderMultiRefMatrix(
                                 f→wear ${fmtNoul(scores?.charFaceBleedOntoCostumeWearer)}
                               </en-badge>
                             `
-                          : nothing}
-                        ${typeof audit.bindingLiftVsNoRef === 'number'
-                          ? html`
+                            : nothing
+                        }
+                        ${
+                          typeof audit.bindingLiftVsNoRef === 'number'
+                            ? html`
                               <en-badge
                                 variant=${audit.bindingLiftVsNoRef >= 0 ? 'success' : 'warning'}
                                 size="small"
@@ -492,10 +505,12 @@ export function renderMultiRefMatrix(
                                 lift ${audit.bindingLiftVsNoRef >= 0 ? '+' : ''}${audit.bindingLiftVsNoRef.toFixed(2)}
                               </en-badge>
                             `
-                          : nothing}
+                            : nothing
+                        }
                       </div>
-                      ${options?.onInspect
-                        ? html`
+                      ${
+                        options?.onInspect
+                          ? html`
                             <en-button
                               size="small"
                               variant="secondary"
@@ -504,7 +519,8 @@ export function renderMultiRefMatrix(
                               Inspect
                             </en-button>
                           `
-                        : nothing}
+                          : nothing
+                      }
                     </div>
                   `;
                 })}
@@ -577,8 +593,9 @@ export function renderMultiRefTrialInspectSection(
           <span>Layout Leakage</span>
           <strong>${fmtNoul(s?.layoutLeakage)}</strong>
         </div>
-        ${audit.bindingMode === 'cross-subject'
-          ? html`
+        ${
+          audit.bindingMode === 'cross-subject'
+            ? html`
               <div class="mrf-metric-kv">
                 <span>Costume → Char Bleed</span>
                 <strong>${fmtNoul(s?.costumeBleedOntoChar)}</strong>
@@ -588,15 +605,19 @@ export function renderMultiRefTrialInspectSection(
                 <strong>${fmtNoul(s?.charFaceBleedOntoCostumeWearer)}</strong>
               </div>
             `
-          : nothing}
+            : nothing
+        }
       </div>
-      ${audit.probeErrors && audit.probeErrors.length > 0
-        ? html`<div class="mrf-error-note">
+      ${
+        audit.probeErrors && audit.probeErrors.length > 0
+          ? html`<div class="mrf-error-note">
             Probe errors: ${audit.probeErrors.join(' · ')}
           </div>`
-        : nothing}
+          : nothing
+      }
       ${(() => {
-        const promptJson = audit.expandedPromptJson ?? trial.compiledPrompt ?? audit.inputPromptJson;
+        const promptJson =
+          audit.expandedPromptJson ?? trial.compiledPrompt ?? audit.inputPromptJson;
         const elements = extractPromptElementOverlays(promptJson);
         if (elements.length === 0) return nothing;
         return html`
@@ -620,8 +641,10 @@ export function renderMultiRefTrialInspectSection(
           </div>
         `;
       })()}
-      ${trial.imageUrl || audit.slots.some((slot) => Boolean(slot.derivedRefUrl || slot.sourceCropUrl))
-        ? html`
+      ${
+        trial.imageUrl ||
+        audit.slots.some((slot) => Boolean(slot.derivedRefUrl || slot.sourceCropUrl))
+          ? html`
             <div class="mrf-source-pair">
               ${audit.slots.map((slot) => {
                 const imgUrl = slot.derivedRefUrl ?? slot.sourceCropUrl;
@@ -637,8 +660,9 @@ export function renderMultiRefTrialInspectSection(
                     `
                   : nothing;
               })}
-              ${trial.imageUrl
-                ? html`
+              ${
+                trial.imageUrl
+                  ? html`
                     <div class="mrf-plate-card">
                       <span>Output render</span>
                       <div class="mrf-stage">
@@ -654,10 +678,12 @@ export function renderMultiRefTrialInspectSection(
                       </div>
                     </div>
                   `
-                : nothing}
+                  : nothing
+              }
             </div>
           `
-        : nothing}
+          : nothing
+      }
     </div>
   `;
 }

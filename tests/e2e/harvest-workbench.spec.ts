@@ -10,7 +10,9 @@ const TINY_PNG_BUFFER = Buffer.from([
   0x42, 0x60, 0x82,
 ]);
 
-const SVG_BUFFER = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>');
+const SVG_BUFFER = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>',
+);
 
 let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
 
@@ -118,12 +120,16 @@ test.describe('Harvest Reference Board (/harvest)', () => {
       await page.mouse.move(startX + 60, startY + 40);
       await page.mouse.up();
       const panAfterUp = await stage.evaluate((el) => {
-        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        const s = el as HTMLElement & {
+          viewport: { panX: { get: () => number }; panY: { get: () => number } };
+        };
         return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
       });
       await page.mouse.move(startX + 120, startY + 90);
       const panAfterReleaseMove = await stage.evaluate((el) => {
-        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        const s = el as HTMLElement & {
+          viewport: { panX: { get: () => number }; panY: { get: () => number } };
+        };
         return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
       });
       expect(panAfterUp.x).toBeGreaterThan(20);
@@ -133,12 +139,29 @@ test.describe('Harvest Reference Board (/harvest)', () => {
       await stage.evaluate((el) => {
         const canvas = el.shadowRoot?.querySelector('canvas');
         if (!canvas) return;
-        canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, button: 0, clientX: 200, clientY: 200, bubbles: true }));
+        canvas.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            pointerId: 7,
+            button: 0,
+            clientX: 200,
+            clientY: 200,
+            bubbles: true,
+          }),
+        );
         canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7, bubbles: true }));
-        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: 350, clientY: 320, bubbles: true }));
+        canvas.dispatchEvent(
+          new PointerEvent('pointermove', {
+            pointerId: 7,
+            clientX: 350,
+            clientY: 320,
+            bubbles: true,
+          }),
+        );
       });
       const panAfterCancel = await stage.evaluate((el) => {
-        const s = el as HTMLElement & { viewport: { panX: { get: () => number }; panY: { get: () => number } } };
+        const s = el as HTMLElement & {
+          viewport: { panX: { get: () => number }; panY: { get: () => number } };
+        };
         return { x: s.viewport.panX.get(), y: s.viewport.panY.get() };
       });
       expect(panAfterCancel).toEqual(panAfterUp);
@@ -150,9 +173,7 @@ test.describe('Harvest Reference Board (/harvest)', () => {
     await expect(app.locator('ideogram-pasteboard-stage')).toBeVisible();
 
     // Verify desktop axe accessibility (no critical/serious violations)
-    const desktopAxe = await new AxeBuilder({ page })
-      .disableRules(['color-contrast'])
-      .analyze();
+    const desktopAxe = await new AxeBuilder({ page }).disableRules(['color-contrast']).analyze();
     const seriousDesktop = desktopAxe.violations.filter(
       (v) => v.impact === 'critical' || v.impact === 'serious',
     );

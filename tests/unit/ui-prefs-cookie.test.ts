@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { IdeogramBoardsStore } from '../../src/state/ideogram-boards-store.js';
+import { IdeogramCanvasStore } from '../../src/state/ideogram-canvas-store.js';
 import {
   extractCookieValue,
   parseUiPrefsCookieHeader,
@@ -6,8 +8,6 @@ import {
   serializeUiPrefsCookieValue,
   UI_PREFS_COOKIE_NAME,
 } from '../../src/state/ui-prefs-cookie.js';
-import { IdeogramBoardsStore } from '../../src/state/ideogram-boards-store.js';
-import { IdeogramCanvasStore } from '../../src/state/ideogram-canvas-store.js';
 
 describe('ui-prefs-cookie', () => {
   it('round-trips appearance, boards layout, zoom, and canvas layout compactly', () => {

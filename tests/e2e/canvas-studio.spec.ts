@@ -1188,7 +1188,9 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
   await page.locator('#canvas-generate-button').locator('button').click();
   await expect(page.getByTestId('run-feedback-banner')).toBeVisible();
   await expect(page.getByTestId('compiled-envelope-card')).toBeVisible();
-  await expect(page.getByTestId('compiled-envelope-card')).toContainText('Prepared REFRAME Request');
+  await expect(page.getByTestId('compiled-envelope-card')).toContainText(
+    'Prepared REFRAME Request',
+  );
 
   await page.locator('#toggle-debug-ui-button').locator('button').click();
   await expect(page.getByTestId('debug-telemetry-bar')).toContainText('POST /api/generate');
@@ -1196,11 +1198,11 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
   await expect(page.getByTestId('debug-trace-list')).toContainText('POST /api/generate');
   const dumpText = (await page.getByTestId('debug-state-dump-json').textContent()) ?? '{}';
   const parsedDump = JSON.parse(dumpText) as {
-    workflow: { operation: string; localDiffusionBearSupport: string };
+    workflow: { operation: string; localComfyUiSupport: string };
     lastCompiledEnvelope: { operation: string } | null;
   };
   expect(parsedDump.workflow.operation).toBe('reframe');
-  expect(parsedDump.workflow.localDiffusionBearSupport).toBe('caption-compile-only');
+  expect(parsedDump.workflow.localComfyUiSupport).toBe('caption-compile-only');
   expect(parsedDump.lastCompiledEnvelope?.operation).toBe('reframe');
 
   // Close debug drawer & switch back to Create mode

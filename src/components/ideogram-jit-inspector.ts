@@ -1995,7 +1995,6 @@ export class IdeogramJitInspector extends LitElement {
             onStepsChange: (s) => studioStore.setSteps(s),
             onSeedChange: (s) => studioStore.setSeed(s),
             onMagicPromptChange: (en) => studioStore.setMagicPrompt(en),
-            onExtendedFieldChange: (f, v) => studioStore.setExtendedApiField(f, v),
           },
           { bare: true },
         )}

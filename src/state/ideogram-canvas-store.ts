@@ -50,12 +50,12 @@ import {
   type ActiveCanvasSessionRecord,
   type CanvasUiPreferences,
   DEFAULT_CANVAS_UI_PREFERENCES,
-  saveCanvasUiPreferences,
   type InspectorDockOrientation,
   type LeftPanelDisclosureMode,
   type PersistedReferenceAssetMeta,
   type SavedPromptRecord,
   type StoredGenerationRecord,
+  saveCanvasUiPreferences,
 } from './workspace-storage.js';
 
 export type CanvasSelectionTarget =
@@ -3327,8 +3327,12 @@ export class IdeogramCanvasStore {
       gpuBackend: extra?.gpuBackend ?? null,
       workflow: {
         operation: studio.draft.operation,
-        localDiffusionBearSupport:
-          studio.draft.operation === 'generate' ? 'full-pixel-generation' : 'caption-compile-only',
+        localComfyUiSupport:
+          studio.draft.operation === 'generate' ||
+          studio.draft.operation === 'edit' ||
+          studio.draft.operation === 'remix'
+            ? 'full-pixel-generation'
+            : 'caption-compile-only',
         runState: studio.runState,
         announcement: studio.announcement,
         presetId: studio.presetId,
@@ -3342,7 +3346,7 @@ export class IdeogramCanvasStore {
         stats: studio.validation.stats,
       },
       services: {
-        diffusionBear: {
+        comfyUi: {
           reachable: studio.modelsStatus.reachable,
           baseUrl: studio.modelsStatus.baseUrl,
           recommendedModel: studio.modelsStatus.recommendedModel,

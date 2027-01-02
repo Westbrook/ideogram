@@ -16,7 +16,6 @@ import {
   expandGenerationWorkItems,
   scoreGenerationTrial,
 } from '../../evals/generation-eval-scorer.js';
-import { compileAndValidateFormDraft } from '../../schema/ideogram-validator.js';
 import { packComparisonBatches } from '../../harvest/candidate-gating.js';
 import {
   applyCompareLinksToClusters,
@@ -24,9 +23,9 @@ import {
 } from '../../harvest/harvest-clustering.js';
 import { computeDHashHex64, extractOkLabPalette } from '../../harvest/oklab-color.js';
 import {
-  HARVEST_PROMPT_VERSION,
   type BatchComparisonResult,
   type CandidateConfirmationOutcome,
+  HARVEST_PROMPT_VERSION,
   type HarvestEntity,
   type HarvestEvalFixtureEntry,
   type HarvestObservation,
@@ -38,9 +37,10 @@ import {
   type ReferenceDerivationMode,
   type ReferenceFidelityArmId,
   type ReferenceFidelityManifestCase,
-  type VisionProviderId,
   VISION_QUEUE_LIMITS,
+  type VisionProviderId,
 } from '../../schema/harvest-types.js';
+import { compileAndValidateFormDraft } from '../../schema/ideogram-validator.js';
 import { applySuggestedBboxAdjustmentsToDraft } from '../../state/draft-field-diff.js';
 import {
   CANONICAL_SEED_BANK,
@@ -98,7 +98,11 @@ export interface PlannedWaveStep {
   readonly seed: number;
   readonly runtimeTag: string;
   readonly domain: 'ollama' | 'comfy' | 'cpu';
-  readonly run: (ctx: EvalStepContext, currentRun: EvalRunRecord, job: EvalQueueJob) => Promise<{
+  readonly run: (
+    ctx: EvalStepContext,
+    currentRun: EvalRunRecord,
+    job: EvalQueueJob,
+  ) => Promise<{
     readonly trials: readonly EvalTrialRecord[];
     readonly dirtyTrialIds?: ReadonlySet<string>;
     readonly waveIntermediatesPatch?: Readonly<Record<string, unknown>>;
@@ -225,10 +229,7 @@ export function buildEvalWavePlan(
               return updated;
             }
           }
-          if (
-            currentRun.trackKind === 'generation' ||
-            bundle.trackKind === 'generation'
-          ) {
+          if (currentRun.trackKind === 'generation' || bundle.trackKind === 'generation') {
             const scored = scoreGenerationTrial({
               compiledPrompt: trial.compiledPrompt,
               schemaValid: trial.schemaValid,
@@ -596,9 +597,7 @@ export function buildEvalWavePlan(
       }
     }
 
-    work.sort((a, b) =>
-      `${a.provider}::${a.modelId}`.localeCompare(`${b.provider}::${b.modelId}`),
-    );
+    work.sort((a, b) => `${a.provider}::${a.modelId}`.localeCompare(`${b.provider}::${b.modelId}`));
 
     const waveKeys = Array.from(new Set(work.map((w) => `${w.provider}::${w.modelId}`)));
     const waveIndexByKey = new Map(waveKeys.map((k, idx) => [k, idx]));
@@ -611,9 +610,7 @@ export function buildEvalWavePlan(
       const domain: 'ollama' | 'comfy' =
         item.provider === 'comfyui-magic-prompt' ? 'comfy' : 'ollama';
       const runtimeTag =
-        item.provider === 'comfyui-magic-prompt'
-          ? 'comfy:magic-prompt'
-          : `ollama:${item.modelId}`;
+        item.provider === 'comfyui-magic-prompt' ? 'comfy:magic-prompt' : `ollama:${item.modelId}`;
 
       steps.push({
         stepKey: buildStepKey(waveIndex, `harvest:${item.trialId}`),
@@ -1025,8 +1022,7 @@ export function buildEvalWavePlan(
             })),
           );
           const compiledPrompt = JSON.stringify(result.entityLinks);
-          const passed =
-            scored.gatesPassed && scored.compositeScore >= criteria.minCompositeScore;
+          const passed = scored.gatesPassed && scored.compositeScore >= criteria.minCompositeScore;
           const trial: EvalTrialRecord = {
             id: item.trialId,
             runId: currentRun.runId,
@@ -1168,9 +1164,7 @@ export function buildEvalWavePlan(
     }
 
     const steps: PlannedWaveStep[] = [];
-    const uniqueCases = Array.from(
-      new Map(work.map((w) => [w.caseId, w.manifestCase])).values(),
-    );
+    const uniqueCases = Array.from(new Map(work.map((w) => [w.caseId, w.manifestCase])).values());
 
     // Wave 1/5 (CPU): derive raw-bbox source crop (+ optional wearer crop) once per case
     for (const mc of uniqueCases) {
@@ -1316,10 +1310,10 @@ export function buildEvalWavePlan(
               | { cacheKey: string; artifactUrl?: string }
               | undefined);
           const refInter = arm.referenceMode
-            ? derivedCacheMap.get(`${arm.referenceMode}:${item.caseId}`) ??
+            ? (derivedCacheMap.get(`${arm.referenceMode}:${item.caseId}`) ??
               (currentJob.waveIntermediates?.[`${arm.referenceMode}:${item.caseId}`] as
                 | { cacheKey: string; artifactUrl?: string }
-                | undefined)
+                | undefined))
             : undefined;
           const caseArmKey = `${item.caseId}:${item.armId}`;
           const prompt =
@@ -1330,11 +1324,9 @@ export function buildEvalWavePlan(
                     item.manifestCase,
                     arm.referenceMode ?? 'raw-bbox',
                   )
-                : promptByCaseArm.get(caseArmKey) ??
-                  (currentJob.waveIntermediates?.[`prompt:${caseArmKey}`] as
-                    | string
-                    | undefined) ??
-                  item.manifestCase.targetPrompt;
+                : (promptByCaseArm.get(caseArmKey) ??
+                  (currentJob.waveIntermediates?.[`prompt:${caseArmKey}`] as string | undefined) ??
+                  item.manifestCase.targetPrompt);
 
           const referencePngBytes: Uint8Array[] = [];
           if (arm.usesReferenceMultiLatent) {
@@ -1522,9 +1514,7 @@ export function buildEvalWavePlan(
   // Suite 13: Combined Multi-Reference Fidelity (5-wave shootout: raw-bbox -> cutout -> dedup Qwen expand -> 2-ref remix render -> unified 3-image d1-omni probe)
   if (bundle.trackKind === 'reference-multi-fidelity') {
     const manifestCases = bundle.multiRefCases ?? [];
-    const caseById = new Map<string, MultiRefManifestCase>(
-      manifestCases.map((c) => [c.id, c]),
-    );
+    const caseById = new Map<string, MultiRefManifestCase>(manifestCases.map((c) => [c.id, c]));
     const derivedCacheMap = new Map<
       string,
       { readonly cacheKey: string; readonly artifactUrl?: string }
@@ -1580,9 +1570,7 @@ export function buildEvalWavePlan(
     }
 
     const steps: PlannedWaveStep[] = [];
-    const uniqueCases = Array.from(
-      new Map(work.map((w) => [w.caseId, w.manifestCase])).values(),
-    );
+    const uniqueCases = Array.from(new Map(work.map((w) => [w.caseId, w.manifestCase])).values());
 
     // Wave 1/5 (CPU): derive raw-bbox source crops for both slots (+ optional costume wearer crop)
     for (const mc of uniqueCases) {
@@ -1751,11 +1739,11 @@ export function buildEvalWavePlan(
           const prompt =
             arm.promptMode === 'control'
               ? item.manifestCase.targetPrompt
-              : promptByCaseArm.get(caseArmKey) ??
+              : (promptByCaseArm.get(caseArmKey) ??
                 (currentJob.waveIntermediates?.[`mrf:prompt:${caseArmKey}`] as
                   | string
                   | undefined) ??
-                item.manifestCase.targetPrompt;
+                item.manifestCase.targetPrompt);
 
           const orderedSlots = [...item.manifestCase.slots].sort(
             (a, b) => a.slotIndex - b.slotIndex,
@@ -1780,10 +1768,10 @@ export function buildEvalWavePlan(
               ? `mrf:${arm.referenceMode}:${item.caseId}:s${slot.slotIndex}`
               : undefined;
             const refInter = derivedKey
-              ? derivedCacheMap.get(derivedKey) ??
+              ? (derivedCacheMap.get(derivedKey) ??
                 (currentJob.waveIntermediates?.[derivedKey] as
                   | { cacheKey: string; artifactUrl?: string }
-                  | undefined)
+                  | undefined))
               : undefined;
 
             if (arm.usesReferenceMultiLatent) {
@@ -2000,7 +1988,10 @@ export function buildEvalWavePlan(
       readonly set: HarvestClusteringManifestSet;
       readonly trialIndex: number;
       readonly seed: number;
-      readonly arms: readonly { readonly armId: HarvestClusteringArmId; readonly trialId: string }[];
+      readonly arms: readonly {
+        readonly armId: HarvestClusteringArmId;
+        readonly trialId: string;
+      }[];
     }
 
     const workBySetSeed: ClusteringSetSeedWork[] = [];

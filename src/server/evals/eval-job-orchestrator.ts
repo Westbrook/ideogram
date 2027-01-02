@@ -7,7 +7,7 @@
  * isolated Vitest runs stay completely separate.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync, openSync, fsyncSync, closeSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, writeFileSync } from 'node:fs';
 import { mkdir, open, readdir, readFile, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
@@ -195,7 +195,8 @@ export class EvalJobOrchestrator {
   }): void {
     if (deps.port) this.#port = deps.port;
     if (deps.visionQueue) this.#visionQueue = deps.visionQueue;
-    if (deps.getLegacyComfyJobsForRun) this.#getLegacyComfyJobsForRun = deps.getLegacyComfyJobsForRun;
+    if (deps.getLegacyComfyJobsForRun)
+      this.#getLegacyComfyJobsForRun = deps.getLegacyComfyJobsForRun;
     if (deps.deleteLegacyComfyJobsForRun) {
       this.#deleteLegacyComfyJobsForRun = deps.deleteLegacyComfyJobsForRun;
     }
@@ -888,10 +889,7 @@ export class EvalJobOrchestrator {
                     error: reason,
                     completedAt: quarantinedAt,
                   };
-              nextTrials = [
-                ...nextTrials.filter((t) => t.id !== tid),
-                qTrial,
-              ];
+              nextTrials = [...nextTrials.filter((t) => t.id !== tid), qTrial];
               dirty.add(tid);
             }
           }
@@ -1032,9 +1030,7 @@ export class EvalJobOrchestrator {
         const prevAttempts =
           job.activeStep?.stepKey === step.stepKey ? job.activeStep.stepAttemptCount : 0;
         const nextAttempt =
-          resumeForStepKey?.stepKey === step.stepKey
-            ? Math.max(1, prevAttempts)
-            : prevAttempts + 1;
+          resumeForStepKey?.stepKey === step.stepKey ? Math.max(1, prevAttempts) : prevAttempts + 1;
 
         job = {
           ...job,
@@ -1076,9 +1072,7 @@ export class EvalJobOrchestrator {
                 ? { resumePromptId: resumeForStepKey.promptId }
                 : {}),
               onPromptSubmitted: async (promptId) => {
-                const submitted = Array.from(
-                  new Set([...job.submittedComfyPromptIds, promptId]),
-                );
+                const submitted = Array.from(new Set([...job.submittedComfyPromptIds, promptId]));
                 job = {
                   ...job,
                   submittedComfyPromptIds: submitted,
@@ -1137,8 +1131,7 @@ export class EvalJobOrchestrator {
           if (this.#halted || abortController.signal.aborted) {
             return;
           }
-          const message =
-            stepError instanceof Error ? stepError.message : 'Step execution failed.';
+          const message = stepError instanceof Error ? stepError.message : 'Step execution failed.';
           const nowIso = new Date(this.#nowMs()).toISOString();
           const dirty = new Set<string>();
           let nextTrials = [...run.trials];

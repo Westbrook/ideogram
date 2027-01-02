@@ -13,9 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvalRunInputBundle } from '../../src/evals/eval-queue-types.js';
-import {
-  createIdeogramRequestHandler,
-} from '../../src/server/api-handler.js';
+import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
 import { EvalResultsStorage } from '../../src/server/eval-results-storage.js';
 import type { EvalExecutionPort } from '../../src/server/evals/eval-execution-port.js';
 import {
@@ -24,9 +22,9 @@ import {
 } from '../../src/server/evals/eval-job-orchestrator.js';
 import { EvalStagingError, EvalStagingStore } from '../../src/server/evals/eval-staging-store.js';
 import {
-  getActiveInteractiveRoutes,
   acquireEvalLease,
   acquireInteractiveLease,
+  getActiveInteractiveRoutes,
   resetGpuLeaseForTests,
 } from '../../src/server/gpu-lease.js';
 import {
@@ -39,20 +37,17 @@ import {
   inspectPng8Header,
   UnsupportedPngError,
 } from '../../src/server/png-codec.js';
-import {
-  EvalDerivedCacheStore,
-  setPinnedKeysForRoot,
-} from '../../src/server/reference-deriver.js';
-import {
-  SEED_MERGE_EVAL_FIXTURES,
-  SEED_MERGE_SUITE_ID,
-} from '../../src/state/seed-merge-eval-suite.js';
+import { EvalDerivedCacheStore, setPinnedKeysForRoot } from '../../src/server/reference-deriver.js';
 import {
   DEFAULT_EVAL_SUCCESS_CRITERIA,
   type EvalRunRecord,
   type EvalSuiteSpec,
   type EvalTrialRecord,
 } from '../../src/state/eval-metrics.js';
+import {
+  SEED_MERGE_EVAL_FIXTURES,
+  SEED_MERGE_SUITE_ID,
+} from '../../src/state/seed-merge-eval-suite.js';
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -818,9 +813,7 @@ describe('evals server job orchestration', () => {
         season: 'spring',
         composition: 'close-up',
       },
-      entityClusters: [
-        { clusterId: 'c-mug', kind: 'character' as const, label: 'hero figure' },
-      ],
+      entityClusters: [{ clusterId: 'c-mug', kind: 'character' as const, label: 'hero figure' }],
     };
     const fxB = {
       ...fxA,
@@ -962,7 +955,13 @@ describe('evals server job orchestration', () => {
             season: 'spring',
             composition: 'close-up',
           },
-          inferenceParams: { promptHash: 'ph', temperature: 0.1, think: false, numPredict: 2560, seed: 1104 },
+          inferenceParams: {
+            promptHash: 'ph',
+            temperature: 0.1,
+            think: false,
+            numPredict: 2560,
+            seed: 1104,
+          },
           inputMeta: { sentWidth: 1024, sentHeight: 1024, byteLength: 4, mimeType: 'image/webp' },
           tokenUsage: { promptTokens: 50, evalTokens: 20 },
           loadDurationMs: 5,
@@ -1144,7 +1143,9 @@ describe('evals server job orchestration', () => {
         };
       },
       submitAndWaitImageRender: async (_prompt, opts) => {
-        events.push(`render:${opts.operation ?? 'generate'}:${opts.referencePngBytes?.length ?? 0}`);
+        events.push(
+          `render:${opts.operation ?? 'generate'}:${opts.referencePngBytes?.length ?? 0}`,
+        );
         return {
           promptId: `p-${events.length}`,
           pngBytes: dummyPng,
@@ -1217,7 +1218,8 @@ describe('evals server job orchestration', () => {
       sourceSettingSummary: 'corridor',
       targetSettingSummary: 'alpine meadow',
       targetBBox: [140, 260, 940, 740] as const,
-      targetPrompt: '{"high_level_description":"test","style_description":{"photo":"35mm"},"compositional_deconstruction":{"background":"bg","elements":[]}}',
+      targetPrompt:
+        '{"high_level_description":"test","style_description":{"photo":"35mm"},"compositional_deconstruction":{"background":"bg","elements":[]}}',
     };
 
     const bundle: EvalRunInputBundle = {
@@ -1267,7 +1269,11 @@ describe('evals server job orchestration', () => {
       referencedBlobHashes: [],
       previewBlobHashes: [],
       fixturesById: {
-        'fx-costume-1': { fixtureId: 'fx-costume-1', normalizedWidth: 1024, normalizedHeight: 1024 },
+        'fx-costume-1': {
+          fixtureId: 'fx-costume-1',
+          normalizedWidth: 1024,
+          normalizedHeight: 1024,
+        },
       },
       referenceCases: [costumeCase],
       createdAt: new Date().toISOString(),
@@ -1502,8 +1508,20 @@ describe('evals server job orchestration', () => {
             layoutLeakage: 0.05,
           },
           slotDrift: [
-            { slotIndex: 1, oklabChromaDrift: 0.02, oklabFullDeltaE: 0.04, sourceSwatches: [], targetSwatches: [] },
-            { slotIndex: 2, oklabChromaDrift: 0.03, oklabFullDeltaE: 0.05, sourceSwatches: [], targetSwatches: [] },
+            {
+              slotIndex: 1,
+              oklabChromaDrift: 0.02,
+              oklabFullDeltaE: 0.04,
+              sourceSwatches: [],
+              targetSwatches: [],
+            },
+            {
+              slotIndex: 2,
+              oklabChromaDrift: 0.03,
+              oklabFullDeltaE: 0.05,
+              sourceSwatches: [],
+              targetSwatches: [],
+            },
           ],
           estimatedPromptTokens: 420,
           durationMs: 12,

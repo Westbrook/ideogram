@@ -4,31 +4,8 @@
  *
  * Tests inject deterministic fake `EvalExecutionPort` implementations with zero real GPUs.
  */
-import type {
-  EvalRunInputBundle,
-  EvalStagedFixtureAsset,
-} from '../../evals/eval-queue-types.js';
-import type {
-  EvalPixelAuditMetrics,
-  EvalTrialRecord,
-} from '../../state/eval-metrics.js';
+import type { EvalRunInputBundle, EvalStagedFixtureAsset } from '../../evals/eval-queue-types.js';
 import { extractBoxPalette } from '../../harvest/oklab-color.js';
-import { auditRenderedPng } from '../eval-image-auditor.js';
-import type { ComfyUiClient } from '../comfyui-client.js';
-import type { EvalResultsStorage } from '../eval-results-storage.js';
-import type { HarvestFixturesStorage } from '../harvest-fixtures-storage.js';
-import type {
-  OllamaClient,
-  SeedMergeJudgeRequest,
-  SeedMergeJudgeResult,
-} from '../ollama-client.js';
-import { decodePngToRgba } from '../png-codec.js';
-import type { ReferenceDeriver } from '../reference-deriver.js';
-import {
-  SeedMergeError,
-  type SeedMergeRequest,
-  type SeedMergeResponse,
-} from '../seed-merge-engine.js';
 import type {
   BatchComparisonRequest,
   BatchComparisonResult,
@@ -45,9 +22,26 @@ import type {
   ReferenceFidelityProbeResult,
   SingleImageExtractionRequest,
 } from '../../schema/harvest-types.js';
+import type { EvalPixelAuditMetrics, EvalTrialRecord } from '../../state/eval-metrics.js';
+import type { ComfyUiClient } from '../comfyui-client.js';
+import { auditRenderedPng } from '../eval-image-auditor.js';
+import type { EvalResultsStorage } from '../eval-results-storage.js';
+import type { HarvestFixturesStorage } from '../harvest-fixtures-storage.js';
+import type {
+  OllamaClient,
+  SeedMergeJudgeRequest,
+  SeedMergeJudgeResult,
+} from '../ollama-client.js';
+import { decodePngToRgba } from '../png-codec.js';
+import type { ReferenceDeriver } from '../reference-deriver.js';
 import { runReferenceFidelityProbe } from '../reference-fidelity-probe.js';
 import { runMultiReferenceProbe } from '../reference-multi-probe.js';
 import { expandMultiReferencePromptWithQwen } from '../reference-prompt-expander.js';
+import {
+  SeedMergeError,
+  type SeedMergeRequest,
+  type SeedMergeResponse,
+} from '../seed-merge-engine.js';
 import type { LocalVisionExtractor } from '../vision-extractor.js';
 import type { EvalStagingStore } from './eval-staging-store.js';
 
@@ -82,7 +76,10 @@ export interface EvalExecutionPort {
   findComfyPromptByStepKey(
     stepKey: string,
     maxHistoryItems?: number,
-  ): Promise<{ readonly promptId: string; readonly state: 'running' | 'pending' | 'completed' } | null>;
+  ): Promise<{
+    readonly promptId: string;
+    readonly state: 'running' | 'pending' | 'completed';
+  } | null>;
   cancelComfyPrompts(promptIds: readonly string[]): Promise<{
     readonly deletedPending: number;
     readonly interruptedRunning: boolean;
@@ -92,7 +89,11 @@ export interface EvalExecutionPort {
     prompt: string,
     modelId: string | undefined,
     ctx: EvalStepContext,
-  ): Promise<{ readonly compactJson: string; readonly schemaValid: boolean; readonly durationMs: number }>;
+  ): Promise<{
+    readonly compactJson: string;
+    readonly schemaValid: boolean;
+    readonly durationMs: number;
+  }>;
 
   runComfyMagicPrompt(
     prompt: string,
@@ -223,7 +224,10 @@ function yieldEventLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-function normalizePromptToCompactJson(raw: string, fallbackPrompt: string): {
+function normalizePromptToCompactJson(
+  raw: string,
+  fallbackPrompt: string,
+): {
   readonly compactJson: string;
   readonly schemaValid: boolean;
 } {
@@ -251,9 +255,7 @@ function normalizePromptToCompactJson(raw: string, fallbackPrompt: string): {
   return { compactJson: fallbackPrompt, schemaValid: false };
 }
 
-export function createLocalEvalExecutionPort(
-  deps: LocalEvalExecutionPortDeps,
-): EvalExecutionPort {
+export function createLocalEvalExecutionPort(deps: LocalEvalExecutionPortDeps): EvalExecutionPort {
   const pollMs = deps.pollIntervalMs ?? 500;
 
   return {
@@ -469,7 +471,12 @@ export function createLocalEvalExecutionPort(
     },
 
     async saveTrialArtifact(runId, fileName, pngBytes, startedAt) {
-      const saved = await deps.resultsStorage.saveTrialArtifact(runId, fileName, pngBytes, startedAt);
+      const saved = await deps.resultsStorage.saveTrialArtifact(
+        runId,
+        fileName,
+        pngBytes,
+        startedAt,
+      );
       if (!saved.persistedToDisk) return {};
       return {
         url: `/api/evals/runs/${encodeURIComponent(runId)}/files/${encodeURIComponent(fileName)}`,

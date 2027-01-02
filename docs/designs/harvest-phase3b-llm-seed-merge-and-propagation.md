@@ -307,7 +307,7 @@ Prompt-merge domain logic is isolated in `src/server/seed-merge-engine.ts` so `s
 
 *   [Harvest Phase 3A Design Spec](./harvest-phase3a-elements-registry-and-provenance.md)
 *   [Harvest Phase 2E Design Spec](./harvest-phase2e-insitu-drawer-and-generations.md)
-*   [Ideogram 4.6 Dev Schema & Playbook](../../.agents/skills/ideogram-diffusionbear/references/schema-and-empirical-playbook.md)
+*   [Ideogram 4.6 Dev Schema & Playbook](../../.agents/skills/ideogram-schema/references/schema-and-empirical-playbook.md)
 
 ## Future Improvements
 

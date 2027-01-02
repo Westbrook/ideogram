@@ -2,10 +2,10 @@ import { SignalController } from '@en-reve/primitives/interactions/signal-contro
 import { css, html, LitElement, nothing } from 'lit';
 import './ideogram-expandable-image.js';
 import type {
-  DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
   IdeogramFormDraft,
   IdeogramIntrospectionPackage,
+  LocalModelsStatus,
 } from '../schema/ideogram-types.js';
 import {
   type BoardLinkSyncState,
@@ -474,7 +474,7 @@ export class IdeogramStudioApp extends LitElement {
         headers: { Accept: 'application/json' },
       });
       if (!response.ok) return;
-      const status = (await response.json()) as DiffusionBearModelsStatus;
+      const status = (await response.json()) as LocalModelsStatus;
       this.#store.setModelsStatus(status);
     } catch {
       // Keep existing offline/default model status without disrupting user authoring.

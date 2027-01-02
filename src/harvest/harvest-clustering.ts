@@ -5,17 +5,20 @@
  * Zero DOM, IndexedDB, `node:*`, `Signal`, or `fetch` dependencies.
  */
 import {
-  SIDECAR_EQUIVALENCE_THRESHOLD,
   type BatchComparisonResult,
   type CandidateConfirmationOutcome,
   type HarvestEntity,
   type HarvestEntityConflictFlag,
   type HarvestEntityKind,
   type HarvestEntityMemberRef,
+  SIDECAR_EQUIVALENCE_THRESHOLD,
 } from '../schema/harvest-types.js';
 
 export interface CompareLinksReducerOptions {
-  readonly cardsByHash: ReadonlyMap<string, { readonly itemId: string; readonly contentHash: string }>;
+  readonly cardsByHash: ReadonlyMap<
+    string,
+    { readonly itemId: string; readonly contentHash: string }
+  >;
   readonly projectId: string;
   readonly nowIso: string;
   readonly idFactory: () => string;

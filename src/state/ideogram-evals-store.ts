@@ -32,11 +32,11 @@ import type {
   VisionStatusResponse,
 } from '../schema/harvest-types.js';
 import type {
-  DiffusionBearModelsStatus,
   GenerationJobStatusResponse,
   IdeogramBBox,
   IdeogramFormDraft,
   IdeogramTextToImageCaption,
+  LocalModelsStatus,
 } from '../schema/ideogram-types.js';
 import {
   compileAndValidateFormDraft,
@@ -74,6 +74,13 @@ import {
   syncHarvestSuitesWithFixtures,
 } from './eval-metrics.js';
 import {
+  buildHarvestClusteringSuiteSpec,
+  HARVEST_CLUSTERING_SUITE_ID,
+  type HarvestClusteringManifest,
+  type HarvestClusteringManifestSet,
+  type HarvestClusteringValidationIssue,
+} from './harvest-clustering-eval-suite.js';
+import {
   pollQueueSnapshot,
   runHarvestExtractionSuite,
   runSemanticSidecarPassForTrials,
@@ -97,20 +104,13 @@ import {
   type ReferenceFidelityArmId,
 } from './reference-fidelity-eval-suite.js';
 import {
-  buildHarvestClusteringSuiteSpec,
-  HARVEST_CLUSTERING_SUITE_ID,
-  type HarvestClusteringManifest,
-  type HarvestClusteringManifestSet,
-  type HarvestClusteringValidationIssue,
-} from './harvest-clustering-eval-suite.js';
-import {
   buildMultiRefSuiteSpec,
   MULTI_REF_SUITE_ID,
 } from './reference-multi-fidelity-eval-suite.js';
 import { runSeedMergeEvalSuite } from './seed-merge-eval-runner.js';
 
 export interface IdeogramEvalsBootstrap {
-  readonly modelsStatus?: DiffusionBearModelsStatus;
+  readonly modelsStatus?: LocalModelsStatus;
   readonly ollamaStatus?: OllamaServiceStatus;
   readonly visionStatus?: VisionStatusResponse | null;
   readonly initialRuns?: readonly EvalRunRecord[];
@@ -136,7 +136,7 @@ export interface IdeogramEvalsSnapshot {
   readonly stimulusFilter: 'all' | EvalStimulusMode;
   readonly searchQuery: string;
   readonly config: EvalRunConfig;
-  readonly modelsStatus: DiffusionBearModelsStatus | null;
+  readonly modelsStatus: LocalModelsStatus | null;
   readonly ollamaStatus: OllamaServiceStatus | null;
   readonly visionStatus: VisionStatusResponse | null;
   readonly visionQueueSnapshot: VisionQueueSnapshot | null;
@@ -219,7 +219,7 @@ export class IdeogramEvalsStore {
   readonly #stimulusFilter = new Signal.State<'all' | EvalStimulusMode>('all');
   readonly #searchQuery = new Signal.State<string>('');
   readonly #config = new Signal.State<EvalRunConfig>(DEFAULT_CONFIG);
-  readonly #modelsStatus = new Signal.State<DiffusionBearModelsStatus | null>(null);
+  readonly #modelsStatus = new Signal.State<LocalModelsStatus | null>(null);
   readonly #ollamaStatus = new Signal.State<OllamaServiceStatus | null>(null);
   readonly #visionStatus = new Signal.State<VisionStatusResponse | null>(null);
   readonly #visionQueueSnapshot = new Signal.State<VisionQueueSnapshot | null>(null);
@@ -1058,7 +1058,7 @@ export class IdeogramEvalsStore {
     this.#inspectedKey.set(key);
   }
 
-  setModelsStatus(status: DiffusionBearModelsStatus): void {
+  setModelsStatus(status: LocalModelsStatus): void {
     this.#modelsStatus.set(status);
   }
 

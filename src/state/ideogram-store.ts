@@ -4,9 +4,8 @@ import { SignalObject } from 'signal-utils/object';
 import type {
   AspectRatioPreset,
   CompiledApiEnvelopeRecord,
-  DiffusionBearJobProgress,
-  DiffusionBearModelsStatus,
   ElementFormDraft,
+  GenerationJobProgress,
   IdeogramApiStyleType,
   IdeogramElementType,
   IdeogramFormDraft,
@@ -16,6 +15,7 @@ import type {
   IdeogramUploadedFileMeta,
   InstructionChangeType,
   InstructionEntryFormDraft,
+  LocalModelsStatus,
   MegapixelTier,
   PromptValidationResult,
   SnapbackConfig,
@@ -41,7 +41,7 @@ export type GenerationRunPhase =
 export interface GenerationRunState {
   readonly phase: GenerationRunPhase;
   readonly jobId: string | null;
-  readonly progress: DiffusionBearJobProgress | null;
+  readonly progress: GenerationJobProgress | null;
   readonly errorMessage: string | null;
 }
 
@@ -58,7 +58,7 @@ export interface IdeogramStudioSnapshot {
   readonly draft: IdeogramFormDraft;
   readonly validation: PromptValidationResult;
   readonly showValidationSummary: boolean;
-  readonly modelsStatus: DiffusionBearModelsStatus;
+  readonly modelsStatus: LocalModelsStatus;
   readonly runState: GenerationRunState;
   readonly latestResult: IdeogramIntrospectionPackage | null;
   readonly lastCompiledEnvelope: CompiledApiEnvelopeRecord | null;
@@ -69,13 +69,13 @@ export interface IdeogramStudioSnapshot {
 export interface IdeogramStudioInitialBootstrap {
   readonly presetId?: string;
   readonly draft?: IdeogramFormDraft;
-  readonly modelsStatus?: DiffusionBearModelsStatus;
+  readonly modelsStatus?: LocalModelsStatus;
   readonly latestResult?: IdeogramIntrospectionPackage | null;
   readonly runError?: string | null;
   readonly showValidationSummary?: boolean;
 }
 
-const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
+const DEFAULT_MODELS_STATUS: LocalModelsStatus = Object.freeze({
   reachable: false,
   baseUrl: 'http://127.0.0.1:8188',
   recommendedModel: 'ideogram_4.6_int8_convrot.safetensors',
@@ -137,7 +137,7 @@ export class IdeogramStudioStore {
     characterReferenceImages: [],
   });
 
-  readonly #modelsStatus = new Signal.State<DiffusionBearModelsStatus>(DEFAULT_MODELS_STATUS);
+  readonly #modelsStatus = new Signal.State<LocalModelsStatus>(DEFAULT_MODELS_STATUS);
   readonly #runState = new Signal.State<GenerationRunState>({
     phase: 'idle',
     jobId: null,
@@ -791,7 +791,7 @@ export class IdeogramStudioStore {
     }
   }
 
-  setModelsStatus(status: DiffusionBearModelsStatus): void {
+  setModelsStatus(status: LocalModelsStatus): void {
     this.#modelsStatus.set(status);
   }
 
