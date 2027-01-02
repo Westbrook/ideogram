@@ -548,7 +548,6 @@ export interface DiffusionBearModelsStatus {
   readonly models: readonly DiffusionBearModelInfo[];
   readonly activeBackend?: 'comfyui';
   readonly comfyUi?: ComfyUiCapabilityStatus;
-  readonly ideogramApiConfigured?: boolean;
   readonly error?: string;
 }
 
@@ -579,7 +578,7 @@ export interface IdeogramIntrospectionPackage {
   readonly height: number;
   readonly steps: number;
   readonly operation: IdeogramOperation;
-  readonly sourceProvider?: 'comfyui' | 'ideogram-api';
+  readonly sourceProvider?: 'comfyui';
   readonly referenceSourceIds?: readonly string[];
   readonly snapbackUsed?: boolean;
   readonly styleBranch?: StyleBranch;

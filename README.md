@@ -99,8 +99,6 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
 | `OLLAMA_VISION_MODELS` | `qwen4:latest,qwen3.8:27b,inkling-2-mini` | Comma-separated Ollama vision model tags probed by `GET /api/vision/status`. |
 | `IDEOGRAM_EVALS_FIXTURES_DIR` | `evals-fixtures` | Local directory containing Git-tracked `manifests/*.json` and gitignored `images/*` for `/evals` `harvest-extraction` runs. |
-| `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of cloud-only operations (`reframe`, `upscale`, `describe`). |
-| `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |
 | `PORT` | `4321` | Listening port for `npm start`. |
 
 ## HTTP & Form Endpoints
@@ -131,7 +129,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `POST /api/validate` — Validates structured JSON captions against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
 - `POST /api/generate` — Executes `generate` (T2I), `edit` (Multi-Ref + `Ideogram46Snapback` + optional BBox mask), and `remix` (Multi-Ref Compose) locally on ComfyUI 0.48+.
 - `GET /api/jobs/:jobId` — Polls ComfyUI `/history` & `/queue` job status.
-- `GET /api/images/:imageId/file` — Streams generated PNG bytes from ComfyUI `/view` or the Ideogram API proxy cache.
+- `GET /api/images/:imageId/file` — Streams generated PNG bytes from ComfyUI `/view`.
 
 ### Example CLI Form Submission
 

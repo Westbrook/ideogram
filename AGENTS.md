@@ -57,5 +57,5 @@ These rules apply to the `ideogram` repository—a tool for building, validating
 - **TypeScript:** Strict mode; consistent formatting (Prettier/Biome); no `any`; no unused imports.
 - **Accessibility:** Keyboard-navigable components (including canvas/bbox manipulation and palette pickers) with proper ARIA roles/labels and accessibility test coverage.
 - **Dependencies:** Install the absolute newest version possible. If existing dependencies prevent this, stop and let the developer decide whether to pin an older version or upgrade existing dependencies.
-- **Secrets & docs:** Never commit `.env` or credentials (such as `COMFYUI_API_KEY`, `OLLAMA_API_KEY`, or `IDEOGRAM_API_KEY`; maintain `.env.example`). Keep `README` and docs synced with behavior changes.
+- **Secrets & docs:** Never commit `.env` or credentials (such as `COMFYUI_API_KEY` or `OLLAMA_API_KEY`; maintain `.env.example`). Keep `README` and docs synced with behavior changes.
 - **Git hygiene:** Small, focused commits; no force-push to shared branches; no direct commits to `main`.

@@ -147,7 +147,6 @@ const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
   models: [],
   recommendedModel: 'ideogram_4.6_int8_convrot.safetensors',
   activeBackend: 'comfyui',
-  ideogramApiConfigured: false,
 });
 
 const DEFAULT_OLLAMA_STATUS: OllamaServiceStatus = Object.freeze({

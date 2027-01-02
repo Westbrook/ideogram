@@ -65,12 +65,6 @@ import {
 } from './gpu-lease.js';
 import { HarvestFixtureError, HarvestFixturesStorage } from './harvest-fixtures-storage.js';
 import {
-  type IdeogramApiAttachmentFiles,
-  IdeogramApiClient,
-  type IdeogramApiClientConfig,
-  IdeogramCloudApiError,
-} from './ideogram-api-client.js';
-import {
   type ArtboardRemixSource,
   type ArtboardSearchCandidate,
   OllamaApiError,
@@ -121,7 +115,6 @@ import {
 
 export interface IdeogramServerOptions {
   readonly comfyUi?: ComfyUiClientConfig;
-  readonly ideogramApi?: IdeogramApiClientConfig;
   readonly ollama?: OllamaClientConfig;
   readonly enableAsyncVisionQueue?: boolean;
   readonly enableLocalEvalQueue?: boolean;
@@ -239,7 +232,14 @@ function matchPathParam(pathname: string, prefix: string, suffix = ''): string |
   return decodeURIComponent(raw);
 }
 
-function extractAttachmentFiles(formData: FormData): IdeogramApiAttachmentFiles {
+interface AttachmentFiles {
+  readonly referenceImages: readonly File[];
+  readonly maskImage: File | null;
+  readonly styleReferenceImages: readonly File[];
+  readonly characterReferenceImages: readonly File[];
+}
+
+function extractAttachmentFiles(formData: FormData): AttachmentFiles {
   const readFiles = (field: string): File[] =>
     formData
       .getAll(field)
@@ -294,7 +294,6 @@ function trackEvalRunComfyJob(runId: string, promptId: string): void {
  */
 export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
   const comfyClient = new ComfyUiClient(options?.comfyUi);
-  const ideogramApiClient = new IdeogramApiClient(options?.ideogramApi);
   const ollamaClient = new OllamaClient(options?.ollama);
   const evalStorage = new EvalResultsStorage(options?.evalsResultsDir);
   const fixturesStorage = new HarvestFixturesStorage(options?.harvestFixturesDir);
@@ -412,7 +411,6 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     return {
       ...status,
       activeBackend: 'comfyui' as const,
-      ideogramApiConfigured: ideogramApiClient.isConfigured,
     };
   };
 
@@ -1875,7 +1873,7 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
       }
     }
 
-    // 2. Local ComfyUI + Hosted Ideogram API Capability Discovery (`GET /api/models`)
+    // 2. Local ComfyUI Capability Discovery (`GET /api/models`)
     if (method === 'GET' && pathname === '/api/models') {
       const status = await listModelsWithCapabilities(3500);
       return jsonResponse(status, 200);
@@ -2523,94 +2521,8 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
         submission.draft.operation === 'edit' ||
         submission.draft.operation === 'remix';
 
-      // Operations not handled locally (reframe, upscale, describe)
+      // Operations not handled locally (reframe, upscale, describe) return compile-only payloads
       if (!comfySupportsOp) {
-        if (ideogramApiClient.isConfigured && !isDryRun) {
-          try {
-            const files = extractAttachmentFiles(formData);
-            const execResult = await ideogramApiClient.executeOperation({
-              operation: submission.draft.operation,
-              generation: validation.generation,
-              caption: validation.caption,
-              prettyPrompt: validation.prettyPrompt,
-              compactPrompt: validation.compactPrompt,
-              stats: validation.stats,
-              warnings: validation.warnings,
-              styleBranch: submission.draft.caption.styleBranch,
-              files,
-            });
-
-            if (execResult.kind === 'describe') {
-              if (wantsHtml) {
-                const modelsStatus = await listModelsWithCapabilities(800);
-                const html = await renderTargetHtml({
-                  bootstrap: {
-                    draft: submission.draft,
-                    modelsStatus,
-                  },
-                });
-                return htmlResponse(html, 200);
-              }
-              return jsonResponse(
-                {
-                  status: 'described',
-                  describe: execResult.describe,
-                  stats: validation.stats,
-                  warnings: validation.warnings,
-                },
-                200,
-              );
-            }
-
-            if (wantsHtml) {
-              const modelsStatus = await listModelsWithCapabilities(800);
-              const html = await renderTargetHtml({
-                bootstrap: {
-                  draft: submission.draft,
-                  modelsStatus,
-                  latestResult: execResult.result,
-                },
-              });
-              return htmlResponse(html, 200);
-            }
-
-            return jsonResponse(
-              {
-                status: 'done',
-                result: execResult.result,
-              },
-              200,
-            );
-          } catch (error) {
-            const statusCode = error instanceof IdeogramCloudApiError ? error.statusCode : 502;
-            const message =
-              error instanceof Error
-                ? error.message
-                : `Failed to execute ${submission.draft.operation} via Ideogram API.`;
-            if (wantsHtml) {
-              const modelsStatus = await listModelsWithCapabilities(800);
-              const html = await renderTargetHtml({
-                bootstrap: {
-                  draft: submission.draft,
-                  modelsStatus,
-                  runError: message,
-                },
-              });
-              return htmlResponse(html, statusCode);
-            }
-            return jsonResponse(
-              {
-                status: 'error',
-                error: message,
-                stats: validation.stats,
-                prettyPrompt: validation.prettyPrompt,
-                compactPrompt: validation.compactPrompt,
-              },
-              statusCode,
-            );
-          }
-        }
-
         if (wantsHtml) {
           const modelsStatus = await listModelsWithCapabilities(800);
           const html = await renderTargetHtml({
@@ -2844,16 +2756,6 @@ export function createIdeogramRequestHandler(options?: IdeogramServerOptions) {
     if (method === 'GET') {
       const imageId = matchPathParam(pathname, '/api/images/', '/file');
       if (imageId) {
-        const cachedCloud = ideogramApiClient.getCachedImage(imageId);
-        if (cachedCloud) {
-          return new Response(new Uint8Array(cachedCloud.bytes), {
-            status: 200,
-            headers: {
-              'Content-Type': cachedCloud.contentType,
-              'Cache-Control': 'public, max-age=31536000, immutable',
-            },
-          });
-        }
         if (decodeComfyImageId(imageId)) {
           try {
             const file = await comfyClient.fetchImageFile(imageId);

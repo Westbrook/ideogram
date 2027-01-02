@@ -65,8 +65,7 @@ export function renderGenerationSection(
 
   const hasCurrentModel = modelChoices.some((m) => m.id === draft.generation.model);
 
-  const runsLive =
-    currentOp.localComfyUiSupport === 'full' || Boolean(modelsStatus.ideogramApiConfigured);
+  const runsLive = currentOp.localComfyUiSupport === 'full';
 
   const statusBadge = html`
     <en-badge variant=${runsLive ? 'success' : 'accent'}>
