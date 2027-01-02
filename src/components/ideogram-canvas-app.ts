@@ -108,7 +108,7 @@ interface NewGenerationImageCandidate {
 }
 
 interface GenerateAsyncAcceptedResponse {
-  readonly status: 'accepted' | 'done' | 'compiled' | 'described';
+  readonly status: 'accepted' | 'done' | 'compiled';
   readonly operation?: IdeogramOperation;
   readonly jobId?: string;
   readonly model: string;
@@ -123,11 +123,6 @@ interface GenerateAsyncAcceptedResponse {
   readonly caption?: IdeogramCaptionPayload;
   readonly extendedApi?: ValidatedGenerationEnvelope['extendedApi'];
   readonly result?: IdeogramIntrospectionPackage;
-  readonly describe?: {
-    readonly operation: 'describe';
-    readonly descriptions: readonly string[];
-    readonly completedAt: string;
-  };
   readonly error?: string;
 }
 
@@ -137,7 +132,6 @@ interface RunFeedbackBannerState {
   readonly detail: string;
   readonly showInspectEnvelope?: boolean;
   readonly showSwitchToCreate?: boolean;
-  readonly describedText?: string;
 }
 
 type EnContextMenuElement = HTMLElement & {
@@ -1725,7 +1719,7 @@ export class IdeogramCanvasApp extends LitElement {
             this.#store.studioStore.setModelsStatus(status);
           }
         } catch {
-          // Offline DiffusionBear handled cleanly
+          // Offline ComfyUI handled cleanly
         }
       })(),
       (async () => {
@@ -2261,31 +2255,6 @@ export class IdeogramCanvasApp extends LitElement {
         return;
       }
 
-      if (payload.status === 'described' && payload.describe) {
-        const firstDescription = payload.describe.descriptions[0] ?? '';
-        this.#store.recordDiagnosticTrace({
-          kind: 'generate',
-          method: 'POST',
-          endpoint: '/api/generate',
-          httpStatus: response.status,
-          durationMs,
-          summary: `Described image (${payload.describe.descriptions.length} result${payload.describe.descriptions.length === 1 ? '' : 's'})`,
-          detail: payload.describe,
-        });
-        this.#store.studioStore.setRunState(
-          { phase: 'idle', jobId: null, progress: null, errorMessage: null },
-          firstDescription ? 'Generated scene description from image.' : 'Image analysis finished.',
-        );
-        this.runFeedbackBanner = {
-          variant: 'success',
-          title: 'Image Description Ready',
-          detail:
-            firstDescription || 'The image was analyzed, but no text description was returned.',
-          describedText: firstDescription || undefined,
-        };
-        return;
-      }
-
       if (payload.status === 'compiled') {
         const compiledOp = payload.operation ?? draftSnapshot.operation;
         const compiledAttachments = payload.attachments ?? draftSnapshot.attachments;
@@ -2330,7 +2299,7 @@ export class IdeogramCanvasApp extends LitElement {
         this.runFeedbackBanner = {
           variant: 'success',
           title: `Prepared ${WORKFLOW_OPERATION_LABELS[compiledOp]} Request`,
-          detail: `Validated prompt (${compiledStats.compactChars.toLocaleString('en-US')} chars) with ${totalAttachments} attached image${totalAttachments === 1 ? '' : 's'}. Set IDEOGRAM_API_KEY on the server to render ${WORKFLOW_OPERATION_LABELS[compiledOp]} directly here, or copy the ready request below.`,
+          detail: `Validated prompt (${compiledStats.compactChars.toLocaleString('en-US')} chars) with ${totalAttachments} attached image${totalAttachments === 1 ? '' : 's'}. Copy the ready ${WORKFLOW_OPERATION_LABELS[compiledOp]} request below, or switch back to Create to render locally via ComfyUI.`,
           showInspectEnvelope: true,
           showSwitchToCreate: true,
         };
@@ -2356,7 +2325,7 @@ export class IdeogramCanvasApp extends LitElement {
 
       const jobId = payload.jobId;
       if (!jobId) {
-        const msg = 'Server did not return a DiffusionBear job ID.';
+        const msg = 'Server did not return a ComfyUI job ID.';
         this.#store.recordDiagnosticTrace({
           kind: 'generate',
           method: 'POST',
@@ -2386,12 +2355,12 @@ export class IdeogramCanvasApp extends LitElement {
         endpoint: '/api/generate',
         httpStatus: response.status,
         durationMs,
-        summary: `Accepted DiffusionBear job ${jobId} (${payload.width}×${payload.height}, ${payload.steps} steps)`,
+        summary: `Accepted ComfyUI job ${jobId} (${payload.width}×${payload.height}, ${payload.steps} steps)`,
       });
 
       this.#store.studioStore.setRunState(
         { phase: 'polling', jobId, progress: null, errorMessage: null },
-        `DiffusionBear job ${jobId} started.`,
+        `ComfyUI job ${jobId} started.`,
       );
 
       while (runToken === this.#activeRunToken && !abortController.signal.aborted) {
@@ -4272,7 +4241,7 @@ export class IdeogramCanvasApp extends LitElement {
             storedGenerations.length === 0
               ? html`
                 <p class="empty-note">
-                  No archived generations yet. Click Generate to render via DiffusionBear, or load the sample plate on the canvas toolbar.
+                  No archived generations yet. Click Generate to render via ComfyUI, or load the sample plate on the canvas toolbar.
                 </p>
               `
               : html`
@@ -4639,7 +4608,7 @@ export class IdeogramCanvasApp extends LitElement {
               Phase: ${snap.studio.runState.phase}
             </en-badge>
             <en-badge variant=${snap.studio.modelsStatus.reachable ? 'success' : 'warning'}>
-              DiffusionBear: ${snap.studio.modelsStatus.reachable ? 'Online' : 'Offline'}
+              ComfyUI: ${snap.studio.modelsStatus.reachable ? 'Online' : 'Offline'}
             </en-badge>
             <en-badge variant=${snap.ollamaStatus.reachable ? 'success' : 'neutral'}>
               Ollama: ${snap.ollamaStatus.reachable ? 'Online' : 'Fallback'}
@@ -4784,10 +4753,11 @@ export class IdeogramCanvasApp extends LitElement {
     ];
 
     const activeOperation = studio.draft.operation;
-    const ideogramApiConfigured = Boolean(studio.modelsStatus.ideogramApiConfigured);
     const generateCtaLabel = isBusy
       ? 'Generating…'
-      : activeOperation === 'generate' || ideogramApiConfigured
+      : activeOperation === 'generate' ||
+          activeOperation === 'edit' ||
+          activeOperation === 'remix'
         ? WORKFLOW_LIVE_CTA_LABELS[activeOperation]
         : 'Prepare Request';
     const topSuggestion = snap.operationSuggestions[0] ?? null;
@@ -5433,30 +5403,6 @@ export class IdeogramCanvasApp extends LitElement {
                       <p class="suggestion-banner-detail">${this.runFeedbackBanner.detail}</p>
                     </div>
                     <div class="suggestion-banner-actions">
-                      ${
-                        this.runFeedbackBanner.describedText
-                          ? html`
-                            <en-button
-                              id="feedback-apply-description-button"
-                              size="small"
-                              variant="primary"
-                              @click=${() => {
-                                const text = this.runFeedbackBanner?.describedText;
-                                if (text) {
-                                  this.#store.studioStore.setCaptionField(
-                                    'highLevelDescription',
-                                    text,
-                                  );
-                                  this.#store.select({ kind: 'scene' });
-                                  this.runFeedbackBanner = null;
-                                }
-                              }}
-                            >
-                              Use as Scene Description
-                            </en-button>
-                          `
-                          : nothing
-                      }
                       ${
                         this.runFeedbackBanner.showInspectEnvelope
                           ? html`

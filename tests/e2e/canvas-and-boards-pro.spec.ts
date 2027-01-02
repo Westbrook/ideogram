@@ -1,68 +1,21 @@
-import { createServer, type Server } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
+import {
+  type MockComfyUiServerHandle,
+  startMockComfyUiServer,
+} from '../helpers/mock-comfyui-server.js';
 
-const TINY_PNG_BYTES = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
-
-let mockDbServer: Server;
-let mockDbPort = 0;
+let mockComfy: MockComfyUiServerHandle;
 let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
-let jobCounter = 0;
 
 test.beforeAll(async () => {
-  mockDbServer = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (req.method === 'GET' && url.pathname === '/api/models') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          models: [{ id: 'ideogram-4.6-dev-fp8', label: 'Ideogram 4.6 Dev FP8', installed: true }],
-        }),
-      );
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/api/generate') {
-      jobCounter += 1;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ job_id: `job_pro_${jobCounter}` }));
-      return;
-    }
-    if (req.method === 'GET' && url.pathname.startsWith('/api/jobs/')) {
-      const id = url.pathname.split('/').pop() ?? 'job_pro_1';
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'done',
-          last_result: { id: `img_${id}`, seed: 4200 + jobCounter },
-        }),
-      );
-      return;
-    }
-    if (req.method === 'GET' && url.pathname.startsWith('/api/images/')) {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      res.end(TINY_PNG_BYTES);
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-
-  await new Promise<void>((resolve) => {
-    mockDbServer.listen(0, '127.0.0.1', () => {
-      const addr = mockDbServer.address();
-      mockDbPort = typeof addr === 'object' && addr ? addr.port : 0;
-      resolve();
-    });
-  });
+  mockComfy = await startMockComfyUiServer({ jobIdPrefix: 'job_pro' });
 
   studioServer = await startIdeogramNodeServer({
     port: 0,
-    diffusionBear: {
-      baseUrl: `http://127.0.0.1:${mockDbPort}`,
+    comfyUi: {
+      baseUrl: mockComfy.baseUrl,
       pollIntervalMs: 30,
     },
   });
@@ -70,7 +23,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await studioServer?.close();
-  await new Promise<void>((resolve) => mockDbServer?.close(() => resolve()));
+  await mockComfy?.close();
 });
 
 test('Canvas Pro (/canvas-pro) hydrates cleanly with zero axe violations, JIT Idea Shelf, Proximity HUD, and live render', async ({
@@ -113,7 +66,7 @@ test('Canvas Pro (/canvas-pro) hydrates cleanly with zero axe violations, JIT Id
   await page.locator('[data-look-preset="look_risograph"]').click();
   await expect(page.locator('[data-composer-token="look"]')).toContainText('Risograph Print');
 
-  // Render via mock DiffusionBear and verify take pill appears.
+  // Render via mock ComfyUI and verify take pill appears.
   await page.locator('[data-composer-render]').click();
   await expect(page.locator('#canvas-pro-take-trigger')).toBeVisible();
 

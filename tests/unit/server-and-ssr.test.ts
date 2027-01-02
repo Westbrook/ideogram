@@ -4,6 +4,10 @@ import { serializeDraftToFormData } from '../../src/form/ideogram-form-codec.js'
 import { createIdeogramRequestHandler } from '../../src/server/api-handler.js';
 import { renderStudioComponentMarkup } from '../../src/server/ssr-entry.js';
 import { createFocusedPhotoStudioDraft } from '../../src/state/ideogram-presets.js';
+import {
+  createMockComfyUiFetch,
+  extractComfyPromptSubmission,
+} from '../helpers/mock-comfyui-server.js';
 
 const TINY_PNG_BYTES = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -37,7 +41,7 @@ function collectShadowRootModes(node: Parse5Node, found: string[] = []): string[
   return found;
 }
 
-describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts', () => {
+describe('Lit SSR + Declarative Shadow DOM & ComfyUI Form Server contracts', () => {
   it('renders Declarative Shadow DOM templates for Ideogram Studio and en-reve elements on the server', async () => {
     const rendered = await renderStudioComponentMarkup();
 
@@ -56,82 +60,18 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
     expect(shadowModes.every((mode) => mode === 'open')).toBe(true);
   });
 
-  it('accepts multipart/form-data generation requests, retries HTTP 429, strips extended fields, and returns full introspection', async () => {
-    let generateAttempts = 0;
-    let pollCalls = 0;
-    const capturedBodies: Record<string, unknown>[] = [];
-    let capturedAuthHeader: string | null = null;
-
-    const mockFetch: typeof fetch = async (input, init) => {
-      const reqUrl = new URL(typeof input === 'string' ? input : input.toString());
-      const headers = new Headers(init?.headers);
-      capturedAuthHeader = headers.get('authorization');
-
-      if (reqUrl.pathname === '/api/models') {
-        return new Response(
-          JSON.stringify([
-            {
-              id: 'ideogram-4.6-dev-fp8',
-              label: 'Ideogram 4.6 Dev Q4 8.7B',
-              installed: true,
-              default_steps: 12,
-              max_steps: 48,
-              default_width: 1024,
-              default_height: 1024,
-            },
-          ]),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-
-      if (reqUrl.pathname === '/api/generate') {
-        generateAttempts += 1;
-        if (generateAttempts === 1) {
-          return new Response(JSON.stringify({ detail: 'Queue busy' }), { status: 429 });
-        }
-        capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
-        return new Response(JSON.stringify({ job_id: 'job_test_42' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      if (reqUrl.pathname === '/api/jobs/job_test_42') {
-        pollCalls += 1;
-        if (pollCalls === 1) {
-          return new Response(
-            JSON.stringify({
-              status: 'running',
-              progress: { step: 6, steps: 12, eta_seconds: 3.2 },
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          );
-        }
-        return new Response(
-          JSON.stringify({
-            status: 'done',
-            last_result: { id: 'img_ceramics_01', seed: 771234 },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-
-      if (reqUrl.pathname === '/api/images/img_ceramics_01/file') {
-        return new Response(TINY_PNG_BYTES, {
-          status: 200,
-          headers: { 'Content-Type': 'image/png' },
-        });
-      }
-
-      return new Response('Not Found', { status: 404 });
-    };
+  it('accepts multipart/form-data generation requests, forwards auth header, compiles strict Ideogram JSON, and returns full introspection', async () => {
+    const mockComfy = createMockComfyUiFetch({
+      jobIdPrefix: 'job_test_42',
+      pngBytes: TINY_PNG_BYTES,
+      pendingPollsBeforeDone: 1,
+    });
 
     const handler = createIdeogramRequestHandler({
-      diffusionBear: {
-        baseUrl: 'http://127.0.0.1:8001',
-        apiKey: 'dbk_unit_test_token',
-        fetchImpl: mockFetch,
-        queueRetryDelayMs: 5,
+      comfyUi: {
+        baseUrl: 'http://127.0.0.1:8188',
+        apiKey: 'comfy_unit_test_token',
+        fetchImpl: mockComfy.fetchImpl,
         pollIntervalMs: 5,
       },
     });
@@ -140,6 +80,7 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
       ...createFocusedPhotoStudioDraft(),
       generation: {
         ...createFocusedPhotoStudioDraft().generation,
+        model: 'ideogram_4.6_int8_convrot.safetensors',
         seed: '771234',
         negativePrompt: 'extra limbs',
         renderingSpeed: 'QUALITY' as const,
@@ -156,23 +97,20 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
     );
 
     expect(response.status).toBe(200);
-    expect(generateAttempts).toBe(2);
-    expect(capturedAuthHeader).toBe('Bearer dbk_unit_test_token');
+    expect(mockComfy.submittedPrompts).toHaveLength(1);
+    expect(mockComfy.authHeaders.every((h) => h === 'Bearer comfy_unit_test_token')).toBe(true);
 
-    // Verify DiffusionBear received strictly allowed keys (never base_model, magic_prompt, or cloud fields)
-    const capturedGenerateBody = capturedBodies[0];
-    expect(capturedGenerateBody).toBeDefined();
-    expect(Object.keys(capturedGenerateBody ?? {}).sort()).toEqual([
-      'height',
-      'model',
-      'prompt',
-      'seed',
-      'steps',
-      'width',
+    const submitted = extractComfyPromptSubmission(mockComfy.submittedPrompts[0]?.graph ?? {});
+    expect(submitted.model).toBe('ideogram_4.6_int8_convrot.safetensors');
+    expect(submitted.steps).toBe(12);
+    expect(submitted.seed).toBe(771234);
+
+    const submittedCaption = JSON.parse(submitted.prompt) as Record<string, unknown>;
+    expect(Object.keys(submittedCaption)).toEqual([
+      'high_level_description',
+      'style_description',
+      'compositional_deconstruction',
     ]);
-    expect(capturedGenerateBody?.model).toBe('ideogram-4.6-dev-fp8');
-    expect(capturedGenerateBody?.steps).toBe(12);
-    expect(capturedGenerateBody?.seed).toBe(771234);
 
     const payload = (await response.json()) as {
       status: string;
@@ -180,6 +118,7 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
         imageId: string;
         seed: number;
         model: string;
+        sourceProvider: string;
         prettyPrompt: string;
         compactPrompt: string;
         imageUrl: string;
@@ -188,9 +127,9 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
     };
 
     expect(payload.status).toBe('done');
-    expect(payload.result.imageId).toBe('img_ceramics_01');
     expect(payload.result.seed).toBe(771234);
-    expect(payload.result.model).toBe('ideogram-4.6-dev-fp8');
+    expect(payload.result.model).toBe('ideogram_4.6_int8_convrot.safetensors');
+    expect(payload.result.sourceProvider).toBe('comfyui');
     expect(payload.result.stats.elements).toBe(3);
 
     const introspectedCaption = JSON.parse(payload.result.prettyPrompt) as Record<string, unknown>;
@@ -208,6 +147,12 @@ describe('Lit SSR + Declarative Shadow DOM & DiffusionBear Form Server contracts
     expect(imageRes.headers.get('content-type')).toBe('image/png');
     const downloadedBytes = new Uint8Array(await imageRes.arrayBuffer());
     expect(downloadedBytes.byteLength).toBe(TINY_PNG_BYTES.byteLength);
+
+    // Unknown non-cached, non-Comfy image IDs return 404 (no DiffusionBear fallthrough)
+    const missingImgRes = await handler(
+      new Request('http://127.0.0.1:4321/api/images/img_unknown_legacy_id/file', { method: 'GET' }),
+    );
+    expect(missingImgRes.status).toBe(404);
   });
 
   it('serves SSR /harvest with Declarative Shadow DOM and guards /api/vision/queue/control', async () => {

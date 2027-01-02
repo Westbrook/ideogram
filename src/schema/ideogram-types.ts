@@ -75,11 +75,6 @@ export const COMFYUI_SUPPORTED_OPERATIONS: readonly IdeogramOperationSpec[] = Ob
   IDEOGRAM_OPERATIONS.filter((op) => op.localComfyUiSupport === 'full'),
 );
 
-/** Legacy DiffusionBear supported operations (kept until Phase 6 DiffusionBear removal). */
-export const DIFFUSIONBEAR_SUPPORTED_OPERATIONS: readonly IdeogramOperationSpec[] = Object.freeze(
-  IDEOGRAM_OPERATIONS.filter((op) => op.localDiffusionBearSupport === 'full'),
-);
-
 export type StyleBranch = 'photo' | 'art_style';
 
 export type IdeogramElementType = 'obj' | 'text';
@@ -551,9 +546,8 @@ export interface DiffusionBearModelsStatus {
   readonly baseUrl: string;
   readonly recommendedModel: string;
   readonly models: readonly DiffusionBearModelInfo[];
-  readonly activeBackend?: 'comfyui' | 'diffusionbear';
+  readonly activeBackend?: 'comfyui';
   readonly comfyUi?: ComfyUiCapabilityStatus;
-  readonly ideogramApiConfigured?: boolean;
   readonly error?: string;
 }
 
@@ -584,7 +578,7 @@ export interface IdeogramIntrospectionPackage {
   readonly height: number;
   readonly steps: number;
   readonly operation: IdeogramOperation;
-  readonly sourceProvider?: 'comfyui' | 'diffusionbear' | 'ideogram-api';
+  readonly sourceProvider?: 'comfyui';
   readonly referenceSourceIds?: readonly string[];
   readonly snapbackUsed?: boolean;
   readonly styleBranch?: StyleBranch;

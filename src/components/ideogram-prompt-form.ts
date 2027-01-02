@@ -982,10 +982,7 @@ export class IdeogramPromptForm extends LitElement {
     const isBusy = runState.phase === 'submitting' || runState.phase === 'polling';
     const currentOp =
       IDEOGRAM_OPERATIONS.find((op) => op.id === draft.operation) ?? DEFAULT_IDEOGRAM_OPERATION;
-    const isComfyBackend = modelsStatus.activeBackend !== 'diffusionbear';
-    const runsLive = isComfyBackend
-      ? currentOp.localComfyUiSupport === 'full'
-      : currentOp.localDiffusionBearSupport === 'full';
+    const runsLive = currentOp.localComfyUiSupport === 'full';
     const primaryLabel = isBusy
       ? 'Generating Image…'
       : runsLive

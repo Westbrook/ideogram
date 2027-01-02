@@ -558,14 +558,14 @@ export class IdeogramStudioApp extends LitElement {
           phase: 'failed',
           jobId: null,
           progress: null,
-          errorMessage: 'Server did not return a DiffusionBear job ID.',
+          errorMessage: 'Server did not return a ComfyUI job ID.',
         });
         return;
       }
 
       this.#store.setRunState(
         { phase: 'polling', jobId, progress: null, errorMessage: null },
-        `DiffusionBear job ${jobId} started.`,
+        `ComfyUI job ${jobId} started.`,
       );
 
       while (runToken === this.#activeRunToken && !abortController.signal.aborted) {
@@ -702,8 +702,8 @@ export class IdeogramStudioApp extends LitElement {
           >
             ${
               modelsStatus.reachable
-                ? `DiffusionBear Online · ${modelsStatus.baseUrl}`
-                : `DiffusionBear Endpoint · ${modelsStatus.baseUrl}`
+                ? `ComfyUI Online · ${modelsStatus.baseUrl}`
+                : `ComfyUI Endpoint · ${modelsStatus.baseUrl}`
             }
           </en-badge>
         </div>

@@ -1,6 +1,6 @@
 # Ideogram 4.6 Dev Prompt & Generation Studio
 
-A multi-surface web server and authoring suite for building, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **DiffusionBear** HTTP APIs (`http://127.0.0.1:8001`), with **Ollama** integration (`http://127.0.0.1:11434`) for interrelated prompt normalization & artboard remixing (`qwen4:latest`) and System 1 placeholder equivalence & semantic artboard search (`d1-omni:2b`).
+A multi-surface web server and authoring suite for building, validating, and executing **Ideogram 4.6 Dev** structured JSON image prompts against local **ComfyUI** HTTP APIs (`http://127.0.0.1:8188`), with **Ollama** integration (`http://127.0.0.1:11434`) for interrelated prompt normalization & artboard remixing (`qwen4:latest`) and System 1 placeholder equivalence & semantic artboard search (`d1-omni:2b`).
 
 ## Four Connected Studio Surfaces
 
@@ -12,7 +12,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
   - **Pure Layers Panel & Parallel Semantic Icon Rail:** Separates compositional hierarchy on the left (**Layers**: `Scene & Camera`, `Style & Palette`, `Background`, and `Elements #1..#N`) from inspector view switching on the right, using identical 24×24 stroke-aligned semantic icons in both the expanded Layers panel and the collapsed `44px` **Icon Rail** (with slotted `<en-tooltip>` labels and `<en-toolbar>` roving focus).
   - **Upfront `+ New` Generation (`Start from Prompt`, `Blank Canvas`, `Layout Preset`, `Start from Image`):** Surfaces render and visual foundations (`Frame Aspect`, `Visual Style: Photograph vs. Art & Design`, `Workflow Mode`, `Sampling Steps`, `Seed Lock`, and `Image Weight`) immediately before authoring, including AI **Start from Prompt** expansion (`qwen4:latest`), spatial scaffolds, and **Start from Image** (`Edit Source`, `Remix`, `Style & Palette`, or `Canvas Plate`).
   - **AI Magic Item / Text (`Magic` tool, shortcut `M`):** Add new `obj` or `text` elements with 1-click **Auto-Place Now** (LLM derives size, position, description, verbatim text, and `#RRGGBB` palette) or drag directly on the canvas to lock size and location while automatically triggering LLM prompt generation.
-  - **Actionable Validation & AI Auto-Resolve (`<ideogram-validation-panel>`):** Every blocking Ideogram 4.6 Dev / DiffusionBear validation issue deep-links straight to its focusable control across panels and disclosures, paired with individual **Auto Resolve** buttons and a single **Auto Resolve Batch** action (when multiple issues exist) that expands your existing prompt via `qwen4:latest`.
+  - **Actionable Validation & AI Auto-Resolve (`<ideogram-validation-panel>`):** Every blocking Ideogram 4.6 Dev validation issue deep-links straight to its focusable control across panels and disclosures, paired with individual **Auto Resolve** buttons and a single **Auto Resolve Batch** action (when multiple issues exist) that expands your existing prompt via `qwen4:latest`.
   - **Shared Image Color Palette Extractor (`<ideogram-palette-extractor>`):** Unified upload/drop or studio-image swatch extractor available in both Form Studio (`Style & Global Palette`) and Canvas Studio (`Style & Palette` & Reference Strip), with interactive swatch cherry-picking and 1-click Replace / Append / Element apply.
   - **Collapsible & Resizable Reference & Generations Strip (`<ideogram-reference-strip>`):** Starts collapsed on clean canvases to reduce clutter, expands with human-readable titles and a draggable `<en-splitter>` height sash, separates horizontal filmstrip scrolling from vertical-scrolling non-wrapping role/tool rows (**Canvas Plate**, **Edit Source**, **Style Ref**, **Character Ref**, **Apply Palette**, **Compare A|B**, **Lock Seed**), and supports spatial-to-`instruction_caption` syncing.
   - **Adaptive Workflow Mode Switcher & Proactive Suggestions:** Surfaces the active workflow (`Mode: Create | Edit Image | Remix | Reframe | Upscale | Describe`) directly in the top bar and raises non-intrusive contextual suggestions when canvas edits over a plate, reference role changes, or frame resizes suggest switching operations.
@@ -48,7 +48,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 
 ## Quick Start
 
-1. Copy `.env.example` to `.env` if you need non-default DiffusionBear or Ollama URLs, API keys, or a local sidecar output folder:
+1. Copy `.env.example` to `.env` if you need non-default ComfyUI or Ollama URLs, API keys, or a local sidecar output folder:
 
    ```bash
    cp .env.example .env
@@ -83,7 +83,6 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `LOCAL_IMAGE_BACKEND` | `comfyui` | Active local execution engine: `comfyui` (default, ComfyUI ≥ 0.48.0 with `ideogram-ai/Ideogram-4.6-dev-Comfy`) or `diffusionbear` (temporary fallback). |
 | `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | Base URL for local or tunneled ComfyUI HTTP API. |
 | `COMFYUI_API_KEY` | *(empty)* | Optional Bearer token for authenticated ComfyUI tunnels. |
 | `COMFYUI_DIFFUSION_MODEL` | `ideogram_4.6_int8_convrot.safetensors` | Ideogram 4.6 Dev diffusion checkpoint (`int8_convrot` or `bf16`). |
@@ -93,9 +92,6 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `COMFYUI_MAGIC_PROMPT_TIMEOUT_MS` | `300000` | Polling timeout (ms) for ComfyUI `Ideogram46MagicPrompt` execution (default 5 min for cold model loads). |
 | `COMFYUI_BIREFNET_NODE` | *(empty)* | Optional ComfyUI node class override for BiRefNet background removal (auto-probes core `LoadBackgroundRemovalModel` + `RemoveBackground`, then `RMBG`, then `LayerMask: BiRefNetUltraV2`). |
 | `COMFYUI_BIREFNET_MODEL` | `birefnet.safetensors` | Optional BiRefNet weights override matched inside `/object_info` model combos (`models/background_removal`). |
-| `DIFFUSIONBEAR_BASE_URL` | `http://127.0.0.1:8001` | Temporary legacy DiffusionBear fallback URL (only used when `LOCAL_IMAGE_BACKEND=diffusionbear`). |
-| `DIFFUSIONBEAR_API_KEY` | *(empty)* | Optional Bearer token for legacy DiffusionBear fallback. |
-| `DIFFUSIONBEAR_DEFAULT_MODEL` | `ideogram-4.6-dev-fp8` | Default model ID for legacy DiffusionBear fallback. |
 | `IDEOGRAM_OUTPUT_DIR` | *(empty)* | Optional writable local directory where `.png`, `.prompt.json`, and `.meta.json` sidecars are saved. |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Base URL for local or tunneled Ollama HTTP APIs. |
 | `OLLAMA_NORMALIZE_MODEL` | `qwen4:latest` | Ollama `/api/chat` model used for prompt normalization, Auto-Resolve, Start from Prompt, Magic Items/Text, and Multi-Artboard Remixing. |
@@ -103,8 +99,6 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 | `OLLAMA_API_KEY` | *(empty)* | Optional Bearer token for authenticated or cloud Ollama endpoints. |
 | `OLLAMA_VISION_MODELS` | `qwen4:latest,qwen3.8:27b,inkling-2-mini` | Comma-separated Ollama vision model tags probed by `GET /api/vision/status`. |
 | `IDEOGRAM_EVALS_FIXTURES_DIR` | `evals-fixtures` | Local directory containing Git-tracked `manifests/*.json` and gitignored `images/*` for `/evals` `harvest-extraction` runs. |
-| `IDEOGRAM_API_KEY` | *(empty)* | Optional Ideogram API key enabling server-side execution of cloud-only operations (`reframe`, `upscale`, `describe`). |
-| `IDEOGRAM_API_BASE_URL` | `https://api.ideogram.ai` | Base URL for the hosted Ideogram API. |
 | `PORT` | `4321` | Listening port for `npm start`. |
 
 ## HTTP & Form Endpoints
@@ -116,7 +110,7 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `GET /boards-pro` — Server-rendered minimalist Boards Pro tabletop.
 - `GET /elements` (alias `GET /generations`) — Server-rendered Elements & Generations Hub.
 - `GET /evals` — Standalone Prompt & Abstraction Evaluation Workbench (`pass@k` / `pass^k`, Winner/Loser `<en-chart>` analytics, `generation` and `harvest-extraction` tracks, `evals-results/` persistence with Git LFS PNG tracking, intentionally unlinked from studio nav while linking outbound to all 6 studio pages).
-- `GET /api/models` — Discovers ComfyUI 0.48+ nodes (`Ideogram4Scheduler`, `ReferenceMultiLatent`, `Ideogram46Snapback`, `Ideogram46MagicPrompt`) and installed Ideogram 4.6 weights (or legacy DiffusionBear models when configured).
+- `GET /api/models` — Discovers ComfyUI 0.48+ nodes (`Ideogram4Scheduler`, `ReferenceMultiLatent`, `Ideogram46Snapback`, `Ideogram46MagicPrompt`) and installed Ideogram 4.6 weights.
 - `POST /api/comfy/magic-prompt` — Runs ComfyUI's vision-aware `Ideogram46MagicPrompt` LoRA node standalone (with optional `reference_images`) to draft structured JSON or `instruction_caption` prompts.
 - `GET /api/vision/status` — Probes installed Ollama vision models (`OLLAMA_VISION_MODELS`), `d1-omni:2b`, ComfyUI `Ideogram46MagicPrompt`, and local async queue availability.
 - `GET /api/vision/queue` — ComfyUI-style queue snapshot combining Ollama `GET /api/ps` VRAM residency, ComfyUI `GET /queue` counts, and active/pending/`completedBuffer` vision jobs.
@@ -135,8 +129,8 @@ All three authoring surfaces submit canonical `multipart/form-data` payloads to 
 - `GET /api/ollama/status`, `POST /api/ollama/*` — Ollama `qwen4:latest` & `d1-omni:2b` endpoints.
 - `POST /api/validate` — Validates structured JSON captions against Ideogram 4.6 Dev's sequential JSON grammar and 2,048-token budget.
 - `POST /api/generate` — Executes `generate` (T2I), `edit` (Multi-Ref + `Ideogram46Snapback` + optional BBox mask), and `remix` (Multi-Ref Compose) locally on ComfyUI 0.48+.
-- `GET /api/jobs/:jobId` — Polls ComfyUI `/history` & `/queue` (or legacy DiffusionBear) job status.
-- `GET /api/images/:imageId/file` — Streams generated PNG bytes from ComfyUI `/view`, DiffusionBear, or the Ideogram API proxy cache.
+- `GET /api/jobs/:jobId` — Polls ComfyUI `/history` & `/queue` job status.
+- `GET /api/images/:imageId/file` — Streams generated PNG bytes from ComfyUI `/view`.
 
 ### Example CLI Form Submission
 

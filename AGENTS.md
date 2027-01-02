@@ -11,7 +11,7 @@ These rules apply to the `ideogram` repository—a tool for building, validating
 
 ## Ideogram prompts & local skills
 
-- **Prompt schema & DiffusionBear workflow:** Follow `.agents/skills/ideogram-diffusionbear/SKILL.md` (and `references/schema-and-empirical-playbook.md`) for all Ideogram 4.6 Dev JSON caption generation, validation, and local DiffusionBear (`http://127.0.0.1:8001`) generation/auditing.
+- **Prompt schema & validator:** Follow `.agents/skills/ideogram-diffusionbear/SKILL.md` (and `references/schema-and-empirical-playbook.md`) for all Ideogram 4.6 Dev JSON caption generation and validation, and use local ComfyUI (`http://127.0.0.1:8188`) for image generation/auditing.
   - Preserve strict sequential JSON key order (`high_level_description` → `style_description` → `compositional_deconstruction`), keep `photo` and `art_style` mutually exclusive, serialize compactly (`≤ 6,200` chars / `2,048` token cap), keep `magic_prompt: false`, and validate with `python3 .agents/skills/ideogram-diffusionbear/scripts/ideogram_db.py validate <file>`.
   - Never put generation parameters (`model`, `width`, `height`, `steps`, `seed`, `aspect_ratio`) inside the JSON caption itself.
 - **UI, design & motion skills:** Use the project-local skills in `.agents/skills/` (`en-reve-app`, `en-reve-consume`, `en-reve-theme`, `en-reve-accessibility`, `design-taste-frontend`, `impeccable`, `make-interfaces-feel-better`, `web-design-guidelines`, and the Emil Kowalski design-engineering/motion suite) when designing, building, auditing, or polishing any studio interface.
@@ -40,7 +40,7 @@ These rules apply to the `ideogram` repository—a tool for building, validating
 ## Backend
 
 - Architect hosted backend capabilities for Netlify first.
-- Keep local DiffusionBear (`http://127.0.0.1:8001`) integration configurable via environment/settings without hardcoding credentials or assuming localhost is reachable in hosted deployments.
+- Keep local ComfyUI (`http://127.0.0.1:8188`) integration configurable via environment/settings without hardcoding credentials or assuming localhost is reachable in hosted deployments.
 - If application needs exceed what Netlify provides, stop and inform the developer—never silently choose another backend.
 - Prefer Supabase as the fallback when Netlify is insufficient, but confirm with the developer in context before committing to it.
 
@@ -57,5 +57,5 @@ These rules apply to the `ideogram` repository—a tool for building, validating
 - **TypeScript:** Strict mode; consistent formatting (Prettier/Biome); no `any`; no unused imports.
 - **Accessibility:** Keyboard-navigable components (including canvas/bbox manipulation and palette pickers) with proper ARIA roles/labels and accessibility test coverage.
 - **Dependencies:** Install the absolute newest version possible. If existing dependencies prevent this, stop and let the developer decide whether to pin an older version or upgrade existing dependencies.
-- **Secrets & docs:** Never commit `.env` or credentials (such as `DIFFUSIONBEAR_API_KEY`; maintain `.env.example`). Keep `README` and docs synced with behavior changes.
+- **Secrets & docs:** Never commit `.env` or credentials (such as `COMFYUI_API_KEY` or `OLLAMA_API_KEY`; maintain `.env.example`). Keep `README` and docs synced with behavior changes.
 - **Git hygiene:** Small, focused commits; no force-push to shared branches; no direct commits to `main`.

@@ -71,8 +71,8 @@ describe('Canvas Design Studio SSR + Declarative Shadow DOM contracts', () => {
 
   it('serves GET /canvas with SSR HTML document and bootstrap script node', async () => {
     const handler = createIdeogramRequestHandler({
-      diffusionBear: {
-        fetchImpl: async () => new Response('[]', { status: 200 }),
+      comfyUi: {
+        fetchImpl: async () => new Response('{}', { status: 503 }),
       },
       ollama: {
         fetchImpl: async () =>
@@ -413,8 +413,8 @@ describe('En Reve compact studio theme & Undo/Redo workspace history contracts',
     expect(pair.dark.diagnostics).toEqual([]);
 
     const handler = createIdeogramRequestHandler({
-      diffusionBear: {
-        fetchImpl: async () => new Response('[]', { status: 200 }),
+      comfyUi: {
+        fetchImpl: async () => new Response('{}', { status: 503 }),
       },
       ollama: {
         fetchImpl: async () => new Response('{"models":[]}', { status: 200 }),

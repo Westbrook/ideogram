@@ -2,89 +2,21 @@ import { createServer, type Server } from 'node:http';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { startIdeogramNodeServer } from '../../src/server/standalone.js';
+import {
+  MOCK_COMFY_TINY_PNG,
+  type MockComfyUiServerHandle,
+  startMockComfyUiServer,
+} from '../helpers/mock-comfyui-server.js';
 
-// Valid 1x1 opaque terracotta RGBA PNG binary fixture ([204, 118, 62, 255])
-const VALID_PNG = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-  0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x38, 0x53, 0x66, 0xf7,
-  0x1f, 0x00, 0x06, 0x12, 0x02, 0x80, 0x92, 0x82, 0xb5, 0x8d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
-  0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-]);
-
-let mockDiffusionBear: Server;
+let mockComfy: MockComfyUiServerHandle;
 let mockOllama: Server;
-let lastDiffusionBearPayloads: Record<string, unknown>[] = [];
 let lastOllamaSystemOnePayloads: Record<string, unknown>[] = [];
 let lastOllamaChatPayloads: Record<string, unknown>[] = [];
 let nextSystemOneNoul = 0.93;
 let studioServer: Awaited<ReturnType<typeof startIdeogramNodeServer>>;
 
 test.beforeAll(async () => {
-  let jobCounter = 0;
-  const jobPolls = new Map<string, number>();
-
-  mockDiffusionBear = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-
-    if (req.method === 'GET' && url.pathname === '/api/models') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify([
-          {
-            id: 'ideogram-4.6-dev-fp8',
-            label: 'Ideogram 4.6 Dev Q4 8.7B',
-            installed: true,
-            default_steps: 12,
-            max_steps: 48,
-            default_width: 1024,
-            default_height: 1024,
-            supports_bounding_box: true,
-            supports_magic_prompt: true,
-          },
-        ]),
-      );
-      return;
-    }
-
-    if (req.method === 'POST' && url.pathname === '/api/generate') {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
-      lastDiffusionBearPayloads.push(parsed);
-      jobCounter += 1;
-      const jobId = `job_canvas_${jobCounter}`;
-      jobPolls.set(jobId, 0);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ job_id: jobId }));
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.startsWith('/api/jobs/')) {
-      const jobId = url.pathname.slice('/api/jobs/'.length);
-      const count = (jobPolls.get(jobId) ?? 0) + 1;
-      jobPolls.set(jobId, count);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'done',
-          last_result: { id: `img_${jobId}`, seed: 404505 },
-        }),
-      );
-      return;
-    }
-
-    if (req.method === 'GET' && url.pathname.endsWith('/file')) {
-      res.writeHead(200, { 'Content-Type': 'image/png' });
-      res.end(VALID_PNG);
-      return;
-    }
-
-    res.writeHead(404);
-    res.end();
-  });
+  mockComfy = await startMockComfyUiServer({ jobIdPrefix: 'job_canvas' });
 
   mockOllama = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -229,24 +161,17 @@ test.beforeAll(async () => {
     res.end();
   });
 
-  await Promise.all([
-    new Promise<void>((resolveListen) => {
-      mockDiffusionBear.listen(0, '127.0.0.1', () => resolveListen());
-    }),
-    new Promise<void>((resolveListen) => {
-      mockOllama.listen(0, '127.0.0.1', () => resolveListen());
-    }),
-  ]);
+  await new Promise<void>((resolveListen) => {
+    mockOllama.listen(0, '127.0.0.1', () => resolveListen());
+  });
 
-  const dbAddr = mockDiffusionBear.address();
-  const dbPort = typeof dbAddr === 'object' && dbAddr ? dbAddr.port : 8001;
   const olAddr = mockOllama.address();
   const olPort = typeof olAddr === 'object' && olAddr ? olAddr.port : 11434;
 
   studioServer = await startIdeogramNodeServer({
     port: 0,
-    diffusionBear: {
-      baseUrl: `http://127.0.0.1:${dbPort}`,
+    comfyUi: {
+      baseUrl: mockComfy.baseUrl,
       pollIntervalMs: 25,
     },
     ollama: {
@@ -258,13 +183,13 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await studioServer?.close();
   await Promise.all([
-    new Promise<void>((resolveClose) => mockDiffusionBear?.close(() => resolveClose())),
+    mockComfy?.close(),
     new Promise<void>((resolveClose) => mockOllama?.close(() => resolveClose())),
   ]);
 });
 
 test.beforeEach(() => {
-  lastDiffusionBearPayloads = [];
+  mockComfy.reset();
   lastOllamaSystemOnePayloads = [];
   lastOllamaChatPayloads = [];
   nextSystemOneNoul = 0.93;
@@ -411,7 +336,7 @@ test('submits multipart/form-data from JIT form, retains generation placeholder 
   const placeholderHud = page.getByTestId('placeholder-hud');
   await expect(placeholderHud).toBeVisible({ timeout: 10000 });
   expect(postedContentType.startsWith('multipart/form-data')).toBe(true);
-  expect(lastDiffusionBearPayloads.length).toBe(1);
+  expect(mockComfy.submittedPrompts.length).toBe(1);
 
   // Move Element #1 on canvas while scene remains the same -> triggers GPU ghost patch + d1-omni:2b check
   nextSystemOneNoul = 0.92;
@@ -1038,7 +963,7 @@ test('supports New Generation workflow across Blank Canvas launchpad, Draft Scen
   await expect(page.getByTestId('new-gen-image-preview')).toBeVisible();
   await page.locator('#confirm-new-generation-button').locator('button').click();
 
-  await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Apply Edit');
   await expect(page.getByTestId('reference-role-controls')).toBeVisible();
 });
 
@@ -1084,21 +1009,33 @@ test('guides Reference Strip role assignment, palette extraction, proactive oper
   const axeReport = await new AxeBuilder({ page }).analyze();
   expect(axeReport.violations).toEqual([]);
 
-  // 3. Accept proactive suggestion ("Switch to Edit Image") and prepare the edit request
+  // 3. Accept proactive suggestion ("Switch to Edit Image") and run live ComfyUI edit
   await suggestionBanner
     .locator('en-button')
     .filter({ hasText: 'Switch to Edit Image' })
     .locator('button')
     .click();
-  await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
+  await expect(page.locator('#canvas-generate-button')).toContainText('Apply Edit');
   // Boxes remain interactive on canvas in Edit Image mode!
   await expect(bbox1).toBeVisible();
 
-  await page.locator('#canvas-generate-button').locator('button').click();
+  await page.locator('#layer-btn-json').click();
   await expect(page.getByTestId('pretty-json-output')).toContainText('instruction_caption');
 
-  // 4. Switch back to Create mode via the run feedback banner, generate an image, and toggle A/B Split Compare
-  await page.locator('#feedback-switch-create-button').locator('button').click();
+  // 4. Execute edit, then switch back to Create mode, generate an image, and toggle A/B Split Compare
+  await page.locator('#canvas-generate-button').locator('button').click();
+  await expect
+    .poll(async () => mockComfy.submittedPrompts.length, { timeout: 10000 })
+    .toBeGreaterThanOrEqual(1);
+
+  await page.locator('#layer-btn-envelope').click();
+  await page.locator('#field-operation').evaluate((host: HTMLElement) => {
+    const innerSelect = host.shadowRoot?.querySelector('select');
+    if (innerSelect) {
+      innerSelect.value = 'generate';
+      innerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
   await expect(page.locator('#canvas-generate-button')).toContainText('Generate');
 
   await page.locator('#canvas-generate-button').locator('button').click();
@@ -1207,7 +1144,7 @@ test('deep-links all blocking validation issues, supports individual & batch Aut
   await page.locator('#palette-extractor-file-input').setInputFiles({
     name: 'emerald-reference.png',
     mimeType: 'image/png',
-    buffer: VALID_PNG,
+    buffer: MOCK_COMFY_TINY_PNG,
   });
   await expect(page.getByTestId('palette-extractor-preview')).toBeVisible({ timeout: 5000 });
   await page.locator('#palette-extractor-replace-button').locator('button').click();
@@ -1226,7 +1163,7 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${studioServer.url}/canvas`);
 
-  // 1. Enter Edit Image mode via Render tab Workflow Mode selector
+  // 1. Enter Edit mode via Render tab Workflow Mode selector (runs live on ComfyUI)
   await page.locator('#layer-btn-envelope').click();
   await page.locator('#field-operation').evaluate((host: HTMLElement) => {
     const innerSelect = host.shadowRoot?.querySelector('select');
@@ -1235,6 +1172,15 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
       innerSelect.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });
+  await expect(page.locator('#canvas-generate-button')).toContainText('Apply Edit');
+
+  // Switch to cloud-only Reframe mode to exercise Prepare Request compile-only banner & dump
+  await page.evaluate(() => {
+    const app = document.querySelector('ideogram-canvas-app') as HTMLElement & {
+      store: { studioStore: { setOperation: (op: string) => void } };
+    };
+    app.store.studioStore.setOperation('reframe');
+  });
   await expect(page.locator('#canvas-generate-button')).toContainText('Prepare Request');
 
   // 2. Pressing Prepare Request displays clear banner + Prepared Request card even when already on JSON tab, plus Debug State Dump
@@ -1242,7 +1188,7 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
   await page.locator('#canvas-generate-button').locator('button').click();
   await expect(page.getByTestId('run-feedback-banner')).toBeVisible();
   await expect(page.getByTestId('compiled-envelope-card')).toBeVisible();
-  await expect(page.getByTestId('compiled-envelope-card')).toContainText('Prepared EDIT Request');
+  await expect(page.getByTestId('compiled-envelope-card')).toContainText('Prepared REFRAME Request');
 
   await page.locator('#toggle-debug-ui-button').locator('button').click();
   await expect(page.getByTestId('debug-telemetry-bar')).toContainText('POST /api/generate');
@@ -1253,9 +1199,9 @@ test('supports Edit mode switching, Compile feedback + Debug State Dump, bbox-ta
     workflow: { operation: string; localDiffusionBearSupport: string };
     lastCompiledEnvelope: { operation: string } | null;
   };
-  expect(parsedDump.workflow.operation).toBe('edit');
+  expect(parsedDump.workflow.operation).toBe('reframe');
   expect(parsedDump.workflow.localDiffusionBearSupport).toBe('caption-compile-only');
-  expect(parsedDump.lastCompiledEnvelope?.operation).toBe('edit');
+  expect(parsedDump.lastCompiledEnvelope?.operation).toBe('reframe');
 
   // Close debug drawer & switch back to Create mode
   await page.keyboard.press('Escape');
@@ -1425,7 +1371,7 @@ test('persists active canvas layout and matching generated image cohesively acro
       },
       { timeout: 10000 },
     )
-    .toMatch(/^img_job_canvas_/);
+    .toMatch(/^comfy__/);
 
   await page.waitForTimeout(350);
   await page.reload();
@@ -1442,7 +1388,7 @@ test('persists active canvas layout and matching generated image cohesively acro
     };
     return app.store.snapshot.get().activeFrameId;
   });
-  expect(restoredFrameId).toMatch(/^img_job_canvas_/);
+  expect(restoredFrameId).toMatch(/^comfy__/);
 
   // 2. Corrupt persisted session -> reload reverts ALL state cleanly (default layout AND no orphaned image overlay)
   await page.evaluate(() => {

@@ -77,12 +77,13 @@ export interface IdeogramStudioInitialBootstrap {
 
 const DEFAULT_MODELS_STATUS: DiffusionBearModelsStatus = Object.freeze({
   reachable: false,
-  baseUrl: 'http://127.0.0.1:8001',
-  recommendedModel: 'ideogram-4.6-dev-fp8',
+  baseUrl: 'http://127.0.0.1:8188',
+  recommendedModel: 'ideogram_4.6_int8_convrot.safetensors',
+  activeBackend: 'comfyui',
   models: [
     {
-      id: 'ideogram-4.6-dev-fp8',
-      label: 'Ideogram 4.6 Dev Q4 8.7B',
+      id: 'ideogram_4.6_int8_convrot.safetensors',
+      label: 'Ideogram 4.6 Dev (ComfyUI int8 convrot)',
       installed: true,
       defaultSteps: 12,
       maxSteps: 48,
@@ -408,7 +409,7 @@ export class IdeogramStudioStore {
 
   setModel(model: string): void {
     if (this.#generation.model === model) return;
-    this.#notifyBeforeMutate('model', 'Change DiffusionBear model', false);
+    this.#notifyBeforeMutate('model', 'Change ComfyUI model', false);
     this.#generation.model = model;
   }
 
