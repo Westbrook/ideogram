@@ -214,3 +214,191 @@ export function applyConfirmOutcomesToClusters(
     nullConfirmOutcomeCount,
   };
 }
+
+export interface ClusterLabelCandidatePair {
+  readonly pairKey: string;
+  readonly kind: string;
+  readonly labelA: string;
+  readonly descA: string;
+  readonly labelB: string;
+  readonly descB: string;
+}
+
+export function makeClusterLabelPairKey(kind: string, labelA: string, labelB: string): string {
+  const a = labelA.trim().toLowerCase().replace(/\s+/g, ' ');
+  const b = labelB.trim().toLowerCase().replace(/\s+/g, ' ');
+  return a <= b ? `${kind}::${a}||${b}` : `${kind}::${b}||${a}`;
+}
+
+function sharesAnyMember(a: HarvestEntity, b: HarvestEntity): boolean {
+  const hashesA = new Set(a.memberRefs.map((m) => m.contentHash));
+  for (const m of b.memberRefs) {
+    if (hashesA.has(m.contentHash)) return true;
+  }
+  return false;
+}
+
+/**
+ * Collects unique same-kind, member-overlapping cluster pairs whose labels differ
+ * so `d1-omni:2b` can score whether they describe the same specific entity.
+ */
+export function buildLabelMergeCandidatePairs(
+  entities: readonly HarvestEntity[],
+  maxPairs = 64,
+): readonly ClusterLabelCandidatePair[] {
+  const active = entities.filter((e) => e.status !== 'rejected' && !e.mergedIntoId);
+  const out: ClusterLabelCandidatePair[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < active.length; i += 1) {
+    const a = active[i]!;
+    for (let j = i + 1; j < active.length; j += 1) {
+      const b = active[j]!;
+      if (a.kind !== b.kind) continue;
+      if (!sharesAnyMember(a, b)) continue;
+      const key = makeClusterLabelPairKey(a.kind, a.canonicalName, b.canonicalName);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (out.length >= maxPairs) return out;
+      out.push({
+        pairKey: key,
+        kind: a.kind,
+        labelA: a.canonicalName,
+        descA: a.visualDescriptor,
+        labelB: b.canonicalName,
+        descB: b.visualDescriptor,
+      });
+    }
+  }
+  return out;
+}
+
+export interface MergeSimilarClustersResult {
+  readonly entities: readonly HarvestEntity[];
+  readonly mergedPairCount: number;
+  readonly absorbedEntityCount: number;
+}
+
+/**
+ * Union-find merge for duplicate same-kind overlapping clusters whose `d1-omni:2b`
+ * label proximity score meets or exceeds `mergeThreshold` (default `0.70`).
+ */
+export function mergeSimilarClustersByLabelScores(
+  entities: readonly HarvestEntity[],
+  labelScores: Readonly<Record<string, number>>,
+  options: { readonly mergeThreshold?: number; readonly nowIso: string },
+): MergeSimilarClustersResult {
+  const threshold = options.mergeThreshold ?? 0.7;
+  const active = entities.filter((e) => e.status !== 'rejected' && !e.mergedIntoId);
+  const parent = active.map((_, idx) => idx);
+
+  const find = (x: number): number => {
+    let cur = x;
+    while (parent[cur] !== cur) {
+      parent[cur] = parent[parent[cur]!]!;
+      cur = parent[cur]!;
+    }
+    return cur;
+  };
+  const union = (a: number, b: number): boolean => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra === rb) return false;
+    parent[rb] = ra;
+    return true;
+  };
+
+  let mergedPairCount = 0;
+  for (let i = 0; i < active.length; i += 1) {
+    const a = active[i]!;
+    for (let j = i + 1; j < active.length; j += 1) {
+      const b = active[j]!;
+      if (a.kind !== b.kind) continue;
+      if (!sharesAnyMember(a, b)) continue;
+      const normA = a.canonicalName.trim().toLowerCase().replace(/\s+/g, ' ');
+      const normB = b.canonicalName.trim().toLowerCase().replace(/\s+/g, ' ');
+      const score =
+        normA === normB
+          ? 1
+          : labelScores[makeClusterLabelPairKey(a.kind, a.canonicalName, b.canonicalName)];
+      if (typeof score === 'number' && score >= threshold) {
+        if (union(i, j)) mergedPairCount += 1;
+      }
+    }
+  }
+
+  if (mergedPairCount === 0) {
+    return { entities, mergedPairCount: 0, absorbedEntityCount: 0 };
+  }
+
+  const groups = new Map<number, HarvestEntity[]>();
+  for (let i = 0; i < active.length; i += 1) {
+    const root = find(i);
+    let list = groups.get(root);
+    if (!list) {
+      list = [];
+      groups.set(root, list);
+    }
+    list.push(active[i]!);
+  }
+
+  const mergedEntities: HarvestEntity[] = [];
+  let absorbedEntityCount = 0;
+
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      mergedEntities.push(group[0]!);
+      continue;
+    }
+    absorbedEntityCount += group.length - 1;
+    // Prefer confirmed, then largest member count, then richest canonicalName
+    const sorted = [...group].sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'confirmed' ? -1 : 1;
+      if (a.memberRefs.length !== b.memberRefs.length) {
+        return b.memberRefs.length - a.memberRefs.length;
+      }
+      return b.canonicalName.length - a.canonicalName.length;
+    });
+    const winner = sorted[0]!;
+    const memberByHash = new Map<string, HarvestEntity['memberRefs'][number]>();
+    const aliases = new Set<string>(winner.aliases);
+    const conflictByKey = new Map<string, HarvestEntity['conflictFlags'][number]>();
+    let bestDesc = winner.visualDescriptor;
+
+    for (const item of sorted) {
+      if (item.canonicalName !== winner.canonicalName) aliases.add(item.canonicalName);
+      for (const alias of item.aliases) {
+        if (alias !== winner.canonicalName) aliases.add(alias);
+      }
+      if (item.visualDescriptor.length > bestDesc.length) {
+        bestDesc = item.visualDescriptor;
+      }
+      for (const m of item.memberRefs) {
+        const prev = memberByHash.get(m.contentHash);
+        if (!prev || (prev.elementIndex === undefined && m.elementIndex !== undefined)) {
+          memberByHash.set(m.contentHash, m);
+        }
+      }
+      for (const f of item.conflictFlags) {
+        conflictByKey.set(`${f.itemId}::${f.source}`, f);
+      }
+    }
+
+    mergedEntities.push({
+      ...winner,
+      visualDescriptor: bestDesc,
+      aliases: [...aliases],
+      memberRefs: [...memberByHash.values()],
+      conflictFlags: [...conflictByKey.values()],
+      updatedAt: options.nowIso,
+    });
+  }
+
+  // Keep rejected/merged entities untouched
+  const inactive = entities.filter((e) => e.status === 'rejected' || Boolean(e.mergedIntoId));
+  return {
+    entities: [...mergedEntities, ...inactive],
+    mergedPairCount,
+    absorbedEntityCount,
+  };
+}

@@ -2678,6 +2678,114 @@ export class OllamaClient {
       };
     }
   }
+
+  /**
+   * Batched `d1-omni:2b` System 1 text-only proximity check for candidate duplicate
+   * entity clusters emitted across comparison batches (e.g. "blue t-shirt with
+   * embroidered daisies" vs "blue t-shirt with embroidered flowers").
+   */
+  async judgeClusterLabelPairs(
+    pairs: readonly {
+      readonly pairKey: string;
+      readonly kind: string;
+      readonly labelA: string;
+      readonly descA?: string;
+      readonly labelB: string;
+      readonly descB?: string;
+    }[],
+    externalSignal?: AbortSignal,
+  ): Promise<{
+    readonly available: boolean;
+    readonly model: string;
+    readonly scores: Readonly<Record<string, number>>;
+    readonly durationMs: number;
+    readonly note?: string;
+  }> {
+    const startedAt = Date.now();
+    if (pairs.length === 0) {
+      return {
+        available: true,
+        model: this.systemOneModel,
+        scores: {},
+        durationMs: 0,
+      };
+    }
+
+    const status = await this.getStatus(1500);
+    if (!status.reachable || !status.hasSystemOneModel) {
+      return {
+        available: false,
+        model: this.systemOneModel,
+        scores: {},
+        durationMs: Date.now() - startedAt,
+        note: !status.reachable
+          ? `Ollama unreachable at ${this.baseUrl}; skipped label-proximity judge.`
+          : `System 1 model ${this.systemOneModel} is not installed; skipped label-proximity judge.`,
+      };
+    }
+
+    const scores: Record<string, number> = {};
+    const chunkSize = 8;
+    let firstError: string | undefined;
+
+    for (let i = 0; i < pairs.length; i += chunkSize) {
+      const chunk = pairs.slice(i, i + chunkSize);
+      const statePairs = chunk.map((p, idx) => ({
+        id: `p${idx}`,
+        kind: p.kind,
+        labelA: p.labelA.slice(0, 180),
+        descA: (p.descA ?? '').slice(0, 220),
+        labelB: p.labelB.slice(0, 180),
+        descB: (p.descB ?? '').slice(0, 220),
+      }));
+      const questions: Record<
+        string,
+        {
+          readonly type: 'noul';
+          readonly instructions: string;
+          readonly criteria: { readonly true: string; readonly false: string };
+        }
+      > = {};
+      for (let idx = 0; idx < chunk.length; idx += 1) {
+        const p = chunk[idx]!;
+        questions[`p${idx}`] = {
+          type: 'noul',
+          instructions: `In pairs[id=p${idx}], do labelA/descA and labelB/descB describe the exact same specific ${p.kind} entity (just phrased differently)?`,
+          criteria: {
+            true: 'Same specific entity described with different wording, synonyms, or detail level (e.g. "daisy top" vs "floral blue tee", "dark green fleece vest" vs "green fleece-lined vest").',
+            false: 'Clearly distinct entities, opposite genders/ages, different garments, or different locations.',
+          },
+        };
+      }
+
+      const res = await this.callSystemOne(
+        {
+          state: { pairs: statePairs },
+          questions,
+          timeoutMs: 25_000,
+        },
+        externalSignal,
+      );
+      if (!res.ok) {
+        firstError ??= res.error ?? 'Unknown System 1 error';
+        continue;
+      }
+      for (let idx = 0; idx < chunk.length; idx += 1) {
+        const raw = res.answers[`p${idx}`]?.noul;
+        if (typeof raw === 'number' && Number.isFinite(raw)) {
+          scores[chunk[idx]!.pairKey] = Math.max(0, Math.min(1, raw));
+        }
+      }
+    }
+
+    return {
+      available: Object.keys(scores).length > 0 || !firstError,
+      model: this.systemOneModel,
+      scores,
+      durationMs: Date.now() - startedAt,
+      note: firstError,
+    };
+  }
 }
 
 const QWEN4_TYPOGRAPHY_SYNC_JSON_SCHEMA = {

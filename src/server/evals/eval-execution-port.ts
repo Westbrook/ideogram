@@ -165,6 +165,24 @@ export interface EvalExecutionPort {
     ctx: EvalStepContext,
   ): Promise<SeedMergeJudgeResult | null>;
 
+  judgeClusterLabelPairs?(
+    pairs: readonly {
+      readonly pairKey: string;
+      readonly kind: string;
+      readonly labelA: string;
+      readonly descA?: string;
+      readonly labelB: string;
+      readonly descB?: string;
+    }[],
+    ctx: EvalStepContext,
+  ): Promise<{
+    readonly available: boolean;
+    readonly model: string;
+    readonly scores: Readonly<Record<string, number>>;
+    readonly durationMs: number;
+    readonly note?: string;
+  } | null>;
+
   extractVisionSingle?(
     req: SingleImageExtractionRequest,
     ctx: EvalStepContext,
@@ -521,6 +539,14 @@ export function createLocalEvalExecutionPort(deps: LocalEvalExecutionPortDeps): 
     async judgeSeedMerge(request, ctx) {
       try {
         return await deps.ollamaClient.judgeSeedMerge(request, ctx.signal);
+      } catch {
+        return null;
+      }
+    },
+
+    async judgeClusterLabelPairs(pairs, ctx) {
+      try {
+        return await deps.ollamaClient.judgeClusterLabelPairs(pairs, ctx.signal);
       } catch {
         return null;
       }

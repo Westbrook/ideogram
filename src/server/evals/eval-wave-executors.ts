@@ -20,6 +20,8 @@ import { packComparisonBatches } from '../../harvest/candidate-gating.js';
 import {
   applyCompareLinksToClusters,
   applyConfirmOutcomesToClusters,
+  buildLabelMergeCandidatePairs,
+  mergeSimilarClustersByLabelScores,
 } from '../../harvest/harvest-clustering.js';
 import { computeDHashHex64, extractOkLabPalette } from '../../harvest/oklab-color.js';
 import {
@@ -57,6 +59,7 @@ import {
   type HarvestClusteringArmId,
   type HarvestClusteringManifestSet,
   MAX_CLUSTERING_CONFIRM_PROBES_PER_SET,
+  MAX_CLUSTERING_LABEL_PAIRS_PER_SET,
   scoreHarvestClusteringTrial,
 } from '../../state/harvest-clustering-eval-suite.js';
 import {
@@ -2418,6 +2421,15 @@ export function buildEvalWavePlan(
           const confirmCacheObj: Record<string, CandidateConfirmationOutcome> = {};
           for (const [k, v] of outcomeByQueryKey.entries()) confirmCacheObj[k] = v;
 
+          const wave3StartedAt = Date.now();
+          const lblKey = `hc:lbl:${ss.set.setId}:${ss.seed}`;
+          const needsLabelMerge = ss.arms.some((a) => getHarvestClusteringArmSpec(a.armId)?.mergeSimilarLabels);
+          const labelScores: Record<string, number> = {};
+          const confirmedByArm = new Map<
+            string,
+            ReturnType<typeof applyConfirmOutcomesToClusters>
+          >();
+
           for (const armRef of ss.arms) {
             const arm = getHarvestClusteringArmSpec(armRef.armId);
             if (!arm) continue;
@@ -2429,38 +2441,90 @@ export function buildEvalWavePlan(
             };
 
             const outcomesByEntityId: Record<string, CandidateConfirmationOutcome[]> = {};
-            const confByClusterHash: Record<string, Record<string, number | null>> = {};
-
             for (const entity of savedCmp.clusters) {
               const queryLabel = entity.visualDescriptor || entity.canonicalName;
               const list: CandidateConfirmationOutcome[] = [];
+              for (const member of entity.memberRefs) {
+                const key = `${queryLabel}::${entity.kind}::${member.itemId}`;
+                const out = outcomeByQueryKey.get(key);
+                if (out) list.push(out);
+              }
+              outcomesByEntityId[entity.entityId] = list;
+            }
+
+            confirmedByArm.set(
+              armRef.trialId,
+              applyConfirmOutcomesToClusters(savedCmp.clusters, outcomesByEntityId, {
+                confirmThreshold: arm.confirmThreshold,
+                pruneConflicts: arm.pruneConflicts,
+                nowIso: new Date().toISOString(),
+              }),
+            );
+          }
+
+          let labelProbePairCount = 0;
+          if (needsLabelMerge && port.judgeClusterLabelPairs) {
+            const candidateEntities: HarvestEntity[] = [];
+            for (const armRef of ss.arms) {
+              if (!getHarvestClusteringArmSpec(armRef.armId)?.mergeSimilarLabels) continue;
+              const confirmed = confirmedByArm.get(armRef.trialId);
+              if (confirmed) candidateEntities.push(...confirmed.entities);
+            }
+            const labelPairs = buildLabelMergeCandidatePairs(
+              candidateEntities,
+              MAX_CLUSTERING_LABEL_PAIRS_PER_SET,
+            );
+            labelProbePairCount = labelPairs.length;
+            if (labelPairs.length > 0) {
+              const judgeRes = await port.judgeClusterLabelPairs(labelPairs, ctx);
+              if (judgeRes?.scores) {
+                for (const [k, v] of Object.entries(judgeRes.scores)) {
+                  labelScores[k] = v;
+                }
+              }
+            }
+          }
+
+          const wave3DurationMs = Math.max(1, Date.now() - wave3StartedAt);
+
+          for (const armRef of ss.arms) {
+            const arm = getHarvestClusteringArmSpec(armRef.armId);
+            if (!arm) continue;
+            const savedCmp = compareBySize.get(arm.batchSize) ?? {
+              batchCount: 0,
+              uncomparedPairCount: 0,
+              entityLinks: [],
+              clusters: [],
+            };
+
+            const confByClusterHash: Record<string, Record<string, number | null>> = {};
+            for (const entity of savedCmp.clusters) {
+              const queryLabel = entity.visualDescriptor || entity.canonicalName;
               const hashMap: Record<string, number | null> = {};
               for (const member of entity.memberRefs) {
                 const key = `${queryLabel}::${entity.kind}::${member.itemId}`;
                 const out = outcomeByQueryKey.get(key);
-                if (out) {
-                  list.push(out);
-                  hashMap[member.contentHash] = out.confidence;
-                }
+                if (out) hashMap[member.contentHash] = out.confidence;
               }
-              outcomesByEntityId[entity.entityId] = list;
               confByClusterHash[entity.entityId] = hashMap;
             }
 
-            const confirmed = applyConfirmOutcomesToClusters(
-              savedCmp.clusters,
-              outcomesByEntityId,
-              {
-                confirmThreshold: arm.confirmThreshold,
-                pruneConflicts: arm.pruneConflicts,
+            const confirmed = confirmedByArm.get(armRef.trialId)!;
+            let finalEntities = confirmed.entities;
+            let labelMergeCount: number | undefined;
+            if (arm.mergeSimilarLabels) {
+              const merged = mergeSimilarClustersByLabelScores(finalEntities, labelScores, {
+                mergeThreshold: arm.labelMergeThreshold ?? 0.7,
                 nowIso: new Date().toISOString(),
-              },
-            );
+              });
+              finalEntities = merged.entities;
+              labelMergeCount = merged.absorbedEntityCount;
+            }
 
             const scored = scoreHarvestClusteringTrial({
               setId: ss.set.setId,
               arm,
-              predictedEntities: confirmed.entities,
+              predictedEntities: finalEntities,
               groundTruthClusters: gtClusters,
               confirmConfidenceByClusterHash: confByClusterHash,
               compareBatchCount: savedCmp.batchCount,
@@ -2469,6 +2533,12 @@ export function buildEvalWavePlan(
               prunedMemberCount: confirmed.prunedMemberCount,
               nullConfirmOutcomeCount: confirmed.nullConfirmOutcomeCount,
               truncatedConfirmProbes,
+              ...(arm.mergeSimilarLabels
+                ? {
+                    labelProbePairCount,
+                    labelMergeCount,
+                  }
+                : {}),
             });
 
             outTrials.push({
@@ -2485,7 +2555,7 @@ export function buildEvalWavePlan(
               coherencyConflictCount: 0,
               compactChars: 0,
               estimatedTokens: 0,
-              durationMs: 1,
+              durationMs: wave3DurationMs,
               cacheHit: false,
               compositeScore: scored.compositeScore,
               scoreBreakdown: scored.scoreBreakdown,
@@ -2498,7 +2568,10 @@ export function buildEvalWavePlan(
           return {
             trials: upsertTrials(currentRun.trials, outTrials),
             dirtyTrialIds: new Set(outTrials.map((t) => t.id)),
-            waveIntermediatesPatch: { [cfmKey]: confirmCacheObj },
+            waveIntermediatesPatch: {
+              [cfmKey]: confirmCacheObj,
+              ...(needsLabelMerge ? { [lblKey]: labelScores } : {}),
+            },
           };
         },
       });

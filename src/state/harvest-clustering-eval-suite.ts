@@ -20,7 +20,14 @@ export const MAX_CLUSTERING_CONFIRM_PROBES_PER_SET = 96;
 export const CLUSTERING_EVALUATED_KINDS = ['character', 'costume', 'location'] as const;
 export type ClusteringEvaluatedKind = (typeof CLUSTERING_EVALUATED_KINDS)[number];
 
-export type HarvestClusteringArmId = 'harvest-default' | 'batch-n6' | 'confirm-prune';
+export type HarvestClusteringArmId =
+  | 'harvest-default'
+  | 'batch-n6'
+  | 'confirm-prune'
+  | 'batch-n6-prune'
+  | 'batch-n6-label-merge';
+
+export const MAX_CLUSTERING_LABEL_PAIRS_PER_SET = 64;
 
 export interface HarvestClusteringArmSpec {
   readonly id: HarvestClusteringArmId;
@@ -30,6 +37,8 @@ export interface HarvestClusteringArmSpec {
   readonly minAffinityScore: number;
   readonly confirmThreshold: number;
   readonly pruneConflicts: boolean;
+  readonly mergeSimilarLabels?: boolean;
+  readonly labelMergeThreshold?: number;
 }
 
 export const HARVEST_CLUSTERING_ARMS: readonly HarvestClusteringArmSpec[] = Object.freeze([
@@ -62,6 +71,28 @@ export const HARVEST_CLUSTERING_ARMS: readonly HarvestClusteringArmSpec[] = Obje
     minAffinityScore: 0.35,
     confirmThreshold: 0.7,
     pruneConflicts: true,
+  },
+  {
+    id: 'batch-n6-prune',
+    label: 'Batch N=6 + Prune',
+    description:
+      'Combines N=6 comparison batching with d1-omni:2b conflict pruning (minAffinity=0.35, confirm=0.70, prune=true).',
+    batchSize: 6,
+    minAffinityScore: 0.35,
+    confirmThreshold: 0.7,
+    pruneConflicts: true,
+  },
+  {
+    id: 'batch-n6-label-merge',
+    label: 'Batch N=6 + Prune + Label Merge',
+    description:
+      'Adds d1-omni:2b text-only label-proximity merging (threshold >= 0.70) after N=6 compare + conflict pruning to collapse duplicate cross-batch clusters.',
+    batchSize: 6,
+    minAffinityScore: 0.35,
+    confirmThreshold: 0.7,
+    pruneConflicts: true,
+    mergeSimilarLabels: true,
+    labelMergeThreshold: 0.7,
   },
 ]);
 
@@ -153,6 +184,8 @@ export interface HarvestClusteringAuditMetrics {
   readonly prunedMemberCount: number;
   readonly nullConfirmOutcomeCount: number;
   readonly truncatedConfirmProbes: number;
+  readonly labelProbePairCount?: number;
+  readonly labelMergeCount?: number;
   readonly microPrecision: number;
   readonly microRecall: number;
   readonly microF1: number;
@@ -415,6 +448,8 @@ export interface ScoreHarvestClusteringInput {
   readonly prunedMemberCount: number;
   readonly nullConfirmOutcomeCount: number;
   readonly truncatedConfirmProbes: number;
+  readonly labelProbePairCount?: number;
+  readonly labelMergeCount?: number;
 }
 
 export interface ScoreHarvestClusteringOutput {
@@ -555,7 +590,11 @@ export function scoreHarvestClusteringTrial(
           if (!pPairs.has(key)) {
             kindFn += 1;
             const splitLabels = predsOfKind
-              .filter((_, idx) => predSets[idx]!.has(fxA) || predSets[idx]!.has(fxB))
+              .filter((_, idx) => {
+                const matchedIdx = predToGt.get(idx);
+                if (matchedIdx !== undefined && matchedIdx !== matchedGtIdx) return false;
+                return predSets[idx]!.has(fxA) || predSets[idx]!.has(fxB);
+              })
               .map((other) => other.canonicalName);
             falseSplits.push({
               kind,
@@ -599,7 +638,10 @@ export function scoreHarvestClusteringTrial(
       for (const [, [fxA, fxB]] of gPairs.entries()) {
         kindFn += 1;
         const splitLabels = predsOfKind
-          .filter((_, idx) => predSets[idx]!.has(fxA) || predSets[idx]!.has(fxB))
+          .filter((_, idx) => {
+            if (predToGt.get(idx) !== undefined) return false;
+            return predSets[idx]!.has(fxA) || predSets[idx]!.has(fxB);
+          })
           .map((other) => other.canonicalName);
         falseSplits.push({
           kind,
@@ -721,6 +763,19 @@ export function scoreHarvestClusteringTrial(
       kind: 'info',
       reason: `${input.conflictFlagCount} flag(s), ${input.prunedMemberCount} pruned, ${input.nullConfirmOutcomeCount} null, ${input.truncatedConfirmProbes} truncated`,
     },
+    ...(input.arm.mergeSimilarLabels
+      ? [
+          {
+            id: 'label-merge-diagnostics',
+            label: 'd1-omni:2b Label-Proximity Merge',
+            earned: 0,
+            max: 0,
+            passed: true,
+            kind: 'info' as const,
+            reason: `${input.labelMergeCount ?? 0} cluster pair(s) merged from ${input.labelProbePairCount ?? 0} scored label pair(s)`,
+          },
+        ]
+      : []),
   ];
 
   return {
@@ -739,6 +794,10 @@ export function scoreHarvestClusteringTrial(
       prunedMemberCount: input.prunedMemberCount,
       nullConfirmOutcomeCount: input.nullConfirmOutcomeCount,
       truncatedConfirmProbes: input.truncatedConfirmProbes,
+      ...(input.labelProbePairCount !== undefined
+        ? { labelProbePairCount: input.labelProbePairCount }
+        : {}),
+      ...(input.labelMergeCount !== undefined ? { labelMergeCount: input.labelMergeCount } : {}),
       microPrecision: Number(micro.precision.toFixed(4)),
       microRecall: Number(micro.recall.toFixed(4)),
       microF1: Number(micro.f1.toFixed(4)),

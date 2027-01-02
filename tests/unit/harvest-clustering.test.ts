@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCompareLinksToClusters,
   applyConfirmOutcomesToClusters,
+  buildLabelMergeCandidatePairs,
+  makeClusterLabelPairKey,
+  mergeSimilarClustersByLabelScores,
 } from '../../src/harvest/harvest-clustering.js';
 import type { HarvestEntity } from '../../src/schema/harvest-types.js';
 import {
@@ -149,15 +152,85 @@ describe('harvest-clustering shared reducer', () => {
     expect(pruned.droppedEntityIds).toEqual(['ent_1']);
     expect(pruned.prunedMemberCount).toBe(1);
   });
+  it('merges duplicate overlapping clusters when d1-omni label proximity >= threshold', () => {
+    const c1: HarvestEntity = {
+      entityId: 'e1',
+      projectId: 'p1',
+      kind: 'costume',
+      canonicalName: 'blue t-shirt with embroidered daisies',
+      visualDescriptor: 'blue knit tee with white daisies',
+      aliases: [],
+      status: 'confirmed',
+      memberRefs: [
+        { itemId: 'fx-1', contentHash: 'h1' },
+        { itemId: 'fx-3', contentHash: 'h3' },
+      ],
+      mergedIntoId: null,
+      conflictFlags: [],
+      updatedAt: '2027-01-01T00:00:00Z',
+    };
+    const c2: HarvestEntity = {
+      entityId: 'e2',
+      projectId: 'p1',
+      kind: 'costume',
+      canonicalName: 'blue t-shirt with embroidered flowers',
+      visualDescriptor: 'blue shirt with floral embroidery',
+      aliases: [],
+      status: 'tentative',
+      memberRefs: [
+        { itemId: 'fx-1', contentHash: 'h1' },
+        { itemId: 'fx-3', contentHash: 'h3' },
+      ],
+      mergedIntoId: null,
+      conflictFlags: [],
+      updatedAt: '2027-01-01T00:00:00Z',
+    };
+    const c3: HarvestEntity = {
+      entityId: 'e3',
+      projectId: 'p1',
+      kind: 'costume',
+      canonicalName: 'dark green fleece-lined vest',
+      visualDescriptor: 'olive utility vest',
+      aliases: [],
+      status: 'tentative',
+      memberRefs: [
+        { itemId: 'fx-1', contentHash: 'h1' },
+        { itemId: 'fx-4', contentHash: 'h4' },
+      ],
+      mergedIntoId: null,
+      conflictFlags: [],
+      updatedAt: '2027-01-01T00:00:00Z',
+    };
+
+    const pairs = buildLabelMergeCandidatePairs([c1, c2, c3]);
+    expect(pairs.length).toBe(3);
+
+    const mergeKey = makeClusterLabelPairKey('costume', c1.canonicalName, c2.canonicalName);
+    const keepKey = makeClusterLabelPairKey('costume', c1.canonicalName, c3.canonicalName);
+    const merged = mergeSimilarClustersByLabelScores(
+      [c1, c2, c3],
+      { [mergeKey]: 0.91, [keepKey]: 0.12 },
+      { mergeThreshold: 0.7, nowIso: '2027-01-01T00:05:00Z' },
+    );
+
+    expect(merged.mergedPairCount).toBe(1);
+    expect(merged.absorbedEntityCount).toBe(1);
+    expect(merged.entities.length).toBe(2);
+    const mergedDaisy = merged.entities.find((e) => e.entityId === 'e1')!;
+    expect(mergedDaisy.aliases).toContain('blue t-shirt with embroidered flowers');
+    expect(mergedDaisy.status).toBe('confirmed');
+  });
 });
 
 describe('harvest-clustering-v1 manifest & scoring', () => {
-  it('defines 3 config-only arms and validates Set 1 Harbor manifest derived from phase1', () => {
+  it('defines 5 config-only arms (2x2 + label-merge) and validates Set 1 Harbor manifest derived from phase1', () => {
     expect(HARVEST_CLUSTERING_SUITE_ID).toBe('harvest-clustering-v1');
     expect(HARVEST_CLUSTERING_ARMS.map((a) => a.id)).toEqual([
       'harvest-default',
       'batch-n6',
       'confirm-prune',
+      'batch-n6-prune',
+      'batch-n6-label-merge',
     ]);
 
     const manifest = loadClusteringManifest();
